@@ -315,7 +315,7 @@ impl Tally {
     }
 }
 
-const SCORED: [&str; 7] = ["G", "C", "F", "X", "S", "HS", "HR"];
+const SCORED: [&str; 8] = ["G", "C", "F", "X", "S", "HS", "HR", "H"];
 
 /// Layer A (against the reference) or Layer B (against D_ref).
 fn layer(rows: &[Row], refs: &BTreeMap<String, Ref>, b: bool) -> Vec<Criterion> {
@@ -447,7 +447,10 @@ fn s6(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
         let (mut ok, mut n, mut late, mut miss) = (0, 0, Vec::new(), Vec::new());
         for r in rows {
             let rf = &refs[&r.id];
-            for ev in rf.events.iter().filter(|e| e.1 < 3.0 * rh) {
+            // Sensitive fixtures are compared on their first event only
+            // (EXP-034 V4): later events are not reproducible point-wise.
+            let take = if rf.sensitive { 1 } else { usize::MAX };
+            for ev in rf.events.iter().filter(|e| e.1 < 3.0 * rh).take(take) {
                 n += 1;
                 let sp = r.runs[k]
                     .flag_spans
@@ -1238,7 +1241,9 @@ pub fn run(out: PathBuf) -> ExitCode {
         predictions,
         info_h,
         rows,
-        deviations: vec![],
+        deviations: vec![
+            "S6 for sensitive fixtures uses the first reference event only (EXP-034 V4), and the information-only H table now includes family H. Both runner fixes (after d81fc00) were made after the first run had completed, but before any of its criteria were read; the first run was discarded. The S6 change follows V4's definition; the H change affects information-only output.".into(),
+        ],
     };
     std::fs::create_dir_all(&out).expect("mkdir");
     std::fs::write(
@@ -1463,6 +1468,10 @@ fn results_md(b: &Baseline, bd: &[String], be: &[String]) -> String {
             "| {} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {} |",
             x.0, x.1, x.2, x.3, x.4, x.5, x.6
         );
+    }
+    let _ = writeln!(md, "\n## Deviations\n");
+    for d in &b.deviations {
+        let _ = writeln!(md, "- {d}");
     }
     let _ = writeln!(
         md,
