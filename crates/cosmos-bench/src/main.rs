@@ -5,6 +5,7 @@
 //! cargo run --release -p cosmos-bench -- run   [--out baselines/phase0a.json]
 //! cargo run --release -p cosmos-bench -- check [baselines/phase0a.json]
 //! cargo run --release -p cosmos-bench -- gpu   [--out baselines/phase0b.json]
+//! cargo run --release -p cosmos-bench -- integrators [--out baselines/phase1-integrators.json]
 //! ```
 //!
 //! `run` measures everything and writes JSON plus a Markdown summary on stdout.
@@ -12,6 +13,7 @@
 //! with a baseline: exact equality for hashes, relative tolerance for floats.
 
 mod gpu;
+mod integrators;
 mod metadata;
 mod report;
 
@@ -72,6 +74,17 @@ fn main() -> ExitCode {
             };
             gpu::run(out)
         }
+        Some("integrators") => {
+            let out = match args.get(1).map(String::as_str) {
+                Some("--out") => PathBuf::from(args.get(2).expect("--out needs a path")),
+                None => PathBuf::from("baselines/phase1-integrators.json"),
+                Some(other) => {
+                    eprintln!("unknown argument {other}");
+                    return ExitCode::from(2);
+                }
+            };
+            integrators::run(out)
+        }
         Some("check") => {
             let path = args
                 .get(1)
@@ -80,7 +93,9 @@ fn main() -> ExitCode {
             check(path)
         }
         _ => {
-            eprintln!("usage: cosmos-bench run [--out PATH] | check [PATH] | gpu [--out PATH]");
+            eprintln!(
+                "usage: cosmos-bench run [--out PATH] | check [PATH] | gpu [--out PATH] | integrators [--out PATH]"
+            );
             ExitCode::from(2)
         }
     }

@@ -1,7 +1,13 @@
-//! Analytic bound two-body motion, used as the exact reference for binaries.
+//! Analytic bound two-body motion.
 //!
-//! Elliptic orbits only (0 ≤ e < 1). Uses platform `sin`/`cos`/`atan2`, which
-//! is acceptable here: this is a comparison target, not simulation state.
+//! [`KeplerOrbit`] is the exact reference for binaries. [`kepler_drift`] is
+//! the drift step of the Wisdom–Holman integrator, so unlike the rest of this
+//! module it produces simulation state. Both use platform `sin`/`cos`, which
+//! may differ in the last bit between math libraries: trajectories that use
+//! the drift are reproducible on one platform, and across platforms only to
+//! round-off.
+//!
+//! Elliptic orbits only (0 ≤ e < 1).
 
 use cosmos_core::Vec3;
 
@@ -89,9 +95,103 @@ impl KeplerOrbit {
     }
 }
 
+/// Newton iteration limit for [`kepler_drift`]; exceeding it is reported as
+/// [`KeplerError::NoConvergence`], never silently accepted.
+pub const DRIFT_MAX_ITERATIONS: u32 = 32;
+
+/// Advance a bound Kepler orbit with gravitational parameter `mu` by `dt`,
+/// using Gauss f and g functions in the eccentric-anomaly increment
+/// x = ΔE (Danby §6.8). Returns the new position, velocity and the number of
+/// Newton iterations used.
+pub fn kepler_drift(
+    mu: f64,
+    r0: Vec3,
+    v0: Vec3,
+    dt: f64,
+) -> Result<(Vec3, Vec3, u32), KeplerError> {
+    let r0n = r0.norm();
+    let inv_a = 2.0 / r0n - v0.norm2() / mu;
+    if inv_a <= 0.0 {
+        return Err(KeplerError::Unbound);
+    }
+    let a = 1.0 / inv_a;
+    let n = (mu * inv_a * inv_a * inv_a).sqrt();
+    // e cos E₀ and e sin E₀.
+    let ec = 1.0 - r0n * inv_a;
+    let es = r0.dot(v0) / (n * a * a);
+    let m = n * dt;
+
+    // Solve x − ec sin x + es (1 − cos x) = M.
+    let mut x = m;
+    let mut iters = 0;
+    let (mut sx, mut cx);
+    loop {
+        sx = x.sin();
+        cx = x.cos();
+        let f = x - ec * sx + es * (1.0 - cx) - m;
+        let fp = 1.0 - ec * cx + es * sx;
+        let dx = f / fp;
+        x -= dx;
+        iters += 1;
+        if dx.abs() <= 4.0 * f64::EPSILON * (1.0 + x.abs()) {
+            sx = x.sin();
+            cx = x.cos();
+            break;
+        }
+        if iters >= DRIFT_MAX_ITERATIONS {
+            return Err(KeplerError::NoConvergence {
+                mean_anomaly: m,
+                e: (ec * ec + es * es).sqrt(),
+            });
+        }
+    }
+    let r = a * (1.0 - ec * cx + es * sx);
+    let f = 1.0 - a / r0n * (1.0 - cx);
+    let g = dt - (x - sx) / n;
+    let fdot = -(mu * a).sqrt() * sx / (r * r0n);
+    let gdot = 1.0 - a / r * (1.0 - cx);
+    Ok((r0 * f + v0 * g, r0 * fdot + v0 * gdot, iters))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drift_matches_analytic_orbit() {
+        let mu = 1.0;
+        let r0 = Vec3::new(0.7, 0.1, 0.02);
+        let v0 = Vec3::new(-0.15, 1.1, 0.03);
+        let o = KeplerOrbit::from_state(mu, r0, v0).unwrap();
+        let (mut r, mut v) = (r0, v0);
+        let dt = o.period() / 37.0;
+        for k in 1..=200 {
+            let (r1, v1, it) = kepler_drift(mu, r, v, dt).unwrap();
+            assert!(it <= 8, "{it} iterations");
+            r = r1;
+            v = v1;
+            let exact = o.position(k as f64 * dt).unwrap();
+            assert!(
+                (r - exact).norm() < 1e-12,
+                "step {k}: {:e}",
+                (r - exact).norm()
+            );
+        }
+        // Energy is preserved by the exact flow.
+        let e0 = 0.5 * v0.norm2() - mu / r0.norm();
+        let e1 = 0.5 * v.norm2() - mu / r.norm();
+        assert!(((e1 - e0) / e0).abs() < 1e-13);
+    }
+
+    #[test]
+    fn drift_rejects_unbound() {
+        let r = Vec3::new(1.0, 0.0, 0.0);
+        let v = Vec3::new(0.0, 1.5, 0.0);
+        assert!(matches!(
+            kepler_drift(1.0, r, v, 0.1),
+            Err(KeplerError::Unbound)
+        ));
+    }
 
     #[test]
     fn kepler_equation_residual() {

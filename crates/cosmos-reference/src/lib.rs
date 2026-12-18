@@ -6,11 +6,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod comparison;
 pub mod diagnostics;
 pub mod experiments;
 pub mod forces;
 pub mod integrate;
 pub mod kepler;
+pub mod wh;
 
 pub use diagnostics::{Diagnostics, diagnostics};
 pub use integrate::{Leapfrog, Rk4};

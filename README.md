@@ -2,14 +2,14 @@
 
 Working name. A Rust planetary physics engine aimed at the most measurable physical detail per unit of compute. The long-term plan is in [docs/PLAN.md](docs/PLAN.md).
 
-**Status: Phase 0B, GPU feasibility.** A CPU `f64` reference exists, plus Rust-authored GPU compute and drawing on one shared device. There is no viewer and no game systems yet.
+**Status: Phase 1, orbital solver.** The CPU `f64` reference and Rust-authored GPU compute and drawing on one shared device (Phase 0B) are in place. A Wisdom–Holman (Kepler drift) integrator for ring tracers is compared against leapfrog. There is no viewer and no game systems yet.
 
 ## Layout
 
 | Crate | Role |
 |---|---|
 | `cosmos-core` | Typed state (massive bodies and massless tracers are separate types), units (G = 1), explicit softening, seeded scenarios, stable state hash |
-| `cosmos-reference` | CPU `f64` ground truth: direct forces in two independent summation orders, kick–drift–kick leapfrog, RK4 cross-check, analytic Kepler orbits, diagnostics, shared experiment routines |
+| `cosmos-reference` | CPU `f64` ground truth: direct forces in two independent summation orders, kick–drift–kick leapfrog, RK4 cross-check, analytic Kepler orbits and Kepler drift, a Wisdom–Holman tracer integrator, diagnostics, and shared experiment routines including the integrator comparison |
 | `cosmos-gpu` | One wgpu device owned by us and shared with CubeCL. Rust-authored compute kernels (a position pattern and tiled all-pairs gravity in `f32`). A point renderer that draws straight from the compute allocation |
 | `cosmos-bench` | Release benchmark that writes machine-readable baselines (`run`, `check`, `gpu`) |
 | `shaders/cosmos-draw` | Rust-GPU draw shaders. Not a workspace member; built to the committed `crates/cosmos-gpu/shaders/cosmos_draw.spv` |
@@ -27,7 +27,10 @@ cargo test --workspace
 cargo run --release -p cosmos-bench -- run --out baselines/phase0a.json
 cargo run --release -p cosmos-bench -- check baselines/phase0a.json
 cargo run --release -p cosmos-bench -- gpu --out baselines/phase0b.json
+cargo run --release -p cosmos-bench -- integrators --out baselines/phase1-integrators.json
 ```
+
+`integrators` runs the ten-moon-period comparison on the ring fixture. It takes about a minute and runs the CPU only. Leapfrog and Wisdom–Holman are measured against RK4 with identical initial conditions and output times. It reports position, velocity and moon-effect errors, a no-moon control, close-encounter flags, and runtime at matched accuracy.
 
 `run` measures accuracy and single-threaded CPU throughput. It prints a Markdown summary and writes JSON with hardware, toolchain and commit metadata. It exits non-zero if a gate fails, and failures are still written. `check` recomputes only the accuracy results. Hashes and integers must match exactly; floats must match within 1e-9 relative. That check is the Phase 0A advance criterion: another checkout reproduces the convergence table and the seeded snapshot.
 

@@ -122,3 +122,94 @@ fn ring_fixture_leapfrog_converges_to_rk4() {
     assert_ratio("ring 128->256", e[0], e[1]);
     assert_ratio("ring 256->512", e[1], e[2]);
 }
+
+mod integrator_comparison {
+    use cosmos_core::Vec3;
+    use cosmos_core::scenario::ring_fixture;
+    use cosmos_reference::comparison::{Config, GATE_P99_POS_REL, Method, Setup, run};
+
+    fn small() -> Setup {
+        Setup::new(Config {
+            n_tracers: 128,
+            seed: 20261217,
+            moon_periods: 2,
+            steps_per_inner_orbit: vec![],
+            reference_steps_per_inner_orbit: 512,
+        })
+    }
+
+    /// Wisdom–Holman converges at second order towards the RK4 reference,
+    /// and its no-moon control is exact Kepler motion to round-off.
+    #[test]
+    fn wisdom_holman_converges_and_control_is_exact() {
+        let s = small();
+        let reference = s.reference();
+        let errs: Vec<f64> = [16, 32, 64]
+            .iter()
+            .map(|&spp| {
+                let m = s.run(Method::WisdomHolman, spp, true, false);
+                let c = s.run(Method::WisdomHolman, spp, false, false);
+                let a = s.accuracy(&reference, &m, &c);
+                assert!(
+                    a.control_max_pos_rel < 1e-11,
+                    "control {:e}",
+                    a.control_max_pos_rel
+                );
+                assert!(!a.non_finite);
+                a.max_pos_rel
+            })
+            .collect();
+        // The reference must sit well below every error it measures.
+        assert!(
+            errs[2] > 100.0 * reference.self_rel_diff,
+            "reference {:e} vs errors {errs:?}",
+            reference.self_rel_diff
+        );
+        for w in errs.windows(2) {
+            let r = w[0] / w[1];
+            assert!((3.0..=5.0).contains(&r), "WH ratio {r} ({errs:?})");
+        }
+    }
+
+    /// At equal step counts WH beats leapfrog by orders of magnitude on this
+    /// near-Keplerian ring (first full run: 2.6e-6 vs 1.2e-1 at 128 steps).
+    #[test]
+    fn wisdom_holman_beats_leapfrog_at_equal_steps() {
+        let s = small();
+        let reference = s.reference();
+        let acc = |m| {
+            let r = s.run(m, 64, true, false);
+            let c = s.run(m, 64, false, false);
+            s.accuracy(&reference, &r, &c)
+        };
+        let wh = acc(Method::WisdomHolman);
+        let lf = acc(Method::Leapfrog);
+        assert!(wh.p99_pos_rel < GATE_P99_POS_REL);
+        assert!(
+            wh.p99_pos_rel * 100.0 < lf.p99_pos_rel,
+            "wh {:e} lf {:e}",
+            wh.p99_pos_rel,
+            lf.p99_pos_rel
+        );
+    }
+
+    /// A tracer placed beside the moon must be flagged by every method.
+    #[test]
+    fn close_encounter_is_flagged() {
+        let mut sc = ring_fixture(1, 1, true);
+        let p = sc.state.massive.pos[0];
+        let pv = sc.state.massive.vel[0];
+        let moon = sc.state.massive.pos[1];
+        let x = moon + Vec3::new(0.0, 0.03, 0.0);
+        let r = x - p;
+        let v = Vec3::new(-r.y, r.x, 0.0) * (1.0 / r.norm()) * (1.0 / r.norm()).sqrt();
+        sc.state.tracers.pos[0] = x;
+        sc.state.tracers.vel[0] = pv + v;
+        let t = sc.period;
+        for m in [Method::Leapfrog, Method::WisdomHolman, Method::Rk4] {
+            let out = run(m, &sc, 64, 1, t, Some(0.0448));
+            assert!(!out.encounters.is_empty(), "{m:?} missed the encounter");
+            assert!(out.encounters[0].min_distance < 0.0448);
+        }
+    }
+}
