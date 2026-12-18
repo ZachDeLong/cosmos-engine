@@ -3,19 +3,21 @@
   "title": "A point-mass moon suffices for encounter validation",
   "date": "2026-12-18",
   "status": "limited",
-  "summary": "Without a moon radius, 30 of 32 tracers at b = 2 r_H pass within 1e-3 r_H over 2000 periods, as do some simultaneous-crossing tracers. Long repeated-encounter ensembles are dominated by passes any physical moon would absorb.",
+  "summary": "Without a moon radius, 30 of 32 tracers at b = 2 r_H pass within 1e-3 r_H over 2000 periods, as do some simultaneous-crossing tracers. Long repeated-encounter ensembles are dominated by passes any physical moon would absorb. EXP-036 confirms it with a radius: at R = 0.5 r_H all 32 b = 2 r_H tracers are absorbed within 12.8 periods, and 47 of 256 simultaneous-crossing tracers are absorbed.",
   "rationale": "Measured in EXP-034 (collisional class V2).",
   "alternatives": "Declare a moon radius and absorb or collide; regularize the moon term.",
   "limits": "Single-encounter fixtures above 1e-3 r_H are unaffected.",
-  "revisit": "When review decides whether the engine models a moon radius.",
+  "revisit": "Decided by ADR-026 (configurable radius, absorbing surface). Revisit if solver validation must cover deep point-mass passes again, for example for regularization (option G).",
   "depends_on": [
     "EXP-034"
   ],
   "evidence": [
     "docs/validation/encounter-reference-v2.md",
-    "research/archive/EXP-034/"
+    "research/archive/EXP-034/",
+    "docs/validation/encounter-reference-v3.md"
   ],
   "commits": [
-    "5bb2e648374da5be601ecb9e504077d74e486d79"
+    "5bb2e648374da5be601ecb9e504077d74e486d79",
+    "e65d2d55ef6febed3e1e65b7ab6631d4a9d3bf8c"
   ]
 }

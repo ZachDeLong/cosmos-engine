@@ -2,20 +2,27 @@
   "id": "EXP-036",
   "title": "Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface",
   "date": "2026-12-18",
-  "status": "planned",
-  "summary": "Pre-registered revision of EXP-034 for the two unqualified families, plus a new absorbing-surface family. W1: a 6-stage Gauss–Legendre collocation (order 12) replaces DP5 as the independent second method. W2: C, F and H initial states are built in moon-relative coordinates. W3: F deflection is measured over a symmetric, tidally negligible window against the exact two-body rotation. W4: fixtures may declare a moon radius, and the reference locates surface crossings between steps. New family H: 48 designed passes at R = 0.05 and 0.5 r_H, the S geometry and the R chaotic ensemble at R = 0.5 r_H. Part S gains absorption criteria S10 and S11.",
+  "status": "mixed",
+  "summary": "The revised reference qualifies C and F, which EXP-034 left open, and the absorbing-surface families HS (47 of 256 absorbed at R = 0.5 r_H) and HR (32 of 32 absorbed within 12.8 periods). G, S, X and the R horseshoes stay qualified, with BS outcomes bitwise identical to EXP-034 (560 of 560). C: Gauss–Legendre order 12 agrees with BS 1e-14 on Δa within 7.6e-11; DP5 still misses the 1e-9 floor on the same two fixtures, so EXP-034's C failure was the second method. F: θ″ matches the exact two-body window rotation within 4.25%. Designed H passes absorb or survive as designed, with hit times within 0.002% of two-body, but H fails R5″ on one absorbed fixture (3.7e-9 against 1e-9; the required R = 0 check passes the point mass at 0.025 r_H inside the surface). U2, U3 and U5 held; U1 (tighter numbers than observed) and U4 (H) did not. The existing endpoint flag misses 7 of 24 designed and 2 of 47 HS absorptions at 16 steps.",
   "rationale": "EXP-034 diagnosed each remaining failure: the second method at its accuracy limit (C, R2′), barycentric construction (C, R5′) and tidal evolution before the deflection sample (F, R4′). ADR-026 adds a physical moon radius, which needs a reference before any solver can be scored on absorption.",
   "alternatives": "DOP853 or Codex's Radau IIA as the second method; dropping the F analytic check (would weaken a criterion); extended-precision arithmetic.",
-  "limits": "Designed after EXP-034's data. The H radius values are representative, not fitted to a specific moon.",
-  "revisit": "If any family fails R″, revise again under a new ID before solver scoring uses it.",
+  "limits": "Designed after EXP-034's data. H is unqualified (R5″), so designed absorbing passes are information only. Runner fixes before (crash) and after (R7″ float parsing) the recorded run are listed as deviations; the reference data were unchanged by the latter. The radius values are representative, not fitted to a specific moon.",
+  "revisit": "Check absorbed H fixtures at the surface crossing rather than through the point-mass interior, under a new ID, if designed absorbing passes are needed for solver gating.",
   "depends_on": [
     "EXP-034",
     "ADR-026"
   ],
   "evidence": [
-    "docs/validation/encounter-reference-v3-protocol.md"
+    "docs/validation/encounter-reference-v3-protocol.md",
+    "docs/validation/encounter-reference-v3.md",
+    "research/archive/EXP-036/"
   ],
-  "commits": [],
+  "commits": [
+    "c9408f825428a5fa0fb833223068efed1bdbb2aa",
+    "590c8d0b9d14da9c94c0cddfc9cff98dcd4407b1",
+    "4d7fe6ba8019cd7b9df9298200709e2b87206345",
+    "e65d2d55ef6febed3e1e65b7ab6631d4a9d3bf8c"
+  ],
   "design": "preregistered",
-  "reproduce": "cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir>, from the committed producer."
+  "reproduce": "From a clean checkout at or after e65d2d5: cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir> (38 s on 16 threads plus GPU)."
 }

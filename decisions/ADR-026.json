@@ -9,13 +9,15 @@
   "limits": "Massless tracers only. Absorption is the whole contact model: no bounce, sticking or mass gain, and the moon's mass and orbit are unaffected. Reversibility is required only of the conservative dynamics between events.",
   "revisit": "When massive or finite-size ring particles are modelled, or when Codex's contacts review proposes material collision physics.",
   "depends_on": [
-    "ASM-012",
     "ADR-025",
+    "ASM-012",
     "EXP-034"
   ],
   "evidence": [
     "docs/encounter-architectures.md",
     "docs/validation/encounter-reference-v3-protocol.md"
   ],
-  "commits": []
+  "commits": [
+    "c9408f825428a5fa0fb833223068efed1bdbb2aa"
+  ]
 }

@@ -39,7 +39,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 - [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
-- [EXP-036](#exp-036) · **planned** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
+- [EXP-036](#exp-036) · **mixed** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
 - [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 
 ### [Architecture decisions](#architecture-decisions), 26 records
@@ -938,23 +938,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-036
 
-**Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface** · 2026-12-18 · planned · [record](../research/experiments/EXP-036.json)
+**Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface** · 2026-12-18 · mixed · [record](../research/experiments/EXP-036.json)
 
-**Result** Pre-registered revision of EXP-034 for the two unqualified families, plus a new absorbing-surface family. W1: a 6-stage Gauss–Legendre collocation (order 12) replaces DP5 as the independent second method. W2: C, F and H initial states are built in moon-relative coordinates. W3: F deflection is measured over a symmetric, tidally negligible window against the exact two-body rotation. W4: fixtures may declare a moon radius, and the reference locates surface crossings between steps. New family H: 48 designed passes at R = 0.05 and 0.5 r_H, the S geometry and the R chaotic ensemble at R = 0.5 r_H. Part S gains absorption criteria S10 and S11.
+**Result** The revised reference qualifies C and F, which EXP-034 left open, and the absorbing-surface families HS (47 of 256 absorbed at R = 0.5 r_H) and HR (32 of 32 absorbed within 12.8 periods). G, S, X and the R horseshoes stay qualified, with BS outcomes bitwise identical to EXP-034 (560 of 560). C: Gauss–Legendre order 12 agrees with BS 1e-14 on Δa within 7.6e-11; DP5 still misses the 1e-9 floor on the same two fixtures, so EXP-034's C failure was the second method. F: θ″ matches the exact two-body window rotation within 4.25%. Designed H passes absorb or survive as designed, with hit times within 0.002% of two-body, but H fails R5″ on one absorbed fixture (3.7e-9 against 1e-9; the required R = 0 check passes the point mass at 0.025 r_H inside the surface). U2, U3 and U5 held; U1 (tighter numbers than observed) and U4 (H) did not. The existing endpoint flag misses 7 of 24 designed and 2 of 47 HS absorptions at 16 steps.
 
 **Why** EXP-034 diagnosed each remaining failure: the second method at its accuracy limit (C, R2′), barycentric construction (C, R5′) and tidal evolution before the deflection sample (F, R4′). ADR-026 adds a physical moon radius, which needs a reference before any solver can be scored on absorption.
 
 **Alternatives** DOP853 or Codex's Radau IIA as the second method; dropping the F analytic check (would weaken a criterion); extended-precision arithmetic.
 
-**Limits** Designed after EXP-034's data. The H radius values are representative, not fitted to a specific moon.
+**Limits** Designed after EXP-034's data. H is unqualified (R5″), so designed absorbing passes are information only. Runner fixes before (crash) and after (R7″ float parsing) the recorded run are listed as deviations; the reference data were unchanged by the latter. The radius values are representative, not fitted to a specific moon.
 
-**Revisit** If any family fails R″, revise again under a new ID before solver scoring uses it.
+**Revisit** Check absorbed H fixtures at the surface crossing rather than through the point-mass interior, under a new ID, if designed absorbing passes are needed for solver gating.
 
-**Design** preregistered. cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir>, from the committed producer.
+**Design** preregistered. From a clean checkout at or after e65d2d5: cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir> (38 s on 16 threads plus GPU).
 
 **Depends on** [EXP-034](#exp-034) · [ADR-026](#adr-026)
 
-**Evidence** [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
+**Evidence** [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md) · [encounter-reference-v3.md](../docs/validation/encounter-reference-v3.md) · [](../research/archive/EXP-036/)
+
+**Git** `c9408f8254` → `590c8d0b9d` → `4d7fe6ba80` → `e65d2d55ef`
 
 ### EXP-038
 
@@ -1470,11 +1472,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** When massive or finite-size ring particles are modelled, or when Codex's contacts review proposes material collision physics.
 
-**Depends on** [ASM-012](#asm-012) · [ADR-025](#adr-025) · [EXP-034](#exp-034)
+**Depends on** [ADR-025](#adr-025) · [ASM-012](#asm-012) · [EXP-034](#exp-034)
 
 **Used by** [EXP-036](#exp-036)
 
 **Evidence** [encounter-architectures.md](../docs/encounter-architectures.md) · [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
+
+**Git** `c9408f8254`
 
 ## Assumptions
 
@@ -1700,7 +1704,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **A point-mass moon suffices for encounter validation** · 2026-12-18 · limited · [record](../research/assumptions/ASM-012.json)
 
-**Assumption** Without a moon radius, 30 of 32 tracers at b = 2 r_H pass within 1e-3 r_H over 2000 periods, as do some simultaneous-crossing tracers. Long repeated-encounter ensembles are dominated by passes any physical moon would absorb.
+**Assumption** Without a moon radius, 30 of 32 tracers at b = 2 r_H pass within 1e-3 r_H over 2000 periods, as do some simultaneous-crossing tracers. Long repeated-encounter ensembles are dominated by passes any physical moon would absorb. EXP-036 confirms it with a radius: at R = 0.5 r_H all 32 b = 2 r_H tracers are absorbed within 12.8 periods, and 47 of 256 simultaneous-crossing tracers are absorbed.
 
 **Why** Measured in EXP-034 (collisional class V2).
 
@@ -1708,12 +1712,12 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Limits** Single-encounter fixtures above 1e-3 r_H are unaffected.
 
-**Revisit** When review decides whether the engine models a moon radius.
+**Revisit** Decided by ADR-026 (configurable radius, absorbing surface). Revisit if solver validation must cover deep point-mass passes again, for example for regularization (option G).
 
 **Depends on** [EXP-034](#exp-034)
 
 **Used by** [ADR-025](#adr-025) · [ADR-026](#adr-026)
 
-**Evidence** [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
+**Evidence** [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/) · [encounter-reference-v3.md](../docs/validation/encounter-reference-v3.md)
 
-**Git** `5bb2e64837`
+**Git** `5bb2e64837` → `e65d2d55ef`
