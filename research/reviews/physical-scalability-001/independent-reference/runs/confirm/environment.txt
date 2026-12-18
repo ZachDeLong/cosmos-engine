@@ -1,0 +1,8 @@
+2026-12-18T11:45:57Z
+fdc31dafd81f21d03c20769906741087225a5dda
+?? research/archive/EXP-033/
+?? research/reviews/gpu-efficiency-001/
+?? research/reviews/independent-001/
+?? research/reviews/physical-scalability-001/independent-reference/runs/confirm/
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+NVIDIA GeForce RTX 5060 Ti, 621.47, 8 %, 25.98 W

@@ -1,0 +1,89 @@
+{
+ "tests": [
+  {
+   "id": "V1",
+   "pass": true,
+   "detail": "e=0.0: |da|/a 3.24e-14, |dlam| 4.18e-09, energy 4.32e-14; e=0.1: |da|/a 1.81e-14, |dlam| 1.73e-09, energy 3.48e-14; e=0.5: |da|/a 4.00e-14, |dlam| 4.30e-09, energy 5.35e-14"
+  },
+  {
+   "id": "V2",
+   "pass": true,
+   "detail": "e=0.0: |da|/a 4.44e-14, |dlam| 4.95e-09, energy 4.63e-14; e=0.1: |da|/a 1.43e-14, |dlam| 1.09e-09, energy 1.87e-14; e=0.5: |da|/a 2.84e-14, |dlam| 3.33e-09, energy 3.11e-14"
+  },
+  {
+   "id": "V3",
+   "pass": true,
+   "detail": "e=0.0: |da|/a 4.70e-13, |dlam| 5.37e-10, energy 4.79e-13; e=0.1: |da|/a 1.21e-11, |dlam| 1.11e-06, energy 1.21e-11; e=0.5: |da|/a 4.03e-11, |dlam| 4.03e-06, energy 4.32e-11"
+  },
+  {
+   "id": "V4",
+   "pass": true,
+   "detail": "observed order 3->4 steps/period 14.75"
+  },
+  {
+   "id": "V-report e=0.9 radau-eps1e-9",
+   "pass": true,
+   "detail": "(reported) |da|/a 1.84e-14, |dlam| 7.65e-11 at 1000.37 orbits"
+  },
+  {
+   "id": "V-report e=0.9 gbs-tol1e-15",
+   "pass": true,
+   "detail": "(reported) |da|/a 4.17e-12, |dlam| 1.17e-09 at 1000.37 orbits"
+  },
+  {
+   "id": "S1",
+   "pass": true,
+   "detail": "18 band/epoch values, worst relative difference 9.00e-14"
+  },
+  {
+   "id": "regular-set",
+   "pass": true,
+   "detail": "(reported) all tracers regular at every epoch: True; R1/R2 statistics over all tracers are therefore the protocol's regular-tracer statistics"
+  },
+  {
+   "id": "R1a",
+   "pass": true,
+   "detail": "worst over epochs: p99 |da|/a 2.60e-12 (<= 1e-11), p99 |de| 3.33e-11 (<= 1e-10), p99 |dlam| 6.52e-09 rad (<= 1e-06), band-mean e rel 1.49e-10 (<= 1e-08)"
+  },
+  {
+   "id": "R1b",
+   "pass": true,
+   "detail": "worst over epochs: p99 |da|/a 1.87e-10 (<= 1e-09), p99 |de| 2.44e-09 (<= 1e-08), p99 |dlam| 9.78e-07 rad (<= 0.001), band-mean e rel 5.55e-08 (<= 1e-06)"
+  },
+  {
+   "id": "R2",
+   "pass": true,
+   "detail": "21 ratios evaluated; t=500.0 da_rel wh16/wh32: 4.002; t=500.0 da_rel wh32/wh64: 4.000; t=500.0 da_rel wh64/wh128: 4.000; t=500.0 dlambda_rad wh16/wh32: below reference resolution; t=500.0 dlambda_rad wh32/wh64: below reference resolution; t=500.0 dlambda_rad wh64/wh128: below reference resolution; t=1000.37 da_rel wh16/wh32: 4.003; t=1000.37 da_rel wh32/wh64: 4.001; t=1000.37 da_rel wh64/wh128: 4.000; t=1000.37 dlambda_rad wh16/wh32: below reference resolution; t=1000.37 dlambda_rad wh32/wh64: below reference resolution; t=1000.37 dlambda_rad wh64/wh128: below reference resolution; t=2000.0 da_rel wh16/wh32: 3.914; t=2000.0 da_rel wh32/wh64: 4.000; t=2000.0 da_rel wh64/wh128: 3.999; t=2000.0 dlambda_rad wh16/wh32: below reference resolution; t=2000.0 dlambda_rad wh32/wh64: below reference resolution; t=2000.0 dlambda_rad wh64/wh128: below reference resolution; t=4000.61 da_rel wh16/wh32: 4.002; t=4000.61 da_rel wh32/wh64: 3.998; t=4000.61 da_rel wh64/wh128: 4.002; t=4000.61 dlambda_rad wh16/wh32: 4.004; t=4000.61 dlambda_rad wh32/wh64: below reference resolution; t=4000.61 dlambda_rad wh64/wh128: below reference resolution; t=8000.0 da_rel wh16/wh32: 4.038; t=8000.0 da_rel wh32/wh64: 4.009; t=8000.0 da_rel wh64/wh128: 4.000; t=8000.0 dlambda_rad wh16/wh32: 3.988; t=8000.0 dlambda_rad wh32/wh64: below reference resolution; t=8000.0 dlambda_rad wh64/wh128: below reference resolution; t=8000.29 da_rel wh16/wh32: 3.995; t=8000.29 da_rel wh32/wh64: 4.017; t=8000.29 da_rel wh64/wh128: 3.999; t=8000.29 dlambda_rad wh16/wh32: 3.985; t=8000.29 dlambda_rad wh32/wh64: below reference resolution; t=8000.29 dlambda_rad wh64/wh128: below reference resolution"
+  },
+  {
+   "id": "R2-alt (R1b bounds)",
+   "pass": true,
+   "detail": "0 ratios evaluated; t=500.0 da_rel wh16/wh32: below reference resolution; t=500.0 da_rel wh32/wh64: below reference resolution; t=500.0 da_rel wh64/wh128: below reference resolution; t=500.0 dlambda_rad wh16/wh32: below reference resolution; t=500.0 dlambda_rad wh32/wh64: below reference resolution; t=500.0 dlambda_rad wh64/wh128: below reference resolution; t=1000.37 da_rel wh16/wh32: below reference resolution; t=1000.37 da_rel wh32/wh64: below reference resolution; t=1000.37 da_rel wh64/wh128: below reference resolution; t=1000.37 dlambda_rad wh16/wh32: below reference resolution; t=1000.37 dlambda_rad wh32/wh64: below reference resolution; t=1000.37 dlambda_rad wh64/wh128: below reference resolution; t=2000.0 da_rel wh16/wh32: below reference resolution; t=2000.0 da_rel wh32/wh64: below reference resolution; t=2000.0 da_rel wh64/wh128: below reference resolution; t=2000.0 dlambda_rad wh16/wh32: below reference resolution; t=2000.0 dlambda_rad wh32/wh64: below reference resolution; t=2000.0 dlambda_rad wh64/wh128: below reference resolution; t=4000.61 da_rel wh16/wh32: below reference resolution; t=4000.61 da_rel wh32/wh64: below reference resolution; t=4000.61 da_rel wh64/wh128: below reference resolution; t=4000.61 dlambda_rad wh16/wh32: below reference resolution; t=4000.61 dlambda_rad wh32/wh64: below reference resolution; t=4000.61 dlambda_rad wh64/wh128: below reference resolution; t=8000.0 da_rel wh16/wh32: below reference resolution; t=8000.0 da_rel wh32/wh64: below reference resolution; t=8000.0 da_rel wh64/wh128: below reference resolution; t=8000.0 dlambda_rad wh16/wh32: below reference resolution; t=8000.0 dlambda_rad wh32/wh64: below reference resolution; t=8000.0 dlambda_rad wh64/wh128: below reference resolution; t=8000.29 da_rel wh16/wh32: below reference resolution; t=8000.29 da_rel wh32/wh64: below reference resolution; t=8000.29 da_rel wh64/wh128: below reference resolution; t=8000.29 dlambda_rad wh16/wh32: below reference resolution; t=8000.29 dlambda_rad wh32/wh64: below reference resolution; t=8000.29 dlambda_rad wh64/wh128: below reference resolution"
+  },
+  {
+   "id": "R5",
+   "pass": false,
+   "detail": "t=500.0 3:2: 5.30e-07 vs 1.79e-04 (0.003 of allowance); t=500.0 4:3: 1.05e-06 vs 2.66e-05 (0.039 of allowance); t=500.0 control: 1.96e-08 vs 4.00e-06 (0.005 of allowance); t=500.0 per-tracer p99 |da|/a 1.51e-06 vs 2e-5; t=1000.37 3:2: 1.42e-06 vs 1.62e-04 (0.009 of allowance); t=1000.37 4:3: 2.40e-06 vs 5.28e-05 (0.046 of allowance); t=1000.37 control: 6.79e-08 vs 4.00e-06 (0.017 of allowance); t=1000.37 per-tracer p99 |da|/a 2.22e-06 vs 2e-5; t=2000.0 3:2: 5.75e-06 vs 1.88e-04 (0.031 of allowance); t=2000.0 4:3: 2.67e-06 vs 9.36e-05 (0.028 of allowance); t=2000.0 control: 1.06e-07 vs 4.00e-06 (0.027 of allowance); t=2000.0 per-tracer p99 |da|/a 4.26e-06 vs 2e-5; t=4000.61 3:2: 1.96e-05 vs 1.32e-04 (0.149 of allowance); t=4000.61 4:3: 1.09e-06 vs 1.51e-04 (0.007 of allowance); t=4000.61 control: 2.56e-09 vs 4.00e-06 (0.001 of allowance); t=4000.61 per-tracer p99 |da|/a 9.01e-06 vs 2e-5; t=8000.0 3:2: 4.47e-06 vs 1.78e-04 (0.025 of allowance); t=8000.0 4:3: 3.76e-06 vs 1.14e-04 (0.033 of allowance); t=8000.0 control: 2.29e-07 vs 4.00e-06 (0.057 of allowance); t=8000.0 per-tracer p99 |da|/a 2.24e-05 vs 2e-5 FAIL; t=8000.29 3:2: 4.56e-06 vs 1.78e-04 (0.026 of allowance); t=8000.29 4:3: 3.94e-06 vs 1.14e-04 (0.034 of allowance); t=8000.29 control: 3.95e-07 vs 4.00e-06 (0.099 of allowance); t=8000.29 per-tracer p99 |da|/a 2.54e-05 vs 2e-5 FAIL"
+  },
+  {
+   "id": "R3 (reported)",
+   "pass": true,
+   "detail": "t=500.0 wh16: band means pass, per-tracer p99 1.51e-06 (pass); t=500.0 wh32: band means pass, per-tracer p99 3.72e-07 (pass); t=500.0 wh64: band means pass, per-tracer p99 9.27e-08 (pass); t=500.0 wh128: band means pass, per-tracer p99 2.32e-08 (pass); t=500.0 GPU band means vs reference: 3:2 pass (rel +0.03%), 4:3 pass (rel +0.12%), control pass (rel -0.05%); baseline GPU-vs-CPU-WH per-tracer p99 2.98e-06; t=1000.37 wh16: band means pass, per-tracer p99 2.22e-06 (pass); t=1000.37 wh32: band means pass, per-tracer p99 5.50e-07 (pass); t=1000.37 wh64: band means pass, per-tracer p99 1.37e-07 (pass); t=1000.37 wh128: band means pass, per-tracer p99 3.42e-08 (pass); t=1000.37 GPU band means vs reference: 3:2 pass (rel -0.68%), 4:3 pass (rel +0.02%), control pass (rel -0.13%); baseline GPU-vs-CPU-WH per-tracer p99 6.48e-06; t=2000.0 wh16: band means pass, per-tracer p99 4.26e-06 (pass); t=2000.0 wh32: band means pass, per-tracer p99 1.08e-06 (pass); t=2000.0 wh64: band means pass, per-tracer p99 2.70e-07 (pass); t=2000.0 wh128: band means pass, per-tracer p99 6.75e-08 (pass); t=2000.0 GPU band means vs reference: 3:2 pass (rel +0.88%), 4:3 pass (rel -0.06%), control pass (rel -0.29%); baseline GPU-vs-CPU-WH per-tracer p99 2.55e-05; t=4000.61 wh16: band means pass, per-tracer p99 9.01e-06 (pass); t=4000.61 wh32: band means pass, per-tracer p99 2.23e-06 (pass); t=4000.61 wh64: band means pass, per-tracer p99 5.55e-07 (pass); t=4000.61 wh128: band means pass, per-tracer p99 1.39e-07 (pass); t=4000.61 GPU band means vs reference: 3:2 FAIL (rel -10.09%), 4:3 pass (rel -0.04%), control pass (rel -0.27%); baseline GPU-vs-CPU-WH per-tracer p99 8.21e-05; t=8000.0 wh16: band means pass, per-tracer p99 2.24e-05 (pass); t=8000.0 wh32: band means pass, per-tracer p99 5.57e-06 (pass); t=8000.0 wh64: band means pass, per-tracer p99 1.39e-06 (pass); t=8000.0 wh128: band means pass, per-tracer p99 3.47e-07 (pass); t=8000.0 GPU band means vs reference: 3:2 FAIL (rel -5.76%), 4:3 pass (rel +1.04%), control pass (rel +1.72%); baseline GPU-vs-CPU-WH per-tracer p99 3.74e-04; t=8000.29 wh16: band means pass, per-tracer p99 2.54e-05 (pass); t=8000.29 wh32: band means pass, per-tracer p99 6.35e-06 (pass); t=8000.29 wh64: band means pass, per-tracer p99 1.59e-06 (pass); t=8000.29 wh128: band means pass, per-tracer p99 3.97e-07 (pass); t=8000.29 GPU band means vs reference: 3:2 FAIL (rel -5.84%), 4:3 pass (rel +1.04%), control pass (rel +2.30%); baseline GPU-vs-CPU-WH per-tracer p99 4.05e-04"
+  },
+  {
+   "id": "R4 (reported)",
+   "pass": true,
+   "detail": "t=500.0 3:2: floating-point (D 4.88e-06, F 4.35e-06, T 5.30e-07, U 1.1e-12); t=500.0 4:3: mixed floating-point and truncation (D 3.15e-06, F 2.10e-06, T 1.05e-06, U 3.5e-12); t=500.0 control: floating-point (D -1.08e-07, F -8.84e-08, T -1.96e-08, U 3.3e-14); t=1000.37 3:2: floating-point (D -1.10e-04, F -1.09e-04, T -1.42e-06, U 1.1e-11); t=1000.37 4:3: integration-truncation (D 1.28e-06, F -1.12e-06, T 2.40e-06, U 1.3e-11); t=1000.37 control: floating-point (D -2.40e-07, F -1.73e-07, T -6.79e-08, U 1.9e-13); t=2000.0 3:2: floating-point (D 1.66e-04, F 1.60e-04, T 5.75e-06, U 2.2e-11); t=2000.0 4:3: floating-point (D -5.98e-06, F -8.65e-06, T 2.67e-06, U 4.5e-11); t=2000.0 control: floating-point (D -4.87e-07, F -3.80e-07, T -1.06e-07, U 4.4e-13); t=4000.61 3:2: floating-point (D -1.33e-03, F -1.31e-03, T -1.96e-05, U 1.4e-10); t=4000.61 4:3: floating-point (D -6.70e-06, F -7.79e-06, T 1.09e-06, U 1.0e-10); t=4000.61 control: floating-point (D -5.07e-07, F -5.05e-07, T -2.56e-09, U 1.3e-12); t=8000.0 3:2: floating-point (D -1.02e-03, F -1.02e-03, T -4.47e-06, U 6.9e-11); t=8000.0 4:3: floating-point (D 1.19e-04, F 1.22e-04, T -3.76e-06, U 3.8e-10); t=8000.0 control: floating-point (D 3.50e-06, F 3.73e-06, T -2.29e-07, U 2.5e-12); t=8000.29 3:2: floating-point (D -1.04e-03, F -1.03e-03, T -4.56e-06, U 6.8e-11); t=8000.29 4:3: floating-point (D 1.19e-04, F 1.23e-04, T -3.94e-06, U 3.9e-10); t=8000.29 control: floating-point (D 4.69e-06, F 5.09e-06, T -3.95e-07, U 9.0e-12)"
+  },
+  {
+   "id": "R6 (reported)",
+   "pass": true,
+   "detail": "t=500.0: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 2.9; max <Y> 2.03; t=1000.37: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 4.2; max <Y> 2.11; t=2000.0: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 14.1; max <Y> 2.30; t=4000.61: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 20.1; max <Y> 2.33; t=8000.0: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 60.5; max <Y> 2.21; t=8000.29: 0/256 A6 tracers pointwise-sensitive -> pointwise-suitable; max amp_a 29.6; max <Y> 2.21; FTLE at 8000.29: median 2.18e-04, max 2.60e-04 per time unit"
+  },
+  {
+   "id": "failure-handling (reported)",
+   "pass": true,
+   "detail": "radau-eps1e-9+tangent: steps 156504248, rejected 0 (0.000%), extra counter 0; radau-eps1e-10: steps 217518954, rejected 0 (0.000%), extra counter 0; gbs-tol1e-15: steps 97380807, rejected 352 (0.000%), extra counter 614149538; non-finite final states: 0"
+  }
+ ]
+}

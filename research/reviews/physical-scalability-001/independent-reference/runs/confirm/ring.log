@@ -1,0 +1,10 @@
+setup 0.1s: 304 tracers, epochs [500.0, 1000.37, 2000.0, 4000.61, 8000.0, 8000.29]
+radau-eps1e-9+tangent: 51.5s wall
+radau-eps1e-10: 47.8s wall
+gbs-tol1e-15: 61.4s wall
+wh16: 0.7s wall
+wh32: 1.3s wall
+wh64: 2.4s wall
+wh128: 5.0s wall
+wrote runs/confirm/ring\compare.json
+wrote runs/confirm/ring\compare.md

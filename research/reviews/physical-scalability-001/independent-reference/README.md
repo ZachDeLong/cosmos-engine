@@ -1,8 +1,8 @@
 # Independent high-accuracy reference for long ring trajectories
 
-[Review index](../README.md) · [Protocol](PROTOCOL.md) · [Pilot](PILOT.md) · [Freeze record](FREEZE.md)
+[Review index](../README.md) · [Results](RESULTS.md) · [Protocol](PROTOCOL.md) · [Pilot](PILOT.md) · [Freeze record](FREEZE.md)
 
-Status: prototype built and checked, pilot run, confirmatory protocol frozen by hash and **not executed**. Everything here is uncommitted, for review. No production code, registry record or existing document was changed, and no GPU work was run.
+Status: confirmatory protocol executed on 18 December 2026; see [RESULTS.md](RESULTS.md). All gates passed except R5, whose per-tracer clause failed at 8,000 periods: CPU WH16's own truncation is about 25% of the A6 per-tracer allowance. The long-horizon GPU disagreement is attributed to f32 representation. Originally: prototype built and checked, pilot run, protocol frozen by hash. Everything here is uncommitted, for review. No production code, registry record or existing document was changed, and no GPU work was run.
 
 ## Why
 
