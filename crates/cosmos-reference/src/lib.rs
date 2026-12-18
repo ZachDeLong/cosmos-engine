@@ -1,0 +1,14 @@
+//! CPU f64 reference physics for Cosmos Engine.
+//!
+//! This crate is the ground truth the GPU paths are measured against, so it
+//! favours clarity and reproducibility over speed: single-threaded, fixed
+//! summation orders, no fused multiply-add.
+
+pub mod diagnostics;
+pub mod experiments;
+pub mod forces;
+pub mod integrate;
+pub mod kepler;
+
+pub use diagnostics::{Diagnostics, diagnostics};
+pub use integrate::{Leapfrog, Rk4};

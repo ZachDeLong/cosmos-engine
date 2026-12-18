@@ -1,0 +1,10 @@
+[package]
+name = "cosmos-core"
+description = "Typed state, units, deterministic scenarios and hashing for Cosmos Engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "cosmos-reference"
+description = "CPU f64 reference physics: direct forces, integrators, diagnostics, analytic Kepler orbits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+cosmos-core.workspace = true
+
+[lints]
+workspace = true
