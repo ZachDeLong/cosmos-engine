@@ -1008,6 +1008,19 @@ pub(crate) fn fallback(
 }
 
 pub(crate) fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
+    let dmin: BTreeMap<String, Option<f64>> = rows
+        .iter()
+        .map(|r| (r.id.clone(), r.runs[dref()].d_min_est))
+        .collect();
+    part_p_with(fixtures, &dmin, gpu)
+}
+
+/// Part P with closest-approach classes from D_ref's minima by fixture id.
+pub(crate) fn part_p_with(
+    fixtures: &[Fixture],
+    dmin: &BTreeMap<String, Option<f64>>,
+    gpu: bool,
+) -> Perf {
     let mut perf = Perf::default();
     // P1: single-thread cost per flagged step (sequential reruns).
     let rh = hill();
@@ -1019,9 +1032,10 @@ pub(crate) fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
                 .iter()
                 .filter(|f| f.reference && f.family.name() == fam)
             {
-                let row = rows.iter().find(|r| r.id == fx.id);
-                let cls = row
-                    .and_then(|r| r.runs[dref()].d_min_est)
+                let cls = dmin
+                    .get(&fx.id)
+                    .copied()
+                    .flatten()
                     .map(|d| {
                         if d < 0.2 * rh {
                             "< 0.2 r_H"
@@ -1286,7 +1300,13 @@ pub(crate) fn run_study(out: PathBuf) -> ExitCode {
     }
     eprintln!("  Part P ({:.0} s)…", started.elapsed().as_secs_f64());
     let gpu = std::env::var("COSMOS_NO_GPU").is_err();
-    let perf = part_p(&all, &rows, gpu);
+    // EXP-040 measures Part P separately under controlled load (perf-sym).
+    let perf = if std::env::var("COSMOS_SKIP_PERF").is_ok() {
+        eprintln!("  Part P skipped (COSMOS_SKIP_PERF)");
+        Perf::default()
+    } else {
+        part_p(&all, &rows, gpu)
+    };
     if study().id == "EXP-039" {
         return finish_c(out, started, criteria, rvs, horse, perf, info_h, rows);
     }

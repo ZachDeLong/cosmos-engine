@@ -71,6 +71,90 @@ pub fn run_sym(out: PathBuf) -> ExitCode {
     run_study(out)
 }
 
+/// Part P alone (EXP-040), for a controlled-load run: P1–P4 for D, DG and
+/// DG-R1, with closest-approach classes from D_ref's minima.
+pub fn perf_sym(out: PathBuf) -> ExitCode {
+    STUDY
+        .set(Study {
+            id: "EXP-040",
+            names: vec!["WH", "D", "DG", "DG-R1", "DG-R2", "DG-F", "D_ref"],
+            schemes: vec![
+                Scheme::Wh,
+                sch_d(),
+                sch_dg(Rule::Trial),
+                sch_dg(R1),
+                sch_dg(R2),
+                sch_dgf(),
+                sch_dref(),
+            ],
+        })
+        .ok()
+        .expect("study set once");
+    let started = Instant::now();
+    let all = enc::fixtures_v3();
+    let set: Vec<Fixture> = all
+        .iter()
+        .filter(|f| f.reference && ["C", "F", "S", "HS"].contains(&f.family.name()))
+        .cloned()
+        .collect();
+    let dmin: BTreeMap<String, Option<f64>> = par_map(set, |fx| {
+        (
+            fx.id.clone(),
+            crate::encounter_proto::run_proto_r(fx, sch_dref(), FLAG, SPP, None).d_min_est,
+        )
+    })
+    .into_iter()
+    .collect();
+    let gpu = std::env::var("COSMOS_NO_GPU").is_err();
+    let perf = crate::encounter_options::part_p_with(&all, &dmin, gpu);
+    #[derive(Serialize)]
+    struct PerfOut<'a> {
+        schema: &'a str,
+        metadata: crate::metadata::Metadata,
+        perf: &'a Perf,
+    }
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(
+        out.join("perf.json"),
+        serde_json::to_string(&PerfOut {
+            schema: "cosmos-bench/exp-040-perf/v1",
+            metadata: metadata::collect(),
+            perf: &perf,
+        })
+        .expect("json")
+            + "\n",
+    )
+    .expect("write");
+    let b = Baseline {
+        schema: String::new(),
+        metadata: metadata::collect(),
+        protocol: "docs/validation/encounter-symmetric-d-protocol.md".into(),
+        hill_radius: hill(),
+        criteria: Vec::new(),
+        reversibility: Vec::new(),
+        horseshoes: Vec::new(),
+        perf,
+        eligible: Vec::new(),
+        decision: "Part P only (see results.md for the decision).".into(),
+        predictions: Vec::new(),
+        info_h: Vec::new(),
+        rows: Vec::new(),
+        deviations: Vec::new(),
+    };
+    let md = results_md(&b, &[], &[]);
+    let part = md.find("## Part P").map(|i| &md[i..]).unwrap_or("");
+    let part = part.split("\n## Deviations").next().unwrap_or(part);
+    let md = format!("# EXP-040 Part P (generated, controlled-load run)\n\n{part}");
+    std::fs::write(out.join("perf.md"), &md).expect("write");
+    print!("{md}");
+    eprintln!(
+        "wrote {} ({:.0} s)",
+        out.display(),
+        started.elapsed().as_secs_f64()
+    );
+    ExitCode::SUCCESS
+}
+
 fn idx(name: &str) -> usize {
     names()
         .iter()
