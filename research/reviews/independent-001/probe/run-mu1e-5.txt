@@ -1,0 +1,61 @@
+probe P1  mu=1e-5  steps/period=2400  grid=129x64 (+margin, 8384 trajectories)  holdouts=4096
+truth convergence (256 holdouts, 2400 vs 4800 steps): max normalized difference 5.617e-7
+model root-find not converged on 0 of 4096 holdouts
+holdouts in lane bands: 415
+
+== 10 moon periods
+R1 control  all   p99   0.01074%  worst   0.03805%  rms/signal   0.7417%
+R1 control  bulk  p99   0.00931%  worst   0.03805%  rms/signal   0.7237%
+R1 control  lanes p99   0.01313%  worst   0.02820%  rms/signal   0.8248%
+T1 model    all   p99   0.05332%  worst   0.06557%  rms/signal   2.8731%
+T1 model    bulk  p99   0.03459%  worst   0.05027%  rms/signal   1.8642%
+T1 model    lanes p99   0.06284%  worst   0.06557%  rms/signal   5.6404%
+T1+ feedbk  all   p99   0.05633%  worst   2.43470%  rms/signal   9.5493%
+T1+ feedbk  bulk  p99   0.03422%  worst   0.05222%  rms/signal   1.8614%
+T1+ feedbk  lanes p99   0.15119%  worst   2.43470%  rms/signal  22.8832%
+T2 residual all   p99   0.00031%  worst   0.00066%  rms/signal   0.0153%
+T2 residual bulk  p99   0.00027%  worst   0.00057%  rms/signal   0.0125%
+T2 residual lanes p99   0.00048%  worst   0.00066%  rms/signal   0.0249%
+
+== 25 moon periods
+R1 control  all   p99   0.30228%  worst   0.49495%  rms/signal   6.2891%
+R1 control  bulk  p99   0.13487%  worst   0.23771%  rms/signal   3.4931%
+R1 control  lanes p99   0.43596%  worst   0.49495%  rms/signal  13.5521%
+T1 model    all   p99   0.67495%  worst   0.83602%  rms/signal  11.0511%
+T1 model    bulk  p99   0.09573%  worst   0.17113%  rms/signal   2.0400%
+T1 model    lanes p99   0.81474%  worst   0.83602%  rms/signal  27.2705%
+T1+ feedbk  all   p99   0.66230%  worst   4.28878%  rms/signal  12.6701%
+T1+ feedbk  bulk  p99   0.09577%  worst   0.17107%  rms/signal   2.0416%
+T1+ feedbk  lanes p99   0.82556%  worst   4.28878%  rms/signal  31.3749%
+T2 residual all   p99   0.01546%  worst   0.04402%  rms/signal   0.3029%
+T2 residual bulk  p99   0.00357%  worst   0.01649%  rms/signal   0.0881%
+T2 residual lanes p99   0.04054%  worst   0.04402%  rms/signal   0.7309%
+
+== 50 moon periods
+R1 control  all   p99   1.46448%  worst   3.97619%  rms/signal  12.9215%
+R1 control  bulk  p99   0.24557%  worst   0.36722%  rms/signal   3.0783%
+R1 control  lanes p99   3.14732%  worst   3.97619%  rms/signal  28.5066%
+T1 model    all   p99   4.50207%  worst   6.62769%  rms/signal  31.0765%
+T1 model    bulk  p99   0.18020%  worst   0.33785%  rms/signal   2.0418%
+T1 model    lanes p99   6.23502%  worst   6.62769%  rms/signal  70.0566%
+T1+ feedbk  all   p99   4.46117%  worst   7.02838%  rms/signal  30.9632%
+T1+ feedbk  bulk  p99   0.17973%  worst   0.33688%  rms/signal   2.0415%
+T1+ feedbk  lanes p99   6.33398%  worst   7.02838%  rms/signal  69.8003%
+T2 residual all   p99   0.79949%  worst   1.85736%  rms/signal   6.3010%
+T2 residual bulk  p99   0.03868%  worst   0.21588%  rms/signal   0.4590%
+T2 residual lanes p99   1.43470%  worst   1.85736%  rms/signal  14.1988%
+
+== 100 moon periods
+R1 control  all   p99   8.19192%  worst  32.90911%  rms/signal  42.0036%
+R1 control  bulk  p99   0.29322%  worst   0.82309%  rms/signal   1.9632%
+R1 control  lanes p99  31.59761%  worst  32.90911%  rms/signal  57.9814%
+T1 model    all   p99  18.96077%  worst  50.61739%  rms/signal  70.8183%
+T1 model    bulk  p99   0.36634%  worst   0.64313%  rms/signal   2.0427%
+T1 model    lanes p99  47.16603%  worst  50.61739%  rms/signal  97.7884%
+T1+ feedbk  all   p99  18.61171%  worst  50.84854%  rms/signal  69.7946%
+T1+ feedbk  bulk  p99   0.36577%  worst   0.64069%  rms/signal   2.0428%
+T1+ feedbk  lanes p99  47.19423%  worst  50.84854%  rms/signal  96.3742%
+T2 residual all   p99   8.53202%  worst  34.43897%  rms/signal  41.7687%
+T2 residual bulk  p99   0.03164%  worst   0.74281%  rms/signal   0.5213%
+T2 residual lanes p99  31.21338%  worst  34.43897%  rms/signal  57.6849%
+

@@ -1,0 +1,11 @@
+[package]
+name = "review001-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone on purpose: not a member of the engine workspace.
+[workspace]
+
+[profile.release]
+opt-level = 3
