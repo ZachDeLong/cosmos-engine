@@ -1166,7 +1166,8 @@ pub fn run(out: PathBuf, gpu: bool) -> ExitCode {
             "Part B covers only the changed families (C, F, H, HS); G, R, S and X baselines stand from EXP-034. The GPU baseline adds H and HS.".into(),
             "GPU θ″ uses two further GPU runs ending exactly at t_c ± τ.".into(),
             "KS p-values use the asymptotic Kolmogorov series, taken as 1 where it has not converged (λ < 0.3); EXP-034's runner summed the series unconditionally.".into(),
-            "The first run of the committed producer (590c8d0) crashed in R5″ scoring before writing any output (an eagerly evaluated unwrap for absorbed H fixtures). Fixed in the next commit; nothing else changed.".into(),
+            "The first run of the committed producer (590c8d0) crashed in R5″ scoring before writing any output (an eagerly evaluated unwrap for absorbed H fixtures). Fixed in 4d7fe6b; nothing else changed.".into(),
+            "R7″ scoring fix after the 4d7fe6b run: serde_json's default float parser can round EXP-034's archived values one ulp off, so R7″ reported differences where there were none (an exact float comparison of both JSON files found all 560 G, R, S and X outcomes identical). cosmos-bench now enables serde_json's float_roundtrip feature. The reference data are unchanged; only R7″ and U3 are rescored.".into(),
         ],
     };
     std::fs::create_dir_all(&out).expect("mkdir");
