@@ -8,6 +8,7 @@
 
 pub mod comparison;
 pub mod diagnostics;
+pub mod encounter;
 pub mod experiments;
 pub mod forces;
 pub mod integrate;

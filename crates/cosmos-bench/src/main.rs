@@ -9,12 +9,14 @@
 //! cargo run --release -p cosmos-bench -- gpu-wh [--out baselines/phase1-gpu-wh.json]
 //! cargo run --release -p cosmos-bench -- lanes  [--out baselines/phase2b-lanes.json]
 //! cargo run --release -p cosmos-bench -- precision probe|lab|screen|time|report --out-dir DIR
+//! cargo run --release -p cosmos-bench -- encounter --out-dir DIR [--no-gpu]
 //! ```
 //!
 //! `run` measures everything and writes JSON plus a Markdown summary on stdout.
 //! `check` recomputes the accuracy results (not timings) and compares them
 //! with a baseline: exact equality for hashes, relative tolerance for floats.
 
+mod encounter;
 mod gpu;
 mod gpu_wh;
 mod integrators;
@@ -82,6 +84,7 @@ fn main() -> ExitCode {
             gpu::run(out)
         }
         Some("precision") => precision::run(&args[1..]),
+        Some("encounter") => encounter::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
         Some("lanes") => {
             let mut out = PathBuf::from("baselines/phase2b-lanes.json");
