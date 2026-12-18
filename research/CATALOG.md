@@ -37,7 +37,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
 - [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
-- [EXP-034](#exp-034) · **planned** · Revised close-encounter reference and qualification
+- [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 
 ### [Architecture decisions](#architecture-decisions), 24 records
 
@@ -868,7 +868,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Validate a solver against analytic formulas only (valid only for distant or fast encounters), against a refined copy of itself (not independent), or by inspecting trajectories.
 
-**Limits** Part B numbers may not be used as validated baselines. Planar, point masses, q = 1e-5.
+**Limits** Part B numbers may not be used as validated baselines. Planar, point masses, q = 1e-5. Erratum (EXP-034): the runner scored S1 on fixtures without a reference event, so P1's 'did not hold' and the Part S information table are wrong in that respect; against EXP-034's qualified reference P1 holds. Part R is unaffected.
 
 **Revisit** EXP-034 revises the reference (moon-relative tracer coordinates), the deflection observable and the qualification rules under a new pre-registration; EXP-033's thresholds and failures stay as recorded.
 
@@ -884,23 +884,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-034
 
-**Revised close-encounter reference and qualification** · 2026-12-18 · planned · [record](../research/experiments/EXP-034.json)
+**Revised close-encounter reference and qualification** · 2026-12-18 · mixed · [record](../research/experiments/EXP-034.json)
 
-**Result** Prediction: with moon-relative tracer coordinates, a near-collision exclusion (d_min < 1e-3 r_H), a control-subtracted deflection observable and a shadow-run sensitivity rule, the reference passes R0′–R6′ (bounds one tenth of the Part S bounds) in every family; the collisional fixtures are a subset of EXP-033's three underflowed chaotic tracers; worst non-collisional Jacobi drift falls ≥100× in G and S; fixtures with a pass below 0.2 r_H (and multi-event S fixtures) are sensitive while horseshoes and |b| ≥ 3 grazers are not.
+**Result** Moon-relative tracer coordinates cut the worst non-collisional Jacobi drift 1.8e5× (G) and 5.5e6× (S). The revised reference qualifies (R0′–R6′) for G, S, X and the R horseshoes; it does not for C (DP5 scatters to 8.6e-9 on symmetry-zero Δa against the 1e-9 floor, KS p = 0.003; construction 1.9e-9 against 1e-9) or F (θ′ is converged but tides act before sampling, so it undershoots the hyperbola by 26–99%). 38 fixtures are collisional, including 30 of 32 R chaotic tracers. Q3 and Q5/P1 held; Q1, Q2, Q4, Q5/P2 and Q5/P3 did not. Baselines in the qualified families: WH split error ~1e-3–1e-4 beyond 2 r_H, tens of percent at 0.2–1 r_H, O(1) with failures below 0.2 r_H; GPU f32 tracks CPU f64 WH.
 
 **Why** EXP-033's reference failed for diagnosed reasons: four flaws in the criteria and one real accuracy limit (barycentric digit loss). Each revision answers one diagnosed failure, and the reference bounds are tied to the solver bounds they serve.
 
 **Alternatives** Loosen EXP-033's bounds (not allowed), use extended precision for the whole reference, or regularise (Levi-Civita) the moon term.
 
-**Limits** Revisions were designed after seeing EXP-033's data, so this qualification is not blind to that run. The fixtures and solver thresholds are unchanged.
+**Limits** The revisions were designed after seeing EXP-033's data. C and F remain unqualified. The R chaotic ensemble is mostly collisional, so S4's distribution test has no reference. Erratum: EXP-033's P1 scoring included fixtures without reference events.
 
-**Revisit** If R′ fails, or when a solver experiment cites EXP-033/034.
+**Revisit** A further revision under a new ID: a higher-order independent second method (Radau IIA or DOP853), moon-relative construction of the C/F initial states, a tidally negligible F deflection measure, and a decision on modelling a moon radius.
 
-**Design** preregistered. Pending: cosmos-bench encounter --revision 2 --out-dir research/archive/EXP-034 after the producer commit.
+**Design** preregistered. From a clean checkout at or after d872519: cargo run --release -p cosmos-bench -- encounter --revision 2 --out-dir <fresh dir> (36 s on 16 threads plus GPU).
 
 **Depends on** [EXP-033](#exp-033)
 
-**Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md)
+**Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md) · [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
+
+**Git** `42ba6c44a9` → `6f6ec74730` → `d8725196c1`
 
 ## Architecture decisions
 

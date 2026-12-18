@@ -2,19 +2,25 @@
   "id": "EXP-034",
   "title": "Revised close-encounter reference and qualification",
   "date": "2026-12-18",
-  "status": "planned",
-  "summary": "Prediction: with moon-relative tracer coordinates, a near-collision exclusion (d_min < 1e-3 r_H), a control-subtracted deflection observable and a shadow-run sensitivity rule, the reference passes R0′–R6′ (bounds one tenth of the Part S bounds) in every family; the collisional fixtures are a subset of EXP-033's three underflowed chaotic tracers; worst non-collisional Jacobi drift falls ≥100× in G and S; fixtures with a pass below 0.2 r_H (and multi-event S fixtures) are sensitive while horseshoes and |b| ≥ 3 grazers are not.",
+  "status": "mixed",
+  "summary": "Moon-relative tracer coordinates cut the worst non-collisional Jacobi drift 1.8e5× (G) and 5.5e6× (S). The revised reference qualifies (R0′–R6′) for G, S, X and the R horseshoes; it does not for C (DP5 scatters to 8.6e-9 on symmetry-zero Δa against the 1e-9 floor, KS p = 0.003; construction 1.9e-9 against 1e-9) or F (θ′ is converged but tides act before sampling, so it undershoots the hyperbola by 26–99%). 38 fixtures are collisional, including 30 of 32 R chaotic tracers. Q3 and Q5/P1 held; Q1, Q2, Q4, Q5/P2 and Q5/P3 did not. Baselines in the qualified families: WH split error ~1e-3–1e-4 beyond 2 r_H, tens of percent at 0.2–1 r_H, O(1) with failures below 0.2 r_H; GPU f32 tracks CPU f64 WH.",
   "rationale": "EXP-033's reference failed for diagnosed reasons: four flaws in the criteria and one real accuracy limit (barycentric digit loss). Each revision answers one diagnosed failure, and the reference bounds are tied to the solver bounds they serve.",
   "alternatives": "Loosen EXP-033's bounds (not allowed), use extended precision for the whole reference, or regularise (Levi-Civita) the moon term.",
-  "limits": "Revisions were designed after seeing EXP-033's data, so this qualification is not blind to that run. The fixtures and solver thresholds are unchanged.",
-  "revisit": "If R′ fails, or when a solver experiment cites EXP-033/034.",
+  "limits": "The revisions were designed after seeing EXP-033's data. C and F remain unqualified. The R chaotic ensemble is mostly collisional, so S4's distribution test has no reference. Erratum: EXP-033's P1 scoring included fixtures without reference events.",
+  "revisit": "A further revision under a new ID: a higher-order independent second method (Radau IIA or DOP853), moon-relative construction of the C/F initial states, a tidally negligible F deflection measure, and a decision on modelling a moon radius.",
   "depends_on": [
     "EXP-033"
   ],
   "evidence": [
-    "docs/validation/encounter-reference-v2-protocol.md"
+    "docs/validation/encounter-reference-v2-protocol.md",
+    "docs/validation/encounter-reference-v2.md",
+    "research/archive/EXP-034/"
   ],
-  "commits": [],
+  "commits": [
+    "42ba6c44a9875fb042a2c9aebfcd89dc6bb433dd",
+    "6f6ec747309ffb0e28dcfdad03e8124182cb95d6",
+    "d8725196c1b34e86a4165ea4b73976700628cf27"
+  ],
   "design": "preregistered",
-  "reproduce": "Pending: cosmos-bench encounter --revision 2 --out-dir research/archive/EXP-034 after the producer commit."
+  "reproduce": "From a clean checkout at or after d872519: cargo run --release -p cosmos-bench -- encounter --revision 2 --out-dir <fresh dir> (36 s on 16 threads plus GPU)."
 }
