@@ -214,6 +214,12 @@ pub const RING_R_MAX: f64 = 0.85;
 ///
 /// `period` is the unperturbed orbital period at the inner ring edge.
 pub fn ring_fixture(n_tracers: usize, seed: u64, with_moon: bool) -> Scenario {
+    ring_fixture_moon(n_tracers, seed, with_moon, RING_MOON_A)
+}
+
+/// [`ring_fixture`] with the moon on a circular orbit of radius `moon_a`.
+/// Tracers are identical for every `moon_a` (and with the moon off).
+pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
     let mut rng = Rng::new(seed);
     let mp = RING_PLANET_MASS;
     let mm = RING_MOON_MASS;
@@ -221,16 +227,16 @@ pub fn ring_fixture(n_tracers: usize, seed: u64, with_moon: bool) -> Scenario {
     let (planet_pos, planet_vel) = if with_moon {
         let total = mp + mm;
         // Relative circular speed about the common centre.
-        let v_rel = (total / RING_MOON_A).sqrt();
+        let v_rel = (total / moon_a).sqrt();
         let fp = mm / total;
         let fm = mp / total;
-        let pp = Vec3::new(-fp * RING_MOON_A, 0.0, 0.0);
+        let pp = Vec3::new(-fp * moon_a, 0.0, 0.0);
         let pv = Vec3::new(0.0, -fp * v_rel, 0.0);
         massive.push(BodyId(0), mp, pp, pv);
         massive.push(
             BodyId(1),
             mm,
-            Vec3::new(fm * RING_MOON_A, 0.0, 0.0),
+            Vec3::new(fm * moon_a, 0.0, 0.0),
             Vec3::new(0.0, fm * v_rel, 0.0),
         );
         (pp, pv)

@@ -7,6 +7,7 @@
 //! cargo run --release -p cosmos-bench -- gpu   [--out baselines/phase0b.json]
 //! cargo run --release -p cosmos-bench -- integrators [--out baselines/phase1-integrators.json]
 //! cargo run --release -p cosmos-bench -- gpu-wh [--out baselines/phase1-gpu-wh.json]
+//! cargo run --release -p cosmos-bench -- lanes  [--out baselines/phase2b-lanes.json]
 //! ```
 //!
 //! `run` measures everything and writes JSON plus a Markdown summary on stdout.
@@ -16,8 +17,10 @@
 mod gpu;
 mod gpu_wh;
 mod integrators;
+mod lanes;
 mod metadata;
 mod report;
+mod svg;
 
 use cosmos_core::Softening;
 use cosmos_core::scenario;
@@ -75,6 +78,17 @@ fn main() -> ExitCode {
                 }
             };
             gpu::run(out)
+        }
+        Some("lanes") => {
+            let out = match args.get(1).map(String::as_str) {
+                Some("--out") => PathBuf::from(args.get(2).expect("--out needs a path")),
+                None => PathBuf::from("baselines/phase2b-lanes.json"),
+                Some(other) => {
+                    eprintln!("unknown argument {other}");
+                    return ExitCode::from(2);
+                }
+            };
+            lanes::run(out)
         }
         Some("gpu-wh") => {
             let out = match args.get(1).map(String::as_str) {

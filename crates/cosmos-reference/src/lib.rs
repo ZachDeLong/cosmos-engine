@@ -12,6 +12,7 @@ pub mod experiments;
 pub mod forces;
 pub mod integrate;
 pub mod kepler;
+pub mod lanes;
 pub mod wh;
 
 pub use diagnostics::{Diagnostics, diagnostics};
