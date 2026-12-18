@@ -486,8 +486,9 @@ pub fn run(args: &[String]) -> ExitCode {
     match args.first().map(|s| s.as_str()) {
         Some("pilot") => pilot(out),
         Some("run") => crate::encounter_options::run(out),
+        Some("posthoc") => crate::encounter_options::posthoc(out),
         other => {
-            eprintln!("usage: encounter-proto pilot|run --out-dir DIR (got {other:?})");
+            eprintln!("usage: encounter-proto pilot|run|posthoc --out-dir DIR (got {other:?})");
             ExitCode::FAILURE
         }
     }

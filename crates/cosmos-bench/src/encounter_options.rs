@@ -1489,3 +1489,58 @@ fn results_md(b: &Baseline, bd: &[String], be: &[String]) -> String {
     }
     md
 }
+
+/// Post-hoc (after EXP-037's confirmatory run): per-fixture round-trip
+/// errors for D and E on the RV1 population, separating fixtures whose
+/// trigger decided differently backwards.
+pub fn posthoc(out: PathBuf) -> ExitCode {
+    let refs = load_refs();
+    let all = enc::fixtures_v3();
+    let set: Vec<Fixture> = all
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.family,
+                Family::G | Family::C | Family::F | Family::S | Family::X
+            ) && f.reference
+        })
+        .filter(|f| {
+            let r = &refs[&f.id];
+            !r.sensitive && !r.collisional && r.hit.is_none()
+        })
+        .cloned()
+        .collect();
+    let mut md = String::from(
+        "# EXP-037 post-hoc: round-trip reversibility by trigger symmetry (generated)\n\nPost-hoc analysis, after the confirmatory run. Same population and settings as RV1.\n\n| Scheme | Fixtures | With a mismatched decision | Max error, mismatched | Median, matched | Max, matched | Worst matched |\n|---|---:|---:|---:|---:|---:|---|\n",
+    );
+    for (name, s) in [("D", sch_d()), ("E", sch_e())] {
+        let res = par_map(set.clone(), |fx| round_trip_rv(fx, s, FLAG, SPP));
+        let (mut matched, mut mism) = (Vec::new(), Vec::new());
+        let mut worst = (0.0f64, String::new());
+        for (fx, r) in set.iter().zip(&res) {
+            let Some((e, _, m, _)) = r else { continue };
+            if *m > 0 {
+                mism.push(*e);
+            } else {
+                matched.push(*e);
+                if *e > worst.0 {
+                    worst = (*e, fx.id.clone());
+                }
+            }
+        }
+        let _ = writeln!(
+            md,
+            "| {name} | {} | {} | {} | {} | {} | {} |",
+            matched.len() + mism.len(),
+            mism.len(),
+            sci(mism.iter().cloned().fold(0.0, f64::max)),
+            sci(median(matched.clone())),
+            sci(matched.iter().cloned().fold(0.0, f64::max)),
+            worst.1
+        );
+    }
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(out.join("posthoc-reversibility.md"), &md).expect("write");
+    print!("{md}");
+    ExitCode::SUCCESS
+}
