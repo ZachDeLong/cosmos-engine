@@ -39,7 +39,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 
-### [Architecture decisions](#architecture-decisions), 24 records
+### [Architecture decisions](#architecture-decisions), 25 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -65,8 +65,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-022](#adr-022) · **accepted** · Qualify each hardware path separately
 - [ADR-023](#adr-023) · **accepted** · Preserve evidence and allow future architectural challenges
 - [ADR-024](#adr-024) · **accepted** · Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in
+- [ADR-025](#adr-025) · **deferred** · Defer encounter solver selection to architectural review
 
-### [Assumptions](#assumptions), 11 records
+### [Assumptions](#assumptions), 12 records
 
 - [ASM-001](#asm-001) · **supported** · The reference resolves the tested observables
 - [ASM-002](#asm-002) · **limited** · Tracers have no backreaction
@@ -79,6 +80,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ASM-009](#asm-009) · **limited** · Probe errors predict unresolved detail
 - [ASM-010](#asm-010) · **open** · The interactive result generalizes to sustained play
 - [ASM-011](#asm-011) · **refuted** · GPU f32 arithmetic behaves as written
+- [ASM-012](#asm-012) · **limited** · A point-mass moon suffices for encounter validation
 
 ## Experiments
 
@@ -900,6 +902,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-033](#exp-033)
 
+**Used by** [ADR-025](#adr-025) · [ASM-012](#asm-012)
+
 **Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md) · [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
 
 **Git** `42ba6c44a9` → `6f6ec74730` → `d8725196c1`
@@ -1180,7 +1184,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ASM-004](#asm-004) · [EXP-029](#exp-029)
 
-**Used by** [ADR-015](#adr-015)
+**Used by** [ADR-015](#adr-015) · [ADR-025](#adr-025)
 
 **Git** `1754b4c291`
 
@@ -1199,6 +1203,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** Profile a bottleneck and test reversibility and secular drift across switches.
 
 **Depends on** [ADR-014](#adr-014)
+
+**Used by** [ADR-025](#adr-025)
 
 **Git** `1754b4c291`
 
@@ -1361,6 +1367,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-009](#adr-009) · [ADR-013](#adr-013) · [EXP-032](#exp-032) · [ASM-011](#asm-011)
 
 **Git** `9b3eb9d0a2`
+
+### ADR-025
+
+**Defer encounter solver selection to architectural review** · 2026-12-18 · deferred · [record](../decisions/ADR-025.json)
+
+**Decision** Eight options are documented with tradeoffs against the EXP-034 evidence: global refinement, rungs, hybrid changeover, reversible switching with step rejection, moon-centric drift, a GPU adaptive queue, regularization and a physical moon radius. None is selected; moon dragging stays disabled.
+
+**Why** EXP-034 shows the WH split, not the arithmetic, fails below about 1 r_H; refinement fixes 0.2–2 r_H only; the existing flag catches every qualified event but not run failures; moon-relative coordinates remove the precision problem near the moon. The choice involves model (moon radius), latency and reversibility decisions that belong to review.
+
+**Alternatives** Adopt the review's TRACE recommendation directly; adopt moon-centric drift for GPU fit; refine globally.
+
+**Limits** Families C and F are not yet qualified, so deep designed passes and fast-flyby deflection cannot yet score a solver.
+
+**Revisit** After review answers the four questions in docs/encounter-architectures.md, or when CPU prototypes are scored against EXP-034's qualified families.
+
+**Depends on** [ADR-014](#adr-014) · [ADR-015](#adr-015) · [EXP-034](#exp-034) · [ASM-012](#asm-012)
+
+**Git** `5bb2e64837`
 
 ## Assumptions
 
@@ -1581,3 +1605,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [fp32-precision.md](../docs/validation/fp32-precision.md) · [](../research/archive/EXP-032/)
 
 **Git** `9bea721a9c`
+
+### ASM-012
+
+**A point-mass moon suffices for encounter validation** · 2026-12-18 · limited · [record](../research/assumptions/ASM-012.json)
+
+**Assumption** Without a moon radius, 30 of 32 tracers at b = 2 r_H pass within 1e-3 r_H over 2000 periods, as do some simultaneous-crossing tracers. Long repeated-encounter ensembles are dominated by passes any physical moon would absorb.
+
+**Why** Measured in EXP-034 (collisional class V2).
+
+**Alternatives** Declare a moon radius and absorb or collide; regularize the moon term.
+
+**Limits** Single-encounter fixtures above 1e-3 r_H are unaffected.
+
+**Revisit** When review decides whether the engine models a moon radius.
+
+**Depends on** [EXP-034](#exp-034)
+
+**Used by** [ADR-025](#adr-025)
+
+**Evidence** [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
+
+**Git** `5bb2e64837`
