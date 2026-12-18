@@ -1,0 +1,494 @@
+{
+  "kepler": [
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 3.1720657846433045e-16,
+          "de": 5.050861134774185e-16,
+          "dlambda_rad": 1.021405182655144e-14,
+          "dtheta_rad": 9.325873406851315e-15,
+          "max_rel_energy_error_so_far": 7.771561172376097e-16,
+          "orbits": 10.37,
+          "position_error_over_a": 9.032384216360209e-15
+        },
+        {
+          "da_over_a": 1.5860328923216522e-16,
+          "de": 1.138583839651153e-15,
+          "dlambda_rad": 1.8474111129762605e-13,
+          "dtheta_rad": 1.8252066524837574e-13,
+          "max_rel_energy_error_so_far": 1.3988810110276974e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 1.82556795327561e-13
+        },
+        {
+          "da_over_a": 1.1102230246251565e-14,
+          "de": 4.8459350098052264e-15,
+          "dlambda_rad": 3.963895878200674e-11,
+          "dtheta_rad": 3.962874473018019e-11,
+          "max_rel_energy_error_so_far": 1.3056222769591843e-14,
+          "orbits": 1000.37,
+          "position_error_over_a": 3.9628543971916904e-11
+        }
+      ],
+      "e": 0.0,
+      "extra_counter": 0,
+      "force_evals": 791752,
+      "method": "radau-eps1e-9",
+      "rejected": 0,
+      "steps": 35906,
+      "steps_per_orbit": 35.906,
+      "wall_seconds": 0.0899698
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 3.1720657846433045e-16,
+          "de": 9.168395089226051e-16,
+          "dlambda_rad": 3.863576125695545e-14,
+          "dtheta_rad": 3.9968028886505635e-14,
+          "max_rel_energy_error_so_far": 9.325873406851315e-16,
+          "orbits": 10.37,
+          "position_error_over_a": 3.972371282339525e-14
+        },
+        {
+          "da_over_a": 4.758098676964956e-16,
+          "de": 2.024958450174512e-15,
+          "dlambda_rad": 1.4432899320127035e-13,
+          "dtheta_rad": 1.438849039914203e-13,
+          "max_rel_energy_error_so_far": 1.5543122344752194e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 1.4401405735684226e-13
+        },
+        {
+          "da_over_a": 1.5860328923216523e-15,
+          "de": 7.019871166976642e-15,
+          "dlambda_rad": 8.908429549592256e-13,
+          "dtheta_rad": 8.770761894538737e-13,
+          "max_rel_energy_error_so_far": 2.7977620220553948e-15,
+          "orbits": 1000.37,
+          "position_error_over_a": 8.772326564278943e-13
+        }
+      ],
+      "e": 0.0,
+      "extra_counter": 0,
+      "force_evals": 962017,
+      "method": "radau-eps1e-10",
+      "rejected": 0,
+      "steps": 49889,
+      "steps_per_orbit": 49.889,
+      "wall_seconds": 0.1027782
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 6.66133814775094e-15,
+          "de": 5.7249935047751085e-15,
+          "dlambda_rad": 3.6992631180510216e-13,
+          "dtheta_rad": 3.597122599785507e-13,
+          "max_rel_energy_error_so_far": 7.616129948928575e-15,
+          "orbits": 10.37,
+          "position_error_over_a": 3.5992300495259444e-13
+        },
+        {
+          "da_over_a": 1.4908709187823533e-14,
+          "de": 3.052092837797218e-14,
+          "dlambda_rad": 3.3097968810125167e-12,
+          "dtheta_rad": 3.249400748472908e-12,
+          "max_rel_energy_error_so_far": 2.5490720645393597e-14,
+          "orbits": 100.37,
+          "position_error_over_a": 3.249749250789106e-12
+        },
+        {
+          "da_over_a": 2.0459824310949316e-14,
+          "de": 1.1421423715377559e-13,
+          "dlambda_rad": 2.0864243666096627e-10,
+          "dtheta_rad": 2.0872681361083778e-10,
+          "max_rel_energy_error_so_far": 7.320810624378283e-14,
+          "orbits": 1000.37,
+          "position_error_over_a": 2.0872671307281875e-10
+        }
+      ],
+      "e": 0.0,
+      "extra_counter": 189468,
+      "force_evals": 1515744,
+      "method": "gbs-tol1e-15",
+      "rejected": 0,
+      "steps": 31578,
+      "steps_per_orbit": 31.578,
+      "wall_seconds": 0.1663373
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 6.344131569286609e-16,
+          "de": 7.216449660063518e-16,
+          "dlambda_rad": 6.217248937900877e-14,
+          "dtheta_rad": 5.1958437552457326e-14,
+          "max_rel_energy_error_so_far": 1.0880185641326539e-15,
+          "orbits": 10.37,
+          "position_error_over_a": 5.603277106997564e-14
+        },
+        {
+          "da_over_a": 9.516197353929913e-16,
+          "de": 2.498001805406602e-16,
+          "dlambda_rad": 7.549516567451064e-15,
+          "dtheta_rad": 6.661338147750939e-15,
+          "max_rel_energy_error_so_far": 2.33146835171283e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 7.351138412378133e-15
+        },
+        {
+          "da_over_a": 1.2688263138573218e-15,
+          "de": 3.3029134982598407e-15,
+          "dlambda_rad": 7.348344155388986e-12,
+          "dtheta_rad": 6.3375971137702436e-12,
+          "max_rel_energy_error_so_far": 5.595524044110791e-15,
+          "orbits": 1000.37,
+          "position_error_over_a": 6.817505050755545e-12
+        }
+      ],
+      "e": 0.1,
+      "extra_counter": 0,
+      "force_evals": 1334469,
+      "method": "radau-eps1e-9",
+      "rejected": 0,
+      "steps": 60609,
+      "steps_per_orbit": 60.609,
+      "wall_seconds": 0.1215905
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 4.758098676964956e-16,
+          "de": 2.7755575615628914e-16,
+          "dlambda_rad": 6.439293542825908e-14,
+          "dtheta_rad": 5.46229728115577e-14,
+          "max_rel_energy_error_so_far": 7.7715611723761e-16,
+          "orbits": 10.37,
+          "position_error_over_a": 5.899344165205715e-14
+        },
+        {
+          "da_over_a": 2.220446049250313e-15,
+          "de": 1.5543122344752192e-15,
+          "dlambda_rad": 1.5707435352396715e-12,
+          "dtheta_rad": 1.3571366253017914e-12,
+          "max_rel_energy_error_so_far": 2.7977620220553956e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 1.4598210762300773e-12
+        },
+        {
+          "da_over_a": 2.061842760018148e-15,
+          "de": 1.27675647831893e-15,
+          "dlambda_rad": 2.027533696491446e-11,
+          "dtheta_rad": 1.751754297174557e-11,
+          "max_rel_energy_error_so_far": 4.041211809635571e-15,
+          "orbits": 1000.37,
+          "position_error_over_a": 1.884456594130214e-11
+        }
+      ],
+      "e": 0.1,
+      "extra_counter": 0,
+      "force_evals": 1626585,
+      "method": "radau-eps1e-10",
+      "rejected": 0,
+      "steps": 84240,
+      "steps_per_orbit": 84.24,
+      "wall_seconds": 0.1565857
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 1.4115692741662706e-14,
+          "de": 1.4099832412739488e-14,
+          "dlambda_rad": 8.486544800234697e-13,
+          "dtheta_rad": 6.790124018607457e-13,
+          "max_rel_energy_error_so_far": 1.896260926059768e-14,
+          "orbits": 10.37,
+          "position_error_over_a": 7.30088191173492e-13
+        },
+        {
+          "da_over_a": 4.7263780191185236e-14,
+          "de": 4.393707619954057e-14,
+          "dlambda_rad": 3.3930636078594034e-11,
+          "dtheta_rad": 2.901145990108489e-11,
+          "max_rel_energy_error_so_far": 8.066880496926391e-14,
+          "orbits": 100.37,
+          "position_error_over_a": 3.121295524682752e-11
+        },
+        {
+          "da_over_a": 6.856420193506503e-13,
+          "de": 6.065842272917621e-13,
+          "dlambda_rad": 2.4696169553806158e-9,
+          "dtheta_rad": 2.1352657419981824e-9,
+          "max_rel_energy_error_so_far": 6.852962641801245e-13,
+          "orbits": 1000.37,
+          "position_error_over_a": 2.296972320794265e-9
+        }
+      ],
+      "e": 0.1,
+      "extra_counter": 120887,
+      "force_evals": 1087965,
+      "method": "gbs-tol1e-15",
+      "rejected": 0,
+      "steps": 17270,
+      "steps_per_orbit": 17.27,
+      "wall_seconds": 0.1138736
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 1.5860328923216522e-16,
+          "de": 2.220446049250313e-16,
+          "dlambda_rad": 4.440892098500626e-15,
+          "dtheta_rad": 1.3322676295501878e-15,
+          "max_rel_energy_error_so_far": 1.243449787580175e-15,
+          "orbits": 10.37,
+          "position_error_over_a": 2.4429540613846746e-15
+        },
+        {
+          "da_over_a": 1.9032394707859826e-15,
+          "de": 1.2212453270876722e-15,
+          "dlambda_rad": 8.961720254774264e-13,
+          "dtheta_rad": 3.801403636316536e-13,
+          "max_rel_energy_error_so_far": 3.108624468950438e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 5.650827366904446e-13
+        },
+        {
+          "da_over_a": 3.1720657846433046e-15,
+          "de": 7.771561172376096e-16,
+          "dlambda_rad": 2.6428637056596926e-11,
+          "dtheta_rad": 1.1269651878365039e-11,
+          "max_rel_energy_error_so_far": 8.704148513061226e-15,
+          "orbits": 1000.37,
+          "position_error_over_a": 1.678497710690989e-11
+        }
+      ],
+      "e": 0.5,
+      "extra_counter": 0,
+      "force_evals": 2633474,
+      "method": "radau-eps1e-9",
+      "rejected": 1,
+      "steps": 119865,
+      "steps_per_orbit": 119.865,
+      "wall_seconds": 0.2912104
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 1.5860328923216522e-16,
+          "de": 0.0,
+          "dlambda_rad": 2.4424906541753444e-14,
+          "dtheta_rad": 1.0658141036401503e-14,
+          "max_rel_energy_error_so_far": 1.8651746813702627e-15,
+          "orbits": 10.37,
+          "position_error_over_a": 1.5572226313046068e-14
+        },
+        {
+          "da_over_a": 3.1720657846433045e-16,
+          "de": 2.220446049250313e-16,
+          "dlambda_rad": 2.7133850721838826e-13,
+          "dtheta_rad": 1.1590728377086634e-13,
+          "max_rel_energy_error_so_far": 2.48689957516035e-15,
+          "orbits": 100.37,
+          "position_error_over_a": 1.7285000937262044e-13
+        },
+        {
+          "da_over_a": 3.33066907387547e-15,
+          "de": 5.551115123125783e-16,
+          "dlambda_rad": 8.149925179168349e-12,
+          "dtheta_rad": 3.4736657994471898e-12,
+          "max_rel_energy_error_so_far": 4.352074256530613e-15,
+          "orbits": 1000.37,
+          "position_error_over_a": 5.172971681706473e-12
+        }
+      ],
+      "e": 0.5,
+      "extra_counter": 0,
+      "force_evals": 2844009,
+      "method": "radau-eps1e-10",
+      "rejected": 1,
+      "steps": 166628,
+      "steps_per_orbit": 166.628,
+      "wall_seconds": 0.2965091
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 4.3203535986841807e-13,
+          "de": 2.1471713296250527e-13,
+          "dlambda_rad": 2.546407529280259e-11,
+          "dtheta_rad": 1.0870415678709833e-11,
+          "max_rel_energy_error_so_far": 4.488853733164432e-13,
+          "orbits": 10.37,
+          "position_error_over_a": 1.595968172306678e-11
+        },
+        {
+          "da_over_a": 3.378250060645119e-14,
+          "de": 2.2648549702353193e-13,
+          "dlambda_rad": 2.765832007867175e-10,
+          "dtheta_rad": 1.1718892523049362e-10,
+          "max_rel_energy_error_so_far": 6.950884312573179e-13,
+          "orbits": 100.37,
+          "position_error_over_a": 1.746245856837611e-10
+        },
+        {
+          "da_over_a": 3.166990479387875e-12,
+          "de": 1.6392442958590436e-12,
+          "dlambda_rad": 9.501031961178796e-9,
+          "dtheta_rad": 4.048338109186034e-9,
+          "max_rel_energy_error_so_far": 3.990230368344782e-12,
+          "orbits": 1000.37,
+          "position_error_over_a": 6.028702338212308e-9
+        }
+      ],
+      "e": 0.5,
+      "extra_counter": 152939,
+      "force_evals": 1590159,
+      "method": "gbs-tol1e-15",
+      "rejected": 2467,
+      "steps": 16127,
+      "steps_per_orbit": 16.127,
+      "wall_seconds": 0.162987
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 4.2822888092684615e-15,
+          "de": 3.3306690738754696e-16,
+          "dlambda_rad": 2.495781359357352e-13,
+          "dtheta_rad": 3.241851231905457e-14,
+          "max_rel_energy_error_so_far": 7.460698725481079e-15,
+          "orbits": 10.37,
+          "position_error_over_a": 7.38228141843823e-14
+        },
+        {
+          "da_over_a": 1.1102230246251565e-14,
+          "de": 1.1102230246251565e-15,
+          "dlambda_rad": 4.666489417104458e-12,
+          "dtheta_rad": 6.16839912481737e-13,
+          "max_rel_energy_error_so_far": 2.2382096176443234e-14,
+          "orbits": 100.37,
+          "position_error_over_a": 1.4719601569187572e-12
+        },
+        {
+          "da_over_a": 1.8397981550931166e-14,
+          "de": 2.6645352591003757e-15,
+          "dlambda_rad": 7.651967948163474e-11,
+          "dtheta_rad": 1.0117684468013977e-11,
+          "max_rel_energy_error_so_far": 3.979039320256575e-14,
+          "orbits": 1000.37,
+          "position_error_over_a": 2.4358992408452552e-11
+        }
+      ],
+      "e": 0.9,
+      "extra_counter": 1,
+      "force_evals": 5020799,
+      "method": "radau-eps1e-9",
+      "rejected": 1,
+      "steps": 236117,
+      "steps_per_orbit": 236.117,
+      "wall_seconds": 0.4674656
+    },
+    {
+      "a": 0.7,
+      "checkpoints": [
+        {
+          "da_over_a": 2.2061717532194184e-13,
+          "de": 2.5424107263916085e-14,
+          "dlambda_rad": 2.8284929953770188e-11,
+          "dtheta_rad": 4.004352405218015e-12,
+          "max_rel_energy_error_so_far": 1.2484235867305004e-12,
+          "orbits": 10.37,
+          "position_error_over_a": 9.076749963879784e-12
+        },
+        {
+          "da_over_a": 4.983632554253096e-12,
+          "de": 4.21995771660022e-13,
+          "dlambda_rad": 1.5860202040585136e-10,
+          "dtheta_rad": 2.205391425036396e-11,
+          "max_rel_energy_error_so_far": 5.105604827804218e-12,
+          "orbits": 100.37,
+          "position_error_over_a": 5.839067215753483e-11
+        },
+        {
+          "da_over_a": 4.1719009199628745e-12,
+          "de": 1.963984530561902e-13,
+          "dlambda_rad": 1.1734493376991395e-9,
+          "dtheta_rad": 1.486539780160001e-10,
+          "max_rel_energy_error_so_far": 1.127062887462675e-11,
+          "orbits": 1000.37,
+          "position_error_over_a": 3.71469229583286e-10
+        }
+      ],
+      "e": 0.9,
+      "extra_counter": 323759,
+      "force_evals": 3167921,
+      "method": "gbs-tol1e-15",
+      "rejected": 5901,
+      "steps": 37623,
+      "steps_per_orbit": 37.623,
+      "wall_seconds": 0.2959232
+    }
+  ],
+  "metadata": {
+    "arch": "x86_64",
+    "args": [
+      "verify",
+      "--orbits",
+      "1000",
+      "--threads",
+      "16",
+      "--refs",
+      "radau:1e-9,radau:1e-10,gbs:1e-15",
+      "--out",
+      "runs/pilot-verify-1000"
+    ],
+    "available_parallelism": 16,
+    "os": "windows",
+    "profile": "release",
+    "reference_dir_status": "?? research/reviews/physical-scalability-001/independent-reference/",
+    "repo_head": "56f28dd43f427ff9d6b07615a49945ae0ccb279a",
+    "threads": 16,
+    "tool": "independent-reference",
+    "version": "0.1.0"
+  },
+  "oscillator_fixed_step_order": [
+    {
+      "error": 3.1739325896524175e-12,
+      "observed_order": null,
+      "steps_per_period": 3.0
+    },
+    {
+      "error": 4.555352667311135e-14,
+      "observed_order": 14.751835529657187,
+      "steps_per_period": 4.0
+    },
+    {
+      "error": 2.0911670174683467e-15,
+      "observed_order": 13.807998192537086,
+      "steps_per_period": 5.0
+    },
+    {
+      "error": 7.559581229639397e-15,
+      "observed_order": -7.048500060259585,
+      "steps_per_period": 6.0
+    },
+    {
+      "error": 3.0235897894432767e-15,
+      "observed_order": 3.185360111132087,
+      "steps_per_period": 8.0
+    }
+  ],
+  "wall_seconds": 0.5658817
+}

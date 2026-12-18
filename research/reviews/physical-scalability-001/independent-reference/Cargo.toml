@@ -1,0 +1,26 @@
+[package]
+name = "independent-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Standalone CPU f64 reference for long-duration ring trajectories: Gauss-Radau (IAS15-type) and Gragg-Bulirsch-Stoer, independent of the Wisdom-Holman formulation."
+
+# Own workspace root, so the main workspace is neither changed nor required.
+[workspace]
+
+[dependencies]
+# Shared problem definition only: the seeded ring fixture, the protocol's
+# subset rule, moon period and the existing CPU f64 Wisdom-Holman integrator
+# used as the comparison target. The reference integrators, forces,
+# coordinate transforms and orbital elements in src/ do not use them.
+cosmos-core = { path = "../../../../crates/cosmos-core" }
+cosmos-reference = { path = "../../../../crates/cosmos-reference" }
+# Output and reading the committed lane baseline only.
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+# No fast-math: Rust never reassociates or contracts f64 without explicit calls.
+debug = false
