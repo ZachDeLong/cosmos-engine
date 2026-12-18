@@ -1,0 +1,13 @@
+# Reproduce FREEZE.md working-tree SHA-256 values across platforms.
+# Five originals used CRLF despite the LF description in the freeze record.
+PROTOCOL.md text eol=crlf
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf
+src/gbs.rs text eol=lf
+src/integrate.rs text eol=crlf
+src/lane.rs text eol=crlf
+src/main.rs text eol=lf
+src/orbit.rs text eol=crlf
+src/problem.rs text eol=lf
+src/radau.rs text eol=lf
+src/report.rs text eol=crlf
