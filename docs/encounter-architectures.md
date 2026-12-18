@@ -1,25 +1,5 @@
 # Encounter handling: candidate architectures and tradeoffs
 
-> **Update (2026-12-18).** Review answers:
->
-> - **Moon radius:** approved, with an absorbing surface
->   ([ADR-026](../decisions/ADR-026.json)).
-> - **Fallback:** a CPU f64 fallback is acceptable for the first prototype.
-> - **Reversibility:** prioritized for conservative encounters.
-> - **Prototype order:** D and E first.
->
-> Results so far:
->
-> - [EXP-036](validation/encounter-reference-v3.md) qualified the
->   reference for C, F and the absorbing families HS and HR.
-> - [EXP-037](validation/encounter-options.md) found neither D nor E
->   eligible:
->   - one asymmetric switching decision broke both schemes' reversibility;
->   - E also missed accuracy on designed close passes.
->
-> Option C is next ([ADR-027](../decisions/ADR-027.json), provisional).
-> Moon dragging stays disabled.
-
 Status: **for architectural review.** This document does not select or
 implement a solver. Unrestricted moon dragging stays disabled until a solver
 passes Part S of [EXP-033](validation/encounter-protocol.md), as amended by
