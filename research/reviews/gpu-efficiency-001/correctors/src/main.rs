@@ -678,10 +678,14 @@ fn costs() {
 }
 
 /// Long horizon: 96 tracers in three bands, 2000 moon periods.
-fn stage2() {
+fn stage2(posthoc: bool) {
     const PERIODS: u64 = 2000;
     const OUT: u64 = 8; // every 250 periods
-    let mut md = header("Stage 2: 2000 moon periods, 96 tracers in three bands, seed 20261217");
+    let mut md = header(if posthoc {
+        "POST-HOC stage 2 extension: input-only correction at 16 spp, 2000 moon periods (exploratory, written after the confirmatory runs)"
+    } else {
+        "Stage 2: 2000 moon periods, 96 tracers in three bands, seed 20261217"
+    });
     let big = scenario::ring_fixture(16384, SEEDS[0], true);
     let wh = WhTracers::new(&big.state, &big.force, 1.0).unwrap();
     let bands = [(0.62, 0.645, "2:1"), (0.69, 0.71, "control"), (0.755, 0.772, "3:2")];
@@ -776,7 +780,22 @@ fn stage2() {
     );
     md.push_str("Band-mean ē columns are the worst over outputs of |ē/ē_ref − 1| in each band.\n\n| Method | spp | Cost/period | Moon effect | p99 pos/r₀ | p99 Δa/a | p99 Δe | ē 2:1 | ē control | ē 3:2 | Jacobi med | Jacobi p99 |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
     let mut csv = String::from("method,spp,moon_pos,p99_pos,p99_da,p99_de,e21,ectl,e32,jac_med,jac_p99\n");
-    let runs = [
+    let internal = |spp: u64| {
+        (
+            Spec {
+                internal: true,
+                ..spec("WHC5 internal", Scheme::Dkd, Some(5))
+            },
+            spp,
+        )
+    };
+    let extension = [
+        (spec("WH (KDK replica)", Scheme::Kdk, None), 16u64),
+        internal(16),
+        internal(12),
+        (spec("WHC5", Scheme::Dkd, Some(5)), 16),
+    ];
+    let confirmatory = [
         (spec("WH (KDK replica)", Scheme::Kdk, None), 16u64),
         (spec("WH (KDK replica)", Scheme::Kdk, None), 8),
         (spec("WHC3", Scheme::Dkd, Some(3)), 8),
@@ -794,6 +813,7 @@ fn stage2() {
         (spec("SABA3", Scheme::Saba(3), None), 16),
         (spec("WHC11", Scheme::Dkd, Some(11)), 64),
     ];
+    let runs: Vec<(Spec, u64)> = if posthoc { extension.to_vec() } else { confirmatory.to_vec() };
     for (s, spp) in runs {
         let n_steps = comparison::steps_for(spp, PERIODS, inner).div_ceil(OUT) * OUT;
         let mr = run_spec(&sc, &s, n_steps, OUT, total, None);
@@ -823,8 +843,9 @@ fn stage2() {
         );
         eprintln!("stage2 {} {spp} done ({:.1} s)", s.label, mr.cpu_s);
     }
-    save("stage2.md", &md);
-    save("stage2.csv", &csv);
+    let stem = if posthoc { "posthoc-stage2" } else { "stage2" };
+    save(&format!("{stem}.md"), &md);
+    save(&format!("{stem}.csv"), &csv);
 }
 
 /// Development checks on seed 7 (never a confirmatory seed).
@@ -1006,6 +1027,147 @@ fn stage3() {
     save("stage3.csv", &csv);
 }
 
+/// POST-HOC (written after the confirmatory results): explain P5, P9 and
+/// the 8-spp floor. Not part of the pre-registration.
+fn posthoc() {
+    let mut md = header("Post-hoc diagnostics (written after the confirmatory runs; exploratory)");
+    let setup = Setup::new(Config {
+        n_tracers: N_STAGE1,
+        seed: SEEDS[0],
+        moon_periods: PERIODS_STAGE1,
+        steps_per_inner_orbit: vec![],
+        reference_steps_per_inner_orbit: REF_SPP,
+    });
+    let refm = setup.run(Method::Rk4, REF_SPP, true, false);
+    let lon = |p: Vec3| p.y.atan2(p.x);
+    let wrap = |x: f64| (x + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+
+    // A. Initial-condition mismatch → mean-motion offset → linear phase drift.
+    md.push_str("## A. Does the uncorrected start explain the incumbent's error?\n\nFor each tracer, δa = a(C₅⁻¹(real₀)) − a(real₀). This is the semimajor-axis offset of the orbit that an uncorrected start effectively follows. Prediction: along-track error ≈ −(3/2)(δa/a)·n·t. Measured: longitude error against RK4 at 16 spp, RMS over tracers.\n\n");
+    let spp = 16;
+    let n_steps = setup.steps(spp);
+    let dt = setup.total_time / n_steps as f64;
+    let wh = WhTracers::new(&setup.moon.state, &setup.moon.force, dt).unwrap();
+    let mut e = Ens::new(wh.gm_central, wh.perturber, wh.r.clone(), wh.v.clone(), dt);
+    e.apply_closed(&corrector(5, -1.0));
+    let da: Vec<f64> = (0..wh.r.len())
+        .map(|i| {
+            let a1 = elements(1.0, e.r[i], e.v[i]).0;
+            let a0 = elements(1.0, wh.r[i], wh.v[i]).0;
+            (a1 - a0) / a0
+        })
+        .collect();
+    let rms = |v: &[f64]| (v.iter().map(|x| x * x).sum::<f64>() / v.len() as f64).sqrt();
+    let _ = writeln!(md, "RMS δa/a over 1024 tracers: {:.2e}; max {:.2e}.\n", rms(&da), da.iter().fold(0.0f64, |m, x| m.max(x.abs())));
+    md.push_str("| Moon period | Predicted RMS Δλ | WH-DKD RMS Δλ | WHC5 internal RMS Δλ | WHC5 reported RMS Δλ |\n|---:|---:|---:|---:|---:|\n");
+    let runs: Vec<Run> = [
+        spec("WH-DKD", Scheme::Dkd, None),
+        Spec {
+            internal: true,
+            ..spec("WHC5 internal", Scheme::Dkd, Some(5))
+        },
+        spec("WHC5", Scheme::Dkd, Some(5)),
+    ]
+    .iter()
+    .map(|s| run_spec(&setup.moon, s, n_steps, PERIODS_STAGE1, setup.total_time, None).run)
+    .collect();
+    for k in [1usize, 2, 5, 10] {
+        let t = setup.output_times[k];
+        let pred: Vec<f64> = (0..da.len())
+            .map(|i| -1.5 * da[i] * setup.r0[i].powf(-1.5) * t)
+            .collect();
+        let meas = |r: &Run| -> f64 {
+            let v: Vec<f64> = (0..da.len())
+                .map(|i| wrap(lon(r.pos[k][i]) - lon(refm.pos[k][i])))
+                .collect();
+            rms(&v)
+        };
+        let _ = writeln!(
+            md,
+            "| {k} | {:.2e} | {:.2e} | {:.2e} | {:.2e} |",
+            rms(&pred),
+            meas(&runs[0]),
+            meas(&runs[1]),
+            meas(&runs[2])
+        );
+    }
+    // Correlation between predicted and measured per-tracer drift at 10.
+    let k = 10;
+    let t = setup.output_times[k];
+    let (mut sxy, mut sxx, mut syy) = (0.0, 0.0, 0.0);
+    for i in 0..da.len() {
+        let x = -1.5 * da[i] * setup.r0[i].powf(-1.5) * t;
+        let y = wrap(lon(runs[0].pos[k][i]) - lon(refm.pos[k][i]));
+        sxy += x * y;
+        sxx += x * x;
+        syy += y * y;
+    }
+    let _ = writeln!(
+        md,
+        "\nPer-tracer correlation, predicted against WH-DKD Δλ at period 10: {:.3}; regression slope {:.3}.\n",
+        sxy / (sxx * syy).sqrt(),
+        sxy / sxx
+    );
+
+    // B. Where is the 8-spp floor? Per-radius moon-effect error.
+    md.push_str("## B. Radial structure of the residual error\n\nRMS over tracers in each 0.02 radial bin of |(m − c) − (R − R_c)| at the final output, divided by the global RMS reference displacement. Step-alias radii (j (n − n_m) dt = 2πk, j ≤ 12) are listed for each spp.\n\n");
+    let refc = setup.run(Method::Rk4, REF_SPP, false, false);
+    let mut header_row = String::from("| r₀ bin |");
+    let mut cols: Vec<Vec<f64>> = Vec::new();
+    for (s, spp) in [
+        (spec("WH", Scheme::Kdk, None), 8u64),
+        (spec("WHC5", Scheme::Dkd, Some(5)), 8),
+        (spec("WHC5", Scheme::Dkd, Some(5)), 12),
+        (spec("WHC5", Scheme::Dkd, Some(5)), 16),
+    ] {
+        let n = setup.steps(spp);
+        let mr = run_spec(&setup.moon, &s, n, PERIODS_STAGE1, setup.total_time, None).run;
+        let c = setup.run(Method::WisdomHolman, spp, false, false);
+        let k = mr.pos.len() - 1;
+        let sref: f64 = (0..1024).map(|i| (refm.pos[k][i] - refc.pos[k][i]).norm2()).sum::<f64>() / 1024.0;
+        let mut col = vec![0.0; 15];
+        let mut cnt = vec![0usize; 15];
+        for i in 0..1024 {
+            let b = (((setup.r0[i] - 0.55) / 0.02) as usize).min(14);
+            let err = ((mr.pos[k][i] - c.pos[k][i]) - (refm.pos[k][i] - refc.pos[k][i])).norm2();
+            col[b] += err;
+            cnt[b] += 1;
+        }
+        for b in 0..15 {
+            col[b] = (col[b] / cnt[b].max(1) as f64 / sref).sqrt();
+        }
+        cols.push(col);
+        let _ = write!(header_row, " {} {spp} |", s.label);
+        let dts = setup.total_time / n as f64;
+        let alias = cosmos_reference::lanes::step_alias_radii(dts, 1.0, 1.0, 1e-5, 12);
+        let _ = writeln!(
+            md,
+            "Alias radii at {spp} spp: {}",
+            alias
+                .iter()
+                .map(|(r, j, k)| format!("{r:.3} ({j},{k})"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    md.push('\n');
+    md.push_str(&header_row);
+    md.push_str("\n|---|---:|---:|---:|---:|\n");
+    for b in 0..15 {
+        let _ = writeln!(
+            md,
+            "| {:.2}–{:.2} | {:.2e} | {:.2e} | {:.2e} | {:.2e} |",
+            0.55 + 0.02 * b as f64,
+            0.57 + 0.02 * b as f64,
+            cols[0][b],
+            cols[1][b],
+            cols[2][b],
+            cols[3][b]
+        );
+    }
+    save("posthoc.md", &md);
+}
+
 fn main() {
     let cmd = std::env::args().nth(1).unwrap_or_default();
     let t = Instant::now();
@@ -1015,8 +1177,10 @@ fn main() {
         "stage1" => stage1(),
         "edits" => edits(),
         "outputs" => outputs(),
-        "stage2" => stage2(),
+        "stage2" => stage2(false),
+        "posthoc-stage2" => stage2(true),
         "stage3" => stage3(),
+        "posthoc" => posthoc(),
         _ => {
             eprintln!("usage: corrector-study smoke|costs|stage1|edits|outputs|stage2|stage3");
             std::process::exit(2);
