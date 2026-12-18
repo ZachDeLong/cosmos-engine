@@ -70,7 +70,10 @@ The controls are: drag to orbit, right or middle drag to pan, wheel to zoom, Spa
 
 - [Ring lanes](docs/validation/ring-lanes.md): the lanes seen in the viewer are first-order mean-motion resonances (2:1, 3:2, 4:3), validated against a pre-registered protocol. The post-hoc matched sample showed 0.42% RMS eccentricity profile disagreement at 2000 moon periods and 3.51% at 8000. These measurements depend on the observable and fixture.
 - [FP32 precision study](docs/validation/fp32-precision.md) (EXP-032): the long-horizon f32 error is the Kepler drift (biased hardware trig, energy rebuilt from rounded residuals). The opt-in kernel `X-D+X-E` passes A1–A9 on the original seed at 1.34× GPU time; by the pre-registered rule the frozen `wh_polar` stays the default (ADR-024).
-- [Close encounters](docs/validation/encounter-reference-v2.md) (EXP-033/034): an independent CPU f64 three-body reference qualified for grazing, simultaneous, crossing-moon and horseshoe fixtures, with WH baselines; candidate solver architectures in [docs/encounter-architectures.md](docs/encounter-architectures.md) await review.
+- [Close encounters](docs/encounter-status.md) (EXP-033/034/036/037/039):
+  - **Reference.** An independent CPU f64 three-body reference, now qualified for close passes, fast flybys and an absorbing moon surface ([revision 3](docs/validation/encounter-reference-v3.md)).
+  - **Prototypes.** CPU f64 prototypes of options D, E and C ([D/E](docs/validation/encounter-options.md), [C](docs/validation/encounter-option-c.md)). None meets every gate; the tradeoff awaits review (ADR-028).
+  - **Architectures.** Candidate architectures are in [docs/encounter-architectures.md](docs/encounter-architectures.md).
 
 ```sh
 cargo research run EXP-013    # lanes

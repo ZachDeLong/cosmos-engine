@@ -2,21 +2,25 @@
   "id": "EXP-039",
   "title": "Encounter option C: smooth changeover, CPU f64 prototype",
   "date": "2026-12-18",
-  "status": "planned",
-  "summary": "Pre-registered test of a MERCURIUS-style changeover (K = 1 inside 0.5 r_H, 0 outside 5 r_H, C² quintic; (1 − K) of the moon's direct term in the kicks, K in a drift that is analytic Kepler when K = 0 and adaptive BS at 1e-14 otherwise). It is scored with EXP-037's fixtures, layers, gates and Part P, against EXP-036's qualified reference, because EXP-037 found neither D nor E eligible (C warranted). The decision rule says when C becomes the provisional solver, when a GPU-resident inner integrator is needed, and when the tradeoff goes to review.",
+  "status": "failed",
+  "summary": "Option C (MERCURIUS-style changeover, 0.5–5 r_H, BS 1e-14 inner drift) is not eligible under the pre-registered rule. It removed decision mismatches (RV2 0 of 168,710, against 1 for D and E), but fails RV1 at max 2.2e-9 (median 2.5e-13; BS asymmetry). It also fails S3 on C (max 8.3e-5) and F (median 1.1e-7), and Layer B accuracy against D_ref: S1 G 7/9, C 14/19, F 7/8, X 45/50; S2 C 0/6, F 3/6, X 237/248; S11 HS 7/47. Its kicks still carry the split moon force in 0.5–5 r_H at the 16-step bulk step. It passes S4, S5 (slope 2.42), S6, S7, S8 and S10. No prototype among D, E and C meets every gate (rule 4); the tradeoff goes to review (ADR-028). W3–W6 held; W1 and W2 did not.",
   "rationale": "D's and E's only shared failure was reversibility, broken when a discrete switching decision differed between the forward and backward passes. A single splitting everywhere turns such a mismatch into a change of solver for the same sub-flow, at tolerance-level cost.",
   "alternatives": "A time-symmetric inner integrator (Gauss–Legendre with symmetric step selection), a symmetric fallback for D, a repaired E, or accepting D's rare reversibility breaks.",
-  "limits": "CPU f64 prototype; settings chosen on the disjoint pilot fixtures; GPU-resident cost of an adaptive inner integrator not measured.",
-  "revisit": "After the confirmatory run; or if a symmetric inner integrator is prototyped.",
+  "limits": "Part P ran under concurrent CPU load from two other sessions' studies (input-corrector EXP-038, po-recon), so C's timings are inflated (the shared harness was 2–5× slower than in EXP-037); the decision does not depend on them. The BS inner integrator is not time-symmetric; a symmetric one was not prototyped. Settings were chosen on the disjoint pilot fixtures.",
+  "revisit": "If a time-symmetric inner integrator is prototyped, or if review accepts a different reversibility bound; rerun Part P on an idle machine if C's cost matters.",
   "depends_on": [
     "EXP-037",
     "ADR-027"
   ],
   "evidence": [
     "docs/validation/encounter-option-c-protocol.md",
-    "research/archive/EXP-039/pilot/"
+    "docs/validation/encounter-option-c.md",
+    "research/archive/EXP-039/"
   ],
-  "commits": [],
+  "commits": [
+    "84ae8b71d2446d4b4a0662f1012fb0d2cae1344c",
+    "507d6fd9aceeaca15a03ed1bea6361f841028417"
+  ],
   "design": "preregistered",
-  "reproduce": "cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir>, from the committed producer; pilot: encounter-proto pilot-c."
+  "reproduce": "From a clean checkout at or after d2dcf69, on an idle machine: cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir> (22 s); pilot: encounter-proto pilot-c."
 }

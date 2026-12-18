@@ -1,0 +1,23 @@
+{
+  "id": "ADR-028",
+  "title": "Encounter handling after D, E and C prototypes: tradeoff for review",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Three CPU f64 prototypes were scored against EXP-036's qualified reference (EXP-037, EXP-039); none meets every pre-registered gate. D (TRACE-like rejection with BS) has reference-level encounter accuracy, correct absorption and a CPU fallback that fits a frame (13.4 ms worst through 3,165 simultaneous encounters). Its only failure is reversibility: one in 168,710 steps took a different switching decision backwards (2.6e-5), and its BS fallback is asymmetric at 1.6e-8. E (moon-centric drift) is exactly reversible when decisions match and suits the GPU best, but misses accuracy on close passes and failed badly on an unbound orbit. C (smooth changeover) never mismatches, but is less accurate in 0.5–5 r_H at the bulk step and fails S3. Options for review: (1) adopt D as the provisional CPU fallback and document its rare reversibility breaks, counted per run; (2) give D a time-symmetric fallback integrator and treat decision mismatches as logged events; (3) repair E (distance-based handling of invalid trials, substep-level split choice) and re-test it for a GPU-resident path. Moon dragging stays disabled. Supersedes ADR-027.",
+  "rationale": "Reversibility was prioritized for conservative encounters, but every discrete-switching design breaks it rarely, and the smooth design costs accuracy at the production bulk step. Separately, end-to-end Part S S1, S2 and S11 cannot be met by any option that keeps the 16-step bulk (S7): D_ref fails them at 16 steps and passes at 1,024. That needs a protocol decision too.",
+  "alternatives": "Refine the bulk (breaks S7 and costs about 64×); a regularized or IAS15-class GPU integrator (option F/G); loosen RV1 (needs a new ID and review).",
+  "limits": "CPU f64 prototypes only; GPU-resident costs are modelled. C's Part P ran under concurrent CPU load.",
+  "revisit": "When review chooses among the three options, or a symmetric-fallback D or repaired E passes EXP-037's gates under a new ID.",
+  "depends_on": [
+    "ADR-027",
+    "EXP-037",
+    "EXP-039"
+  ],
+  "evidence": [
+    "docs/validation/encounter-option-c.md",
+    "docs/validation/encounter-options.md"
+  ],
+  "commits": [
+    "d2dcf69f3e72f53145a9c0b4ef65114b8f4b5b4e"
+  ]
+}

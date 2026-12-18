@@ -42,9 +42,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-036](#exp-036) · **mixed** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
 - [EXP-037](#exp-037) · **mixed** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
 - [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
-- [EXP-039](#exp-039) · **planned** · Encounter option C: smooth changeover, CPU f64 prototype
+- [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 
-### [Architecture decisions](#architecture-decisions), 27 records
+### [Architecture decisions](#architecture-decisions), 28 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -72,7 +72,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-024](#adr-024) · **accepted** · Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in
 - [ADR-025](#adr-025) · **superseded** · Defer encounter solver selection to architectural review
 - [ADR-026](#adr-026) · **accepted** · Configurable physical moon radius with an absorbing surface for tracers
-- [ADR-027](#adr-027) · **provisional** · Encounter handling: D and E prototypes not adopted; prototype option C next
+- [ADR-027](#adr-027) · **superseded** · Encounter handling: D and E prototypes not adopted; prototype option C next
+- [ADR-028](#adr-028) · **deferred** · Encounter handling after D, E and C prototypes: tradeoff for review
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -981,7 +982,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
 
-**Used by** [ADR-027](#adr-027) · [EXP-039](#exp-039)
+**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039)
 
 **Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
@@ -1009,23 +1010,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-039
 
-**Encounter option C: smooth changeover, CPU f64 prototype** · 2026-12-18 · planned · [record](../research/experiments/EXP-039.json)
+**Encounter option C: smooth changeover, CPU f64 prototype** · 2026-12-18 · failed · [record](../research/experiments/EXP-039.json)
 
-**Result** Pre-registered test of a MERCURIUS-style changeover (K = 1 inside 0.5 r_H, 0 outside 5 r_H, C² quintic; (1 − K) of the moon's direct term in the kicks, K in a drift that is analytic Kepler when K = 0 and adaptive BS at 1e-14 otherwise). It is scored with EXP-037's fixtures, layers, gates and Part P, against EXP-036's qualified reference, because EXP-037 found neither D nor E eligible (C warranted). The decision rule says when C becomes the provisional solver, when a GPU-resident inner integrator is needed, and when the tradeoff goes to review.
+**Result** Option C (MERCURIUS-style changeover, 0.5–5 r_H, BS 1e-14 inner drift) is not eligible under the pre-registered rule. It removed decision mismatches (RV2 0 of 168,710, against 1 for D and E), but fails RV1 at max 2.2e-9 (median 2.5e-13; BS asymmetry). It also fails S3 on C (max 8.3e-5) and F (median 1.1e-7), and Layer B accuracy against D_ref: S1 G 7/9, C 14/19, F 7/8, X 45/50; S2 C 0/6, F 3/6, X 237/248; S11 HS 7/47. Its kicks still carry the split moon force in 0.5–5 r_H at the 16-step bulk step. It passes S4, S5 (slope 2.42), S6, S7, S8 and S10. No prototype among D, E and C meets every gate (rule 4); the tradeoff goes to review (ADR-028). W3–W6 held; W1 and W2 did not.
 
 **Why** D's and E's only shared failure was reversibility, broken when a discrete switching decision differed between the forward and backward passes. A single splitting everywhere turns such a mismatch into a change of solver for the same sub-flow, at tolerance-level cost.
 
 **Alternatives** A time-symmetric inner integrator (Gauss–Legendre with symmetric step selection), a symmetric fallback for D, a repaired E, or accepting D's rare reversibility breaks.
 
-**Limits** CPU f64 prototype; settings chosen on the disjoint pilot fixtures; GPU-resident cost of an adaptive inner integrator not measured.
+**Limits** Part P ran under concurrent CPU load from two other sessions' studies (input-corrector EXP-038, po-recon), so C's timings are inflated (the shared harness was 2–5× slower than in EXP-037); the decision does not depend on them. The BS inner integrator is not time-symmetric; a symmetric one was not prototyped. Settings were chosen on the disjoint pilot fixtures.
 
-**Revisit** After the confirmatory run; or if a symmetric inner integrator is prototyped.
+**Revisit** If a time-symmetric inner integrator is prototyped, or if review accepts a different reversibility bound; rerun Part P on an idle machine if C's cost matters.
 
-**Design** preregistered. cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir>, from the committed producer; pilot: encounter-proto pilot-c.
+**Design** preregistered. From a clean checkout at or after d2dcf69, on an idle machine: cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir> (22 s); pilot: encounter-proto pilot-c.
 
 **Depends on** [EXP-037](#exp-037) · [ADR-027](#adr-027)
 
-**Evidence** [encounter-option-c-protocol.md](../docs/validation/encounter-option-c-protocol.md) · [](../research/archive/EXP-039/pilot/)
+**Used by** [ADR-028](#adr-028)
+
+**Evidence** [encounter-option-c-protocol.md](../docs/validation/encounter-option-c-protocol.md) · [encounter-option-c.md](../docs/validation/encounter-option-c.md) · [](../research/archive/EXP-039/)
+
+**Git** `84ae8b71d2` → `507d6fd9ac`
 
 ## Architecture decisions
 
@@ -1531,7 +1536,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-027
 
-**Encounter handling: D and E prototypes not adopted; prototype option C next** · 2026-12-18 · provisional · [record](../decisions/ADR-027.json)
+**Encounter handling: D and E prototypes not adopted; prototype option C next** · 2026-12-18 · superseded · [record](../decisions/ADR-027.json)
 
 **Decision** EXP-037's pre-registered rule found neither CPU f64 prototype eligible, so option C (smooth changeover) is warranted and is the next prototype. D (reversible switching with BS re-integration) met every gate except reversibility, which a single asymmetric trigger decision broke (2.6e-5); its accuracy matches the reference once the bulk is refined. E (moon-centric drift) also failed encounter-isolated accuracy on designed close passes. A CPU f64 fallback beside the GPU ring is viable at one frame (13.4 ms worst through 3,165 simultaneous encounters), but costs at least 0.2 ms per synchronized step. Moon dragging stays disabled. ADR-025's deferral is superseded by this record; production selection still needs a GPU-resident stage.
 
@@ -1539,17 +1544,37 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Adopt D anyway, accepting rare 1e-5 reversibility breaks; repair E (substep-level split choice, distance-based handling of invalid trials) and re-test; give D a symmetric GL fallback; refine the bulk (breaks S7).
 
-**Limits** Based on CPU f64 prototypes and a synchronous CPU-fallback harness; GPU-resident costs are modelled only. The 16-step bulk limits end-to-end S1, S2 and S11 for every option that keeps the default kernel.
+**Limits** Based on CPU f64 prototypes and a synchronous CPU-fallback harness; GPU-resident costs are modelled only. The 16-step bulk limits end-to-end S1, S2 and S11 for every option that keeps the default kernel. Superseded by ADR-028 after EXP-039 found option C not eligible either.
 
 **Revisit** When the option C prototype is scored against EXP-036's qualified reference, or if a repaired E or a symmetric-fallback D passes EXP-037's gates under a new ID.
 
 **Depends on** [ADR-025](#adr-025) · [ADR-026](#adr-026) · [EXP-037](#exp-037)
 
-**Used by** [EXP-039](#exp-039)
+**Used by** [ADR-028](#adr-028) · [EXP-039](#exp-039)
 
 **Evidence** [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
 **Git** `ec55628ccd`
+
+### ADR-028
+
+**Encounter handling after D, E and C prototypes: tradeoff for review** · 2026-12-18 · deferred · [record](../decisions/ADR-028.json)
+
+**Decision** Three CPU f64 prototypes were scored against EXP-036's qualified reference (EXP-037, EXP-039); none meets every pre-registered gate. D (TRACE-like rejection with BS) has reference-level encounter accuracy, correct absorption and a CPU fallback that fits a frame (13.4 ms worst through 3,165 simultaneous encounters). Its only failure is reversibility: one in 168,710 steps took a different switching decision backwards (2.6e-5), and its BS fallback is asymmetric at 1.6e-8. E (moon-centric drift) is exactly reversible when decisions match and suits the GPU best, but misses accuracy on close passes and failed badly on an unbound orbit. C (smooth changeover) never mismatches, but is less accurate in 0.5–5 r_H at the bulk step and fails S3. Options for review: (1) adopt D as the provisional CPU fallback and document its rare reversibility breaks, counted per run; (2) give D a time-symmetric fallback integrator and treat decision mismatches as logged events; (3) repair E (distance-based handling of invalid trials, substep-level split choice) and re-test it for a GPU-resident path. Moon dragging stays disabled. Supersedes ADR-027.
+
+**Why** Reversibility was prioritized for conservative encounters, but every discrete-switching design breaks it rarely, and the smooth design costs accuracy at the production bulk step. Separately, end-to-end Part S S1, S2 and S11 cannot be met by any option that keeps the 16-step bulk (S7): D_ref fails them at 16 steps and passes at 1,024. That needs a protocol decision too.
+
+**Alternatives** Refine the bulk (breaks S7 and costs about 64×); a regularized or IAS15-class GPU integrator (option F/G); loosen RV1 (needs a new ID and review).
+
+**Limits** CPU f64 prototypes only; GPU-resident costs are modelled. C's Part P ran under concurrent CPU load.
+
+**Revisit** When review chooses among the three options, or a symmetric-fallback D or repaired E passes EXP-037's gates under a new ID.
+
+**Depends on** [ADR-027](#adr-027) · [EXP-037](#exp-037) · [EXP-039](#exp-039)
+
+**Evidence** [encounter-option-c.md](../docs/validation/encounter-option-c.md) · [encounter-options.md](../docs/validation/encounter-options.md)
+
+**Git** `d2dcf69f3e`
 
 ## Assumptions
 

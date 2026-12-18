@@ -32,8 +32,20 @@ which is sealed evidence for ADR-026 and stays as written for review.
   synchronized step when idle, and at most 13.4 ms through 3,165
   simultaneous encounters (D). Option C is warranted
   ([ADR-027](../decisions/ADR-027.json), provisional).
-- **[EXP-039](validation/encounter-option-c-protocol.md):** the option C
-  prototype (smooth changeover). It is pre-registered; results follow.
+- **[EXP-039](validation/encounter-option-c.md):** option C (smooth
+  changeover) is not eligible either:
+  - it removed the switching mismatches;
+  - its inner integrator's asymmetry (2.2×10⁻⁹) still breaks RV1;
+  - it fails S3 on C;
+  - it is less accurate than D between 0.5 and 5 r_H at the bulk step.
+- **No prototype meets every gate.** The tradeoff is with review
+  ([ADR-028](../decisions/ADR-028.json)). Options:
+  1. adopt D and document its rare reversibility breaks;
+  2. give D a time-symmetric fallback;
+  3. repair E for a GPU-resident path.
+- **Bulk limit.** End-to-end S1, S2 and S11 at the 16-step bulk cannot be
+  met by any option that keeps the default kernel. That also needs a
+  protocol decision.
 
 Moon dragging stays disabled until a solver passes the applicable gates
 end to end.
