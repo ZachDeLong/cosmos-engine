@@ -430,17 +430,18 @@ fn s12(w: &WhOut, theta: Option<f64>, f: &Fx) -> (bool, Option<bool>) {
     if w.failed {
         return (false, Some(false));
     }
+    // S1's population is reference events: without one it does not apply.
     let s1 = if f.sensitive {
         match (w.events.first().map(|e| e.1).or(w.d_min_est), r.first()) {
+            (_, None) => true,
             (Some(a), Some(b)) => (a - b).abs() / b <= 1e-3,
-            (None, None) => true,
-            _ => false,
+            (None, Some(_)) => false,
         }
     } else {
         match (w.d_min_est, r.d_min()) {
+            (_, None) => true,
             (Some(a), Some(b)) => (a - b).abs() / b <= 1e-3,
-            (None, None) => true,
-            _ => false,
+            (None, Some(_)) => false,
         }
     };
     if f.sensitive {
@@ -849,6 +850,7 @@ pub fn run(out: PathBuf, gpu: bool) -> ExitCode {
         deviations: vec![
             "The GPU baseline covers G, C, F, S and X (R is CPU WH only), as in EXP-033. GPU θ′ uses a second GPU run ending exactly at t_s.".into(),
             "For sensitive fixtures the GPU's first-event estimate is its overall minimum (the flag records only the minimum).".into(),
+            "Scoring fix before the recorded run: S1 now applies only to fixtures with a reference event (its pre-registered population). The first EXP-034 run, and EXP-033's P1 and Part S information tables, also scored S1 on fixtures without one; Part R and R′ are unaffected.".into(),
         ],
     };
     std::fs::create_dir_all(&out).expect("mkdir");
