@@ -17,6 +17,7 @@ use crate::wh::{
     CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, upload_f32,
     upload_u32, wh_polar,
 };
+use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
 use cosmos_core::scenario::Scenario;
 use cosmos_reference::wh::{TwoBody, WhTracers};
@@ -148,6 +149,12 @@ pub struct RingSim {
     pub out_vel: Handle,
     /// Bytes uploaded since start (initial state + ephemeris windows).
     pub upload_bytes: u64,
+    /// Candidate kernel (precision study); `None` runs the frozen baseline
+    /// `wh_polar`.
+    pub kernel: Option<XCfg>,
+    aux: Option<Handle>,
+    offs: Option<Handle>,
+    trig: Option<Handle>,
 }
 
 impl RingSim {
@@ -187,10 +194,73 @@ impl RingSim {
             out_pos: client.empty(n * 16),
             out_vel: client.empty(n * 16),
             upload_bytes: ((st.len() + pa.len() + n) * 4 + (cl.len() + diag0.len()) * 4) as u64,
+            kernel: None,
+            aux: None,
+            offs: None,
+            trig: None,
         };
         // A zero-step dispatch writes the drawable outputs for step 0.
         sim.dispatch(client, 0);
         Ok(sim)
+    }
+
+    /// Like [`RingSim::new`], but stepping with the candidate kernel
+    /// [`wh_polar_x`] configured by `cfg` (the default config reproduces the
+    /// baseline bitwise).
+    pub fn new_x(
+        ctx: &GpuContext,
+        sc: &Scenario,
+        dt: f64,
+        encounter_radius: f64,
+        cfg: XCfg,
+    ) -> Result<Self, GpuWhError> {
+        assert!(cfg.valid(), "invalid candidate {cfg:?}");
+        let client = &ctx.client;
+        let wh = WhTracers::new(&sc.state, &sc.force, dt)
+            .map_err(|e| GpuWhError::Setup(format!("{e:?}")))?;
+        let two_body = wh
+            .perturber
+            .ok_or_else(|| GpuWhError::Setup("ring viewer needs a moon".into()))?;
+        let n = wh.r.len();
+        let init = x_init(&wh, dt, cfg)?;
+        let mut diag0 = vec![0u32; n * DIAG_U];
+        for d in diag0.chunks_mut(DIAG_U) {
+            d[4] = u32::MAX;
+        }
+        let aux_len = if cfg.needs_aux() { n * 4 } else { 4 };
+        let offs_len = if cfg.fold { n } else { 1 };
+        let mut sim = Self {
+            n,
+            dt,
+            step: 0,
+            two_body,
+            edits: Vec::new(),
+            encounter_radius,
+            dispatches: 0,
+            state: upload_f32(client, &init.state),
+            params: upload_f32(client, &init.params),
+            clock: upload_u32(client, &init.clock),
+            diag: upload_u32(client, &diag0),
+            emin: upload_f32(client, &vec![f32::MAX; n]),
+            out_pos: client.empty(n * 16),
+            out_vel: client.empty(n * 16),
+            upload_bytes: ((init.state.len() + init.params.len() + n + init.trig.len()) * 4
+                + (init.clock.len() + diag0.len()) * 4) as u64,
+            kernel: Some(cfg),
+            aux: Some(upload_f32(client, &vec![0f32; aux_len])),
+            offs: Some(upload_u32(client, &vec![0u32; offs_len])),
+            trig: Some(upload_f32(client, &init.trig)),
+        };
+        sim.dispatch(client, 0);
+        Ok(sim)
+    }
+
+    /// Persistent device bytes per tracer for the stepping state: state,
+    /// params, clock, diagnostics, encounter minimum, drawable outputs and
+    /// any candidate extras.
+    pub fn bytes_per_tracer(&self) -> usize {
+        let base = 16 + 16 + 8 + DIAG_U * 4 + 4 + 32;
+        base + self.kernel.map(|c| c.extra_bytes()).unwrap_or(0)
     }
 
     pub fn time(&self) -> f64 {
@@ -248,6 +318,50 @@ impl RingSim {
         self.upload_bytes += (eph.len() * 4) as u64;
         let moon = upload_f32(client, &eph);
         let r2 = (self.encounter_radius * self.encounter_radius) as f32;
+        if let Some(c) = self.kernel {
+            let (aux, offs, trig) = (
+                self.aux.as_ref().unwrap(),
+                self.offs.as_ref().unwrap(),
+                self.trig.as_ref().unwrap(),
+            );
+            let aux_len = if c.needs_aux() { self.n * 4 } else { 4 };
+            let offs_len = if c.fold { self.n } else { 1 };
+            let trig_len = if c.drift { self.n * 4 } else { 4 };
+            wh_polar_x::launch(
+                client,
+                CubeCount::Static(n.div_ceil(CUBE), 1, 1),
+                CubeDim::new_1d(CUBE),
+                arg(&self.state, self.n * 4),
+                arg(&self.params, self.n * 4),
+                arg(&self.clock, self.n * 2),
+                arg(aux, aux_len),
+                arg(offs, offs_len),
+                arg(trig, trig_len),
+                arg(&moon, eph.len()),
+                arg(&self.diag, self.n * DIAG_U),
+                arg(&self.emin, self.n),
+                arg(&self.out_pos, self.n * 4),
+                arg(&self.out_vel, self.n * 4),
+                n,
+                k0 as u32,
+                k1 as u32,
+                k0 as u32,
+                self.dt as f32,
+                r2,
+                f32::NAN,
+                1.0f32,
+                c.params,
+                c.clock,
+                c.fold,
+                c.kahan,
+                c.vel,
+                c.drift,
+                c.invariant,
+            );
+            self.step = k1;
+            self.dispatches += 1;
+            return;
+        }
         wh_polar::launch(
             client,
             CubeCount::Static(n.div_ceil(CUBE), 1, 1),
@@ -315,6 +429,19 @@ impl RingSim {
                 min as f64
             },
         }
+    }
+
+    /// Polynomial-range fallbacks summed over tracers (candidate X-D only;
+    /// reads the full diagnostics buffer, validation only).
+    pub fn fallbacks(&self, client: &Client) -> u64 {
+        let d = read_u32(client, &self.diag, self.n * DIAG_U);
+        d.chunks(DIAG_U).map(|c| c[6] as u64).sum()
+    }
+
+    /// Raw polar state (δr, u, w, φ) per tracer (validation only).
+    pub fn read_state(&self, client: &Client) -> Vec<[f32; 4]> {
+        let s = read_f32(client, &self.state, self.n * 4);
+        s.as_chunks::<4>().0.to_vec()
     }
 
     /// Full drawable state (validation only — never on the render path).

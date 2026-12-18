@@ -109,6 +109,11 @@ impl GpuContext {
         })
     }
 
+    /// Whether kernels may use native f64 (`SHADER_F64`).
+    pub fn has_f64(&self) -> bool {
+        self.adapter.features().contains(wgpu::Features::SHADER_F64)
+    }
+
     pub fn adapter_summary(&self) -> String {
         let i = self.adapter.get_info();
         format!(

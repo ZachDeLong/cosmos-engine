@@ -28,14 +28,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const N: usize = 1_000_000;
-const SEEDS: [u64; 3] = [20261217, 83001737, 1234567];
+pub(crate) const N: usize = 1_000_000;
+pub(crate) const SEEDS: [u64; 3] = [20261217, 83001737, 1234567];
 /// Snapshot times in base moon periods (protocol).
-const SNAPS: [f64; 6] = [500.0, 1000.37, 2000.0, 4000.61, 8000.0, 8000.29];
-const MAIN: usize = 4; // index of 8000.0
-const STROBE: usize = 5; // index of 8000.29
-const RK4_LAST: usize = 2; // RK4 covers snapshots 0..=2
-const CHUNK: u64 = 2048;
+pub(crate) const SNAPS: [f64; 6] = [500.0, 1000.37, 2000.0, 4000.61, 8000.0, 8000.29];
+pub(crate) const MAIN: usize = 4; // index of 8000.0
+pub(crate) const STROBE: usize = 5; // index of 8000.29
+pub(crate) const RK4_LAST: usize = 2; // RK4 covers snapshots 0..=2
+pub(crate) const CHUNK: u64 = 2048;
 const SUBSET_BAND: usize = 96;
 const SUBSET_CTRL: usize = 64;
 
@@ -68,7 +68,7 @@ pub struct Run {
     pub encounter_tracers: u64,
 }
 
-fn subset_slots(r0: &[f64]) -> Vec<(usize, &'static str)> {
+pub(crate) fn subset_slots(r0: &[f64]) -> Vec<(usize, &'static str)> {
     let q = RING_MOON_MASS / RING_PLANET_MASS;
     let res = resonances();
     let at = |n: &str| resonance_radius(res.iter().find(|x| x.name == n).unwrap(), 1.0, q);
@@ -82,7 +82,7 @@ fn subset_slots(r0: &[f64]) -> Vec<(usize, &'static str)> {
     )
 }
 
-fn planet_centred_r0(sc: &Scenario) -> Vec<f64> {
+pub(crate) fn planet_centred_r0(sc: &Scenario) -> Vec<f64> {
     let p = sc.state.massive.pos[0];
     sc.state
         .tracers
@@ -92,7 +92,7 @@ fn planet_centred_r0(sc: &Scenario) -> Vec<f64> {
         .collect()
 }
 
-fn snap_step(t_periods: f64, dt: f64) -> u64 {
+pub(crate) fn snap_step(t_periods: f64, dt: f64) -> u64 {
     (t_periods * moon_period() / dt).round() as u64
 }
 
@@ -223,7 +223,7 @@ fn gpu_run(
 }
 
 /// Subset scenario (moon on, seed 1, a_m = 1) for the CPU references.
-fn subset_scenario(full: &Scenario, slots: &[usize]) -> Scenario {
+pub(crate) fn subset_scenario(full: &Scenario, slots: &[usize]) -> Scenario {
     let mut s = full.clone();
     let t = &full.state.tracers;
     s.state.tracers.id = slots.iter().map(|&i| t.id[i]).collect();
@@ -233,9 +233,9 @@ fn subset_scenario(full: &Scenario, slots: &[usize]) -> Scenario {
 }
 
 /// Planet-centred subset states and Jacobi drift at each snapshot.
-type RefSnaps = Vec<(Vec<(Vec3, Vec3)>, Vec<f64>)>;
+pub(crate) type RefSnaps = Vec<(Vec<(Vec3, Vec3)>, Vec<f64>)>;
 
-fn cpu_wh(sc: &Scenario, dt: f64) -> RefSnaps {
+pub(crate) fn cpu_wh(sc: &Scenario, dt: f64) -> RefSnaps {
     let mut wh = WhTracers::new(&sc.state, &sc.force, dt).expect("wh");
     let tb = wh.perturber.unwrap();
     let cj0: Vec<f64> = (0..wh.r.len())
@@ -259,7 +259,7 @@ fn cpu_wh(sc: &Scenario, dt: f64) -> RefSnaps {
     out
 }
 
-fn rk4(sc: &Scenario, dt_wh: f64, refine: u64) -> RefSnaps {
+pub(crate) fn rk4(sc: &Scenario, dt_wh: f64, refine: u64) -> RefSnaps {
     let dt = dt_wh / refine as f64;
     let mut s = sc.state.clone();
     let mut rk = Rk4::new();
@@ -408,14 +408,14 @@ fn min_z_near(on: &Run, off: &Run, k: usize, r: f64) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-fn band_mean_e(states: &[(Vec3, Vec3)], idx: &[usize]) -> f64 {
+pub(crate) fn band_mean_e(states: &[(Vec3, Vec3)], idx: &[usize]) -> f64 {
     idx.iter()
         .map(|&i| elements(RING_PLANET_MASS, states[i].0, states[i].1).1)
         .sum::<f64>()
         / idx.len() as f64
 }
 
-fn close(a: f64, b: f64, rel: f64, abs: f64) -> bool {
+pub(crate) fn close(a: f64, b: f64, rel: f64, abs: f64) -> bool {
     (a - b).abs() <= (rel * b.abs()).max(abs)
 }
 
