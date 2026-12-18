@@ -2,11 +2,11 @@
   "id": "ADR-025",
   "title": "Defer encounter solver selection to architectural review",
   "date": "2026-12-18",
-  "status": "deferred",
+  "status": "superseded",
   "summary": "Eight options are documented with tradeoffs against the EXP-034 evidence: global refinement, rungs, hybrid changeover, reversible switching with step rejection, moon-centric drift, a GPU adaptive queue, regularization and a physical moon radius. None is selected; moon dragging stays disabled.",
   "rationale": "EXP-034 shows the WH split, not the arithmetic, fails below about 1 r_H; refinement fixes 0.2–2 r_H only; the existing flag catches every qualified event but not run failures; moon-relative coordinates remove the precision problem near the moon. The choice involves model (moon radius), latency and reversibility decisions that belong to review.",
   "alternatives": "Adopt the review's TRACE recommendation directly; adopt moon-centric drift for GPU fit; refine globally.",
-  "limits": "Families C and F are not yet qualified, so deep designed passes and fast-flyby deflection cannot yet score a solver.",
+  "limits": "Families C and F are not yet qualified, so deep designed passes and fast-flyby deflection cannot yet score a solver. Superseded by ADR-027 after review answered the four questions (ADR-026: moon radius; CPU f64 fallback acceptable at first; reversibility prioritized; D and E first) and EXP-037 scored the D and E prototypes.",
   "revisit": "After review answers the four questions in docs/encounter-architectures.md, or when CPU prototypes are scored against EXP-034's qualified families.",
   "depends_on": [
     "ADR-014",

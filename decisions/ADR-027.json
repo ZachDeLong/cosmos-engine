@@ -1,0 +1,23 @@
+{
+  "id": "ADR-027",
+  "title": "Encounter handling: D and E prototypes not adopted; prototype option C next",
+  "date": "2026-12-18",
+  "status": "provisional",
+  "summary": "EXP-037's pre-registered rule found neither CPU f64 prototype eligible, so option C (smooth changeover) is warranted and is the next prototype. D (reversible switching with BS re-integration) met every gate except reversibility, which a single asymmetric trigger decision broke (2.6e-5); its accuracy matches the reference once the bulk is refined. E (moon-centric drift) also failed encounter-isolated accuracy on designed close passes. A CPU f64 fallback beside the GPU ring is viable at one frame (13.4 ms worst through 3,165 simultaneous encounters), but costs at least 0.2 ms per synchronized step. Moon dragging stays disabled. ADR-025's deferral is superseded by this record; production selection still needs a GPU-resident stage.",
+  "rationale": "Zach prioritized reversibility for conservative encounters (2026-12-18). Endpoint-based discrete switching, as in D and E, changes the splitting when the forward and backward decisions differ. A MERCURIUS-style changeover keeps one Hamiltonian splitting everywhere, so a decision mismatch only changes which solver integrates the same sub-flow, at tolerance-level cost. A time-symmetric inner integrator (Gauss–Legendre) would also remove D's BS asymmetry (1.6e-8 with matched decisions).",
+  "alternatives": "Adopt D anyway, accepting rare 1e-5 reversibility breaks; repair E (substep-level split choice, distance-based handling of invalid trials) and re-test; give D a symmetric GL fallback; refine the bulk (breaks S7).",
+  "limits": "Based on CPU f64 prototypes and a synchronous CPU-fallback harness; GPU-resident costs are modelled only. The 16-step bulk limits end-to-end S1, S2 and S11 for every option that keeps the default kernel.",
+  "revisit": "When the option C prototype is scored against EXP-036's qualified reference, or if a repaired E or a symmetric-fallback D passes EXP-037's gates under a new ID.",
+  "depends_on": [
+    "ADR-025",
+    "ADR-026",
+    "EXP-037"
+  ],
+  "evidence": [
+    "docs/validation/encounter-options.md",
+    "research/archive/EXP-037/"
+  ],
+  "commits": [
+    "ec55628ccd9279000646c6965ae9a02b1c3f7263"
+  ]
+}

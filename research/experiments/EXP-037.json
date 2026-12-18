@@ -2,12 +2,12 @@
   "id": "EXP-037",
   "title": "Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost",
   "date": "2026-12-18",
-  "status": "planned",
-  "summary": "Pre-registered comparison of option D (reversible switching with step rejection, adaptive BS fallback) and option E (moon-centric universal Kepler drift with tidal kicks, 16 substeps), both CPU f64 prototypes around the production WH bulk with a time-symmetric 5 r_H trigger and an absorbing moon surface. Scored end to end against EXP-036's qualified reference (amended Part S), encounter-isolated against a tight-tolerance D on the same bulk, for round-trip reversibility, and for CPU cost, GPU synchronization overhead, simultaneous-encounter scaling and worst-case per-step latency beside a 1,000,000-tracer ring. The decision rule names when C is warranted. Settings came from an exploratory pilot on disjoint fixtures.",
+  "status": "mixed",
+  "summary": "Neither prototype is eligible under the pre-registered rule, so option C is warranted. D failed only RV1: round-trip median 1.7e-13, max 2.6e-5. E failed RV1 the same way, and Layer B S1/S2 on C (10^-7–10^-5 in Δa against D_ref, plus one unbound-orbit fixture off by 0.035). The RV1 failure is one base step in 168,710 whose trigger decided differently backwards. With matched decisions (post hoc), E reverses to 2.4e-11 and D to 1.6e-8, D's limit being its non-symmetric BS. Both pass S3 Jacobi, S4 horseshoe turnarounds over 2,000 periods, S5 convergence (slopes 2.04 and 1.84), S6 detection (274/274), S7 bitwise bulk (903/903), S8 robustness over all 4,096 S and HS tracers, and S10 absorption (220/220 HS, 32/32 HR). End-to-end S1 on C and X, S2 on C and X, and S11 on HS fail identically for D, E and D_ref at 16 steps but pass at 1,024: they are limits of the 16-step bulk, not of encounter handling. Cost: about 5 µs median per flagged step and about 0.5 ms worst. One base step for 4,096 simultaneous encounters takes 11.8 ms (D) and 3.8 ms (E) on 16 threads. Beside a 1,000,000-tracer GPU ring, synchronization costs 0.20 ms per step even with nothing flagged, and 1.16 ms to move 4,096 records. D's worst end-to-end step through 3,165 simultaneous encounters is 13.4 ms. Predictions V4, V5, V7 and V8 held; V1 held partly; V2, V3, V6 and V9 did not.",
   "rationale": "Zach's review answers (moon radius accepted, CPU f64 fallback acceptable for the first prototype, reversibility prioritized, D and E first) fix the order. The pilot showed that S2's absolute floors and S11's timing bound are limited by the 16-step bulk for any option that keeps the default bulk kernel, so encounter handling is also scored against D_ref on the same bulk.",
   "alternatives": "Score only end to end (would fail both candidates for bulk reasons); refine the bulk (breaks S7); prototype C first; GPU prototypes first.",
-  "limits": "CPU f64 prototypes only: E's GPU-resident cost is not measured. In the sync harness, flagged records are moved but not re-encoded. Settings were tuned on pilot fixtures, not on the scored families.",
-  "revisit": "After a GPU-resident prototype of the recommended option, or if C is warranted under the decision rule.",
+  "limits": "CPU f64 prototypes: E's GPU-resident cost is not measured, and in the sync harness flagged records are moved but not re-encoded. Settings came from a pilot on disjoint fixtures. Two runner fixes were made after a first completed run, before its criteria were read (S6 on sensitive fixtures per EXP-034 V4; the information-only H table). The round-trip split and the E unbound-orbit diagnosis are post hoc.",
+  "revisit": "Prototype option C (MERCURIUS-style smooth changeover, ideally with a time-symmetric inner integrator) under a new ID; revisit E if a substep-level split choice and a distance-based fallback for invalid trials are added.",
   "depends_on": [
     "EXP-036",
     "ADR-026",
@@ -15,9 +15,15 @@
   ],
   "evidence": [
     "docs/validation/encounter-options-protocol.md",
-    "research/archive/EXP-037/pilot/"
+    "docs/validation/encounter-options.md",
+    "research/archive/EXP-037/"
   ],
-  "commits": [],
+  "commits": [
+    "51a812520b4b036e7f3921772b717cd8ff1a7743",
+    "b4ba0615ab046cd93ca6c33256ea81458ec0b4a8",
+    "d81fc00ccbd3a0ce15faf3ec7d460c83f9862eb9",
+    "ec55628ccd9279000646c6965ae9a02b1c3f7263"
+  ],
   "design": "preregistered",
-  "reproduce": "cargo run --release -p cosmos-bench -- encounter-proto run --out-dir <fresh dir>, from the committed producer; the exploratory pilot is encounter-proto pilot."
+  "reproduce": "From a clean checkout at or after ec55628, on an idle GPU: cargo run --release -p cosmos-bench -- encounter-proto run --out-dir <fresh dir> (17 s); post hoc: encounter-proto posthoc --out-dir <dir>; pilot: encounter-proto pilot --out-dir <dir>."
 }
