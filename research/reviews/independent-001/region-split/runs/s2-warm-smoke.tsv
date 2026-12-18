@@ -1,0 +1,39 @@
+# config Config { label: "s2-warm", seed: 101, probe_seed: 303, r_lo: 0.55, r_hi: 0.85, mu0: 1e-5, edits: [], t_end: 100.0, nr: 513, na: 64, n_audit: 2048, n_probe: 1024, nu_star: 0.1, i2_star: 1000000000.0, c2: 0.0025, c1: 0.0125, tol: 0.00025, wphi: 1.0, trig: 0.2, safety: 2.0, steps: 128, node_steps: 128, node_order4: true, order4: true, threads: 8, sigma_e: 0.0003, dens: false, strides: [], online: true, fixed_band: None, demote_test: false, rem_elem: true, ups: 8, pin: 1, prof: false, est_raw: true, decide_probe: true, ppc: 4 }
+label	t	subset	n	pos_p50	pos_p99	pos_max	rms_over_signal	vel_p99	vel_max	vrms_over_signal	da_p99	da_max	de_p99	de_max	dth_p99	dth_max	n_over_tol
+# s2-warm: nodes 33856 (513x64 + pad), probes 2048, audit 2048, a-priori direct cells 0.258
+# s2-warm: t=5: direct0 0.2793 promoted 0.0000 | bulk coverage 0.0346 | actual/estimate p50 66.19 p99 874.83 max 1171.71 | est flags 0, probe violations 150, safety 2.00 | promoted now: probes 564, audit 546 | direct cells 0.533
+# s2-warm: t=10: direct0 0.2793 promoted 0.2666 | bulk coverage 0.0140 | actual/estimate p50 123.44 p99 892.03 max 1162.36 | est flags 0, probe violations 138, safety 2.00 | promoted now: probes 552, audit 543 | direct cells 0.803
+# s2-warm: t=15.37: direct0 0.2793 promoted 0.5317 | bulk coverage 0.0155 | actual/estimate p50 136.99 p99 817.39 max 1097.91 | est flags 0, probe violations 50, safety 2.00 | promoted now: probes 200, audit 212 | direct cells 0.900
+# s2-warm: t=25: direct0 0.2793 promoted 0.6353 | bulk coverage 0.0057 | actual/estimate p50 168.98 p99 782.95 max 1093.57 | est flags 0, probe violations 31, safety 2.00 | promoted now: probes 124, audit 113 | direct cells 0.961
+# s2-warm: t=40.61: direct0 0.2793 promoted 0.6904 | bulk coverage 0.0161 | actual/estimate p50 163.81 p99 1099.66 max 1099.66 | est flags 0, probe violations 14, safety 2.00 | promoted now: probes 52, audit 42 | direct cells 0.986
+# s2-warm: t=60: direct0 0.2793 promoted 0.7109 | bulk coverage 0.0000 | actual/estimate p50 187.41 p99 641.15 max 641.15 | est flags 0, probe violations 7, safety 2.00 | promoted now: probes 24, audit 16 | direct cells 0.998
+# s2-warm: t=100: direct0 0.2793 promoted 0.7188 | bulk coverage 0.0000 | actual/estimate p50 183.06 p99 249.88 max 249.88 | est flags 0, probe violations 1, safety 2.00 | promoted now: probes 4, audit 4 | direct cells 1.000
+# s2-warm: wall 10.6s | integration 10.3s (56.7 ns per tracer sub-step, 8 threads) | reconstruction 8.42 us per tracer (CPU f64, thread-seconds)
+s2-warm	5	all	2048	5.992e-6	9.887e-5	2.384e-4	9.989e-3	9.596e-5	2.339e-4	1.150e-2	1.922e-6	5.402e-6	2.581e-6	7.603e-6	9.883e-5	2.381e-4	0
+s2-warm	5	bulk	1476	1.167e-5	1.104e-4	2.384e-4	1.492e-2	1.102e-4	2.339e-4	1.633e-2	2.075e-6	5.402e-6	2.779e-6	7.603e-6	1.104e-4	2.381e-4	0
+s2-warm	5	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+s2-warm	5	model_only_bulk	1476	1.192e-5	1.226e-4	2.771e-4	1.716e-2	1.253e-4	2.717e-4	1.807e-2	2.625e-6	5.045e-6	4.417e-6	1.395e-5	1.226e-4	2.766e-4	2
+s2-warm	10	all	2048	1.008e-5	1.060e-4	2.223e-4	6.502e-3	1.083e-4	2.262e-4	7.683e-3	7.647e-7	1.705e-6	2.690e-6	5.935e-6	1.060e-4	2.222e-4	0
+s2-warm	10	bulk	930	1.674e-5	9.693e-5	1.863e-4	1.403e-2	9.709e-5	1.862e-4	1.464e-2	9.168e-7	1.705e-6	1.638e-6	3.607e-6	9.692e-5	1.864e-4	0
+s2-warm	10	promoted	546	2.070e-5	1.500e-4	2.223e-4	8.158e-3	1.474e-4	2.262e-4	8.841e-3	3.827e-8	1.287e-7	3.859e-6	5.935e-6	1.497e-4	2.222e-4	0
+s2-warm	10	model_only_bulk	930	1.694e-5	1.048e-4	1.743e-4	1.416e-2	1.040e-4	1.741e-4	1.474e-2	9.420e-7	1.695e-6	1.771e-6	3.882e-6	1.049e-4	1.743e-4	0
+s2-warm	15.37	all	2048	1.165e-5	1.231e-4	2.220e-4	4.661e-3	1.221e-4	2.260e-4	5.502e-3	4.126e-7	1.162e-6	2.592e-6	6.713e-6	1.230e-4	2.219e-4	0
+s2-warm	15.37	bulk	387	1.808e-5	1.371e-4	1.568e-4	1.309e-2	1.371e-4	1.564e-4	1.343e-2	8.371e-7	1.162e-6	1.682e-6	3.534e-6	1.372e-4	1.567e-4	0
+s2-warm	15.37	promoted	1089	2.110e-5	1.357e-4	2.220e-4	6.408e-3	1.355e-4	2.260e-4	7.055e-3	2.172e-8	6.153e-8	3.103e-6	6.713e-6	1.357e-4	2.219e-4	0
+s2-warm	15.37	model_only_bulk	387	1.814e-5	1.445e-4	1.509e-4	1.319e-2	1.446e-4	1.504e-4	1.346e-2	8.146e-7	1.336e-6	2.083e-6	3.395e-6	1.446e-4	1.510e-4	0
+s2-warm	25	all	2048	1.234e-5	1.305e-4	2.500e-4	3.008e-3	1.283e-4	2.495e-4	3.607e-3	2.122e-7	9.460e-7	2.623e-6	7.484e-6	1.304e-4	2.502e-4	1
+s2-warm	25	bulk	175	2.289e-5	2.050e-4	2.500e-4	1.452e-2	2.046e-4	2.495e-4	1.431e-2	7.048e-7	9.460e-7	1.355e-6	1.684e-6	2.052e-4	2.502e-4	1
+s2-warm	25	promoted	1301	2.191e-5	1.345e-4	2.387e-4	4.232e-3	1.351e-4	2.336e-4	4.687e-3	1.967e-8	7.082e-8	2.847e-6	7.484e-6	1.346e-4	2.381e-4	0
+s2-warm	25	model_only_bulk	175	2.281e-5	2.032e-4	2.496e-4	1.437e-2	2.027e-4	2.490e-4	1.418e-2	7.944e-7	9.169e-7	1.377e-6	1.939e-6	2.034e-4	2.498e-4	0
+s2-warm	40.61	all	2048	1.242e-5	1.350e-4	2.508e-4	1.844e-3	1.350e-4	2.499e-4	2.253e-3	9.904e-8	5.480e-7	2.513e-6	5.769e-6	1.351e-4	2.509e-4	1
+s2-warm	40.61	bulk	62	3.535e-5	1.813e-4	1.813e-4	9.469e-3	1.839e-4	1.839e-4	1.001e-2	5.480e-7	5.480e-7	1.455e-6	1.455e-6	1.813e-4	1.813e-4	0
+s2-warm	40.61	promoted	1414	2.186e-5	1.388e-4	2.508e-4	2.736e-3	1.391e-4	2.499e-4	3.093e-3	2.056e-8	8.646e-8	2.825e-6	5.769e-6	1.389e-4	2.509e-4	1
+s2-warm	40.61	model_only_bulk	62	3.718e-5	1.653e-4	1.653e-4	9.492e-3	1.677e-4	1.677e-4	1.003e-2	4.814e-7	4.814e-7	1.653e-6	1.653e-6	1.653e-4	1.653e-4	0
+s2-warm	60	all	2048	1.257e-5	1.334e-4	2.498e-4	1.188e-3	1.330e-4	2.496e-4	1.467e-3	2.787e-8	1.819e-7	2.785e-6	7.408e-6	1.335e-4	2.499e-4	0
+s2-warm	60	bulk	20	5.080e-5	1.996e-4	1.996e-4	1.089e-2	1.996e-4	1.996e-4	1.075e-2	1.819e-7	1.819e-7	2.501e-7	2.501e-7	1.997e-4	1.997e-4	0
+s2-warm	60	promoted	1456	2.236e-5	1.393e-4	2.498e-4	1.911e-3	1.395e-4	2.496e-4	2.184e-3	1.914e-8	5.963e-8	3.000e-6	7.408e-6	1.394e-4	2.499e-4	0
+s2-warm	60	model_only_bulk	20	4.989e-5	2.038e-4	2.038e-4	1.095e-2	2.038e-4	2.038e-4	1.081e-2	1.838e-7	1.838e-7	2.511e-7	2.511e-7	2.038e-4	2.038e-4	0
+s2-warm	100	all	2048	1.271e-5	1.324e-4	2.520e-4	5.886e-4	1.324e-4	2.517e-4	7.255e-4	1.593e-8	6.505e-8	2.425e-6	6.603e-6	1.323e-4	2.522e-4	1
+s2-warm	100	bulk	4	6.271e-5	8.567e-5	8.567e-5	5.070e-3	8.563e-5	8.563e-5	5.065e-3	2.133e-8	2.133e-8	8.105e-8	8.105e-8	8.563e-5	8.563e-5	0
+s2-warm	100	promoted	1472	2.253e-5	1.413e-4	2.520e-4	1.173e-3	1.438e-4	2.517e-4	1.349e-3	1.680e-8	6.505e-8	2.782e-6	6.603e-6	1.412e-4	2.522e-4	1
+s2-warm	100	model_only_bulk	4	5.849e-5	9.158e-5	9.158e-5	5.212e-3	9.153e-5	9.153e-5	5.207e-3	2.113e-8	2.113e-8	8.781e-8	8.781e-8	9.153e-5	9.153e-5	0

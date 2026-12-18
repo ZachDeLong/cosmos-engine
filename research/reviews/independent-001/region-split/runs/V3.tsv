@@ -1,0 +1,54 @@
+# config Config { label: "V3", seed: 777003, probe_seed: 778003, r_lo: 0.55, r_hi: 0.85, mu0: 0.0003, edits: [], t_end: 300.0, nr: 513, na: 64, n_audit: 16384, n_probe: 1024, nu_star: 0.1, i2_star: 1000000000.0, c2: 0.0025, c1: 0.0125, tol: 0.00025, wphi: 1.0, trig: 0.2, safety: 2.0, steps: 128, node_steps: 128, node_order4: true, order4: true, threads: 8, sigma_e: 0.0, dens: false, strides: [], online: true, fixed_band: None, demote_test: false, rem_elem: true, ups: 8, pin: 1, prof: false, est_raw: true, decide_probe: true, ppc: 4 }
+label	t	subset	n	pos_p50	pos_p99	pos_max	rms_over_signal	vel_p99	vel_max	vrms_over_signal	da_p99	da_max	de_p99	de_max	dth_p99	dth_max	n_over_tol
+# V3: nodes 33856 (513x64 + pad), probes 2048, audit 16384, a-priori direct cells 0.990
+# V3: t=5: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.00 p99 0.00 max 0.00 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=10: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.00 p99 0.01 max 0.01 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=15.37: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.00 p99 0.02 max 0.02 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=25: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.01 p99 0.03 max 0.04 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=40.61: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.02 p99 0.06 max 0.07 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=60: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.01 p99 0.04 max 0.04 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=100: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.02 p99 0.06 max 0.06 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=150.37: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.03 p99 0.09 max 0.10 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=250: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.03 p99 0.08 max 0.08 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: t=300: direct0 0.9917 promoted 0.0000 | bulk coverage 1.0000 | actual/estimate p50 0.02 p99 0.06 max 0.06 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.990
+# V3: wall 41.9s | integration 41.0s (54.4 ns per tracer sub-step, 8 threads) | reconstruction 28.18 us per tracer (CPU f64, thread-seconds)
+V3	5	all	16384	0.000e0	0.000e0	9.738e-9	2.651e-9	0.000e0	8.722e-9	3.623e-9	0.000e0	6.287e-9	0.000e0	6.019e-9	0.000e0	9.723e-9	0
+V3	5	bulk	136	1.643e-9	9.330e-9	9.738e-9	1.830e-7	8.392e-9	8.722e-9	1.379e-7	6.150e-9	6.287e-9	5.873e-9	6.019e-9	9.316e-9	9.723e-9	0
+V3	5	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	5	model_only_bulk	136	1.358e-4	2.543e-4	2.577e-4	9.424e-3	2.571e-4	2.591e-4	9.340e-3	6.223e-6	6.263e-6	8.076e-6	8.111e-6	2.540e-4	2.578e-4	3
+V3	10	all	16384	0.000e0	0.000e0	1.272e-7	1.728e-8	0.000e0	9.304e-8	2.179e-8	0.000e0	9.168e-8	0.000e0	9.680e-8	0.000e0	1.268e-7	0
+V3	10	bulk	136	3.311e-8	1.126e-7	1.272e-7	1.570e-6	8.928e-8	9.304e-8	1.086e-6	7.581e-8	9.168e-8	8.712e-8	9.680e-8	1.127e-7	1.268e-7	0
+V3	10	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	10	model_only_bulk	136	2.794e-4	5.397e-4	5.446e-4	9.418e-3	5.356e-4	5.405e-4	9.274e-3	9.214e-6	9.424e-6	9.467e-6	9.482e-6	5.391e-4	5.441e-4	77
+V3	15.37	all	16384	0.000e0	0.000e0	5.099e-7	3.023e-8	0.000e0	4.049e-7	4.010e-8	0.000e0	3.846e-7	0.000e0	3.957e-7	0.000e0	5.105e-7	0
+V3	15.37	bulk	136	1.022e-7	5.060e-7	5.099e-7	3.695e-6	3.570e-7	4.049e-7	2.763e-6	3.540e-7	3.846e-7	3.624e-7	3.957e-7	5.057e-7	5.105e-7	0
+V3	15.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	15.37	model_only_bulk	136	4.254e-4	8.407e-4	8.501e-4	9.137e-3	8.403e-4	8.502e-4	9.191e-3	8.208e-6	8.552e-6	5.629e-6	5.843e-6	8.410e-4	8.497e-4	100
+V3	25	all	16384	0.000e0	0.000e0	1.570e-6	6.056e-8	0.000e0	1.087e-6	7.156e-8	0.000e0	1.001e-6	0.000e0	8.315e-7	0.000e0	1.568e-6	0
+V3	25	bulk	136	2.976e-7	1.383e-6	1.570e-6	6.833e-6	8.533e-7	1.087e-6	4.695e-6	8.738e-7	1.001e-6	8.092e-7	8.315e-7	1.379e-6	1.568e-6	0
+V3	25	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	25	model_only_bulk	136	7.068e-4	1.337e-3	1.374e-3	9.207e-3	1.336e-3	1.373e-3	9.202e-3	5.289e-6	5.410e-6	7.768e-6	7.835e-6	1.337e-3	1.375e-3	114
+V3	40.61	all	16384	0.000e0	0.000e0	5.034e-6	1.833e-7	0.000e0	3.197e-6	2.218e-7	0.000e0	4.428e-6	0.000e0	4.069e-6	0.000e0	5.033e-6	0
+V3	40.61	bulk	136	1.459e-6	4.388e-6	5.034e-6	1.479e-5	3.005e-6	3.197e-6	1.089e-5	4.109e-6	4.428e-6	3.627e-6	4.069e-6	4.384e-6	5.033e-6	0
+V3	40.61	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	40.61	model_only_bulk	136	1.140e-3	2.183e-3	2.228e-3	9.219e-3	2.181e-3	2.230e-3	9.210e-3	7.231e-6	7.252e-6	1.056e-5	1.068e-5	2.183e-3	2.229e-3	122
+V3	60	all	16384	0.000e0	0.000e0	4.451e-6	1.648e-7	0.000e0	4.700e-6	2.752e-7	0.000e0	8.662e-6	0.000e0	7.769e-6	0.000e0	4.439e-6	0
+V3	60	bulk	136	1.435e-6	4.371e-6	4.451e-6	9.467e-6	4.627e-6	4.700e-6	9.652e-6	7.944e-6	8.662e-6	6.665e-6	7.769e-6	4.301e-6	4.439e-6	0
+V3	60	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	60	model_only_bulk	136	1.693e-3	3.229e-3	3.259e-3	9.215e-3	3.227e-3	3.264e-3	9.213e-3	6.608e-6	9.424e-6	7.550e-6	8.443e-6	3.229e-3	3.261e-3	126
+V3	100	all	16384	0.000e0	0.000e0	1.161e-5	3.430e-7	0.000e0	9.131e-6	5.040e-7	0.000e0	1.126e-5	0.000e0	1.017e-5	0.000e0	1.149e-5	0
+V3	100	bulk	136	2.522e-6	1.117e-5	1.161e-5	1.404e-5	8.856e-6	9.131e-6	1.289e-5	1.079e-5	1.126e-5	1.016e-5	1.017e-5	1.105e-5	1.149e-5	0
+V3	100	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	100	model_only_bulk	136	2.801e-3	5.353e-3	5.463e-3	9.267e-3	5.347e-3	5.455e-3	9.267e-3	1.006e-5	1.099e-5	1.082e-5	1.114e-5	5.352e-3	5.456e-3	133
+V3	150.37	all	16384	0.000e0	0.000e0	2.669e-5	6.273e-7	0.000e0	2.311e-5	9.597e-7	0.000e0	9.181e-6	0.000e0	1.001e-5	0.000e0	2.664e-5	0
+V3	150.37	bulk	136	6.376e-6	2.412e-5	2.669e-5	2.011e-5	2.187e-5	2.311e-5	1.957e-5	8.346e-6	9.181e-6	9.623e-6	1.001e-5	2.412e-5	2.664e-5	0
+V3	150.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	150.37	model_only_bulk	136	4.243e-3	8.046e-3	8.213e-3	9.373e-3	8.042e-3	8.215e-3	9.373e-3	8.198e-6	8.345e-6	9.619e-6	1.045e-5	8.039e-3	8.209e-3	136
+V3	250	all	16384	0.000e0	0.000e0	3.485e-5	8.954e-7	0.000e0	3.120e-5	1.318e-6	0.000e0	8.036e-6	0.000e0	1.255e-5	0.000e0	3.445e-5	0
+V3	250	bulk	136	1.147e-5	3.411e-5	3.485e-5	2.123e-5	3.088e-5	3.120e-5	2.032e-5	7.654e-6	8.036e-6	1.032e-5	1.255e-5	3.399e-5	3.445e-5	0
+V3	250	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	250	model_only_bulk	136	7.002e-3	1.339e-2	1.364e-2	9.714e-3	1.338e-2	1.366e-2	9.710e-3	1.051e-5	1.352e-5	1.775e-5	2.176e-5	1.338e-2	1.365e-2	136
+V3	300	all	16384	0.000e0	0.000e0	3.102e-5	7.534e-7	0.000e0	2.931e-5	1.098e-6	0.000e0	9.614e-6	0.000e0	8.483e-6	0.000e0	3.101e-5	0
+V3	300	bulk	136	8.985e-6	3.031e-5	3.102e-5	1.602e-5	2.881e-5	2.931e-5	1.533e-5	8.722e-6	9.614e-6	8.258e-6	8.483e-6	3.028e-5	3.101e-5	0
+V3	300	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+V3	300	model_only_bulk	136	8.417e-3	1.609e-2	1.635e-2	9.949e-3	1.609e-2	1.636e-2	9.949e-3	1.108e-5	1.145e-5	1.769e-5	1.831e-5	1.609e-2	1.634e-2	136
