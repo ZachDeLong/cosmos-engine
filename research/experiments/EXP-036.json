@@ -1,0 +1,21 @@
+{
+  "id": "EXP-036",
+  "title": "Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Pre-registered revision of EXP-034 for the two unqualified families, plus a new absorbing-surface family. W1: a 6-stage Gauss–Legendre collocation (order 12) replaces DP5 as the independent second method. W2: C, F and H initial states are built in moon-relative coordinates. W3: F deflection is measured over a symmetric, tidally negligible window against the exact two-body rotation. W4: fixtures may declare a moon radius, and the reference locates surface crossings between steps. New family H: 48 designed passes at R = 0.05 and 0.5 r_H, the S geometry and the R chaotic ensemble at R = 0.5 r_H. Part S gains absorption criteria S10 and S11.",
+  "rationale": "EXP-034 diagnosed each remaining failure: the second method at its accuracy limit (C, R2′), barycentric construction (C, R5′) and tidal evolution before the deflection sample (F, R4′). ADR-026 adds a physical moon radius, which needs a reference before any solver can be scored on absorption.",
+  "alternatives": "DOP853 or Codex's Radau IIA as the second method; dropping the F analytic check (would weaken a criterion); extended-precision arithmetic.",
+  "limits": "Designed after EXP-034's data. The H radius values are representative, not fitted to a specific moon.",
+  "revisit": "If any family fails R″, revise again under a new ID before solver scoring uses it.",
+  "depends_on": [
+    "EXP-034",
+    "ADR-026"
+  ],
+  "evidence": [
+    "docs/validation/encounter-reference-v3-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir>, from the committed producer."
+}

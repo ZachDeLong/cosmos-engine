@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 35 records
+### [Experiments](#experiments), 36 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -39,8 +39,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 - [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
+- [EXP-036](#exp-036) · **planned** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
 
-### [Architecture decisions](#architecture-decisions), 25 records
+### [Architecture decisions](#architecture-decisions), 26 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -67,6 +68,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-023](#adr-023) · **accepted** · Preserve evidence and allow future architectural challenges
 - [ADR-024](#adr-024) · **accepted** · Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in
 - [ADR-025](#adr-025) · **deferred** · Defer encounter solver selection to architectural review
+- [ADR-026](#adr-026) · **accepted** · Configurable physical moon radius with an absorbing surface for tracers
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -903,7 +905,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-033](#exp-033)
 
-**Used by** [ADR-025](#adr-025) · [ASM-012](#asm-012)
+**Used by** [ADR-025](#adr-025) · [ADR-026](#adr-026) · [ASM-012](#asm-012) · [EXP-036](#exp-036)
 
 **Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md) · [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
 
@@ -930,6 +932,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
 
 **Git** `7d8502bfd4` → `bb32d24cca` → `15c47ca8d0`
+
+### EXP-036
+
+**Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface** · 2026-12-18 · planned · [record](../research/experiments/EXP-036.json)
+
+**Result** Pre-registered revision of EXP-034 for the two unqualified families, plus a new absorbing-surface family. W1: a 6-stage Gauss–Legendre collocation (order 12) replaces DP5 as the independent second method. W2: C, F and H initial states are built in moon-relative coordinates. W3: F deflection is measured over a symmetric, tidally negligible window against the exact two-body rotation. W4: fixtures may declare a moon radius, and the reference locates surface crossings between steps. New family H: 48 designed passes at R = 0.05 and 0.5 r_H, the S geometry and the R chaotic ensemble at R = 0.5 r_H. Part S gains absorption criteria S10 and S11.
+
+**Why** EXP-034 diagnosed each remaining failure: the second method at its accuracy limit (C, R2′), barycentric construction (C, R5′) and tidal evolution before the deflection sample (F, R4′). ADR-026 adds a physical moon radius, which needs a reference before any solver can be scored on absorption.
+
+**Alternatives** DOP853 or Codex's Radau IIA as the second method; dropping the F analytic check (would weaken a criterion); extended-precision arithmetic.
+
+**Limits** Designed after EXP-034's data. The H radius values are representative, not fitted to a specific moon.
+
+**Revisit** If any family fails R″, revise again under a new ID before solver scoring uses it.
+
+**Design** preregistered. cargo run --release -p cosmos-bench -- encounter --revision 3 --out-dir <fresh dir>, from the committed producer.
+
+**Depends on** [EXP-034](#exp-034) · [ADR-026](#adr-026)
+
+**Evidence** [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
 
 ## Architecture decisions
 
@@ -1407,7 +1429,29 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-015](#adr-015) · [EXP-034](#exp-034) · [ASM-012](#asm-012)
 
+**Used by** [ADR-026](#adr-026)
+
 **Git** `5bb2e64837`
+
+### ADR-026
+
+**Configurable physical moon radius with an absorbing surface for tracers** · 2026-12-18 · accepted · [record](../decisions/ADR-026.json)
+
+**Decision** Approved by Zach on 2026-12-18 in answer to review question 1 of docs/encounter-architectures.md. New physical scenarios may declare a moon radius R. A massless tracer whose moon distance reaches R is absorbed: removed, with a collision event (tracer, time, moon-relative position and velocity) recorded. Crossings between timesteps must be detected, not only crossings at step endpoints. R = 0 keeps the point-mass model, and every existing point-mass fixture and baseline stays unchanged. Material collision physics (bouncing, sticking, fragmentation, mass transfer) is separate work. Absorption and deliberate interventions such as moon edits and drags are irreversible events, kept separate from the conservative integration, which should be time-reversible.
+
+**Why** EXP-034 found long point-mass ensembles dominated by passes below 1e-3 r_H that any physical moon would absorb (ASM-012): 30 of 32 b = 2 r_H tracers within 2,000 periods. A radius removes that unphysical regime, makes the chaotic-ensemble test meaningful and makes regularization (option G) unnecessary for physical scenarios. Ring-edge moons have R of order 0.5–1 r_H, R/r_H ≈ (R_planet/a)(3ρ_planet/ρ_moon)^(1/3); compact distant moons are smaller.
+
+**Alternatives** Point masses only, with regularization for deep passes; softening (non-physical, and it alters the conservative dynamics); immediate full collision physics (out of scope for massless tracers).
+
+**Limits** Massless tracers only. Absorption is the whole contact model: no bounce, sticking or mass gain, and the moon's mass and orbit are unaffected. Reversibility is required only of the conservative dynamics between events.
+
+**Revisit** When massive or finite-size ring particles are modelled, or when Codex's contacts review proposes material collision physics.
+
+**Depends on** [ASM-012](#asm-012) · [ADR-025](#adr-025) · [EXP-034](#exp-034)
+
+**Used by** [EXP-036](#exp-036)
+
+**Evidence** [encounter-architectures.md](../docs/encounter-architectures.md) · [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
 
 ## Assumptions
 
@@ -1645,7 +1689,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-034](#exp-034)
 
-**Used by** [ADR-025](#adr-025)
+**Used by** [ADR-025](#adr-025) · [ADR-026](#adr-026)
 
 **Evidence** [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
 
