@@ -1178,6 +1178,10 @@ impl Hybrid {
         if !tr.alive || log.failed {
             return;
         }
+        if !(tr.r.is_finite() && tr.v.is_finite()) {
+            log.failed = true;
+            return;
+        }
         if let Scheme::C { r_in, r_out, tol } = self.cfg.scheme {
             self.step_c(t, t1, h, tr, log, r_in, r_out, tol);
             return;

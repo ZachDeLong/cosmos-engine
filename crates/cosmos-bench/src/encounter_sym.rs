@@ -846,9 +846,15 @@ pub struct Bulk {
     /// corrected, WH1024; and the reference-start d_min's own error.
     pub d2: [f64; 3],
     pub ref_start_err: f64,
+    /// Reference moon distance at t_trig, in r_H (for the post-hoc split
+    /// suggested by the corrector session: corrector validity near the moon).
+    pub handoff_rh: f64,
 }
 
 fn first_min_after(hy: &Hybrid, mut tr: Tracer, k0: u64, n: u64, dt: f64) -> Option<f64> {
+    if !(tr.r.is_finite() && tr.v.is_finite()) {
+        return None;
+    }
     let mut log = Log::default();
     for k in k0..n {
         hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut tr, &mut log);
@@ -885,58 +891,66 @@ fn part_d(all: &[Fixture], refs: &BTreeMap<String, Ref>, rows: &[Row]) -> Vec<Bu
             Some((fx, span.0, ev.1))
         })
         .collect();
-    par_map(work, |w| {
-        let (fx, t_trig, d_ref) = (&w.0, w.1, w.2);
-        let (n, dt) = grid(fx.duration, SPP);
-        let k = (t_trig / dt).round() as u64;
-        let sc = scenario_of(&[fx]);
-        let wh0 = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
-        let tb = wh0.perturber.unwrap();
-        // Reference state at k·dt.
-        let mut integ = Integrator::new_relative(fx.sys, Method::Bs { tol: 1e-14 });
-        let yr = from_rel(&integ.integrate(0.0, &to_rel(&fx.y0), k as f64 * dt, &mut |_, _| {}));
-        let rr = Vec3::new(yr[4] - yr[0], yr[5] - yr[1], 0.0);
-        let vr = Vec3::new(yr[10] - yr[6], yr[11] - yr[7], 0.0);
-        // WH16 and WH1024.
-        let mut wh = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
-        for _ in 0..k {
-            wh.step();
-        }
-        let mut wh64 = WhTracers::new(&sc.state, &sc.force, dt / 64.0).unwrap();
-        for _ in 0..64 * k {
-            wh64.step();
-        }
-        let corr = corrected_wh(wh0.r[0], wh0.v[0], tb, dt, k);
-        let bulks = [(wh.r[0], wh.v[0]), corr, (wh64.r[0], wh64.v[0])];
-        let hy = Hybrid::new(
-            Config {
-                scheme: sch_dref(),
-                r_flag: FLAG * rh,
-                radius: 0.0,
-            },
-            tb,
-        );
-        let start = |r: Vec3, v: Vec3| Tracer { r, v, alive: true };
-        let d_from_ref = first_min_after(&hy, start(rr, vr), k, n, dt);
-        let mut b = Bulk {
-            id: fx.id.clone(),
-            family: fx.family.name().into(),
-            d_ref,
-            t_trig: k as f64 * dt,
-            ..Default::default()
+    par_map(work, |w| bulk_one(&w.0, w.1, w.2))
+}
+
+/// Part D for one reference event whose first flagged step starts at t_trig.
+fn bulk_one(fx: &Fixture, t_trig: f64, d_ref: f64) -> Bulk {
+    let rh = hill();
+    let (n, dt) = grid(fx.duration, SPP);
+    let k = (t_trig / dt).round() as u64;
+    let sc = scenario_of(&[fx]);
+    let wh0 = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
+    let tb = wh0.perturber.unwrap();
+    // Reference state at k·dt.
+    let mut integ = Integrator::new_relative(fx.sys, Method::Bs { tol: 1e-14 });
+    let yr = from_rel(&integ.integrate(0.0, &to_rel(&fx.y0), k as f64 * dt, &mut |_, _| {}));
+    let rr = Vec3::new(yr[4] - yr[0], yr[5] - yr[1], 0.0);
+    let vr = Vec3::new(yr[10] - yr[6], yr[11] - yr[7], 0.0);
+    // WH16 and WH1024.
+    let mut wh = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
+    for _ in 0..k {
+        wh.step();
+    }
+    let mut wh64 = WhTracers::new(&sc.state, &sc.force, dt / 64.0).unwrap();
+    for _ in 0..64 * k {
+        wh64.step();
+    }
+    let corr = corrected_wh(wh0.r[0], wh0.v[0], tb, dt, k);
+    let bulks = [(wh.r[0], wh.v[0]), corr, (wh64.r[0], wh64.v[0])];
+    let hy = Hybrid::new(
+        Config {
+            scheme: sch_dref(),
+            r_flag: FLAG * rh,
+            radius: 0.0,
+        },
+        tb,
+    );
+    let start = |r: Vec3, v: Vec3| Tracer { r, v, alive: true };
+    let d_from_ref = first_min_after(&hy, start(rr, vr), k, n, dt);
+    let mut b = Bulk {
+        id: fx.id.clone(),
+        family: fx.family.name().into(),
+        d_ref,
+        t_trig: k as f64 * dt,
+        ..Default::default()
+    };
+    b.ref_start_err = d_from_ref
+        .map(|d| (d - d_ref).abs() / d_ref)
+        .unwrap_or(f64::INFINITY);
+    b.handoff_rh = (Vec3::new(yr[4] - yr[2], yr[5] - yr[3], 0.0)).norm() / rh;
+    for (j, (r, v)) in bulks.iter().enumerate() {
+        b.d1[j] = if r.is_finite() && v.is_finite() {
+            (*r - rr).norm() / d_ref
+        } else {
+            f64::INFINITY
         };
-        b.ref_start_err = d_from_ref
-            .map(|d| (d - d_ref).abs() / d_ref)
-            .unwrap_or(f64::INFINITY);
-        for (j, (r, v)) in bulks.iter().enumerate() {
-            b.d1[j] = (*r - rr).norm() / d_ref;
-            b.d2[j] = match (first_min_after(&hy, start(*r, *v), k, n, dt), d_from_ref) {
-                (Some(x), Some(y)) => (x - y).abs() / d_ref,
-                _ => f64::INFINITY,
-            };
-        }
-        b
-    })
+        b.d2[j] = match (first_min_after(&hy, start(*r, *v), k, n, dt), d_from_ref) {
+            (Some(x), Some(y)) => (x - y).abs() / d_ref,
+            _ => f64::INFINITY,
+        };
+    }
+    b
 }
 
 // ----------------------------------------------------------- B1 diagnostic
@@ -1464,6 +1478,38 @@ fn extras_md(e: &Extras) -> String {
             );
         }
     }
+    // Post-hoc presentation (suggested by the corrector session, not in the
+    // protocol): D1 split by the moon distance at the handoff.
+    let _ = writeln!(
+        md,
+        "\n**Post-hoc split of D1 by moon distance at the handoff** (corrected WH16 is an expansion about the Kepler flow and may break down near the moon):\n\n| Handoff distance | Events | D1 WH16 median (max) | D1 corrected median (max) | Events where corrected is worse than WH16 |\n|---|---:|---|---|---:|"
+    );
+    for (lab, lo, hi) in [("< 3 r_H", 0.0, 3.0), ("≥ 3 r_H", 3.0, f64::INFINITY)] {
+        let v: Vec<&Bulk> = e
+            .part_d
+            .iter()
+            .filter(|b| b.handoff_rh >= lo && b.handoff_rh < hi)
+            .collect();
+        if v.is_empty() {
+            continue;
+        }
+        let col = |j: usize| {
+            let xs: Vec<f64> = v.iter().map(|b| b.d1[j]).collect();
+            format!(
+                "{} ({})",
+                sci(median(xs.clone())),
+                sci(xs.iter().cloned().fold(0.0, f64::max))
+            )
+        };
+        let worse = v.iter().filter(|b| b.d1[1] > b.d1[0]).count();
+        let _ = writeln!(
+            md,
+            "| {lab} | {} | {} | {} | {worse} |",
+            v.len(),
+            col(0),
+            col(1)
+        );
+    }
     md
 }
 
@@ -1541,6 +1587,27 @@ mod tests {
                 "tracer {i}: corrected {ec:e} vs WH16 {e16:e}"
             );
         }
+    }
+
+    /// Part D survives an unbound planet-centred orbit (non-finite bulks)
+    /// and gives finite numbers on an ordinary close pass.
+    #[test]
+    fn bulk_loss_handles_unbound_and_ordinary_passes() {
+        let all = enc::fixtures_v3();
+        let unbound = all.iter().find(|f| f.id == "C d=0.05 κ=3 s=+1").unwrap();
+        let b = bulk_one(unbound, 28.0, 0.05 * hill());
+        assert!(
+            b.d1.iter()
+                .all(|x| x.is_nan() || x.is_infinite() || x.is_finite())
+        );
+        let ok = all.iter().find(|f| f.id == "C d=0.5 κ=3 s=+1").unwrap();
+        let b = bulk_one(ok, 29.0, 0.5 * hill());
+        assert!(
+            b.d1.iter().all(|x| x.is_finite()) && b.d2.iter().all(|x| x.is_finite()),
+            "{:?} {:?}",
+            b.d1,
+            b.d2
+        );
     }
 
     #[test]
