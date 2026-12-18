@@ -30,19 +30,19 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-const THREADS: usize = 16;
+pub(crate) const THREADS: usize = 16;
 /// Ring inner-edge period: the production step is this / 16.
-fn inner_period() -> f64 {
+pub(crate) fn inner_period() -> f64 {
     std::f64::consts::TAU * (0.55f64.powi(3) / GM_PLANET).sqrt()
 }
-const SPP: [u64; 6] = [16, 32, 64, 128, 256, 1024];
-const REFS: [Method; 4] = [
+pub(crate) const SPP: [u64; 6] = [16, 32, 64, 128, 256, 1024];
+pub(crate) const REFS: [Method; 4] = [
     Method::Bs { tol: 1e-10 },
     Method::Bs { tol: 1e-12 },
     Method::Bs { tol: 1e-14 },
     Method::Dp { tol: 1e-13 },
 ];
-const CONTROL: Method = Method::Bs { tol: 1e-12 };
+pub(crate) const CONTROL: Method = Method::Bs { tol: 1e-12 };
 
 // ------------------------------------------------------------- serialised
 
@@ -66,7 +66,7 @@ pub struct OutcomeOut {
     pub y_end: Vec<f64>,
 }
 
-fn d_min(ev: &[Event]) -> Option<f64> {
+pub(crate) fn d_min(ev: &[Event]) -> Option<f64> {
     ev.iter().map(|e| e.d).reduce(f64::min)
 }
 
@@ -151,7 +151,7 @@ pub struct Baseline {
 
 // ----------------------------------------------------------------- helpers
 
-fn scenario_of(fx: &[&Fixture]) -> Scenario {
+pub(crate) fn scenario_of(fx: &[&Fixture]) -> Scenario {
     let y = &fx[0].y0;
     let s = fx[0].sys;
     let mut massive = Massive::default();
@@ -188,7 +188,7 @@ fn scenario_of(fx: &[&Fixture]) -> Scenario {
     }
 }
 
-fn elements_pc(mu: f64, r: Vec3, v: Vec3) -> (f64, f64) {
+pub(crate) fn elements_pc(mu: f64, r: Vec3, v: Vec3) -> (f64, f64) {
     let rn = r.norm();
     let v2 = v.norm2();
     let a = 1.0 / (2.0 / rn - v2 / mu);
@@ -197,7 +197,7 @@ fn elements_pc(mu: f64, r: Vec3, v: Vec3) -> (f64, f64) {
 }
 
 /// Squared closest approach of linear motion a → b (relative positions).
-fn closest(a: Vec3, b: Vec3) -> f64 {
+pub(crate) fn closest(a: Vec3, b: Vec3) -> f64 {
     let e = b - a;
     let l2 = e.norm2();
     let s = if l2 > 0.0 {
@@ -208,11 +208,11 @@ fn closest(a: Vec3, b: Vec3) -> f64 {
     (a + e * s).norm()
 }
 
-fn rel_angle(v: Vec3) -> f64 {
+pub(crate) fn rel_angle(v: Vec3) -> f64 {
     v.y.atan2(v.x)
 }
 
-fn wrap_pi(x: f64) -> f64 {
+pub(crate) fn wrap_pi(x: f64) -> f64 {
     let mut d = x.rem_euclid(std::f64::consts::TAU);
     if d > std::f64::consts::PI {
         d = std::f64::consts::TAU - d;
@@ -221,7 +221,7 @@ fn wrap_pi(x: f64) -> f64 {
 }
 
 /// CPU f64 WH on one fixture at `spp` steps per inner ring orbit.
-fn run_wh(fx: &Fixture, spp: u64) -> WhOut {
+pub(crate) fn run_wh(fx: &Fixture, spp: u64) -> WhOut {
     let sc = scenario_of(&[fx]);
     let n = (fx.duration / (inner_period() / spp as f64))
         .round()
@@ -281,7 +281,7 @@ fn run_wh(fx: &Fixture, spp: u64) -> WhOut {
 
 /// Frozen GPU f32 polar WH at 16 steps per inner orbit on a group of
 /// fixtures that share their planet–moon state and duration.
-fn run_gpu(ctx: &GpuContext, group: &[&Fixture]) -> Vec<WhOut> {
+pub(crate) fn run_gpu(ctx: &GpuContext, group: &[&Fixture]) -> Vec<WhOut> {
     let sc = scenario_of(group);
     let dur = group[0].duration;
     let n = (dur / (inner_period() / 16.0)).round().max(1.0) as u64;
@@ -335,7 +335,7 @@ fn run_gpu(ctx: &GpuContext, group: &[&Fixture]) -> Vec<WhOut> {
         .collect()
 }
 
-fn par_map<T: Sync, R: Send>(items: Vec<T>, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn par_map<T: Sync, R: Send>(items: Vec<T>, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let out: Mutex<Vec<Option<R>>> = Mutex::new((0..items.len()).map(|_| None).collect());
     std::thread::scope(|s| {
@@ -411,7 +411,7 @@ fn compare_refs(
     (!bad.is_empty()).then(|| format!("{}: {}", fx.id, bad.join(", ")))
 }
 
-fn ks_pvalue(mut a: Vec<f64>, mut b: Vec<f64>) -> (f64, f64) {
+pub(crate) fn ks_pvalue(mut a: Vec<f64>, mut b: Vec<f64>) -> (f64, f64) {
     a.sort_by(f64::total_cmp);
     b.sort_by(f64::total_cmp);
     let (n1, n2) = (a.len() as f64, b.len() as f64);
@@ -648,7 +648,7 @@ fn part_r(fixtures: &[FixtureOut]) -> Vec<Criterion> {
     out
 }
 
-fn class_of(d: Option<f64>) -> &'static str {
+pub(crate) fn class_of(d: Option<f64>) -> &'static str {
     let rh = hill();
     match d.map(|x| x / rh) {
         None => "none (>3 r_H)",
@@ -856,11 +856,13 @@ fn part_s_baselines(fixtures: &[FixtureOut]) -> Vec<Criterion> {
 pub fn run(args: &[String]) -> ExitCode {
     let mut out: Option<PathBuf> = None;
     let mut gpu = true;
+    let mut revision = 1;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out-dir" => out = it.next().map(PathBuf::from),
             "--no-gpu" => gpu = false,
+            "--revision" => revision = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             x => {
                 eprintln!("unknown argument {x}");
                 return ExitCode::FAILURE;
@@ -871,6 +873,14 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("--out-dir is required");
         return ExitCode::FAILURE;
     };
+    match revision {
+        1 => {}
+        2 => return crate::encounter_v2::run(out, gpu),
+        r => {
+            eprintln!("unknown --revision {r} (1 = EXP-033, 2 = EXP-034)");
+            return ExitCode::FAILURE;
+        }
+    }
     let started = Instant::now();
     let rh = hill();
     eprintln!("building fixtures…");
@@ -980,7 +990,7 @@ pub fn run(args: &[String]) -> ExitCode {
 
 // ---------------------------------------------------------------- reports
 
-fn median(mut v: Vec<f64>) -> f64 {
+pub(crate) fn median(mut v: Vec<f64>) -> f64 {
     if v.is_empty() {
         return f64::NAN;
     }
@@ -988,7 +998,7 @@ fn median(mut v: Vec<f64>) -> f64 {
     v[v.len() / 2]
 }
 
-fn sci(x: f64) -> String {
+pub(crate) fn sci(x: f64) -> String {
     if x.is_finite() {
         format!("{x:.2e}")
     } else {

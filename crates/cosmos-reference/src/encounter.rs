@@ -86,6 +86,58 @@ fn deriv(s: &Sys, y: &Y) -> Y {
     o
 }
 
+/// The same derivative with the tracer slots (4, 5, 10, 11) holding the
+/// moon-relative state r_t − r_m, v_t − v_m (EXP-034, revision V1): the moon
+/// term and the moon distance need no cancellation.
+fn deriv_rel(s: &Sys, y: &Y) -> Y {
+    let mut o = [0.0; 12];
+    o[..6].copy_from_slice(&y[6..12]);
+    let (px, py, mx, my, rx, ry) = (y[0], y[1], y[2], y[3], y[4], y[5]);
+    let (dx, dy) = (mx - px, my - py);
+    let r2 = dx * dx + dy * dy;
+    let i3 = 1.0 / (r2 * r2.sqrt());
+    o[6] = s.gm_m * dx * i3;
+    o[7] = s.gm_m * dy * i3;
+    let (amx, amy) = (-s.gm_p * dx * i3, -s.gm_p * dy * i3);
+    o[8] = amx;
+    o[9] = amy;
+    // Tracer − planet = r' + (moon − planet).
+    let (ex, ey) = (rx + dx, ry + dy);
+    let e2 = ex * ex + ey * ey;
+    let j3 = 1.0 / (e2 * e2.sqrt());
+    let mut ax = -s.gm_p * ex * j3;
+    let mut ay = -s.gm_p * ey * j3;
+    if s.gm_m != 0.0 {
+        let f2 = rx * rx + ry * ry;
+        let k3 = 1.0 / (f2 * f2.sqrt());
+        ax -= s.gm_m * rx * k3;
+        ay -= s.gm_m * ry * k3;
+    }
+    o[10] = ax - amx;
+    o[11] = ay - amy;
+    o
+}
+
+/// Barycentric state → moon-relative tracer slots.
+pub fn to_rel(y: &Y) -> Y {
+    let mut o = *y;
+    o[4] -= y[2];
+    o[5] -= y[3];
+    o[10] -= y[8];
+    o[11] -= y[9];
+    o
+}
+
+/// Moon-relative tracer slots → barycentric state.
+pub fn from_rel(y: &Y) -> Y {
+    let mut o = *y;
+    o[4] += y[2];
+    o[5] += y[3];
+    o[10] += y[8];
+    o[11] += y[9];
+    o
+}
+
 fn axpy(y: &Y, a: f64, x: &Y) -> Y {
     let mut o = *y;
     for i in 0..12 {
@@ -149,6 +201,8 @@ pub struct Integrator {
     /// Set when the step size underflowed: (time, moon distance). The
     /// integration stops there; the state returned is the last accepted one.
     pub failed: Option<(f64, f64)>,
+    /// Tracer slots are moon-relative (EXP-034) instead of barycentric.
+    pub relative: bool,
     fsal: Option<(Y, Y)>,
 }
 
@@ -162,13 +216,25 @@ impl Integrator {
             rejects: 0,
             fevals: 0,
             failed: None,
+            relative: false,
             fsal: None,
         }
     }
 
+    /// Integrator whose states carry moon-relative tracer slots.
+    pub fn new_relative(sys: Sys, method: Method) -> Self {
+        let mut i = Self::new(sys, method);
+        i.relative = true;
+        i
+    }
+
     fn f(&mut self, y: &Y) -> Y {
         self.fevals += 1;
-        deriv(&self.sys, y)
+        if self.relative {
+            deriv_rel(&self.sys, y)
+        } else {
+            deriv(&self.sys, y)
+        }
     }
 
     fn midpoint(&mut self, y: &Y, big_h: f64, n: usize) -> Y {
@@ -328,7 +394,10 @@ impl Integrator {
                     self.rejects += 1;
                     h = hr;
                     if h.abs() <= 1e-14 {
-                        self.failed = Some((t, moon_distance(&y)));
+                        self.failed = Some((
+                            t,
+                            tm(&y, self.relative).0[0].hypot(tm(&y, self.relative).0[1]),
+                        ));
                         break;
                     }
                 }
@@ -351,9 +420,23 @@ pub fn moon_distance(y: &Y) -> f64 {
     r[0].hypot(r[1])
 }
 
-fn radial_rate(y: &Y) -> f64 {
-    let (r, v) = rel_moon(y);
+/// Tracer relative to the moon in either frame.
+fn tm(y: &Y, relative: bool) -> ([f64; 2], [f64; 2]) {
+    if relative {
+        ([y[4], y[5]], [y[10], y[11]])
+    } else {
+        rel_moon(y)
+    }
+}
+
+fn radial_rate(y: &Y, relative: bool) -> f64 {
+    let (r, v) = tm(y, relative);
     r[0] * v[0] + r[1] * v[1]
+}
+
+fn distance(y: &Y, relative: bool) -> f64 {
+    let (r, _) = tm(y, relative);
+    r[0].hypot(r[1])
 }
 
 /// Planet-centred osculating (a, e) of the tracer, μ = G·m_planet.
@@ -429,6 +512,7 @@ pub struct Fixture {
     pub design: Option<(f64, Y)>,
     /// Designed closest approach and relative speed (C, F).
     pub designed_d: Option<f64>,
+    pub designed_v: Option<f64>,
 }
 
 impl Fixture {
@@ -498,6 +582,7 @@ fn shear_fixture(id: String, family: Family, b: f64, phi: f64, duration: Option<
         reference: true,
         design: None,
         designed_d: None,
+        designed_v: None,
     }
 }
 
@@ -524,6 +609,7 @@ fn designed(id: String, family: Family, d: f64, v: f64, s: f64, back: f64) -> Fi
         reference: true,
         design: Some((back, yc)),
         designed_d: Some(d),
+        designed_v: Some(v),
     }
 }
 
@@ -620,6 +706,7 @@ pub fn fixtures() -> Vec<Fixture> {
             reference: true,
             design: None,
             designed_d: None,
+            designed_v: None,
         });
     }
     v
@@ -653,6 +740,8 @@ pub struct Outcome {
     pub design_err: Option<f64>,
     /// Integration failure (step-size underflow): (time, moon distance).
     pub failure: Option<(f64, f64)>,
+    /// Moon-relative velocity at the sample time, if one was requested.
+    pub sample_v: Option<[f64; 2]>,
     /// Moon–planet separation error against the circular orbit (max over
     /// the window, circular pair only).
     pub pair_err: Option<f64>,
@@ -660,7 +749,7 @@ pub struct Outcome {
     pub fevals: u64,
 }
 
-fn refine_min(sys: Sys, method: Method, t_a: f64, y_a: &Y, t_b: f64) -> (f64, Y) {
+fn refine_min(sys: Sys, method: Method, rel: bool, t_a: f64, y_a: &Y, t_b: f64) -> (f64, Y) {
     // Bisection on the radial rate g(t) = (r − r_m)·(v − v_m): g(t_a) < 0 ≤ g(t_b).
     let (mut lo, mut hi) = (t_a, t_b);
     let mut y_lo = *y_a;
@@ -671,9 +760,10 @@ fn refine_min(sys: Sys, method: Method, t_a: f64, y_a: &Y, t_b: f64) -> (f64, Y)
         }
         let mid = 0.5 * (lo + hi);
         let mut integ = Integrator::new(sys, method);
+        integ.relative = rel;
         integ.h = (mid - t_lo_abs).abs().max(1e-12);
         let ym = integ.integrate(t_lo_abs, &y_lo, mid, &mut |_, _| {});
-        if radial_rate(&ym) < 0.0 {
+        if radial_rate(&ym, rel) < 0.0 {
             lo = mid;
             y_lo = ym;
             t_lo_abs = mid;
@@ -684,20 +774,63 @@ fn refine_min(sys: Sys, method: Method, t_a: f64, y_a: &Y, t_b: f64) -> (f64, Y)
     (lo, y_lo)
 }
 
-/// Run the reference on one fixture.
+/// Options of a reference run.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RefOpts {
+    /// Integrate the tracer in moon-relative coordinates (EXP-034 V1).
+    pub relative: bool,
+    /// Also record the moon-relative velocity at this time (EXP-034 V3).
+    pub sample_at: Option<f64>,
+    /// Displace the tracer's initial position radially (about the planet)
+    /// by this relative amount (EXP-034 V4 shadow runs).
+    pub perturb: f64,
+}
+
+/// Run the reference on one fixture (EXP-033 settings: barycentric).
 pub fn run_reference(fx: &Fixture, method: Method, radius: f64) -> Outcome {
+    run_reference_with(fx, method, radius, RefOpts::default())
+}
+
+/// Jacobi constant in either frame; the moon distance comes from the
+/// moon-relative slots directly when `relative`.
+fn jacobi_f(s: &Sys, om: f64, y: &Y, relative: bool) -> f64 {
+    if !relative {
+        return jacobi(s, om, y);
+    }
+    let b = from_rel(y);
+    let (x, yy, vx, vy) = (b[4], b[5], b[10], b[11]);
+    let dp = (y[4] + y[2] - y[0]).hypot(y[5] + y[3] - y[1]);
+    let dm = y[4].hypot(y[5]);
+    let mut c = 2.0 * om * (x * vy - yy * vx) - (vx * vx + vy * vy) + 2.0 * s.gm_p / dp;
+    if s.gm_m != 0.0 {
+        c += 2.0 * s.gm_m / dm;
+    }
+    c
+}
+
+/// Run the reference on one fixture with the given options.
+pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts) -> Outcome {
     let sys = fx.sys;
     let om = omega();
-    let (a0, e0) = elements(sys.gm_p, &fx.y0);
-    let c0 = fx.circular.then(|| jacobi(&sys, om, &fx.y0));
+    let rel = o.relative;
+    let mut y_init = fx.y0;
+    if o.perturb != 0.0 {
+        let (dx, dy) = (y_init[4] - y_init[0], y_init[5] - y_init[1]);
+        y_init[4] += dx * o.perturb;
+        y_init[5] += dy * o.perturb;
+    }
+    let (a0, e0) = elements(sys.gm_p, &y_init);
+    let c0 = fx.circular.then(|| jacobi(&sys, om, &y_init));
     let mut integ = Integrator::new(sys, method);
+    integ.relative = rel;
+    let y_start = if rel { to_rel(&y_init) } else { y_init };
     let mut events = Vec::new();
-    let mut prev = (0.0, fx.y0, radial_rate(&fx.y0));
+    let mut prev = (0.0, y_start, radial_rate(&y_start, rel));
     let mut pending: Vec<(f64, Y, f64)> = Vec::new();
     let mut pair_err = 0.0f64;
     let circular = fx.circular;
     let mut obs = |t: f64, y: &Y| {
-        let g = radial_rate(y);
+        let g = radial_rate(y, rel);
         if prev.2 < 0.0 && g >= 0.0 {
             pending.push((prev.0, prev.1, t));
         }
@@ -707,30 +840,50 @@ pub fn run_reference(fx: &Fixture, method: Method, radius: f64) -> Outcome {
         }
         prev = (t, *y, g);
     };
-    let mut y = fx.y0;
+    // Checkpoints: design time and sample time, in order.
+    let mut marks: Vec<(f64, u8)> = Vec::new();
+    if let Some((tc, _)) = fx.design {
+        marks.push((tc, 0));
+    }
+    if let Some(ts) = o.sample_at {
+        marks.push((ts.min(fx.duration), 1));
+    }
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut y = y_start;
     let mut t = 0.0;
     let mut design_err = None;
-    if let Some((tc, yd)) = fx.design {
-        y = integ.integrate(0.0, &y, tc, &mut obs);
-        t = tc;
-        let dr = (y[4] - yd[4]).hypot(y[5] - yd[5]) / yd[4].hypot(yd[5]);
-        let dv = (y[10] - yd[10]).hypot(y[11] - yd[11]) / yd[10].hypot(yd[11]);
-        design_err = Some(dr.max(dv));
+    let mut sample_v = None;
+    for (tm_, kind) in marks {
+        if integ.failed.is_some() {
+            break;
+        }
+        y = integ.integrate(t, &y, tm_, &mut obs);
+        t = tm_;
+        if kind == 0 {
+            let yd = fx.design.unwrap().1;
+            let yb = if rel { from_rel(&y) } else { y };
+            let dr = (yb[4] - yd[4]).hypot(yb[5] - yd[5]) / yd[4].hypot(yd[5]);
+            let dv = (yb[10] - yd[10]).hypot(yb[11] - yd[11]) / yd[10].hypot(yd[11]);
+            design_err = Some(dr.max(dv));
+        } else {
+            sample_v = Some(tm(&y, rel).1);
+        }
     }
-    let y_end = if integ.failed.is_none() {
+    let y_last = if integ.failed.is_none() {
         integ.integrate(t, &y, fx.duration, &mut obs)
     } else {
         y
     };
     for (ta, ya, tb) in pending {
-        let (tm, ym) = refine_min(sys, method, ta, &ya, tb);
-        let d = moon_distance(&ym);
+        let (tmin, ym) = refine_min(sys, method, rel, ta, &ya, tb);
+        let d = distance(&ym, rel);
         if d < radius {
-            events.push(Event { t: tm, d });
+            events.push(Event { t: tmin, d });
         }
     }
+    let y_end = if rel { from_rel(&y_last) } else { y_last };
     let (a1, e1) = elements(sys.gm_p, &y_end);
-    let mut defl = (rel_vel_angle(&y_end) - rel_vel_angle(&fx.y0)).rem_euclid(TAU);
+    let mut defl = (rel_vel_angle(&y_end) - rel_vel_angle(&y_init)).rem_euclid(TAU);
     if defl > PI {
         defl = TAU - defl;
     }
@@ -743,9 +896,10 @@ pub fn run_reference(fx: &Fixture, method: Method, radius: f64) -> Outcome {
         da: a1 - a0,
         de: e1 - e0,
         deflection: defl,
-        jacobi_rel: c0.map(|c| ((jacobi(&sys, om, &y_end) - c) / c).abs()),
+        jacobi_rel: c0.map(|c| ((jacobi_f(&sys, om, &y_last, rel) - c) / c).abs()),
         design_err,
         failure: integ.failed,
+        sample_v,
         pair_err: circular.then_some(pair_err),
         steps: integ.steps,
         fevals: integ.fevals,
@@ -835,6 +989,32 @@ mod tests {
             o.da,
             o.de
         );
+    }
+
+    /// The moon-relative frame reproduces the barycentric one away from the
+    /// moon and conserves Jacobi tightly through a deep pass.
+    #[test]
+    fn relative_frame_agrees_and_conserves() {
+        let f = fixtures();
+        let g = f.iter().find(|x| x.id == "G b=+6.0").unwrap();
+        let rh = 3.0 * hill();
+        let a = run_reference(g, Method::Bs { tol: 1e-13 }, rh);
+        let opts = RefOpts {
+            relative: true,
+            ..Default::default()
+        };
+        let b = run_reference_with(g, Method::Bs { tol: 1e-13 }, rh, opts);
+        assert!(
+            (a.de - b.de).abs() < 1e-10 * a.de.abs(),
+            "{} {}",
+            a.de,
+            b.de
+        );
+        let c = f.iter().find(|x| x.id == "C d=0.05 κ=1.2 s=+1").unwrap();
+        let o = run_reference_with(c, Method::Bs { tol: 1e-14 }, rh, opts);
+        assert!(o.jacobi_rel.unwrap() < 1e-11, "{:e}", o.jacobi_rel.unwrap());
+        let d = o.events.iter().map(|e| e.d).fold(f64::INFINITY, f64::min);
+        assert!((d / (0.05 * hill()) - 1.0).abs() < 1e-6, "d_min {d:e}");
     }
 
     #[test]
