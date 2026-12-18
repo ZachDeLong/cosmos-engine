@@ -84,6 +84,8 @@ pub struct Args {
     pub out: PathBuf,
     pub threads: usize,
     pub seeds: Vec<u64>,
+    /// Development check of the metric path (seed 7, small S). Not evidence.
+    pub dev: bool,
 }
 
 fn args() -> Args {
@@ -94,6 +96,7 @@ fn args() -> Args {
         out: PathBuf::from("out"),
         threads: 8,
         seeds: SEEDS.to_vec(),
+        dev: false,
     };
     while let Some(k) = it.next() {
         let v = it.next().expect("value");
@@ -101,6 +104,7 @@ fn args() -> Args {
             "--out" => a.out = PathBuf::from(v),
             "--threads" => a.threads = v.parse().unwrap(),
             "--seeds" => a.seeds = v.split(',').map(|s| s.parse().unwrap()).collect(),
+            "--dev" => a.dev = v == "1",
             _ => panic!("unknown {k}"),
         }
     }
@@ -185,6 +189,10 @@ fn tov(a: [f64; 3]) -> Vec3 {
 
 /// The EXP-035 selection rule (lane::setup) for any seed, plus the S draw.
 pub fn sample(seed: u64, with_s: bool) -> Sample {
+    sample_n(seed, with_s, S_SIZE)
+}
+
+pub fn sample_n(seed: u64, with_s: bool, s_size: usize) -> Sample {
     let full = scenario::ring_fixture(N_FULL, seed, true);
     let p = full.state.massive.pos[0];
     let rr: Vec<f64> = full.state.tracers.pos.iter().map(|x| (*x - p).norm()).collect();
@@ -208,7 +216,7 @@ pub fn sample(seed: u64, with_s: bool) -> Sample {
         let taken: std::collections::HashSet<usize> = slots.iter().map(|s| s.0).collect();
         let mut pool: Vec<usize> = (0..N_FULL).filter(|i| !taken.contains(i)).collect();
         let mut rng = Rng::new(S_RNG);
-        let need = S_SIZE - n_ref;
+        let need = s_size - n_ref;
         for k in 0..need {
             let j = k + (rng.next_u64() % (pool.len() - k) as u64) as usize;
             pool.swap(k, j);
@@ -726,8 +734,9 @@ fn main_suite(a: &Args) {
     let mut csv = String::from("seed,set,series,epoch,da_p50,da_p99,da_p999,da_max,de_p99,de_max,dl_p50,dl_p99,dl_max,dr_p99,e32,e43,ectl,e21,a6_ref,a6_wh16,jac_med,jac_p99,binchg,prof_rms,dc21,dd21,dc32,dd32,dc43,dd43,dc54,dd54\n");
     let mut md = header("EXP-038 main suite", a);
     let mut costs = String::from("seed,cfg,tracers,t_init,t_int,t_out,t_hop,newton_mean,failures\n");
+    let s_size = if a.dev { 1024 } else { S_SIZE };
     for &seed in &a.seeds {
-        let smp = sample(seed, true);
+        let smp = sample_n(seed, true, s_size);
         let n_ref = smp.n_ref;
         let times: Vec<f64> = smp.epochs.iter().map(|e| e.t).collect();
         let tt = Instant::now();
@@ -754,18 +763,20 @@ fn main_suite(a: &Args) {
         let mut all: Vec<(String, Vec<Vec<St>>)> = Vec::new();
         for cfg in main_cfgs() {
             let t = Instant::now();
-            let o = run(&spec_for(&smp, S_SIZE, cfg, &times), a.threads);
+            let o = run(&spec_for(&smp, s_size, cfg, &times), a.threads);
             eprintln!("seed {seed}: {} {:.0} s", cfg.name, t.elapsed().as_secs_f64());
-            let _ = writeln!(costs, "{seed},{},{},{:.3},{:.3},{:.3},{:.3},{:.4},{}", cfg.name, S_SIZE, o.t_init, o.t_int, o.t_out, o.t_hop, o.newton as f64 / o.drifts.max(1) as f64, o.failures);
+            let _ = writeln!(costs, "{seed},{},{},{:.3},{:.3},{:.3},{:.3},{:.4},{}", cfg.name, s_size, o.t_init, o.t_int, o.t_out, o.t_hop, o.newton as f64 / o.drifts.max(1) as f64, o.failures);
             all.extend(series(&cfg, &o));
         }
         let get = |name: &str| all.iter().find(|x| x.0 == name).unwrap().1.clone();
         let wh16 = get("WH16");
         let full64 = get("FULL64");
         // Jacobi constants from the exact initial state.
-        let c0: Vec<f64> = (0..S_SIZE).map(|i| rl::jacobi_planet_centred(&smp.moon, 0.0, smp.r0[i], smp.v0[i])).collect();
+        let c0: Vec<f64> = (0..s_size).map(|i| rl::jacobi_planet_centred(&smp.moon, 0.0, smp.r0[i], smp.v0[i])).collect();
         let off = counts_r(&smp.r0.iter().map(|x| (*x, Vec3::ZERO)).collect::<Vec<St>>());
         let q_ = RING_MOON_MASS / RING_PLANET_MASS;
+        // Deviation D2: 5:4 (r = 0.862) lies outside the ring [0.55, 0.85) and is
+        // reported as NaN; the protocol listed it in error.
         let lanes_r: Vec<f64> = ["2:1", "3:2", "4:3", "5:4"]
             .iter()
             .map(|n| rl::resonance_radius(rl::resonances().iter().find(|x| x.name == *n).unwrap(), 1.0, q_))
@@ -799,11 +810,14 @@ fn main_suite(a: &Args) {
                     let j = jacobi_rel(&smp.moon, e.t, &st, &c0);
                     let cm = counts_r(&st);
                     let cr = counts_r(&full64[k]);
-                    let chg = st.iter().zip(&full64[k]).filter(|(x, y)| rl::bin_of(x.0.norm()) != rl::bin_of(y.0.norm())).count() as f64 / S_SIZE as f64;
+                    let chg = st.iter().zip(&full64[k]).filter(|(x, y)| rl::bin_of(x.0.norm()) != rl::bin_of(y.0.norm())).count() as f64 / s_size as f64;
                     let rms = ((0..rl::BINS).map(|b| ((cm[b] as f64 - cr[b] as f64) / (off[b].max(1) as f64)).powi(2)).sum::<f64>() / rl::BINS as f64).sqrt();
                     let lanes: Vec<(f64, f64)> = lanes_r
                         .iter()
                         .map(|&rad| {
+                            if rl::bin_of(rad).is_none() {
+                                return (f64::NAN, f64::NAN);
+                            }
                             let (cmb, dm) = lane_cd(&cm, &off, rad);
                             let (crb, dr) = lane_cd(&cr, &off, rad);
                             (cmb as f64 - crb as f64, 100.0 * (dm - dr))
@@ -869,7 +883,7 @@ fn main_suite(a: &Args) {
             }
         }
         // S-level error against FULL64 (all 32,768 tracers).
-        let _ = writeln!(md, "\nAgainst FULL64 on all {S_SIZE} S tracers:\n\n| Series | Epoch | p99 Δa/a | max Δa/a | p99 Δλ | max Δλ | p99 Δe |\n|---|---:|---:|---:|---:|---:|---:|");
+        let _ = writeln!(md, "\nAgainst FULL64 on all {s_size} S tracers:\n\n| Series | Epoch | p99 Δa/a | max Δa/a | p99 Δλ | max Δλ | p99 Δe |\n|---|---:|---:|---:|---:|---:|---:|");
         for (name, st) in &all {
             for (k, e) in smp.epochs.iter().enumerate() {
                 let p = per_tracer(&st[k], &full64[k], &r0n);
