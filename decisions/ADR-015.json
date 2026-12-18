@@ -1,0 +1,18 @@
+{
+  "id": "ADR-015",
+  "title": "Defer independent clocks and block stepping",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Keep one fixed step per run until measured scale requires hierarchical stepping.",
+  "rationale": "Switches can introduce secular error or break reversibility.",
+  "alternatives": "Synchronized block methods or hybrid schemes with explicit switching tests.",
+  "limits": "Encounter handling and independent clocks are separate questions.",
+  "revisit": "Profile a bottleneck and test reversibility and secular drift across switches.",
+  "depends_on": [
+    "ADR-014"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

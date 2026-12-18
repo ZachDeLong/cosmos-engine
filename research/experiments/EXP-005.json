@@ -1,0 +1,25 @@
+{
+  "id": "EXP-005",
+  "title": "0B · Shared allocation, offset and rendering",
+  "date": "2026-12-17",
+  "status": "passed",
+  "summary": "1000 computed points rendered with zero wrong pixels out of 65536 at a 64-byte allocation offset. Handoff added no buffers. Steady-state accounting found zero host traffic. A clean shader rebuild was reported byte-identical.",
+  "rationale": "Exercise allocation lifetime and binding alignment end to end on one Vulkan device.",
+  "alternatives": "Direct vertex binding was unavailable. A staging copy or GPU repack would add traffic.",
+  "limits": "No independent GPU capture. Windows RTX 5060 Ti only.",
+  "revisit": "Retest after backend, allocator, shader or driver changes.",
+  "depends_on": [
+    "ASM-003"
+  ],
+  "evidence": [
+    "baselines/phase0b.md",
+    "baselines/phase0b.json"
+  ],
+  "commits": [
+    "54c115da4c97491faa301d37e42474926c3c32cc",
+    "2ff3bbf6e9d59f7d3c1e6147ab6b40aeed5f3bdf"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete gpu suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "gpu"
+}

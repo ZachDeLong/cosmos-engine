@@ -1,0 +1,19 @@
+{
+  "id": "ADR-004",
+  "title": "Split ownership by interaction model",
+  "date": "2026-12-17",
+  "status": "accepted",
+  "summary": "Keep massive state and frame roots on CPU f64, dense one-way tracer batches on GPU in local units, and retain a headless CPU path.",
+  "rationale": "Small source ephemerides can drive many independent trajectories without per-step tracer readbacks.",
+  "alternatives": "Move all bodies to the GPU or exchange tracer arrays each step.",
+  "limits": "GPU f64 support is unnecessary here. General translation and rebase tests remain open.",
+  "revisit": "Profile coupling and dispatch when tracers exert forces.",
+  "depends_on": [
+    "ADR-003",
+    "ASM-002"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

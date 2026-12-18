@@ -1,0 +1,21 @@
+{
+  "id": "EXP-018",
+  "title": "Rotating residual interpolation and controls",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "At ten periods a 129 × 64 grid on 4096 unseen labels reduced p99 position error from 1.638% raw to 0.0121% residual. Ignoring the moon gave 1.942%. A fitted spline also improved error about 74-fold.",
+  "rationale": "Subtract analytic circular motion and fit a smaller smoother field.",
+  "alternatives": "Interpolate full positions or use Kepler motion alone.",
+  "limits": "The 136-fold improvement is in error at fixed grid size. No timing or density gate.",
+  "revisit": "Compare total GPU cost and validate velocities and density.",
+  "depends_on": [
+    "ASM-008"
+  ],
+  "evidence": [
+    "research/archive/ring/Cosmos-GPU-research.md",
+    "research/archive/ring"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Use the six Python commands and pinned historical versions in the archived README. Compare stdout to the saved text."
+}

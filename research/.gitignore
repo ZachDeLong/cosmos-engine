@@ -1,0 +1,4 @@
+/tool/target/
+/archive/*/target/
+/archive/*/run-*/
+/archive/*/__pycache__/

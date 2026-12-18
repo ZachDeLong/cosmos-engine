@@ -1,0 +1,21 @@
+{
+  "id": "ADR-011",
+  "title": "Draw persistent state and restrict readbacks",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Use persistent resident buffers with winit and egui. Read compact diagnostics during play and reserve full reads for explicit validation or saves.",
+  "rationale": "The interactive run demonstrates the shared allocation path under load.",
+  "alternatives": "Stream positions through the CPU on every frame.",
+  "limits": "Diagnostic bandwidth inside each dispatch still costs time.",
+  "revisit": "Profile stalls and per-step diagnostics before optimizing.",
+  "depends_on": [
+    "ADR-005",
+    "EXP-011",
+    "ASM-010"
+  ],
+  "evidence": [],
+  "commits": [
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889",
+    "ae2074f7b0324573fe926039505bf5c9341a30ea"
+  ]
+}

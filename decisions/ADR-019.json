@@ -1,0 +1,19 @@
+{
+  "id": "ADR-019",
+  "title": "Separate collisions and collective gravity",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Start from a local patch. Compare collisionless, contact-only, gravity-only and combined cases with direct small-system references.",
+  "rationale": "A massless lane demonstrates resonant forcing only.",
+  "alternatives": "Jump to a global massive ring.",
+  "limits": "No self-gravity wakes or collisional damping have been validated.",
+  "revisit": "Require pair, pile, missed-contact, dispersion and resolution tests before scaling.",
+  "depends_on": [
+    "ADR-006",
+    "ASM-002"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

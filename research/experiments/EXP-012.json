@@ -1,0 +1,27 @@
+{
+  "id": "EXP-012",
+  "title": "2A · Visual discovery of narrow bands",
+  "date": "2026-12-18",
+  "status": "observed",
+  "summary": "A viewer observation near 7575 periods suggested lanes around 0.74, 0.77 and 0.82. Those rough readings motivated a quantitative test.",
+  "rationale": "Distinguish resonances from color mapping, finite sampling and numerical artifacts.",
+  "alternatives": "Infer radii from the screenshot.",
+  "limits": "Exploratory observation only. The archived viewer image illustrates the renderer. It is not a calibrated profile.",
+  "revisit": "Predict centers before analyzing a fresh seed and a shifted moon.",
+  "depends_on": [
+    "EXP-011"
+  ],
+  "evidence": [
+    "baselines/phase2a-viewer.md",
+    "baselines/phase2a-viewer.json",
+    "baselines/phase2a-viewer.png",
+    "docs/validation/ring-lanes.md"
+  ],
+  "commits": [
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889",
+    "ae2074f7b0324573fe926039505bf5c9341a30ea",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ],
+  "design": "exploratory",
+  "reproduce": "See the observation in the validation report. Use EXP-013 for the quantitative test. Exact camera state was not retained."
+}

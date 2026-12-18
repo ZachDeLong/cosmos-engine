@@ -1,0 +1,20 @@
+{
+  "id": "ASM-005",
+  "title": "A bounded residual frame retains the short lunar signal",
+  "date": "2026-12-18",
+  "status": "limited",
+  "summary": "Nearly circular planar labels and a finite phase clock retain useful precision for ten moon periods.",
+  "rationale": "Both tested seeds pass both gates at nominal 16.",
+  "alternatives": "Pair arithmetic, rebasing or another coordinate system.",
+  "limits": "Large deviations, clock quantization, origin shifts and many periods can change the error budget.",
+  "revisit": "Retest over long windows, translations and interventions.",
+  "depends_on": [],
+  "evidence": [
+    "baselines/phase1-gpu-wh.md",
+    "baselines/phase1-gpu-wh.json"
+  ],
+  "commits": [
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "212b85c53c9542fc8481d8da57b8948f56a5c960"
+  ]
+}

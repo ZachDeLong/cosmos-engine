@@ -1,0 +1,12 @@
+refinement max relative 4.768113914392572e-11
+mass 0.0001 blind p99, percent [0.0068 0.0171 0.0229 0.0325 0.0381 0.0474 0.0561 0.0733 0.0986 0.1275]
+first observed miss 10
+64 p99 alert by first failure 0.437 alerted earlier 0.187 median first alert 11.0
+64 any alert by first failure 0.646 alerted earlier 0.343 median first alert 10.0
+64 early alert by first failure 0.743 alerted earlier 0.376 median first alert 10.0
+256 p99 alert by first failure 0.619 alerted earlier 0.124 median first alert 10.0
+256 any alert by first failure 0.98 alerted earlier 0.808 median first alert 7.0
+256 early alert by first failure 0.968 alerted earlier 0.539 median first alert 9.0
+512 p99 alert by first failure 0.754 alerted earlier 0.053 median first alert 10.0
+512 any alert by first failure 1.0 alerted earlier 0.963 median first alert 5.0
+512 early alert by first failure 0.996 alerted earlier 0.584 median first alert 9.0

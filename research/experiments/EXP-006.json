@@ -1,0 +1,26 @@
+{
+  "id": "EXP-006",
+  "title": "0B · Tiled all-pairs gravity sweep",
+  "date": "2026-12-17",
+  "status": "observed",
+  "summary": "At N from 1024 to 262144 maximum relative error rose from about 1.9e-6 to 2.64e-5. At the largest size device time was about 181 ms and throughput 3.79e11 pairs/s.",
+  "rationale": "Compare f32 forces to CPU f64 and separate device time from wall time.",
+  "alternatives": "Compensated or per-tile partial accumulation remains unmeasured.",
+  "limits": "One CPU thread with large-N extrapolations. A tracer step has a different cost model.",
+  "revisit": "Retest error tails and cancellation before adding mutual gravity.",
+  "depends_on": [
+    "EXP-003",
+    "ASM-003"
+  ],
+  "evidence": [
+    "baselines/phase0b.md",
+    "baselines/phase0b.json"
+  ],
+  "commits": [
+    "54c115da4c97491faa301d37e42474926c3c32cc",
+    "2ff3bbf6e9d59f7d3c1e6147ab6b40aeed5f3bdf"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete gpu suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "gpu"
+}

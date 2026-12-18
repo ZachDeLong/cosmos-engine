@@ -1,0 +1,21 @@
+{
+  "id": "ADR-003",
+  "title": "Keep independent CPU f64 references",
+  "date": "2026-12-17",
+  "status": "accepted",
+  "summary": "Separate typed massive bodies from massless tracers. Use dimensionless G = 1 fixtures, explicit softening, deterministic hashes and independent checks.",
+  "rationale": "Analytic cases, paired versus gathered sums and refined RK4 catch distinct errors.",
+  "alternatives": "Use one fast kernel as its own oracle.",
+  "limits": "A reference has a finite validated domain.",
+  "revisit": "Require a new reference when adding forces or regimes.",
+  "depends_on": [
+    "EXP-002",
+    "EXP-003",
+    "EXP-004"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a",
+    "aff962a5bd026a77d9e1f3afd7cfdda9647990fb"
+  ]
+}

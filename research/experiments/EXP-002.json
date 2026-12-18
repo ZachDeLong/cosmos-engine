@@ -1,0 +1,25 @@
+{
+  "id": "EXP-002",
+  "title": "0A · Circular and eccentric orbit convergence",
+  "date": "2026-12-17",
+  "status": "passed",
+  "summary": "All eight binary gates passed. Circular refinement ratios were 3.9969 and 3.9993. At e = 0.5 the 2048-step peak error was about 0.004218.",
+  "rationale": "Use exact motion, unwrapped phase, center of mass and conserved quantities to expose integration mistakes.",
+  "alternatives": "Single resolution or energy-only checks.",
+  "limits": "Isolated binaries exclude third-body encounters.",
+  "revisit": "Require the same convergence after any force or timestep change.",
+  "depends_on": [
+    "EXP-001"
+  ],
+  "evidence": [
+    "baselines/phase0a.md",
+    "baselines/phase0a.json"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a",
+    "aff962a5bd026a77d9e1f3afd7cfdda9647990fb"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete run suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "run"
+}

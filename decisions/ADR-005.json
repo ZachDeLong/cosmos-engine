@@ -1,0 +1,20 @@
+{
+  "id": "ADR-005",
+  "title": "Share one wgpu device with CubeCL",
+  "date": "2026-12-17",
+  "status": "accepted",
+  "summary": "Bind the CubeCL storage allocation and byte offset directly for vertex pulling. Serialize tests sharing device counters and context.",
+  "rationale": "The shared-buffer test worked despite the absence of vertex-buffer usage flags.",
+  "alternatives": "A repack pass, separate devices or an unmeasured mandatory abstraction layer.",
+  "limits": "The result establishes feasibility. No head-to-head proof of the fastest backend.",
+  "revisit": "Require repeatable end-to-end wins and equivalent observability to replace this path.",
+  "depends_on": [
+    "ADR-002",
+    "EXP-005"
+  ],
+  "evidence": [],
+  "commits": [
+    "54c115da4c97491faa301d37e42474926c3c32cc",
+    "2ff3bbf6e9d59f7d3c1e6147ab6b40aeed5f3bdf"
+  ]
+}

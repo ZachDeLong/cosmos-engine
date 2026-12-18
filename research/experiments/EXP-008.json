@@ -1,0 +1,25 @@
+{
+  "id": "EXP-008",
+  "title": "1 · CPU emulation of tracer state precision",
+  "date": "2026-12-18",
+  "status": "mixed",
+  "summary": "At nominal 16 steps Cartesian f32 passed position but missed the moon response at 7.43% and 8.32%. Polar residual f32 reached 0.671% and 0.693% on the same seeds.",
+  "rationale": "Resolve a small perturbation on top of large nearly circular motion before writing a device kernel.",
+  "alternatives": "Cartesian storage and smaller steps.",
+  "limits": "CPU arithmetic only. Prefilled metadata cannot establish device convergence or encounters.",
+  "revisit": "Confirm both forms on the real device.",
+  "depends_on": [
+    "EXP-007",
+    "ASM-005"
+  ],
+  "evidence": [
+    "research/archive/precision/README.md",
+    "research/archive/precision",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [
+    "f1ec472716bcbad450a59ba3068bf837e9fb6e81"
+  ],
+  "design": "exploratory",
+  "reproduce": "Run cargo run --release --locked --manifest-path research/archive/precision/Cargo.toml and repeat appending -- 83001737. Compare run1.txt and run2.txt."
+}

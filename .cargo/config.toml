@@ -1,0 +1,2 @@
+[alias]
+research = "run --quiet --locked --manifest-path research/tool/Cargo.toml --"

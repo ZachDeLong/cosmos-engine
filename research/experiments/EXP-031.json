@@ -1,0 +1,23 @@
+{
+  "id": "EXP-031",
+  "title": "Precision pilot · Hardware trigonometry",
+  "date": "2026-12-18",
+  "status": "observed",
+  "summary": "Reported sin and cos absolute errors reached 3.4e-7 on [−π, π]. Mean squared norm bias was −1.5e-7. Errors near 150 and 1500 radians rose to 2e-5 and 3e-4. Relative atan error was within 1.6e-7.",
+  "rationale": "Measure a possible direction of bias in repeated rotations.",
+  "alternatives": "Clock truncation, phase, parameter rounding, velocity, drift and kick arithmetic remain candidates.",
+  "limits": "Pre-protocol observation only. No causal attribution or archived raw sweep here.",
+  "revisit": "Compare injection and rescue against all32 and all64 controls.",
+  "depends_on": [
+    "ASM-003",
+    "EXP-016"
+  ],
+  "evidence": [
+    "docs/validation/fp32-precision-protocol.md"
+  ],
+  "commits": [
+    "bc25c379abed7c0fdcff062ebb5497f3feb32901"
+  ],
+  "design": "exploratory",
+  "reproduce": "See the two pilot observations in the precision protocol. Repeat the device capability and bounded and large-angle checks once the producer is archived."
+}

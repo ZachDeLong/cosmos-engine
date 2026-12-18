@@ -1,0 +1,17 @@
+{
+  "id": "ASM-009",
+  "title": "Probe errors predict unresolved detail",
+  "date": "2026-12-17",
+  "status": "limited",
+  "summary": "Correlated samples often warn on the smooth circular fixtures.",
+  "rationale": "Early thresholds found more failures than waiting for the acceptance boundary.",
+  "alternatives": "Independent stratified audits or conservative direct fallback.",
+  "limits": "Integer checkpoints can miss fast events and sparse tails.",
+  "revisit": "Use fresh physical cases, localized failures and suborbit checkpoints.",
+  "depends_on": [],
+  "evidence": [
+    "research/archive/warning/Ring-warning-test.md",
+    "research/archive/warning"
+  ],
+  "commits": []
+}

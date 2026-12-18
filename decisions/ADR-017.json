@@ -1,0 +1,19 @@
+{
+  "id": "ADR-017",
+  "title": "Bound historical replay as a reference policy",
+  "date": "2026-12-17",
+  "status": "superseded",
+  "summary": "Keep headstart90k as the matched replay control. The next research candidate is ADR-018.",
+  "rationale": "Reactive work spiked and a cap by itself lost accuracy. Early queued work bounded the tested peak.",
+  "alternatives": "Trend-based and staged preparations traded peak for extra work or misses.",
+  "limits": "Superseded as first prototype candidate only. No production rollout occurred.",
+  "revisit": "Use if synthesis cannot satisfy local accuracy or invariant constraints.",
+  "depends_on": [
+    "ADR-016",
+    "EXP-022",
+    "EXP-023",
+    "EXP-024"
+  ],
+  "evidence": [],
+  "commits": []
+}

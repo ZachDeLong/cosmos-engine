@@ -1,0 +1,17 @@
+{
+  "id": "ADR-023",
+  "title": "Preserve evidence and allow future architectural challenges",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Version outcomes, assumptions, alternatives and revisit conditions beside code. Start an independent review from the objective before showing incumbents.",
+  "rationale": "A failed proposal and its controls help a future reviewer avoid repeating work while leaving room for new methods.",
+  "alternatives": "Rely on chat history or permanently assign architecture to one model.",
+  "limits": "Backfilled reasons are retrospective. Git history supplies chronology and does not prove intent.",
+  "revisit": "Reopen on failed gates, new capabilities, different workloads or credible counterexamples.",
+  "depends_on": [
+    "ADR-001",
+    "ADR-012"
+  ],
+  "evidence": [],
+  "commits": []
+}

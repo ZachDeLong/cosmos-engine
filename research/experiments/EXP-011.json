@@ -1,0 +1,27 @@
+{
+  "id": "EXP-011",
+  "title": "2A · Interactive and stress throughput",
+  "date": "2026-12-18",
+  "status": "observed",
+  "summary": "1080p, 1M, HUD, AutoNoVsync, three 20 s runs after warmup. Interactive 961–996 FPS and stress 663–700 FPS at 100 moon periods/s. A single 859.06 ms hitch survived a good p99.",
+  "rationale": "Measure rendering, scheduling and simulation together.",
+  "alternatives": "Device-only timing or FPS without simulated speed.",
+  "limits": "Shorter than the planned five 30 s release trials. One machine and a large outlier.",
+  "revisit": "Repeat full trials with latency traces, memory and board power.",
+  "depends_on": [
+    "EXP-010",
+    "EXP-005"
+  ],
+  "evidence": [
+    "baselines/phase2a-viewer.md",
+    "baselines/phase2a-viewer.json",
+    "baselines/phase2a-viewer.png"
+  ],
+  "commits": [
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889",
+    "ae2074f7b0324573fe926039505bf5c9341a30ea"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete viewer suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "viewer"
+}

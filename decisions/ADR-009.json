@@ -1,0 +1,22 @@
+{
+  "id": "ADR-009",
+  "title": "Represent ring tracers as polar residuals",
+  "date": "2026-12-18",
+  "status": "provisional",
+  "summary": "Use a wrapping u32 turn clock with quantized rate, bounded angles and f32 radial, angular and velocity deviations.",
+  "rationale": "The short GPU sweep passed with repeatable output and modest transfer costs.",
+  "alternatives": "Cartesian storage, split precision or a new local basis.",
+  "limits": "The long-duration trust claim failed. No blanket endorsement of f32.",
+  "revisit": "Require full horizon gates before raising the quantitative limit.",
+  "depends_on": [
+    "ADR-007",
+    "ADR-008",
+    "EXP-010",
+    "ASM-005"
+  ],
+  "evidence": [],
+  "commits": [
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "212b85c53c9542fc8481d8da57b8948f56a5c960"
+  ]
+}

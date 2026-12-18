@@ -1,0 +1,39 @@
+{
+  "id": "EXP-013",
+  "title": "2B · Resonance attribution, A1–A5 and A9",
+  "date": "2026-12-18",
+  "status": "passed",
+  "summary": "Twelve runs of one million tracers each through 8000 periods supported 2:1, 3:2 and 4:3. Radial deficits around 43–45% moved with moon radius and had eccentricity peaks. P5 was partial with smaller semimajor-axis deficits of 24–36%.",
+  "rationale": "Use seeds, controls, timestep and moon-radius changes to test a physical explanation.",
+  "alternatives": "Numerical alias, random holes, complete clearing or a claim for the extra 6:5 candidate.",
+  "limits": "Applies to attribution only. The report documents the 7:5 and 7:4 arithmetic corrections and protocol deviations.",
+  "revisit": "Repeat after any solver change with the same controls.",
+  "depends_on": [
+    "EXP-012",
+    "ASM-002"
+  ],
+  "evidence": [
+    "docs/validation/ring-lanes-protocol.md",
+    "docs/validation/ring-lanes.md",
+    "docs/validation/ring-lanes/results.md",
+    "baselines/phase2b-lanes.json",
+    "docs/validation/ring-lanes/fig1-surface-density.svg",
+    "docs/validation/ring-lanes/fig2-deficit-seeds.svg",
+    "docs/validation/ring-lanes/fig3-timestep.svg",
+    "docs/validation/ring-lanes/fig4-moon-radius.svg",
+    "docs/validation/ring-lanes/fig5-eccentricity.svg",
+    "docs/validation/ring-lanes/fig6-a-vs-r.svg",
+    "docs/validation/ring-lanes/fig7-depth-vs-time.svg",
+    "docs/validation/ring-lanes/fig8-subset-references.svg",
+    "docs/validation/ring-lanes/fig9-jacobi.svg"
+  ],
+  "commits": [
+    "e3170ca643900018d7f79e0eda34817899202a9e",
+    "b2e65e1d5f1d35ca0225fdc398cc446fe32ecee2",
+    "4c9852413a1d30c6326ae070813cf0f86840282d",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ],
+  "design": "preregistered",
+  "reproduce": "Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.",
+  "runner": "lanes"
+}

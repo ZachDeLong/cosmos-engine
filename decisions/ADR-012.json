@@ -1,0 +1,24 @@
+{
+  "id": "ADR-012",
+  "title": "Separate resonance evidence from solver trust",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Keep the committed predictions, controls and A1–A9 verdicts. Evaluate A1–A5 and A9 for attribution, A6–A8 for trust.",
+  "rationale": "The centers and eccentricity peaks survive controls despite amplitude disagreement.",
+  "alternatives": "A screenshot or one combined pass label.",
+  "limits": "The protocol is specific to the circular ring.",
+  "revisit": "Pre-register a new protocol for a new physical question.",
+  "depends_on": [
+    "EXP-013",
+    "EXP-014",
+    "EXP-015",
+    "EXP-016"
+  ],
+  "evidence": [],
+  "commits": [
+    "e3170ca643900018d7f79e0eda34817899202a9e",
+    "b2e65e1d5f1d35ca0225fdc398cc446fe32ecee2",
+    "4c9852413a1d30c6326ae070813cf0f86840282d",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ]
+}

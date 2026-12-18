@@ -1,0 +1,20 @@
+{
+  "id": "ASM-001",
+  "title": "The reference resolves the tested observables",
+  "date": "2026-12-17",
+  "status": "supported",
+  "summary": "Double precision plus independent convergence checks suffices on the original smooth fixtures.",
+  "rationale": "Analytic binaries, two force orders and step-doubled references expose different errors.",
+  "alternatives": "A single double-precision run could share discretization bias.",
+  "limits": "No inference for close approaches or arbitrarily long evolution.",
+  "revisit": "Refine until the reference uncertainty is smaller than the claimed effect.",
+  "depends_on": [],
+  "evidence": [
+    "baselines/phase0a.md",
+    "baselines/phase0a.json"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a",
+    "aff962a5bd026a77d9e1f3afd7cfdda9647990fb"
+  ]
+}

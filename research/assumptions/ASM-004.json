@@ -1,0 +1,20 @@
+{
+  "id": "ASM-004",
+  "title": "A central Kepler drift dominates the smooth ring",
+  "date": "2026-12-18",
+  "status": "limited",
+  "summary": "Perturbations remain small and sufficiently resolved in the nominal test.",
+  "rationale": "A moon mass of 1e-5 outside the ring makes the split effective.",
+  "alternatives": "Global refinement or hybrid integration.",
+  "limits": "The Hill watch region flags danger without proving safety elsewhere.",
+  "revisit": "Test crossing, eccentric, massive and multiple perturbers independently.",
+  "depends_on": [],
+  "evidence": [
+    "baselines/phase1-integrators.md",
+    "baselines/phase1-integrators.json"
+  ],
+  "commits": [
+    "c3ed28573ca9e22a01fdae7150f2ec1c940563a8",
+    "f1ec472716bcbad450a59ba3068bf837e9fb6e81"
+  ]
+}

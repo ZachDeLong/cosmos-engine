@@ -1,0 +1,20 @@
+{
+  "id": "ADR-007",
+  "title": "Use fixed-step Wisdom–Holman for the smooth ring",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Apply perturbation kicks around Kepler drift in the translating planet frame, including indirect acceleration. Start at nominal 16 inner steps.",
+  "rationale": "This was the cheapest tested setting clearing both short-run gates.",
+  "alternatives": "Leapfrog remains a comparator. Eight steps failed the small moon signal.",
+  "limits": "Benchmark output alignment rounds to 400 total steps. Viewer steps use the actual inner period divided by 16.",
+  "revisit": "Retest each new orbital regime against a converged reference.",
+  "depends_on": [
+    "EXP-007",
+    "ADR-004"
+  ],
+  "evidence": [],
+  "commits": [
+    "c3ed28573ca9e22a01fdae7150f2ec1c940563a8",
+    "f1ec472716bcbad450a59ba3068bf837e9fb6e81"
+  ]
+}

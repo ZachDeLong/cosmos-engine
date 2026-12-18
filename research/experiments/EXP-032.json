@@ -1,0 +1,27 @@
+{
+  "id": "EXP-032",
+  "title": "Precision attribution and unchanged A6 and A8 retest",
+  "date": "2026-12-18",
+  "status": "in-progress",
+  "summary": "Test whether isolating and correcting a component of the polar update can recover the original gates at acceptable cost. No outcome recorded yet.",
+  "rationale": "Inject and rescue six components on 32768 labels, screen candidates and validate selected changes at full scale under the recorded decision rule.",
+  "alternatives": "Keep the baseline or offer an opt-in precision mode. A cheaper partial improvement can still fail both science gates.",
+  "limits": "Only the protocol is frozen here. The two design pilots preceded it. Implementation and output commits are pending.",
+  "revisit": "Record all comparisons, timings, deviations and the full rerun before revising ADR-013.",
+  "depends_on": [
+    "EXP-014",
+    "EXP-016",
+    "EXP-017",
+    "EXP-030",
+    "EXP-031"
+  ],
+  "evidence": [
+    "docs/validation/fp32-precision-protocol.md",
+    "docs/validation/ring-lanes-protocol.md"
+  ],
+  "commits": [
+    "bc25c379abed7c0fdcff062ebb5497f3feb32901"
+  ],
+  "design": "preregistered",
+  "reproduce": "Follow parts 1 through 4 of the precision protocol. Add the exact runner and producer commit with the results."
+}

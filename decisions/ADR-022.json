@@ -1,0 +1,20 @@
+{
+  "id": "ADR-022",
+  "title": "Qualify each hardware path separately",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Use the Windows RTX 5060 Ti as the first measured target, retain CPU validation and report backend-specific limitations.",
+  "rationale": "Only one device and backend supplied the original GPU evidence.",
+  "alternatives": "Assume portability based on a shared API.",
+  "limits": "Mac Metal, another vendor and independent GPU capture remain open.",
+  "revisit": "Re-run shared draw, force, accuracy and sustained interaction tests per target.",
+  "depends_on": [
+    "EXP-005",
+    "EXP-011",
+    "ASM-003"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

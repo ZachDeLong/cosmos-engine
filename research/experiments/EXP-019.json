@@ -1,0 +1,21 @@
+{
+  "id": "EXP-019",
+  "title": "Longer horizons, repeat seed and frequency grid",
+  "date": "2026-12-17",
+  "status": "failed",
+  "summary": "At 25 periods local interpolation reached about 0.294%, the repeat 0.289%, and the frequency grid 0.175%, all above 0.1%. A heavier moon broke the original grid by ten periods.",
+  "rationale": "Look for failure as differential rotation creates smaller features.",
+  "alternatives": "Redistribute to 257 × 32 uniform in frequency.",
+  "limits": "Spacing and aspect ratio changed together.",
+  "revisit": "Adapt in both initial radius and angle.",
+  "depends_on": [
+    "EXP-018"
+  ],
+  "evidence": [
+    "research/archive/ring/Cosmos-GPU-research.md",
+    "research/archive/ring"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Use the six Python commands and pinned historical versions in the archived README. Compare stdout to the saved text."
+}

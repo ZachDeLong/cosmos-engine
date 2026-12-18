@@ -1,0 +1,19 @@
+{
+  "id": "ADR-021",
+  "title": "Preserve a path to persistent worlds and a game",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Keep simulation headless and design for stable IDs, explicit epochs, timestamped commands and versioned snapshots. Revisit the game loop after the demo and performance review.",
+  "rationale": "Scenario tooling and reproducible experiments are useful independently of game design.",
+  "alternatives": "Colony, mining and orbital construction remain ideas.",
+  "limits": "Full persistence, climate, economy, progression and multiplayer are outside the present build.",
+  "revisit": "Require restart and intervention tests, then agree on the product direction.",
+  "depends_on": [
+    "ADR-001",
+    "ADR-010"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "ADR-020",
+  "title": "Gate fragmentation, hydrodynamics and changing resolution",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Track mass, spin, momentum, binding energy, heat and ejecta. Test isolated split/merge cycles before adaptive massive models.",
+  "rationale": "Changing represented material can inject energy. A camera change must never change physics.",
+  "alternatives": "Fixed resolution, analytic mergers or offline impact research first.",
+  "limits": "Tracer reconstruction carries no material inventory.",
+  "revisit": "Compare multiple resolutions and matching published material benchmarks before real-time claims.",
+  "depends_on": [
+    "ADR-019"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

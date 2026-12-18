@@ -1,0 +1,25 @@
+{
+  "id": "EXP-003",
+  "title": "0A · Plummer force snapshot",
+  "date": "2026-12-17",
+  "status": "passed",
+  "summary": "1024 bodies, seed 20261217, softening 1/128, hash 7a82eae67f9c1abe. Maximum relative force disagreement 3.96e-15 and normalized net force 2.01e-17.",
+  "rationale": "Reverse the accumulation order and independently gather forces to expose pairing mistakes.",
+  "alternatives": "Check only total momentum.",
+  "limits": "A force snapshot says nothing about equilibrium over time.",
+  "revisit": "Repeat when changing seed generation, ordering or softening.",
+  "depends_on": [
+    "ASM-001"
+  ],
+  "evidence": [
+    "baselines/phase0a.md",
+    "baselines/phase0a.json"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a",
+    "aff962a5bd026a77d9e1f3afd7cfdda9647990fb"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete run suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "run"
+}

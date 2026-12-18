@@ -1,0 +1,25 @@
+{
+  "id": "EXP-028",
+  "title": "2A · Dispatch splits, zero steps and moon edits",
+  "date": "2026-12-18",
+  "status": "passed",
+  "summary": "The regression tests bound split-dispatch position differences below 1e-6 and relative position error after a tick-150 moon mass edit below 5e-6 against CPU WH. A spurious zero-step half kick was fixed.",
+  "rationale": "Compare identical ticks through uneven dispatches and an edited orbit against both edited and unchanged references.",
+  "alternatives": "Assume matching frame counts imply matching physics.",
+  "limits": "512 labels and one edit sequence. The tests bound differences without recording exact maxima.",
+  "revisit": "Rerun on changes to the ephemeris, scheduler, pause or dispatch boundaries.",
+  "depends_on": [
+    "EXP-010"
+  ],
+  "evidence": [
+    "baselines/phase2a-viewer.md",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [
+    "c3ed28573ca9e22a01fdae7150f2ec1c940563a8",
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889"
+  ],
+  "design": "engineering",
+  "reproduce": "Use cargo research validate gpu. Inspect crates/cosmos-gpu/tests/ring.rs and wh.rs and the reference comparison tests at the listed commits. The baseline supplies hardware context. See the import verification for the named test outcomes."
+}

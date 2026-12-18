@@ -1,0 +1,23 @@
+{
+  "id": "EXP-023",
+  "title": "Early and trend-based scheduling under caps",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "Across 390 checkpoints the 2× cap alone missed 251 and an early trend policy missed six. With 2.5× and 100000 ceilings both trend and threshold passed with 7.38% and 8.60% extra work.",
+  "rationale": "Separate the value of prediction from simply dropping work.",
+  "alternatives": "Reactive control and relaxed cap alone, which missed 40.",
+  "limits": "Six correlated runs. The worst trend miss distance for any individual point was 1.98%.",
+  "revisit": "Seek a tighter work budget at matched accuracy.",
+  "depends_on": [
+    "EXP-022",
+    "ASM-009"
+  ],
+  "evidence": [
+    "research/archive/prediction/Predictive-refinement.md",
+    "research/archive/prediction",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/prediction/rerun.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

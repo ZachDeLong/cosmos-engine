@@ -1,0 +1,22 @@
+{
+  "id": "EXP-030",
+  "title": "Precision pilot · Native double capability",
+  "date": "2026-12-18",
+  "status": "observed",
+  "summary": "The RTX 5060 Ti Vulkan adapter exposed SHADER_F64. A CubeCL double-precision arithmetic kernel compiled and executed.",
+  "rationale": "Determine whether this GPU can isolate individual error sources with native doubles.",
+  "alternatives": "CPU-only emulation or split f32 arithmetic.",
+  "limits": "Protocol-reported pilot. No portable performance claim or archived raw dispatch here.",
+  "revisit": "Repeat capability and correctness checks per target before relying on the diagnostic.",
+  "depends_on": [
+    "ASM-003"
+  ],
+  "evidence": [
+    "docs/validation/fp32-precision-protocol.md"
+  ],
+  "commits": [
+    "bc25c379abed7c0fdcff062ebb5497f3feb32901"
+  ],
+  "design": "exploratory",
+  "reproduce": "See the two pilot observations in the precision protocol. Repeat the device capability and bounded and large-angle checks once the producer is archived."
+}

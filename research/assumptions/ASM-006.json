@@ -1,0 +1,33 @@
+{
+  "id": "ASM-006",
+  "title": "Short passes imply trusted amplitudes through 8000 periods",
+  "date": "2026-12-18",
+  "status": "refuted",
+  "summary": "The extrapolation fails the registered representation and secular drift tests.",
+  "rationale": "The original A6 and A8 measurements contradict it.",
+  "alternatives": "Establish a horizon for each observable by direct comparison.",
+  "limits": "This refutes the inference for this implementation. Resonance attribution has separate tests.",
+  "revisit": "A successor must rerun the original gates. Retain this negative result.",
+  "depends_on": [],
+  "evidence": [
+    "docs/validation/ring-lanes-protocol.md",
+    "docs/validation/ring-lanes.md",
+    "docs/validation/ring-lanes/results.md",
+    "baselines/phase2b-lanes.json",
+    "docs/validation/ring-lanes/fig1-surface-density.svg",
+    "docs/validation/ring-lanes/fig2-deficit-seeds.svg",
+    "docs/validation/ring-lanes/fig3-timestep.svg",
+    "docs/validation/ring-lanes/fig4-moon-radius.svg",
+    "docs/validation/ring-lanes/fig5-eccentricity.svg",
+    "docs/validation/ring-lanes/fig6-a-vs-r.svg",
+    "docs/validation/ring-lanes/fig7-depth-vs-time.svg",
+    "docs/validation/ring-lanes/fig8-subset-references.svg",
+    "docs/validation/ring-lanes/fig9-jacobi.svg"
+  ],
+  "commits": [
+    "e3170ca643900018d7f79e0eda34817899202a9e",
+    "b2e65e1d5f1d35ca0225fdc398cc446fe32ecee2",
+    "4c9852413a1d30c6326ae070813cf0f86840282d",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ]
+}

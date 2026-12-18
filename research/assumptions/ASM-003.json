@@ -1,0 +1,20 @@
+{
+  "id": "ASM-003",
+  "title": "Device and allocator behavior transfers within the tested stack",
+  "date": "2026-12-17",
+  "status": "limited",
+  "summary": "The Vulkan path shares allocations on the measured RTX 5060 Ti stack.",
+  "rationale": "Pixel and allocation tests exercise a nonzero offset.",
+  "alternatives": "Different allocator or backend behavior could require repacking.",
+  "limits": "Metal, other vendors and hidden driver transfers remain unverified.",
+  "revisit": "Change driver, backend, features, adapter or CubeCL version.",
+  "depends_on": [],
+  "evidence": [
+    "baselines/phase0b.md",
+    "baselines/phase0b.json"
+  ],
+  "commits": [
+    "54c115da4c97491faa301d37e42474926c3c32cc",
+    "2ff3bbf6e9d59f7d3c1e6147ab6b40aeed5f3bdf"
+  ]
+}

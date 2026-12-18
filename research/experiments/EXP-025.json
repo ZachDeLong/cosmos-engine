@@ -1,0 +1,22 @@
+{
+  "id": "EXP-025",
+  "title": "Dropping replay on the old schedule",
+  "date": "2026-12-18",
+  "status": "failed",
+  "summary": "Uncorrected insertion failed 103/130 and adding only a Jacobi speed correction failed 53. Keeping the old activation schedule missed 129/440.",
+  "rationale": "Isolate whether interpolated initial states can replace history.",
+  "alternatives": "Wider parent stencils or earlier birth.",
+  "limits": "Correction assumes an unchanged rotating potential and cannot recover a wrong phase.",
+  "revisit": "Vary insertion width, trigger, grid and readout separately.",
+  "depends_on": [
+    "EXP-024",
+    "ASM-007"
+  ],
+  "evidence": [
+    "research/archive/birth/Replay-free-rings.md",
+    "research/archive/birth"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

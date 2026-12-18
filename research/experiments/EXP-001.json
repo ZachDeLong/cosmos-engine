@@ -1,0 +1,22 @@
+{
+  "id": "EXP-001",
+  "title": "Binary sanity calculation before implementation",
+  "date": "2026-12-17",
+  "status": "observed",
+  "summary": "Ten periods at 128, 256 and 512 steps gave peak separation errors 0.0506374, 0.0126692 and 0.00316787. Energy error was just 1.45e-6 even on the coarsest mesh.",
+  "rationale": "Phase can diverge while energy looks excellent.",
+  "alternatives": "Monitor energy alone.",
+  "limits": "Illustrative independent arithmetic. Original executable unavailable.",
+  "revisit": "Check a new integrator against the analytic orbit.",
+  "depends_on": [
+    "ASM-001"
+  ],
+  "evidence": [
+    "research/archive/plan/PLAN.md"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ],
+  "design": "retrospective",
+  "reproduce": "Repeat the circular experiment with EXP-002 and compare the relative-vector errors to section 1 of the archived plan."
+}

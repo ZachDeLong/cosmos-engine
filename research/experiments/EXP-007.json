@@ -1,0 +1,26 @@
+{
+  "id": "EXP-007",
+  "title": "1 · Equal-time leapfrog and Wisdom–Holman sweep",
+  "date": "2026-12-18",
+  "status": "mixed",
+  "summary": "Over ten moon periods with 1024 tracers, WH at nominal 8 passed position and failed moon response at 2.77%. At 16 it passed both at p99 0.000163 and 0.671%. Leapfrog needed 2048 for both. WH cost about 16 times less at matched gates.",
+  "rationale": "Refined RK4 and matched outputs separate integration error from the small perturbation. The no-moon control reached roundoff.",
+  "alternatives": "A position-only cutoff favored a misleading 32-fold comparison.",
+  "limits": "Smooth planar fixture only. Close-pass detection does not resolve flybys.",
+  "revisit": "Repeat with eccentric or crossing orbits before generalizing.",
+  "depends_on": [
+    "EXP-004",
+    "ASM-004"
+  ],
+  "evidence": [
+    "baselines/phase1-integrators.md",
+    "baselines/phase1-integrators.json"
+  ],
+  "commits": [
+    "c3ed28573ca9e22a01fdae7150f2ec1c940563a8",
+    "f1ec472716bcbad450a59ba3068bf837e9fb6e81"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete integrators suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "integrators"
+}

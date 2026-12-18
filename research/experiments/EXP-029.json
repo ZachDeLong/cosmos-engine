@@ -1,0 +1,26 @@
+{
+  "id": "EXP-029",
+  "title": "1–2A · Encounter flags and exceptional trajectories",
+  "date": "2026-12-18",
+  "status": "passed",
+  "summary": "Reference tests cover flybys between endpoints. GPU tests flag a close tracer and an unbound case, including reduced diagnostics.",
+  "rationale": "A quiet nominal run cannot show that exceptional states are detected.",
+  "alternatives": "Check only endpoint distance or visually inspect the ring.",
+  "limits": "No certification of fallback, missed events across all speeds or deflection accuracy.",
+  "revisit": "Require converged flyby outcomes before enabling a crossing moon.",
+  "depends_on": [
+    "EXP-007",
+    "EXP-010"
+  ],
+  "evidence": [
+    "baselines/phase2a-viewer.md",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [
+    "c3ed28573ca9e22a01fdae7150f2ec1c940563a8",
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889"
+  ],
+  "design": "engineering",
+  "reproduce": "Use cargo research validate gpu. Inspect crates/cosmos-gpu/tests/ring.rs and wh.rs and the reference comparison tests at the listed commits. The baseline supplies hardware context. See the import verification for the named test outcomes."
+}

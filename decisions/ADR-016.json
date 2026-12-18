@@ -1,0 +1,20 @@
+{
+  "id": "ADR-016",
+  "title": "Evaluate adaptive reconstruction off the production path",
+  "date": "2026-12-17",
+  "status": "provisional",
+  "summary": "Use a rotating residual field with independent audit labels, two-dimensional refinement and a direct fallback for experiments.",
+  "rationale": "Raw interpolation, static grids and radial refinement failed on longer windows.",
+  "alternatives": "Direct WH is the production control. Frequency spacing and sparse warnings alone are insufficient.",
+  "limits": "Model savings omit GPU readout and density error.",
+  "revisit": "Require matched device timing, density, phase, velocity and worst-case error.",
+  "depends_on": [
+    "EXP-018",
+    "EXP-019",
+    "EXP-020",
+    "EXP-021",
+    "ASM-008"
+  ],
+  "evidence": [],
+  "commits": []
+}

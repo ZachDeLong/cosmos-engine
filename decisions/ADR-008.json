@@ -1,0 +1,20 @@
+{
+  "id": "ADR-008",
+  "title": "Cartesian f32 as the default ring state",
+  "date": "2026-12-18",
+  "status": "rejected",
+  "summary": "Retain the Cartesian implementation as a negative control.",
+  "rationale": "Both device seeds missed position and moon gates. Smaller steps increased error.",
+  "alternatives": "Represent normalized deviations about the unperturbed orbit.",
+  "limits": "This rules out the measured implementation on this workload only.",
+  "revisit": "A materially different precision path can challenge it at matched cost.",
+  "depends_on": [
+    "EXP-008",
+    "EXP-009"
+  ],
+  "evidence": [],
+  "commits": [
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "212b85c53c9542fc8481d8da57b8948f56a5c960"
+  ]
+}

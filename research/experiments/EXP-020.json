@@ -1,0 +1,22 @@
+{
+  "id": "EXP-020",
+  "title": "Can sparse probes warn in time?",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "With 256 probes, a 0.075% alarm caught about 99% and 96.8% by first failure. Waiting for 0.1% caught only 51% and 61.9%.",
+  "rationale": "Reserve blind audit labels while subsampling controls, sweeping 64, 256 and 512 probes and three rules.",
+  "alternatives": "Use any exceedance or a late p99 alarm.",
+  "limits": "1000 overlapping samples per condition from two physical runs. No independent reliability estimate.",
+  "revisit": "Test rare outliers across new physical conditions and within orbits.",
+  "depends_on": [
+    "EXP-019",
+    "ASM-009"
+  ],
+  "evidence": [
+    "research/archive/warning/Ring-warning-test.md",
+    "research/archive/warning"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Copy probes.py to a scratch directory before running python probes.py 0.00001 and python probes.py 0.0001 there. Compare arrays and CSV values."
+}

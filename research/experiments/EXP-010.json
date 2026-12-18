@@ -1,0 +1,26 @@
+{
+  "id": "EXP-010",
+  "title": "1 · Polar residual GPU sweep and scaling",
+  "date": "2026-12-18",
+  "status": "passed",
+  "summary": "At nominal 8 the signal error was 2.77% and 2.85%. At 16 it fell to 0.671% and 0.689%. At 1M a 1024 sample gave p99 0.000148 and 0.673% response error. Ten periods took 15.11 ms device and about 24 ms wall.",
+  "rationale": "Check both RK4 physics error and CPU WH representation error, then scale passing settings.",
+  "alternatives": "Cartesian f32 and excessive refinement.",
+  "limits": "About 76 MB and 94 ms initial upload excluded. Small dispatch timings are noisy. Ten periods only.",
+  "revisit": "Validate long-run distributions and actual presentation timing.",
+  "depends_on": [
+    "EXP-009",
+    "ASM-005"
+  ],
+  "evidence": [
+    "baselines/phase1-gpu-wh.md",
+    "baselines/phase1-gpu-wh.json"
+  ],
+  "commits": [
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "212b85c53c9542fc8481d8da57b8948f56a5c960"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete gpu-wh suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "gpu-wh"
+}

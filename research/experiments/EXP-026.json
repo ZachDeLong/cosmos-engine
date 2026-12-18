@@ -1,0 +1,23 @@
+{
+  "id": "EXP-026",
+  "title": "Early insertion without history on seven runs",
+  "date": "2026-12-18",
+  "status": "passed",
+  "summary": "With a 0.0075% trigger, wider parents, speed correction, extra angular resolution in the outer quarter and 8 × 8 readout, all 440 checkpoints passed. Peak p99 0.02594%, worst 0.545%, 27718784 total trajectory-orbits, 6.2% below replay and 82752 peak.",
+  "rationale": "Control inherited state error before it grows. Compare split, capped, wider and earlier variants.",
+  "alternatives": "Replay queue or wide insertion everywhere.",
+  "limits": "Tuned after an extension. Exploratory CPU result. Readout, synthesis and GPU scheduling costs excluded.",
+  "revisit": "Compare to direct WH with blinded seeds, equal observables and end-to-end costs.",
+  "depends_on": [
+    "EXP-025",
+    "ASM-008"
+  ],
+  "evidence": [
+    "research/archive/birth/Replay-free-rings.md",
+    "research/archive/birth",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

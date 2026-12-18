@@ -1,0 +1,40 @@
+{
+  "id": "EXP-016",
+  "title": "2B · A8 Jacobi drift over time",
+  "date": "2026-12-18",
+  "status": "failed",
+  "summary": "Median GPU drift grew from 4.79e-8 near 1000 periods to 2.02e-7 at 8000, about 4.2 times versus the allowed factor of two. Absolute limits alone passed. CPU median passed.",
+  "rationale": "A duplicated rounding bias can grow with the number of steps.",
+  "alternatives": "Waive the ratio or project every step onto the invariant.",
+  "limits": "Applies to the fixed circular model only. Mechanism remains open.",
+  "revisit": "Localize the drift, then retest A6 and A8 without projection.",
+  "depends_on": [
+    "EXP-013",
+    "ASM-006",
+    "ASM-007"
+  ],
+  "evidence": [
+    "docs/validation/ring-lanes-protocol.md",
+    "docs/validation/ring-lanes.md",
+    "docs/validation/ring-lanes/results.md",
+    "baselines/phase2b-lanes.json",
+    "docs/validation/ring-lanes/fig1-surface-density.svg",
+    "docs/validation/ring-lanes/fig2-deficit-seeds.svg",
+    "docs/validation/ring-lanes/fig3-timestep.svg",
+    "docs/validation/ring-lanes/fig4-moon-radius.svg",
+    "docs/validation/ring-lanes/fig5-eccentricity.svg",
+    "docs/validation/ring-lanes/fig6-a-vs-r.svg",
+    "docs/validation/ring-lanes/fig7-depth-vs-time.svg",
+    "docs/validation/ring-lanes/fig8-subset-references.svg",
+    "docs/validation/ring-lanes/fig9-jacobi.svg"
+  ],
+  "commits": [
+    "e3170ca643900018d7f79e0eda34817899202a9e",
+    "b2e65e1d5f1d35ca0225fdc398cc446fe32ecee2",
+    "4c9852413a1d30c6326ae070813cf0f86840282d",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ],
+  "design": "preregistered",
+  "reproduce": "Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.",
+  "runner": "lanes"
+}

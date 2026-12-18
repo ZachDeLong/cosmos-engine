@@ -1,0 +1,21 @@
+{
+  "id": "EXP-022",
+  "title": "Reactive historical replay spikes",
+  "date": "2026-12-17",
+  "status": "failed",
+  "summary": "At orbit 49 the controller needed 536000 trajectory-orbits from a starting active count of 31104, about 17.23 times normal work.",
+  "rationale": "New trajectories integrated from their origin create a burst even with good average work.",
+  "alternatives": "Assess cumulative savings alone.",
+  "limits": "This is a modeled peak, never a measured GPU stall.",
+  "revisit": "Try forecasting and bounded work queues.",
+  "depends_on": [
+    "EXP-021"
+  ],
+  "evidence": [
+    "research/archive/adaptive/Adaptive-rings.md",
+    "research/archive/adaptive"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/adaptive/reproduce.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

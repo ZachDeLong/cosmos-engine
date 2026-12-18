@@ -1,0 +1,22 @@
+{
+  "id": "EXP-024",
+  "title": "Staged replay queue and head starts",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "Preparing the first level over 12 periods with headstart90k passed 440/440 at 2× and 90000 peak, 29547776 total and peak p99 0.09181%. Stage180 used more total work and stage150 missed 23.",
+  "rationale": "Prioritize observed probe error and compare absolute and relative peak work.",
+  "alternatives": "Reactive and trend policies plus staged queue variants.",
+  "limits": "Trajectory-orbits exclude scheduling, interpolation and graphics.",
+  "revisit": "Use this passing controller as the matched replay baseline.",
+  "depends_on": [
+    "EXP-023"
+  ],
+  "evidence": [
+    "research/archive/queue/Replay-queue.md",
+    "research/archive/queue",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/queue/replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

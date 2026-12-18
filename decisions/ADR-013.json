@@ -1,0 +1,22 @@
+{
+  "id": "ADR-013",
+  "title": "Limit quantitative claims by observable and duration",
+  "date": "2026-12-18",
+  "status": "provisional",
+  "summary": "Report the matched profile measurements by epoch. Treat late depths and eccentricity amplitudes as approximate until revalidated.",
+  "rationale": "E1 found a widening discrepancy. The common split can still share bias.",
+  "alternatives": "Apply an across-the-board 1% claim or relax A6 and A8.",
+  "limits": "E1 is exploratory and samples 200k tracers.",
+  "revisit": "Compare a precision challenger at fixed step, then rerun the original gates and new seeds.",
+  "depends_on": [
+    "ADR-009",
+    "ADR-012",
+    "EXP-017",
+    "ASM-006"
+  ],
+  "evidence": [],
+  "commits": [
+    "bb56d27ddc9a7f358994cac6f0cdbf1a3c571568",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ]
+}

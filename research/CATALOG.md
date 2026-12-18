@@ -1,0 +1,1489 @@
+# Cosmos research catalog
+
+Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
+
+### [Experiments](#experiments), 32 records
+
+- [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
+- [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
+- [EXP-003](#exp-003) · **passed** · 0A · Plummer force snapshot
+- [EXP-004](#exp-004) · **mixed** · 0A · Short ring accuracy and throughput
+- [EXP-005](#exp-005) · **passed** · 0B · Shared allocation, offset and rendering
+- [EXP-006](#exp-006) · **observed** · 0B · Tiled all-pairs gravity sweep
+- [EXP-007](#exp-007) · **mixed** · 1 · Equal-time leapfrog and Wisdom–Holman sweep
+- [EXP-008](#exp-008) · **mixed** · 1 · CPU emulation of tracer state precision
+- [EXP-009](#exp-009) · **failed** · 1 · Cartesian f32 on the GPU
+- [EXP-010](#exp-010) · **passed** · 1 · Polar residual GPU sweep and scaling
+- [EXP-011](#exp-011) · **observed** · 2A · Interactive and stress throughput
+- [EXP-012](#exp-012) · **observed** · 2A · Visual discovery of narrow bands
+- [EXP-013](#exp-013) · **passed** · 2B · Resonance attribution, A1–A5 and A9
+- [EXP-014](#exp-014) · **failed** · 2B · A6 representation against CPU f64 WH
+- [EXP-015](#exp-015) · **passed** · 2B · A7 short reference comparison
+- [EXP-016](#exp-016) · **failed** · 2B · A8 Jacobi drift over time
+- [EXP-017](#exp-017) · **mixed** · 2B · E1 matched f32 and f64 distributions
+- [EXP-018](#exp-018) · **mixed** · Rotating residual interpolation and controls
+- [EXP-019](#exp-019) · **failed** · Longer horizons, repeat seed and frequency grid
+- [EXP-020](#exp-020) · **mixed** · Can sparse probes warn in time?
+- [EXP-021](#exp-021) · **mixed** · Radial versus two-dimensional adaptive refinement
+- [EXP-022](#exp-022) · **failed** · Reactive historical replay spikes
+- [EXP-023](#exp-023) · **mixed** · Early and trend-based scheduling under caps
+- [EXP-024](#exp-024) · **mixed** · Staged replay queue and head starts
+- [EXP-025](#exp-025) · **failed** · Dropping replay on the old schedule
+- [EXP-026](#exp-026) · **passed** · Early insertion without history on seven runs
+- [EXP-027](#exp-027) · **mixed** · Longer runs, new labels and new moon mass
+- [EXP-028](#exp-028) · **passed** · 2A · Dispatch splits, zero steps and moon edits
+- [EXP-029](#exp-029) · **passed** · 1–2A · Encounter flags and exceptional trajectories
+- [EXP-030](#exp-030) · **observed** · Precision pilot · Native double capability
+- [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
+- [EXP-032](#exp-032) · **in-progress** · Precision attribution and unchanged A6 and A8 retest
+
+### [Architecture decisions](#architecture-decisions), 23 records
+
+- [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
+- [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
+- [ADR-003](#adr-003) · **accepted** · Keep independent CPU f64 references
+- [ADR-004](#adr-004) · **accepted** · Split ownership by interaction model
+- [ADR-005](#adr-005) · **accepted** · Share one wgpu device with CubeCL
+- [ADR-006](#adr-006) · **deferred** · Keep all-pairs as a reference for mutual forces
+- [ADR-007](#adr-007) · **accepted** · Use fixed-step Wisdom–Holman for the smooth ring
+- [ADR-008](#adr-008) · **rejected** · Cartesian f32 as the default ring state
+- [ADR-009](#adr-009) · **provisional** · Represent ring tracers as polar residuals
+- [ADR-010](#adr-010) · **accepted** · Keep physics ticks independent of presentation
+- [ADR-011](#adr-011) · **accepted** · Draw persistent state and restrict readbacks
+- [ADR-012](#adr-012) · **accepted** · Separate resonance evidence from solver trust
+- [ADR-013](#adr-013) · **provisional** · Limit quantitative claims by observable and duration
+- [ADR-014](#adr-014) · **deferred** · Detect close approaches before automating fallback
+- [ADR-015](#adr-015) · **deferred** · Defer independent clocks and block stepping
+- [ADR-016](#adr-016) · **provisional** · Evaluate adaptive reconstruction off the production path
+- [ADR-017](#adr-017) · **superseded** · Bound historical replay as a reference policy
+- [ADR-018](#adr-018) · **provisional** · Test early synthesis without replay
+- [ADR-019](#adr-019) · **deferred** · Separate collisions and collective gravity
+- [ADR-020](#adr-020) · **deferred** · Gate fragmentation, hydrodynamics and changing resolution
+- [ADR-021](#adr-021) · **deferred** · Preserve a path to persistent worlds and a game
+- [ADR-022](#adr-022) · **accepted** · Qualify each hardware path separately
+- [ADR-023](#adr-023) · **accepted** · Preserve evidence and allow future architectural challenges
+
+### [Assumptions](#assumptions), 10 records
+
+- [ASM-001](#asm-001) · **supported** · The reference resolves the tested observables
+- [ASM-002](#asm-002) · **limited** · Tracers have no backreaction
+- [ASM-003](#asm-003) · **limited** · Device and allocator behavior transfers within the tested stack
+- [ASM-004](#asm-004) · **limited** · A central Kepler drift dominates the smooth ring
+- [ASM-005](#asm-005) · **limited** · A bounded residual frame retains the short lunar signal
+- [ASM-006](#asm-006) · **refuted** · Short passes imply trusted amplitudes through 8000 periods
+- [ASM-007](#asm-007) · **limited** · A Jacobi invariant is available
+- [ASM-008](#asm-008) · **open** · Smooth residual fields can save GPU time
+- [ASM-009](#asm-009) · **limited** · Probe errors predict unresolved detail
+- [ASM-010](#asm-010) · **open** · The interactive result generalizes to sustained play
+
+## Experiments
+
+### EXP-001
+
+**Binary sanity calculation before implementation** · 2026-12-17 · observed · [record](../research/experiments/EXP-001.json)
+
+**Result** Ten periods at 128, 256 and 512 steps gave peak separation errors 0.0506374, 0.0126692 and 0.00316787. Energy error was just 1.45e-6 even on the coarsest mesh.
+
+**Why** Phase can diverge while energy looks excellent.
+
+**Alternatives** Monitor energy alone.
+
+**Limits** Illustrative independent arithmetic. Original executable unavailable.
+
+**Revisit** Check a new integrator against the analytic orbit.
+
+**Design** retrospective. Repeat the circular experiment with EXP-002 and compare the relative-vector errors to section 1 of the archived plan.
+
+**Depends on** [ASM-001](#asm-001)
+
+**Used by** [ADR-001](#adr-001) · [EXP-002](#exp-002)
+
+**Evidence** [PLAN.md](../research/archive/plan/PLAN.md)
+
+**Git** `1754b4c291`
+
+### EXP-002
+
+**0A · Circular and eccentric orbit convergence** · 2026-12-17 · passed · [record](../research/experiments/EXP-002.json)
+
+**Result** All eight binary gates passed. Circular refinement ratios were 3.9969 and 3.9993. At e = 0.5 the 2048-step peak error was about 0.004218.
+
+**Why** Use exact motion, unwrapped phase, center of mass and conserved quantities to expose integration mistakes.
+
+**Alternatives** Single resolution or energy-only checks.
+
+**Limits** Isolated binaries exclude third-body encounters.
+
+**Revisit** Require the same convergence after any force or timestep change.
+
+**Design** engineering. Run the complete run suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-002`
+
+**Depends on** [EXP-001](#exp-001)
+
+**Used by** [ADR-003](#adr-003) · [EXP-004](#exp-004)
+
+**Evidence** [phase0a.md](../baselines/phase0a.md) · [phase0a.json](../baselines/phase0a.json)
+
+**Git** `1754b4c291` → `aff962a5bd`
+
+### EXP-003
+
+**0A · Plummer force snapshot** · 2026-12-17 · passed · [record](../research/experiments/EXP-003.json)
+
+**Result** 1024 bodies, seed 20261217, softening 1/128, hash 7a82eae67f9c1abe. Maximum relative force disagreement 3.96e-15 and normalized net force 2.01e-17.
+
+**Why** Reverse the accumulation order and independently gather forces to expose pairing mistakes.
+
+**Alternatives** Check only total momentum.
+
+**Limits** A force snapshot says nothing about equilibrium over time.
+
+**Revisit** Repeat when changing seed generation, ordering or softening.
+
+**Design** engineering. Run the complete run suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-003`
+
+**Depends on** [ASM-001](#asm-001)
+
+**Used by** [ADR-003](#adr-003) · [EXP-006](#exp-006)
+
+**Evidence** [phase0a.md](../baselines/phase0a.md) · [phase0a.json](../baselines/phase0a.json)
+
+**Git** `1754b4c291` → `aff962a5bd`
+
+### EXP-004
+
+**0A · Short ring accuracy and throughput** · 2026-12-17 · mixed · [record](../research/experiments/EXP-004.json)
+
+**Result** For 1024 tracers over three inner periods, leapfrog at 512 steps reached p99 9.29e-4 against refined RK4. One million cost about 7.96 ns per tracer-step. The faster 128-step setting missed accuracy.
+
+**Why** Check the short orbit and establish a single-thread cost before GPU work.
+
+**Alternatives** Extrapolate from the force snapshot.
+
+**Limits** Different duration from the ten-moon-period gate. No backreaction.
+
+**Revisit** Repeat on the full duration and measure the moon signal.
+
+**Design** engineering. Run the complete run suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-004`
+
+**Depends on** [ASM-002](#asm-002) · [EXP-002](#exp-002)
+
+**Used by** [ADR-003](#adr-003) · [EXP-007](#exp-007)
+
+**Evidence** [phase0a.md](../baselines/phase0a.md) · [phase0a.json](../baselines/phase0a.json)
+
+**Git** `1754b4c291` → `aff962a5bd`
+
+### EXP-005
+
+**0B · Shared allocation, offset and rendering** · 2026-12-17 · passed · [record](../research/experiments/EXP-005.json)
+
+**Result** 1000 computed points rendered with zero wrong pixels out of 65536 at a 64-byte allocation offset. Handoff added no buffers. Steady-state accounting found zero host traffic. A clean shader rebuild was reported byte-identical.
+
+**Why** Exercise allocation lifetime and binding alignment end to end on one Vulkan device.
+
+**Alternatives** Direct vertex binding was unavailable. A staging copy or GPU repack would add traffic.
+
+**Limits** No independent GPU capture. Windows RTX 5060 Ti only.
+
+**Revisit** Retest after backend, allocator, shader or driver changes.
+
+**Design** engineering. Run the complete gpu suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-005`
+
+**Depends on** [ASM-003](#asm-003)
+
+**Used by** [ADR-002](#adr-002) · [ADR-005](#adr-005) · [ADR-022](#adr-022) · [EXP-011](#exp-011)
+
+**Evidence** [phase0b.md](../baselines/phase0b.md) · [phase0b.json](../baselines/phase0b.json)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### EXP-006
+
+**0B · Tiled all-pairs gravity sweep** · 2026-12-17 · observed · [record](../research/experiments/EXP-006.json)
+
+**Result** At N from 1024 to 262144 maximum relative error rose from about 1.9e-6 to 2.64e-5. At the largest size device time was about 181 ms and throughput 3.79e11 pairs/s.
+
+**Why** Compare f32 forces to CPU f64 and separate device time from wall time.
+
+**Alternatives** Compensated or per-tile partial accumulation remains unmeasured.
+
+**Limits** One CPU thread with large-N extrapolations. A tracer step has a different cost model.
+
+**Revisit** Retest error tails and cancellation before adding mutual gravity.
+
+**Design** engineering. Run the complete gpu suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-006`
+
+**Depends on** [EXP-003](#exp-003) · [ASM-003](#asm-003)
+
+**Used by** [ADR-006](#adr-006)
+
+**Evidence** [phase0b.md](../baselines/phase0b.md) · [phase0b.json](../baselines/phase0b.json)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### EXP-007
+
+**1 · Equal-time leapfrog and Wisdom–Holman sweep** · 2026-12-18 · mixed · [record](../research/experiments/EXP-007.json)
+
+**Result** Over ten moon periods with 1024 tracers, WH at nominal 8 passed position and failed moon response at 2.77%. At 16 it passed both at p99 0.000163 and 0.671%. Leapfrog needed 2048 for both. WH cost about 16 times less at matched gates.
+
+**Why** Refined RK4 and matched outputs separate integration error from the small perturbation. The no-moon control reached roundoff.
+
+**Alternatives** A position-only cutoff favored a misleading 32-fold comparison.
+
+**Limits** Smooth planar fixture only. Close-pass detection does not resolve flybys.
+
+**Revisit** Repeat with eccentric or crossing orbits before generalizing.
+
+**Design** engineering. Run the complete integrators suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-007`
+
+**Depends on** [EXP-004](#exp-004) · [ASM-004](#asm-004)
+
+**Used by** [ADR-007](#adr-007) · [EXP-008](#exp-008) · [EXP-029](#exp-029)
+
+**Evidence** [phase1-integrators.md](../baselines/phase1-integrators.md) · [phase1-integrators.json](../baselines/phase1-integrators.json)
+
+**Git** `c3ed28573c` → `f1ec472716`
+
+### EXP-008
+
+**1 · CPU emulation of tracer state precision** · 2026-12-18 · mixed · [record](../research/experiments/EXP-008.json)
+
+**Result** At nominal 16 steps Cartesian f32 passed position but missed the moon response at 7.43% and 8.32%. Polar residual f32 reached 0.671% and 0.693% on the same seeds.
+
+**Why** Resolve a small perturbation on top of large nearly circular motion before writing a device kernel.
+
+**Alternatives** Cartesian storage and smaller steps.
+
+**Limits** CPU arithmetic only. Prefilled metadata cannot establish device convergence or encounters.
+
+**Revisit** Confirm both forms on the real device.
+
+**Design** exploratory. Run cargo run --release --locked --manifest-path research/archive/precision/Cargo.toml and repeat appending -- 83001737. Compare run1.txt and run2.txt.
+
+**Depends on** [EXP-007](#exp-007) · [ASM-005](#asm-005)
+
+**Used by** [ADR-008](#adr-008) · [EXP-009](#exp-009)
+
+**Evidence** [README.md](../research/archive/precision/README.md) · [precision](../research/archive/precision) · [verification.md](../research/archive/import/verification.md)
+
+**Git** `f1ec472716`
+
+### EXP-009
+
+**1 · Cartesian f32 on the GPU** · 2026-12-18 · failed · [record](../research/experiments/EXP-009.json)
+
+**Result** At nominal 16 the two seeds gave about 1.99% and 1.95% position error and 15.2% and 15.9% moon error. Refinement worsened accuracy.
+
+**Why** Test whether the CPU emulation predicts actual device behavior.
+
+**Alternatives** Reduce timestep or store orbital residuals.
+
+**Limits** The device discrepancy has no isolated cause here.
+
+**Revisit** Reopen with precision or arithmetic changes and run both seeds.
+
+**Design** engineering. Run the complete gpu-wh suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-009`
+
+**Depends on** [EXP-008](#exp-008) · [ASM-003](#asm-003)
+
+**Used by** [ADR-008](#adr-008) · [EXP-010](#exp-010)
+
+**Evidence** [phase1-gpu-wh.md](../baselines/phase1-gpu-wh.md) · [phase1-gpu-wh.json](../baselines/phase1-gpu-wh.json)
+
+**Git** `274ee3e84e` → `212b85c53c`
+
+### EXP-010
+
+**1 · Polar residual GPU sweep and scaling** · 2026-12-18 · passed · [record](../research/experiments/EXP-010.json)
+
+**Result** At nominal 8 the signal error was 2.77% and 2.85%. At 16 it fell to 0.671% and 0.689%. At 1M a 1024 sample gave p99 0.000148 and 0.673% response error. Ten periods took 15.11 ms device and about 24 ms wall.
+
+**Why** Check both RK4 physics error and CPU WH representation error, then scale passing settings.
+
+**Alternatives** Cartesian f32 and excessive refinement.
+
+**Limits** About 76 MB and 94 ms initial upload excluded. Small dispatch timings are noisy. Ten periods only.
+
+**Revisit** Validate long-run distributions and actual presentation timing.
+
+**Design** engineering. Run the complete gpu-wh suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-010`
+
+**Depends on** [EXP-009](#exp-009) · [ASM-005](#asm-005)
+
+**Used by** [ADR-009](#adr-009) · [EXP-011](#exp-011) · [EXP-028](#exp-028) · [EXP-029](#exp-029)
+
+**Evidence** [phase1-gpu-wh.md](../baselines/phase1-gpu-wh.md) · [phase1-gpu-wh.json](../baselines/phase1-gpu-wh.json)
+
+**Git** `274ee3e84e` → `212b85c53c`
+
+### EXP-011
+
+**2A · Interactive and stress throughput** · 2026-12-18 · observed · [record](../research/experiments/EXP-011.json)
+
+**Result** 1080p, 1M, HUD, AutoNoVsync, three 20 s runs after warmup. Interactive 961–996 FPS and stress 663–700 FPS at 100 moon periods/s. A single 859.06 ms hitch survived a good p99.
+
+**Why** Measure rendering, scheduling and simulation together.
+
+**Alternatives** Device-only timing or FPS without simulated speed.
+
+**Limits** Shorter than the planned five 30 s release trials. One machine and a large outlier.
+
+**Revisit** Repeat full trials with latency traces, memory and board power.
+
+**Design** engineering. Run the complete viewer suite from the repository root and compare the recorded rows at matched settings.
+
+**Isolated run** `cargo research run EXP-011`
+
+**Depends on** [EXP-010](#exp-010) · [EXP-005](#exp-005)
+
+**Used by** [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-022](#adr-022) · [EXP-012](#exp-012)
+
+**Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png)
+
+**Git** `5c3b895435` → `ae2074f7b0`
+
+### EXP-012
+
+**2A · Visual discovery of narrow bands** · 2026-12-18 · observed · [record](../research/experiments/EXP-012.json)
+
+**Result** A viewer observation near 7575 periods suggested lanes around 0.74, 0.77 and 0.82. Those rough readings motivated a quantitative test.
+
+**Why** Distinguish resonances from color mapping, finite sampling and numerical artifacts.
+
+**Alternatives** Infer radii from the screenshot.
+
+**Limits** Exploratory observation only. The archived viewer image illustrates the renderer. It is not a calibrated profile.
+
+**Revisit** Predict centers before analyzing a fresh seed and a shifted moon.
+
+**Design** exploratory. See the observation in the validation report. Use EXP-013 for the quantitative test. Exact camera state was not retained.
+
+**Depends on** [EXP-011](#exp-011)
+
+**Used by** [EXP-013](#exp-013)
+
+**Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png) · [ring-lanes.md](../docs/validation/ring-lanes.md)
+
+**Git** `5c3b895435` → `ae2074f7b0` → `01ca0798cd`
+
+### EXP-013
+
+**2B · Resonance attribution, A1–A5 and A9** · 2026-12-18 · passed · [record](../research/experiments/EXP-013.json)
+
+**Result** Twelve runs of one million tracers each through 8000 periods supported 2:1, 3:2 and 4:3. Radial deficits around 43–45% moved with moon radius and had eccentricity peaks. P5 was partial with smaller semimajor-axis deficits of 24–36%.
+
+**Why** Use seeds, controls, timestep and moon-radius changes to test a physical explanation.
+
+**Alternatives** Numerical alias, random holes, complete clearing or a claim for the extra 6:5 candidate.
+
+**Limits** Applies to attribution only. The report documents the 7:5 and 7:4 arithmetic corrections and protocol deviations.
+
+**Revisit** Repeat after any solver change with the same controls.
+
+**Design** preregistered. Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.
+
+**Isolated run** `cargo research run EXP-013`
+
+**Depends on** [EXP-012](#exp-012) · [ASM-002](#asm-002)
+
+**Used by** [ADR-012](#adr-012) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### EXP-014
+
+**2B · A6 representation against CPU f64 WH** · 2026-12-18 · failed · [record](../research/experiments/EXP-014.json)
+
+**Result** At 3:2 mean eccentricity shifted roughly −10% near 4000 periods and −6% at 8000. Subset p99 relative semimajor-axis difference reached 0.000405 against 0.0001.
+
+**Why** A stable lane center can conceal a changing distribution.
+
+**Alternatives** Accept visually stable centers alone.
+
+**Limits** This identifies disagreement without isolating timestep or representation error.
+
+**Revisit** Vary arithmetic at fixed timestep before varying timestep again.
+
+**Design** preregistered. Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.
+
+**Isolated run** `cargo research run EXP-014`
+
+**Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006)
+
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### EXP-015
+
+**2B · A7 short reference comparison** · 2026-12-18 · passed · [record](../research/experiments/EXP-015.json)
+
+**Result** The independently integrated subset cleared the declared RK4 comparison through 2000 periods.
+
+**Why** Compare sampled trajectories to a separate method.
+
+**Alternatives** Rely only on a self-refinement comparison.
+
+**Limits** No RK4 certification past 2000 periods or for all tracers.
+
+**Revisit** Extend the reference window with independently converged samples.
+
+**Design** preregistered. Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.
+
+**Isolated run** `cargo research run EXP-015`
+
+**Depends on** [EXP-013](#exp-013) · [ASM-001](#asm-001)
+
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### EXP-016
+
+**2B · A8 Jacobi drift over time** · 2026-12-18 · failed · [record](../research/experiments/EXP-016.json)
+
+**Result** Median GPU drift grew from 4.79e-8 near 1000 periods to 2.02e-7 at 8000, about 4.2 times versus the allowed factor of two. Absolute limits alone passed. CPU median passed.
+
+**Why** A duplicated rounding bias can grow with the number of steps.
+
+**Alternatives** Waive the ratio or project every step onto the invariant.
+
+**Limits** Applies to the fixed circular model only. Mechanism remains open.
+
+**Revisit** Localize the drift, then retest A6 and A8 without projection.
+
+**Design** preregistered. Run the full registered suite and inspect the criterion in the generated JSON. This is a long GPU workload.
+
+**Isolated run** `cargo research run EXP-016`
+
+**Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006) · [ASM-007](#asm-007)
+
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### EXP-017
+
+**2B · E1 matched f32 and f64 distributions** · 2026-12-18 · mixed · [record](../research/experiments/EXP-017.json)
+
+**Result** On 200k matched tracers, profile RMS difference grew from 0.42% at 2000 to 3.51% at 8000 periods. The late 3:2 centers were one bin apart, 0.7635 and 0.7625, with 46.5% versus 40.4% depths.
+
+**Why** Separate implementation disagreement from the original subset comparison.
+
+**Alternatives** Interpret the long GPU run as quantitatively converged.
+
+**Limits** Post-hoc. The shared WH method can have shared bias. No universal 1% horizon.
+
+**Revisit** Rerun with an alternative precision scheme and blind seeds.
+
+**Design** post-hoc. Repeat the post-hoc matched subset and compare profiles at identical epochs.
+
+**Isolated run** `cargo research run EXP-017`
+
+**Depends on** [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
+
+**Used by** [ADR-013](#adr-013) · [EXP-032](#exp-032)
+
+**Evidence** [e1-results.md](../docs/validation/ring-lanes/e1-results.md) · [phase2b-lanes-e1.json](../baselines/phase2b-lanes-e1.json) · [fig10-e1-f32-vs-f64.svg](../docs/validation/ring-lanes/fig10-e1-f32-vs-f64.svg) · [fig11-e1-eccentricity.svg](../docs/validation/ring-lanes/fig11-e1-eccentricity.svg)
+
+**Git** `bb56d27ddc` → `01ca0798cd`
+
+### EXP-018
+
+**Rotating residual interpolation and controls** · 2026-12-17 · mixed · [record](../research/experiments/EXP-018.json)
+
+**Result** At ten periods a 129 × 64 grid on 4096 unseen labels reduced p99 position error from 1.638% raw to 0.0121% residual. Ignoring the moon gave 1.942%. A fitted spline also improved error about 74-fold.
+
+**Why** Subtract analytic circular motion and fit a smaller smoother field.
+
+**Alternatives** Interpolate full positions or use Kepler motion alone.
+
+**Limits** The 136-fold improvement is in error at fixed grid size. No timing or density gate.
+
+**Revisit** Compare total GPU cost and validate velocities and density.
+
+**Design** exploratory. Use the six Python commands and pinned historical versions in the archived README. Compare stdout to the saved text.
+
+**Depends on** [ASM-008](#asm-008)
+
+**Used by** [ADR-016](#adr-016) · [EXP-019](#exp-019)
+
+**Evidence** [Cosmos-GPU-research.md](../research/archive/ring/Cosmos-GPU-research.md) · [ring](../research/archive/ring)
+
+### EXP-019
+
+**Longer horizons, repeat seed and frequency grid** · 2026-12-17 · failed · [record](../research/experiments/EXP-019.json)
+
+**Result** At 25 periods local interpolation reached about 0.294%, the repeat 0.289%, and the frequency grid 0.175%, all above 0.1%. A heavier moon broke the original grid by ten periods.
+
+**Why** Look for failure as differential rotation creates smaller features.
+
+**Alternatives** Redistribute to 257 × 32 uniform in frequency.
+
+**Limits** Spacing and aspect ratio changed together.
+
+**Revisit** Adapt in both initial radius and angle.
+
+**Design** exploratory. Use the six Python commands and pinned historical versions in the archived README. Compare stdout to the saved text.
+
+**Depends on** [EXP-018](#exp-018)
+
+**Used by** [ADR-016](#adr-016) · [EXP-020](#exp-020)
+
+**Evidence** [Cosmos-GPU-research.md](../research/archive/ring/Cosmos-GPU-research.md) · [ring](../research/archive/ring)
+
+### EXP-020
+
+**Can sparse probes warn in time?** · 2026-12-17 · mixed · [record](../research/experiments/EXP-020.json)
+
+**Result** With 256 probes, a 0.075% alarm caught about 99% and 96.8% by first failure. Waiting for 0.1% caught only 51% and 61.9%.
+
+**Why** Reserve blind audit labels while subsampling controls, sweeping 64, 256 and 512 probes and three rules.
+
+**Alternatives** Use any exceedance or a late p99 alarm.
+
+**Limits** 1000 overlapping samples per condition from two physical runs. No independent reliability estimate.
+
+**Revisit** Test rare outliers across new physical conditions and within orbits.
+
+**Design** exploratory. Copy probes.py to a scratch directory before running python probes.py 0.00001 and python probes.py 0.0001 there. Compare arrays and CSV values.
+
+**Depends on** [EXP-019](#exp-019) · [ASM-009](#asm-009)
+
+**Used by** [ADR-016](#adr-016) · [EXP-021](#exp-021)
+
+**Evidence** [Ring-warning-test.md](../research/archive/warning/Ring-warning-test.md) · [warning](../research/archive/warning)
+
+### EXP-021
+
+**Radial versus two-dimensional adaptive refinement** · 2026-12-17 · mixed · [record](../research/experiments/EXP-021.json)
+
+**Result** Radial-only failed at light orbits 94 and 86 and heavy 15 and 11. Up to 1025 × 128 passed both repeats through 100 and 30. Modeled savings were roughly 46–53% versus dense integration.
+
+**Why** 16 bands, 512 probes and 8192 independent audit labels expose anisotropic errors.
+
+**Alternatives** Fixed resolution or 513 × 128, which also failed.
+
+**Limits** Integer-orbit checkpoints and modeled integration work only.
+
+**Revisit** Account for concentrated replay, memory and readout cost.
+
+**Design** exploratory. Run ./research/archive/adaptive/reproduce.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-020](#exp-020) · [ASM-008](#asm-008)
+
+**Used by** [ADR-016](#adr-016) · [EXP-022](#exp-022)
+
+**Evidence** [Adaptive-rings.md](../research/archive/adaptive/Adaptive-rings.md) · [adaptive](../research/archive/adaptive) · [verification.md](../research/archive/import/verification.md)
+
+### EXP-022
+
+**Reactive historical replay spikes** · 2026-12-17 · failed · [record](../research/experiments/EXP-022.json)
+
+**Result** At orbit 49 the controller needed 536000 trajectory-orbits from a starting active count of 31104, about 17.23 times normal work.
+
+**Why** New trajectories integrated from their origin create a burst even with good average work.
+
+**Alternatives** Assess cumulative savings alone.
+
+**Limits** This is a modeled peak, never a measured GPU stall.
+
+**Revisit** Try forecasting and bounded work queues.
+
+**Design** exploratory. Run ./research/archive/adaptive/reproduce.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-021](#exp-021)
+
+**Used by** [ADR-017](#adr-017) · [EXP-023](#exp-023)
+
+**Evidence** [Adaptive-rings.md](../research/archive/adaptive/Adaptive-rings.md) · [adaptive](../research/archive/adaptive)
+
+### EXP-023
+
+**Early and trend-based scheduling under caps** · 2026-12-17 · mixed · [record](../research/experiments/EXP-023.json)
+
+**Result** Across 390 checkpoints the 2× cap alone missed 251 and an early trend policy missed six. With 2.5× and 100000 ceilings both trend and threshold passed with 7.38% and 8.60% extra work.
+
+**Why** Separate the value of prediction from simply dropping work.
+
+**Alternatives** Reactive control and relaxed cap alone, which missed 40.
+
+**Limits** Six correlated runs. The worst trend miss distance for any individual point was 1.98%.
+
+**Revisit** Seek a tighter work budget at matched accuracy.
+
+**Design** exploratory. Run ./research/archive/prediction/rerun.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-022](#exp-022) · [ASM-009](#asm-009)
+
+**Used by** [ADR-017](#adr-017) · [EXP-024](#exp-024)
+
+**Evidence** [Predictive-refinement.md](../research/archive/prediction/Predictive-refinement.md) · [prediction](../research/archive/prediction) · [verification.md](../research/archive/import/verification.md)
+
+### EXP-024
+
+**Staged replay queue and head starts** · 2026-12-17 · mixed · [record](../research/experiments/EXP-024.json)
+
+**Result** Preparing the first level over 12 periods with headstart90k passed 440/440 at 2× and 90000 peak, 29547776 total and peak p99 0.09181%. Stage180 used more total work and stage150 missed 23.
+
+**Why** Prioritize observed probe error and compare absolute and relative peak work.
+
+**Alternatives** Reactive and trend policies plus staged queue variants.
+
+**Limits** Trajectory-orbits exclude scheduling, interpolation and graphics.
+
+**Revisit** Use this passing controller as the matched replay baseline.
+
+**Design** exploratory. Run ./research/archive/queue/replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-023](#exp-023)
+
+**Used by** [ADR-017](#adr-017) · [EXP-025](#exp-025)
+
+**Evidence** [Replay-queue.md](../research/archive/queue/Replay-queue.md) · [queue](../research/archive/queue) · [verification.md](../research/archive/import/verification.md)
+
+### EXP-025
+
+**Dropping replay on the old schedule** · 2026-12-18 · failed · [record](../research/experiments/EXP-025.json)
+
+**Result** Uncorrected insertion failed 103/130 and adding only a Jacobi speed correction failed 53. Keeping the old activation schedule missed 129/440.
+
+**Why** Isolate whether interpolated initial states can replace history.
+
+**Alternatives** Wider parent stencils or earlier birth.
+
+**Limits** Correction assumes an unchanged rotating potential and cannot recover a wrong phase.
+
+**Revisit** Vary insertion width, trigger, grid and readout separately.
+
+**Design** exploratory. Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-024](#exp-024) · [ASM-007](#asm-007)
+
+**Used by** [ADR-018](#adr-018) · [EXP-026](#exp-026)
+
+**Evidence** [Replay-free-rings.md](../research/archive/birth/Replay-free-rings.md) · [birth](../research/archive/birth)
+
+### EXP-026
+
+**Early insertion without history on seven runs** · 2026-12-18 · passed · [record](../research/experiments/EXP-026.json)
+
+**Result** With a 0.0075% trigger, wider parents, speed correction, extra angular resolution in the outer quarter and 8 × 8 readout, all 440 checkpoints passed. Peak p99 0.02594%, worst 0.545%, 27718784 total trajectory-orbits, 6.2% below replay and 82752 peak.
+
+**Why** Control inherited state error before it grows. Compare split, capped, wider and earlier variants.
+
+**Alternatives** Replay queue or wide insertion everywhere.
+
+**Limits** Tuned after an extension. Exploratory CPU result. Readout, synthesis and GPU scheduling costs excluded.
+
+**Revisit** Compare to direct WH with blinded seeds, equal observables and end-to-end costs.
+
+**Design** exploratory. Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-025](#exp-025) · [ASM-008](#asm-008)
+
+**Used by** [ADR-018](#adr-018) · [EXP-027](#exp-027)
+
+**Evidence** [Replay-free-rings.md](../research/archive/birth/Replay-free-rings.md) · [birth](../research/archive/birth) · [verification.md](../research/archive/import/verification.md)
+
+### EXP-027
+
+**Longer runs, new labels and new moon mass** · 2026-12-18 · mixed · [record](../research/experiments/EXP-027.json)
+
+**Result** 4 × 4 readout failed at 103 and even dense split integration failed at 106. Wider readout alone failed at 123. The early trigger passed both 125-period tests and a 40-period mass ratio 0.00005 run. Fresh-seed worst error reached 2.60%.
+
+**Why** Use a finer reference and a dense control to separate readout from integration error.
+
+**Alternatives** Always integrate the full grid or rely on p99 alone.
+
+**Limits** Overlapping extensions. The first extension informed tuning. Large individual errors remain.
+
+**Revisit** Add local safeguards and measure a fresh long-run distribution.
+
+**Design** exploratory. Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check.
+
+**Depends on** [EXP-026](#exp-026) · [ASM-009](#asm-009)
+
+**Used by** [ADR-018](#adr-018)
+
+**Evidence** [Replay-free-rings.md](../research/archive/birth/Replay-free-rings.md) · [birth](../research/archive/birth)
+
+### EXP-028
+
+**2A · Dispatch splits, zero steps and moon edits** · 2026-12-18 · passed · [record](../research/experiments/EXP-028.json)
+
+**Result** The regression tests bound split-dispatch position differences below 1e-6 and relative position error after a tick-150 moon mass edit below 5e-6 against CPU WH. A spurious zero-step half kick was fixed.
+
+**Why** Compare identical ticks through uneven dispatches and an edited orbit against both edited and unchanged references.
+
+**Alternatives** Assume matching frame counts imply matching physics.
+
+**Limits** 512 labels and one edit sequence. The tests bound differences without recording exact maxima.
+
+**Revisit** Rerun on changes to the ephemeris, scheduler, pause or dispatch boundaries.
+
+**Design** engineering. Use cargo research validate gpu. Inspect crates/cosmos-gpu/tests/ring.rs and wh.rs and the reference comparison tests at the listed commits. The baseline supplies hardware context. See the import verification for the named test outcomes.
+
+**Depends on** [EXP-010](#exp-010)
+
+**Used by** [ADR-010](#adr-010)
+
+**Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [verification.md](../research/archive/import/verification.md)
+
+**Git** `c3ed28573c` → `274ee3e84e` → `5c3b895435`
+
+### EXP-029
+
+**1–2A · Encounter flags and exceptional trajectories** · 2026-12-18 · passed · [record](../research/experiments/EXP-029.json)
+
+**Result** Reference tests cover flybys between endpoints. GPU tests flag a close tracer and an unbound case, including reduced diagnostics.
+
+**Why** A quiet nominal run cannot show that exceptional states are detected.
+
+**Alternatives** Check only endpoint distance or visually inspect the ring.
+
+**Limits** No certification of fallback, missed events across all speeds or deflection accuracy.
+
+**Revisit** Require converged flyby outcomes before enabling a crossing moon.
+
+**Design** engineering. Use cargo research validate gpu. Inspect crates/cosmos-gpu/tests/ring.rs and wh.rs and the reference comparison tests at the listed commits. The baseline supplies hardware context. See the import verification for the named test outcomes.
+
+**Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010)
+
+**Used by** [ADR-014](#adr-014)
+
+**Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [verification.md](../research/archive/import/verification.md)
+
+**Git** `c3ed28573c` → `274ee3e84e` → `5c3b895435`
+
+### EXP-030
+
+**Precision pilot · Native double capability** · 2026-12-18 · observed · [record](../research/experiments/EXP-030.json)
+
+**Result** The RTX 5060 Ti Vulkan adapter exposed SHADER_F64. A CubeCL double-precision arithmetic kernel compiled and executed.
+
+**Why** Determine whether this GPU can isolate individual error sources with native doubles.
+
+**Alternatives** CPU-only emulation or split f32 arithmetic.
+
+**Limits** Protocol-reported pilot. No portable performance claim or archived raw dispatch here.
+
+**Revisit** Repeat capability and correctness checks per target before relying on the diagnostic.
+
+**Design** exploratory. See the two pilot observations in the precision protocol. Repeat the device capability and bounded and large-angle checks once the producer is archived.
+
+**Depends on** [ASM-003](#asm-003)
+
+**Used by** [EXP-032](#exp-032)
+
+**Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md)
+
+**Git** `bc25c379ab`
+
+### EXP-031
+
+**Precision pilot · Hardware trigonometry** · 2026-12-18 · observed · [record](../research/experiments/EXP-031.json)
+
+**Result** Reported sin and cos absolute errors reached 3.4e-7 on [−π, π]. Mean squared norm bias was −1.5e-7. Errors near 150 and 1500 radians rose to 2e-5 and 3e-4. Relative atan error was within 1.6e-7.
+
+**Why** Measure a possible direction of bias in repeated rotations.
+
+**Alternatives** Clock truncation, phase, parameter rounding, velocity, drift and kick arithmetic remain candidates.
+
+**Limits** Pre-protocol observation only. No causal attribution or archived raw sweep here.
+
+**Revisit** Compare injection and rescue against all32 and all64 controls.
+
+**Design** exploratory. See the two pilot observations in the precision protocol. Repeat the device capability and bounded and large-angle checks once the producer is archived.
+
+**Depends on** [ASM-003](#asm-003) · [EXP-016](#exp-016)
+
+**Used by** [EXP-032](#exp-032)
+
+**Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md)
+
+**Git** `bc25c379ab`
+
+### EXP-032
+
+**Precision attribution and unchanged A6 and A8 retest** · 2026-12-18 · in-progress · [record](../research/experiments/EXP-032.json)
+
+**Result** Test whether isolating and correcting a component of the polar update can recover the original gates at acceptable cost. No outcome recorded yet.
+
+**Why** Inject and rescue six components on 32768 labels, screen candidates and validate selected changes at full scale under the recorded decision rule.
+
+**Alternatives** Keep the baseline or offer an opt-in precision mode. A cheaper partial improvement can still fail both science gates.
+
+**Limits** Only the protocol is frozen here. The two design pilots preceded it. Implementation and output commits are pending.
+
+**Revisit** Record all comparisons, timings, deviations and the full rerun before revising ADR-013.
+
+**Design** preregistered. Follow parts 1 through 4 of the precision protocol. Add the exact runner and producer commit with the results.
+
+**Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
+
+**Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md)
+
+**Git** `bc25c379ab`
+
+## Architecture decisions
+
+### ADR-001
+
+**Optimize physical accuracy per unit of work** · 2026-12-17 · accepted · [record](../decisions/ADR-001.json)
+
+**Decision** Keep a headless scientific engine with explicit accuracy modes and observable error budgets.
+
+**Why** A cheaper run matters only when it reproduces the intended effect.
+
+**Alternatives** Choose by FPS or particle count alone.
+
+**Limits** No matched external comparison or global accuracy grade exists.
+
+**Revisit** Revisit objectives with a new workload and explicit tolerances.
+
+**Depends on** [EXP-001](#exp-001)
+
+**Used by** [ADR-021](#adr-021) · [ADR-023](#adr-023)
+
+**Git** `1754b4c291`
+
+### ADR-002
+
+**Author host, kernels and draw shaders in Rust** · 2026-12-17 · accepted · [record](../decisions/ADR-002.json)
+
+**Decision** Keep host and CubeCL on stable Rust. Build Rust-GPU shaders separately on pinned nightly and commit reproducible SPIR-V.
+
+**Why** Isolation keeps normal builds stable while satisfying the language requirement.
+
+**Alternatives** Handwritten WGSL would need a scope change. Generated shader code is allowed.
+
+**Limits** Historical Python studies are offline artifacts only.
+
+**Revisit** Repeat shader rebuilds and reassess on toolchain conflicts.
+
+**Depends on** [EXP-005](#exp-005)
+
+**Used by** [ADR-005](#adr-005)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### ADR-003
+
+**Keep independent CPU f64 references** · 2026-12-17 · accepted · [record](../decisions/ADR-003.json)
+
+**Decision** Separate typed massive bodies from massless tracers. Use dimensionless G = 1 fixtures, explicit softening, deterministic hashes and independent checks.
+
+**Why** Analytic cases, paired versus gathered sums and refined RK4 catch distinct errors.
+
+**Alternatives** Use one fast kernel as its own oracle.
+
+**Limits** A reference has a finite validated domain.
+
+**Revisit** Require a new reference when adding forces or regimes.
+
+**Depends on** [EXP-002](#exp-002) · [EXP-003](#exp-003) · [EXP-004](#exp-004)
+
+**Used by** [ADR-004](#adr-004)
+
+**Git** `1754b4c291` → `aff962a5bd`
+
+### ADR-004
+
+**Split ownership by interaction model** · 2026-12-17 · accepted · [record](../decisions/ADR-004.json)
+
+**Decision** Keep massive state and frame roots on CPU f64, dense one-way tracer batches on GPU in local units, and retain a headless CPU path.
+
+**Why** Small source ephemerides can drive many independent trajectories without per-step tracer readbacks.
+
+**Alternatives** Move all bodies to the GPU or exchange tracer arrays each step.
+
+**Limits** GPU f64 support is unnecessary here. General translation and rebase tests remain open.
+
+**Revisit** Profile coupling and dispatch when tracers exert forces.
+
+**Depends on** [ADR-003](#adr-003) · [ASM-002](#asm-002)
+
+**Used by** [ADR-007](#adr-007)
+
+**Git** `1754b4c291`
+
+### ADR-005
+
+**Share one wgpu device with CubeCL** · 2026-12-17 · accepted · [record](../decisions/ADR-005.json)
+
+**Decision** Bind the CubeCL storage allocation and byte offset directly for vertex pulling. Serialize tests sharing device counters and context.
+
+**Why** The shared-buffer test worked despite the absence of vertex-buffer usage flags.
+
+**Alternatives** A repack pass, separate devices or an unmeasured mandatory abstraction layer.
+
+**Limits** The result establishes feasibility. No head-to-head proof of the fastest backend.
+
+**Revisit** Require repeatable end-to-end wins and equivalent observability to replace this path.
+
+**Depends on** [ADR-002](#adr-002) · [EXP-005](#exp-005)
+
+**Used by** [ADR-011](#adr-011)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### ADR-006
+
+**Keep all-pairs as a reference for mutual forces** · 2026-12-17 · deferred · [record](../decisions/ADR-006.json)
+
+**Decision** Use direct summation for small patches and evaluate compensated accumulation before scaling.
+
+**Why** Observed f32 force error grows with N, and direct work is quadratic.
+
+**Alternatives** Tiled partial sums, a tree, mesh or multipoles after profiling.
+
+**Limits** The tracer demo pays no mutual-force cost.
+
+**Revisit** Compare clustered and uniform force tails, drift, build cost and memory.
+
+**Depends on** [EXP-006](#exp-006)
+
+**Used by** [ADR-019](#adr-019)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### ADR-007
+
+**Use fixed-step Wisdom–Holman for the smooth ring** · 2026-12-18 · accepted · [record](../decisions/ADR-007.json)
+
+**Decision** Apply perturbation kicks around Kepler drift in the translating planet frame, including indirect acceleration. Start at nominal 16 inner steps.
+
+**Why** This was the cheapest tested setting clearing both short-run gates.
+
+**Alternatives** Leapfrog remains a comparator. Eight steps failed the small moon signal.
+
+**Limits** Benchmark output alignment rounds to 400 total steps. Viewer steps use the actual inner period divided by 16.
+
+**Revisit** Retest each new orbital regime against a converged reference.
+
+**Depends on** [EXP-007](#exp-007) · [ADR-004](#adr-004)
+
+**Used by** [ADR-009](#adr-009) · [ADR-014](#adr-014)
+
+**Git** `c3ed28573c` → `f1ec472716`
+
+### ADR-008
+
+**Cartesian f32 as the default ring state** · 2026-12-18 · rejected · [record](../decisions/ADR-008.json)
+
+**Decision** Retain the Cartesian implementation as a negative control.
+
+**Why** Both device seeds missed position and moon gates. Smaller steps increased error.
+
+**Alternatives** Represent normalized deviations about the unperturbed orbit.
+
+**Limits** This rules out the measured implementation on this workload only.
+
+**Revisit** A materially different precision path can challenge it at matched cost.
+
+**Depends on** [EXP-008](#exp-008) · [EXP-009](#exp-009)
+
+**Used by** [ADR-009](#adr-009)
+
+**Git** `274ee3e84e` → `212b85c53c`
+
+### ADR-009
+
+**Represent ring tracers as polar residuals** · 2026-12-18 · provisional · [record](../decisions/ADR-009.json)
+
+**Decision** Use a wrapping u32 turn clock with quantized rate, bounded angles and f32 radial, angular and velocity deviations.
+
+**Why** The short GPU sweep passed with repeatable output and modest transfer costs.
+
+**Alternatives** Cartesian storage, split precision or a new local basis.
+
+**Limits** The long-duration trust claim failed. No blanket endorsement of f32.
+
+**Revisit** Require full horizon gates before raising the quantitative limit.
+
+**Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
+
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013)
+
+**Git** `274ee3e84e` → `212b85c53c`
+
+### ADR-010
+
+**Keep physics ticks independent of presentation** · 2026-12-18 · accepted · [record](../decisions/ADR-010.json)
+
+**Decision** Advance a fixed timestep. Slow simulated time under load and interpolate only display state. Apply mass edits at tick boundaries with continuous positions and velocities and a new ephemeris.
+
+**Why** Avoid changing the physical experiment with frame rate. Preserve the zero-step edit regression test.
+
+**Alternatives** Larger timesteps under load or unscheduled mid-step edits.
+
+**Limits** General saved replay and arbitrary moon dragging remain open.
+
+**Revisit** Replay edits at varied render rates and verify matched ticks before generalizing.
+
+**Depends on** [ADR-009](#adr-009) · [EXP-011](#exp-011) · [EXP-028](#exp-028)
+
+**Used by** [ADR-021](#adr-021)
+
+**Git** `5c3b895435` → `ae2074f7b0`
+
+### ADR-011
+
+**Draw persistent state and restrict readbacks** · 2026-12-18 · accepted · [record](../decisions/ADR-011.json)
+
+**Decision** Use persistent resident buffers with winit and egui. Read compact diagnostics during play and reserve full reads for explicit validation or saves.
+
+**Why** The interactive run demonstrates the shared allocation path under load.
+
+**Alternatives** Stream positions through the CPU on every frame.
+
+**Limits** Diagnostic bandwidth inside each dispatch still costs time.
+
+**Revisit** Profile stalls and per-step diagnostics before optimizing.
+
+**Depends on** [ADR-005](#adr-005) · [EXP-011](#exp-011) · [ASM-010](#asm-010)
+
+**Git** `5c3b895435` → `ae2074f7b0`
+
+### ADR-012
+
+**Separate resonance evidence from solver trust** · 2026-12-18 · accepted · [record](../decisions/ADR-012.json)
+
+**Decision** Keep the committed predictions, controls and A1–A9 verdicts. Evaluate A1–A5 and A9 for attribution, A6–A8 for trust.
+
+**Why** The centers and eccentricity peaks survive controls despite amplitude disagreement.
+
+**Alternatives** A screenshot or one combined pass label.
+
+**Limits** The protocol is specific to the circular ring.
+
+**Revisit** Pre-register a new protocol for a new physical question.
+
+**Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
+
+**Used by** [ADR-013](#adr-013) · [ADR-023](#adr-023)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### ADR-013
+
+**Limit quantitative claims by observable and duration** · 2026-12-18 · provisional · [record](../decisions/ADR-013.json)
+
+**Decision** Report the matched profile measurements by epoch. Treat late depths and eccentricity amplitudes as approximate until revalidated.
+
+**Why** E1 found a widening discrepancy. The common split can still share bias.
+
+**Alternatives** Apply an across-the-board 1% claim or relax A6 and A8.
+
+**Limits** E1 is exploratory and samples 200k tracers.
+
+**Revisit** Compare a precision challenger at fixed step, then rerun the original gates and new seeds.
+
+**Depends on** [ADR-009](#adr-009) · [ADR-012](#adr-012) · [EXP-017](#exp-017) · [ASM-006](#asm-006)
+
+**Git** `bb56d27ddc` → `01ca0798cd`
+
+### ADR-014
+
+**Detect close approaches before automating fallback** · 2026-12-18 · deferred · [record](../decisions/ADR-014.json)
+
+**Decision** Watch for crossings including between endpoints around the three-Hill-radius region. Keep moon dragging out of the supported regime.
+
+**Why** A close pass can invalidate the perturbation split.
+
+**Alternatives** Global refinement, hybrid encounter integration or reversible switching.
+
+**Limits** A warning cannot certify the deflection.
+
+**Revisit** Test grazing, fast, simultaneous and repeated encounters against converged trajectories.
+
+**Depends on** [ADR-007](#adr-007) · [ASM-004](#asm-004) · [EXP-029](#exp-029)
+
+**Used by** [ADR-015](#adr-015)
+
+**Git** `1754b4c291`
+
+### ADR-015
+
+**Defer independent clocks and block stepping** · 2026-12-18 · deferred · [record](../decisions/ADR-015.json)
+
+**Decision** Keep one fixed step per run until measured scale requires hierarchical stepping.
+
+**Why** Switches can introduce secular error or break reversibility.
+
+**Alternatives** Synchronized block methods or hybrid schemes with explicit switching tests.
+
+**Limits** Encounter handling and independent clocks are separate questions.
+
+**Revisit** Profile a bottleneck and test reversibility and secular drift across switches.
+
+**Depends on** [ADR-014](#adr-014)
+
+**Git** `1754b4c291`
+
+### ADR-016
+
+**Evaluate adaptive reconstruction off the production path** · 2026-12-17 · provisional · [record](../decisions/ADR-016.json)
+
+**Decision** Use a rotating residual field with independent audit labels, two-dimensional refinement and a direct fallback for experiments.
+
+**Why** Raw interpolation, static grids and radial refinement failed on longer windows.
+
+**Alternatives** Direct WH is the production control. Frequency spacing and sparse warnings alone are insufficient.
+
+**Limits** Model savings omit GPU readout and density error.
+
+**Revisit** Require matched device timing, density, phase, velocity and worst-case error.
+
+**Depends on** [EXP-018](#exp-018) · [EXP-019](#exp-019) · [EXP-020](#exp-020) · [EXP-021](#exp-021) · [ASM-008](#asm-008)
+
+**Used by** [ADR-017](#adr-017)
+
+### ADR-017
+
+**Bound historical replay as a reference policy** · 2026-12-17 · superseded · [record](../decisions/ADR-017.json)
+
+**Decision** Keep headstart90k as the matched replay control. The next research candidate is ADR-018.
+
+**Why** Reactive work spiked and a cap by itself lost accuracy. Early queued work bounded the tested peak.
+
+**Alternatives** Trend-based and staged preparations traded peak for extra work or misses.
+
+**Limits** Superseded as first prototype candidate only. No production rollout occurred.
+
+**Revisit** Use if synthesis cannot satisfy local accuracy or invariant constraints.
+
+**Depends on** [ADR-016](#adr-016) · [EXP-022](#exp-022) · [EXP-023](#exp-023) · [EXP-024](#exp-024)
+
+**Used by** [ADR-018](#adr-018)
+
+### ADR-018
+
+**Test early synthesis without replay** · 2026-12-18 · provisional · [record](../decisions/ADR-018.json)
+
+**Decision** Compare wider insertion and readout with early activation and an optional conserved-speed correction only for compatible circular epochs.
+
+**Why** The old schedule failed. The tuned policy reduced modeled work and p99 at matched checkpoints.
+
+**Alternatives** Budgeted replay and direct integration remain controls.
+
+**Limits** Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain.
+
+**Revisit** Require independent, end-to-end GPU comparisons and a fallback for unreliable labels.
+
+**Depends on** [ADR-017](#adr-017) · [EXP-025](#exp-025) · [EXP-026](#exp-026) · [EXP-027](#exp-027) · [ASM-007](#asm-007)
+
+### ADR-019
+
+**Separate collisions and collective gravity** · 2026-12-18 · deferred · [record](../decisions/ADR-019.json)
+
+**Decision** Start from a local patch. Compare collisionless, contact-only, gravity-only and combined cases with direct small-system references.
+
+**Why** A massless lane demonstrates resonant forcing only.
+
+**Alternatives** Jump to a global massive ring.
+
+**Limits** No self-gravity wakes or collisional damping have been validated.
+
+**Revisit** Require pair, pile, missed-contact, dispersion and resolution tests before scaling.
+
+**Depends on** [ADR-006](#adr-006) · [ASM-002](#asm-002)
+
+**Used by** [ADR-020](#adr-020)
+
+**Git** `1754b4c291`
+
+### ADR-020
+
+**Gate fragmentation, hydrodynamics and changing resolution** · 2026-12-18 · deferred · [record](../decisions/ADR-020.json)
+
+**Decision** Track mass, spin, momentum, binding energy, heat and ejecta. Test isolated split/merge cycles before adaptive massive models.
+
+**Why** Changing represented material can inject energy. A camera change must never change physics.
+
+**Alternatives** Fixed resolution, analytic mergers or offline impact research first.
+
+**Limits** Tracer reconstruction carries no material inventory.
+
+**Revisit** Compare multiple resolutions and matching published material benchmarks before real-time claims.
+
+**Depends on** [ADR-019](#adr-019)
+
+**Git** `1754b4c291`
+
+### ADR-021
+
+**Preserve a path to persistent worlds and a game** · 2026-12-18 · deferred · [record](../decisions/ADR-021.json)
+
+**Decision** Keep simulation headless and design for stable IDs, explicit epochs, timestamped commands and versioned snapshots. Revisit the game loop after the demo and performance review.
+
+**Why** Scenario tooling and reproducible experiments are useful independently of game design.
+
+**Alternatives** Colony, mining and orbital construction remain ideas.
+
+**Limits** Full persistence, climate, economy, progression and multiplayer are outside the present build.
+
+**Revisit** Require restart and intervention tests, then agree on the product direction.
+
+**Depends on** [ADR-001](#adr-001) · [ADR-010](#adr-010)
+
+**Git** `1754b4c291`
+
+### ADR-022
+
+**Qualify each hardware path separately** · 2026-12-18 · accepted · [record](../decisions/ADR-022.json)
+
+**Decision** Use the Windows RTX 5060 Ti as the first measured target, retain CPU validation and report backend-specific limitations.
+
+**Why** Only one device and backend supplied the original GPU evidence.
+
+**Alternatives** Assume portability based on a shared API.
+
+**Limits** Mac Metal, another vendor and independent GPU capture remain open.
+
+**Revisit** Re-run shared draw, force, accuracy and sustained interaction tests per target.
+
+**Depends on** [EXP-005](#exp-005) · [EXP-011](#exp-011) · [ASM-003](#asm-003)
+
+**Git** `1754b4c291`
+
+### ADR-023
+
+**Preserve evidence and allow future architectural challenges** · 2026-12-18 · accepted · [record](../decisions/ADR-023.json)
+
+**Decision** Version outcomes, assumptions, alternatives and revisit conditions beside code. Start an independent review from the objective before showing incumbents.
+
+**Why** A failed proposal and its controls help a future reviewer avoid repeating work while leaving room for new methods.
+
+**Alternatives** Rely on chat history or permanently assign architecture to one model.
+
+**Limits** Backfilled reasons are retrospective. Git history supplies chronology and does not prove intent.
+
+**Revisit** Reopen on failed gates, new capabilities, different workloads or credible counterexamples.
+
+**Depends on** [ADR-001](#adr-001) · [ADR-012](#adr-012)
+
+## Assumptions
+
+### ASM-001
+
+**The reference resolves the tested observables** · 2026-12-17 · supported · [record](../research/assumptions/ASM-001.json)
+
+**Assumption** Double precision plus independent convergence checks suffices on the original smooth fixtures.
+
+**Why** Analytic binaries, two force orders and step-doubled references expose different errors.
+
+**Alternatives** A single double-precision run could share discretization bias.
+
+**Limits** No inference for close approaches or arbitrarily long evolution.
+
+**Revisit** Refine until the reference uncertainty is smaller than the claimed effect.
+
+**Used by** [EXP-001](#exp-001) · [EXP-003](#exp-003) · [EXP-015](#exp-015)
+
+**Evidence** [phase0a.md](../baselines/phase0a.md) · [phase0a.json](../baselines/phase0a.json)
+
+**Git** `1754b4c291` → `aff962a5bd`
+
+### ASM-002
+
+**Tracers have no backreaction** · 2026-12-17 · limited · [record](../research/assumptions/ASM-002.json)
+
+**Assumption** A prescribed small massive system is consistent with the current massless fixture.
+
+**Why** Zero tracer mass removes mutual and reaction forces.
+
+**Alternatives** Fully coupled massive bodies.
+
+**Limits** Invalid for collective wakes, massive fragments or dissipative contact.
+
+**Revisit** Any nonzero tracer mass or exchange requires a new interaction model.
+
+**Used by** [ADR-004](#adr-004) · [ADR-019](#adr-019) · [EXP-004](#exp-004) · [EXP-013](#exp-013)
+
+**Evidence** [PLAN.md](../research/archive/plan/PLAN.md)
+
+**Git** `1754b4c291`
+
+### ASM-003
+
+**Device and allocator behavior transfers within the tested stack** · 2026-12-17 · limited · [record](../research/assumptions/ASM-003.json)
+
+**Assumption** The Vulkan path shares allocations on the measured RTX 5060 Ti stack.
+
+**Why** Pixel and allocation tests exercise a nonzero offset.
+
+**Alternatives** Different allocator or backend behavior could require repacking.
+
+**Limits** Metal, other vendors and hidden driver transfers remain unverified.
+
+**Revisit** Change driver, backend, features, adapter or CubeCL version.
+
+**Used by** [ADR-022](#adr-022) · [EXP-005](#exp-005) · [EXP-006](#exp-006) · [EXP-009](#exp-009) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
+
+**Evidence** [phase0b.md](../baselines/phase0b.md) · [phase0b.json](../baselines/phase0b.json)
+
+**Git** `54c115da4c` → `2ff3bbf6e9`
+
+### ASM-004
+
+**A central Kepler drift dominates the smooth ring** · 2026-12-18 · limited · [record](../research/assumptions/ASM-004.json)
+
+**Assumption** Perturbations remain small and sufficiently resolved in the nominal test.
+
+**Why** A moon mass of 1e-5 outside the ring makes the split effective.
+
+**Alternatives** Global refinement or hybrid integration.
+
+**Limits** The Hill watch region flags danger without proving safety elsewhere.
+
+**Revisit** Test crossing, eccentric, massive and multiple perturbers independently.
+
+**Used by** [ADR-014](#adr-014) · [EXP-007](#exp-007)
+
+**Evidence** [phase1-integrators.md](../baselines/phase1-integrators.md) · [phase1-integrators.json](../baselines/phase1-integrators.json)
+
+**Git** `c3ed28573c` → `f1ec472716`
+
+### ASM-005
+
+**A bounded residual frame retains the short lunar signal** · 2026-12-18 · limited · [record](../research/assumptions/ASM-005.json)
+
+**Assumption** Nearly circular planar labels and a finite phase clock retain useful precision for ten moon periods.
+
+**Why** Both tested seeds pass both gates at nominal 16.
+
+**Alternatives** Pair arithmetic, rebasing or another coordinate system.
+
+**Limits** Large deviations, clock quantization, origin shifts and many periods can change the error budget.
+
+**Revisit** Retest over long windows, translations and interventions.
+
+**Used by** [ADR-009](#adr-009) · [EXP-008](#exp-008) · [EXP-010](#exp-010)
+
+**Evidence** [phase1-gpu-wh.md](../baselines/phase1-gpu-wh.md) · [phase1-gpu-wh.json](../baselines/phase1-gpu-wh.json)
+
+**Git** `274ee3e84e` → `212b85c53c`
+
+### ASM-006
+
+**Short passes imply trusted amplitudes through 8000 periods** · 2026-12-18 · refuted · [record](../research/assumptions/ASM-006.json)
+
+**Assumption** The extrapolation fails the registered representation and secular drift tests.
+
+**Why** The original A6 and A8 measurements contradict it.
+
+**Alternatives** Establish a horizon for each observable by direct comparison.
+
+**Limits** This refutes the inference for this implementation. Resonance attribution has separate tests.
+
+**Revisit** A successor must rerun the original gates. Retain this negative result.
+
+**Used by** [ADR-013](#adr-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### ASM-007
+
+**A Jacobi invariant is available** · 2026-12-18 · limited · [record](../research/assumptions/ASM-007.json)
+
+**Assumption** A circular restricted system with fixed masses and pattern speed admits the diagnostic.
+
+**Why** The rotating potential is stationary for that model.
+
+**Alternatives** For changing potentials track intervention work and compare independent trajectories.
+
+**Limits** An edit, eccentric moon or additional forcing can invalidate the old invariant.
+
+**Revisit** Re-derive diagnostic validity at every model or epoch change.
+
+**Used by** [ADR-018](#adr-018) · [EXP-016](#exp-016) · [EXP-025](#exp-025)
+
+**Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
+
+**Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
+
+### ASM-008
+
+**Smooth residual fields can save GPU time** · 2026-12-17 · open · [record](../research/assumptions/ASM-008.json)
+
+**Assumption** Some orbit-label regions may be reconstructed more cheaply than directly integrated at equal physical accuracy.
+
+**Why** CPU holdouts and modeled work justify a comparison.
+
+**Alternatives** Direct integration may win once interpolation and display traffic are counted.
+
+**Limits** An orbit count cannot establish a hardware speedup.
+
+**Revisit** Time insertion, readout, fallback and drawing with density, velocity and tail checks.
+
+**Used by** [ADR-016](#adr-016) · [EXP-018](#exp-018) · [EXP-021](#exp-021) · [EXP-026](#exp-026)
+
+**Evidence** [Cosmos-GPU-research.md](../research/archive/ring/Cosmos-GPU-research.md) · [ring](../research/archive/ring)
+
+### ASM-009
+
+**Probe errors predict unresolved detail** · 2026-12-17 · limited · [record](../research/assumptions/ASM-009.json)
+
+**Assumption** Correlated samples often warn on the smooth circular fixtures.
+
+**Why** Early thresholds found more failures than waiting for the acceptance boundary.
+
+**Alternatives** Independent stratified audits or conservative direct fallback.
+
+**Limits** Integer checkpoints can miss fast events and sparse tails.
+
+**Revisit** Use fresh physical cases, localized failures and suborbit checkpoints.
+
+**Used by** [EXP-020](#exp-020) · [EXP-023](#exp-023) · [EXP-027](#exp-027)
+
+**Evidence** [Ring-warning-test.md](../research/archive/warning/Ring-warning-test.md) · [warning](../research/archive/warning)
+
+### ASM-010
+
+**The interactive result generalizes to sustained play** · 2026-12-18 · open · [record](../research/assumptions/ASM-010.json)
+
+**Assumption** Short viewer trials suggest ample headroom on one machine.
+
+**Why** Both interactive and accelerated trials were fast in aggregate.
+
+**Alternatives** Thermal throttling, synchronization and rendering might dominate longer sessions.
+
+**Limits** One extreme hitch and no full release duration or power accounting.
+
+**Revisit** Measure tails, throughput and energy on each target configuration.
+
+**Used by** [ADR-011](#adr-011)
+
+**Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png)
+
+**Git** `5c3b895435` → `ae2074f7b0`

@@ -1,0 +1,17 @@
+{
+  "id": "ASM-008",
+  "title": "Smooth residual fields can save GPU time",
+  "date": "2026-12-17",
+  "status": "open",
+  "summary": "Some orbit-label regions may be reconstructed more cheaply than directly integrated at equal physical accuracy.",
+  "rationale": "CPU holdouts and modeled work justify a comparison.",
+  "alternatives": "Direct integration may win once interpolation and display traffic are counted.",
+  "limits": "An orbit count cannot establish a hardware speedup.",
+  "revisit": "Time insertion, readout, fallback and drawing with density, velocity and tail checks.",
+  "depends_on": [],
+  "evidence": [
+    "research/archive/ring/Cosmos-GPU-research.md",
+    "research/archive/ring"
+  ],
+  "commits": []
+}

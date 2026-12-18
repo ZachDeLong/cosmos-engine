@@ -1,0 +1,18 @@
+{
+  "id": "ASM-002",
+  "title": "Tracers have no backreaction",
+  "date": "2026-12-17",
+  "status": "limited",
+  "summary": "A prescribed small massive system is consistent with the current massless fixture.",
+  "rationale": "Zero tracer mass removes mutual and reaction forces.",
+  "alternatives": "Fully coupled massive bodies.",
+  "limits": "Invalid for collective wakes, massive fragments or dissipative contact.",
+  "revisit": "Any nonzero tracer mass or exchange requires a new interaction model.",
+  "depends_on": [],
+  "evidence": [
+    "research/archive/plan/PLAN.md"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

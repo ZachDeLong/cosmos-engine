@@ -1,0 +1,21 @@
+{
+  "id": "ADR-010",
+  "title": "Keep physics ticks independent of presentation",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Advance a fixed timestep. Slow simulated time under load and interpolate only display state. Apply mass edits at tick boundaries with continuous positions and velocities and a new ephemeris.",
+  "rationale": "Avoid changing the physical experiment with frame rate. Preserve the zero-step edit regression test.",
+  "alternatives": "Larger timesteps under load or unscheduled mid-step edits.",
+  "limits": "General saved replay and arbitrary moon dragging remain open.",
+  "revisit": "Replay edits at varied render rates and verify matched ticks before generalizing.",
+  "depends_on": [
+    "ADR-009",
+    "EXP-011",
+    "EXP-028"
+  ],
+  "evidence": [],
+  "commits": [
+    "5c3b8954358db60037a4be7c0d6ffaf8dec13889",
+    "ae2074f7b0324573fe926039505bf5c9341a30ea"
+  ]
+}

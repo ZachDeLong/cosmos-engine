@@ -1,0 +1,23 @@
+{
+  "id": "EXP-021",
+  "title": "Radial versus two-dimensional adaptive refinement",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "Radial-only failed at light orbits 94 and 86 and heavy 15 and 11. Up to 1025 × 128 passed both repeats through 100 and 30. Modeled savings were roughly 46–53% versus dense integration.",
+  "rationale": "16 bands, 512 probes and 8192 independent audit labels expose anisotropic errors.",
+  "alternatives": "Fixed resolution or 513 × 128, which also failed.",
+  "limits": "Integer-orbit checkpoints and modeled integration work only.",
+  "revisit": "Account for concentrated replay, memory and readout cost.",
+  "depends_on": [
+    "EXP-020",
+    "ASM-008"
+  ],
+  "evidence": [
+    "research/archive/adaptive/Adaptive-rings.md",
+    "research/archive/adaptive",
+    "research/archive/import/verification.md"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/adaptive/reproduce.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

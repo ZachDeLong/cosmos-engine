@@ -1,0 +1,20 @@
+{
+  "id": "ADR-018",
+  "title": "Test early synthesis without replay",
+  "date": "2026-12-18",
+  "status": "provisional",
+  "summary": "Compare wider insertion and readout with early activation and an optional conserved-speed correction only for compatible circular epochs.",
+  "rationale": "The old schedule failed. The tuned policy reduced modeled work and p99 at matched checkpoints.",
+  "alternatives": "Budgeted replay and direct integration remain controls.",
+  "limits": "Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain.",
+  "revisit": "Require independent, end-to-end GPU comparisons and a fallback for unreliable labels.",
+  "depends_on": [
+    "ADR-017",
+    "EXP-025",
+    "EXP-026",
+    "EXP-027",
+    "ASM-007"
+  ],
+  "evidence": [],
+  "commits": []
+}

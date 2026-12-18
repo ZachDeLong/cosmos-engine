@@ -1,0 +1,20 @@
+{
+  "id": "ADR-014",
+  "title": "Detect close approaches before automating fallback",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "Watch for crossings including between endpoints around the three-Hill-radius region. Keep moon dragging out of the supported regime.",
+  "rationale": "A close pass can invalidate the perturbation split.",
+  "alternatives": "Global refinement, hybrid encounter integration or reversible switching.",
+  "limits": "A warning cannot certify the deflection.",
+  "revisit": "Test grazing, fast, simultaneous and repeated encounters against converged trajectories.",
+  "depends_on": [
+    "ADR-007",
+    "ASM-004",
+    "EXP-029"
+  ],
+  "evidence": [],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a"
+  ]
+}

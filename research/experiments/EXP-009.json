@@ -1,0 +1,26 @@
+{
+  "id": "EXP-009",
+  "title": "1 · Cartesian f32 on the GPU",
+  "date": "2026-12-18",
+  "status": "failed",
+  "summary": "At nominal 16 the two seeds gave about 1.99% and 1.95% position error and 15.2% and 15.9% moon error. Refinement worsened accuracy.",
+  "rationale": "Test whether the CPU emulation predicts actual device behavior.",
+  "alternatives": "Reduce timestep or store orbital residuals.",
+  "limits": "The device discrepancy has no isolated cause here.",
+  "revisit": "Reopen with precision or arithmetic changes and run both seeds.",
+  "depends_on": [
+    "EXP-008",
+    "ASM-003"
+  ],
+  "evidence": [
+    "baselines/phase1-gpu-wh.md",
+    "baselines/phase1-gpu-wh.json"
+  ],
+  "commits": [
+    "274ee3e84e0854740f83181c95601ed40e3476c1",
+    "212b85c53c9542fc8481d8da57b8948f56a5c960"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete gpu-wh suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "gpu-wh"
+}

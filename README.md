@@ -2,7 +2,9 @@
 
 Working name. A Rust planetary physics engine aimed at the most measurable physical detail per unit of compute. The long-term plan is in [docs/PLAN.md](docs/PLAN.md).
 
-**Status: Phase 2A, interactive ring viewer.** 1M Wisdom–Holman tracers (polar f32 form) live on the GPU and are drawn straight from the simulation buffers. The CPU `f64` reference, the integrator comparison and the GPU validation baselines remain the ground truth. There are no game systems.
+**Interactive ring viewer and long-run validation.** One million massless tracers run on the GPU. Three resonances passed the attribution tests. The original 8000-period run failed the A6 and A8 accuracy gates.
+
+[Research catalog](research/CATALOG.md) · [Run or record a study](research/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Scientific requirements](docs/SCIENTIFIC_REQUIREMENTS.md) · [Independent review](docs/FRONTIER_REVIEW.md)
 
 ## Layout
 
@@ -19,17 +21,18 @@ Seeded initial conditions use only `+ − × ÷ √` (the Plummer radius uses a 
 
 ## Reproduce
 
-The toolchain is pinned in `rust-toolchain.toml` (1.100.1, x86_64-pc-windows-msvc on the reference machine). Run from the repository root:
+The toolchain is pinned in `rust-toolchain.toml` (1.100.1, x86_64-pc-windows-msvc on the reference machine). Run from the repository root. Each research run writes to its own directory under `target/research-runs/`. Direct benchmark defaults can overwrite the historical evidence.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo run --release -p cosmos-bench -- run --out baselines/phase0a.json
-cargo run --release -p cosmos-bench -- check baselines/phase0a.json
-cargo run --release -p cosmos-bench -- gpu --out baselines/phase0b.json
-cargo run --release -p cosmos-bench -- integrators --out baselines/phase1-integrators.json
-cargo run --release -p cosmos-bench -- gpu-wh --out baselines/phase1-gpu-wh.json
+cargo research check
+cargo research validate
+cargo research validate gpu     # requires a GPU
+cargo research run EXP-002      # CPU baseline
+cargo research run EXP-005      # shared drawing and GPU forces
+cargo research run EXP-007      # integrators
+cargo research run EXP-010      # GPU Wisdom-Holman
 ```
 
 `integrators` runs the ten-moon-period comparison on the ring fixture. It takes about a minute and runs the CPU only. Leapfrog and Wisdom–Holman are measured against RK4 with identical initial conditions and output times. It reports position, velocity and moon-effect errors, a no-moon control, close-encounter flags, and runtime at matched accuracy.
@@ -57,7 +60,7 @@ To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shade
 ```sh
 cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
-cargo run --release -p cosmos-viewer -- --bench          # 1920×1080, no vsync, writes baselines/phase2a-viewer.{json,md}
+cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
 ```
 
@@ -65,11 +68,11 @@ The controls are: drag to orbit, right or middle drag to pan, wheel to zoom, Spa
 
 ## Validation
 
-- [Ring lanes](docs/validation/ring-lanes.md): the lanes seen in the viewer are first-order mean-motion resonances (2:1, 3:2, 4:3), validated against a pre-registered protocol. GPU f32 is trusted at about 1% to ~2,000 moon periods; beyond that it carries a few-percent error that grows with time.
+- [Ring lanes](docs/validation/ring-lanes.md): the lanes seen in the viewer are first-order mean-motion resonances (2:1, 3:2, 4:3), validated against a pre-registered protocol. The post-hoc matched sample showed 0.42% RMS eccentricity profile disagreement at 2000 moon periods and 3.51% at 8000. These measurements depend on the observable and fixture.
 
 ```sh
-cargo run --release -p cosmos-bench -- lanes
-cargo run --release -p cosmos-bench -- lanes-f64
+cargo research run EXP-013    # lanes
+cargo research run EXP-017    # lanes-f64
 ```
 
 ## Fixtures

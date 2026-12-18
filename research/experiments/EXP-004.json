@@ -1,0 +1,26 @@
+{
+  "id": "EXP-004",
+  "title": "0A · Short ring accuracy and throughput",
+  "date": "2026-12-17",
+  "status": "mixed",
+  "summary": "For 1024 tracers over three inner periods, leapfrog at 512 steps reached p99 9.29e-4 against refined RK4. One million cost about 7.96 ns per tracer-step. The faster 128-step setting missed accuracy.",
+  "rationale": "Check the short orbit and establish a single-thread cost before GPU work.",
+  "alternatives": "Extrapolate from the force snapshot.",
+  "limits": "Different duration from the ten-moon-period gate. No backreaction.",
+  "revisit": "Repeat on the full duration and measure the moon signal.",
+  "depends_on": [
+    "ASM-002",
+    "EXP-002"
+  ],
+  "evidence": [
+    "baselines/phase0a.md",
+    "baselines/phase0a.json"
+  ],
+  "commits": [
+    "1754b4c291ee8c50639fb5276c5b6e57ca30b44a",
+    "aff962a5bd026a77d9e1f3afd7cfdda9647990fb"
+  ],
+  "design": "engineering",
+  "reproduce": "Run the complete run suite from the repository root and compare the recorded rows at matched settings.",
+  "runner": "run"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "ASM-007",
+  "title": "A Jacobi invariant is available",
+  "date": "2026-12-18",
+  "status": "limited",
+  "summary": "A circular restricted system with fixed masses and pattern speed admits the diagnostic.",
+  "rationale": "The rotating potential is stationary for that model.",
+  "alternatives": "For changing potentials track intervention work and compare independent trajectories.",
+  "limits": "An edit, eccentric moon or additional forcing can invalidate the old invariant.",
+  "revisit": "Re-derive diagnostic validity at every model or epoch change.",
+  "depends_on": [],
+  "evidence": [
+    "docs/validation/ring-lanes-protocol.md",
+    "docs/validation/ring-lanes.md",
+    "docs/validation/ring-lanes/results.md",
+    "baselines/phase2b-lanes.json",
+    "docs/validation/ring-lanes/fig1-surface-density.svg",
+    "docs/validation/ring-lanes/fig2-deficit-seeds.svg",
+    "docs/validation/ring-lanes/fig3-timestep.svg",
+    "docs/validation/ring-lanes/fig4-moon-radius.svg",
+    "docs/validation/ring-lanes/fig5-eccentricity.svg",
+    "docs/validation/ring-lanes/fig6-a-vs-r.svg",
+    "docs/validation/ring-lanes/fig7-depth-vs-time.svg",
+    "docs/validation/ring-lanes/fig8-subset-references.svg",
+    "docs/validation/ring-lanes/fig9-jacobi.svg"
+  ],
+  "commits": [
+    "e3170ca643900018d7f79e0eda34817899202a9e",
+    "b2e65e1d5f1d35ca0225fdc398cc446fe32ecee2",
+    "4c9852413a1d30c6326ae070813cf0f86840282d",
+    "01ca0798cdae3098ae9b287e84f19088ef21d033"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "EXP-027",
+  "title": "Longer runs, new labels and new moon mass",
+  "date": "2026-12-18",
+  "status": "mixed",
+  "summary": "4 × 4 readout failed at 103 and even dense split integration failed at 106. Wider readout alone failed at 123. The early trigger passed both 125-period tests and a 40-period mass ratio 0.00005 run. Fresh-seed worst error reached 2.60%.",
+  "rationale": "Use a finer reference and a dense control to separate readout from integration error.",
+  "alternatives": "Always integrate the full grid or rely on p99 alone.",
+  "limits": "Overlapping extensions. The first extension informed tuning. Large individual errors remain.",
+  "revisit": "Add local safeguards and measure a fresh long-run distribution.",
+  "depends_on": [
+    "EXP-026",
+    "ASM-009"
+  ],
+  "evidence": [
+    "research/archive/birth/Replay-free-rings.md",
+    "research/archive/birth"
+  ],
+  "commits": [],
+  "design": "exploratory",
+  "reproduce": "Run ./research/archive/birth/no-replay.ps1 in PowerShell for full CSV comparisons. Add -Smoke for a short check."
+}

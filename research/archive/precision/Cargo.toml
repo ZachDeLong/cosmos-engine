@@ -1,0 +1,9 @@
+[package]
+name="wh-check"
+version="0.1.0"
+edition="2024"
+[dependencies]
+cosmos-core={path='../../../crates/cosmos-core'}
+cosmos-reference={path='../../../crates/cosmos-reference'}
+
+[workspace]
