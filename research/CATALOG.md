@@ -41,7 +41,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
 - [EXP-036](#exp-036) · **mixed** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
 - [EXP-037](#exp-037) · **mixed** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
-- [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
+- [EXP-038](#exp-038) · **mixed** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **planned** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 
@@ -991,23 +991,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-038
 
-**Input-only symplectic correction of the ring WH integrator through 8000.29 periods** · 2026-12-18 · planned · [record](../research/experiments/EXP-038.json)
+**Input-only symplectic correction of the ring WH integrator through 8000.29 periods** · 2026-12-18 · mixed · [record](../research/experiments/EXP-038.json)
 
-**Result** Pre-registered CPU f64 test of a one-time C5 corrector applied to the initial state, with the production KDK kernel otherwise unchanged. The comparison covers WH16, input-corrected WH16 and WH12 on shifted and unshifted grids, fully corrected outputs, WH32 and WH8, against the EXP-035 Gauss–Radau reference on the A6 subset plus the 2:1 supplement. There are four seeds, two never used before. Predictions H1–H16 cover phase, semimajor axis, eccentricity, A6, A8, density and lanes, polar_init survival, scheduled edits, cost break-even and 12-spp step resonances.
+**Result** A one-time f64 C5 transform of the initial state, with the production KDK kernel unchanged, cut WH16's p99 phase error at 8000.29 periods by 156–385× and its p99 |Δa|/a by 17–63× against the EXP-035 Gauss–Radau reference. This held on four seeds, two of them unseen. At 0.75 of the incumbent's steps, WH12 with the same transform beat WH16 by 18–43× in phase and 10–38× in a, repaying its initialisation in 0.82 moon periods. The correction survives polar_init: representation error in mean motion is 1% of the correction. Passed H1–H8, H12, H14 and H16. Failed H9 (IN16-B better than predicted; FULL64's roundoff-level A8 ratio), H11 (FULL64 is not converged: corrected WH keeps a secular O(Δt²) error, so H10 was not scored and the S results are reference-limited), H13 (the f64 zero-moon floor of 1–2e-8; post-edit divergence at 2000 periods; naive-edit jumps 1.3–7.1e-6 r₀) and H15 (FULL12 excesses at r₀ ≥ 0.57, partly at physical resonances). The GPU-proposal decision rule was met. Deviations: D1 (V2 and V3 thresholds below the f64 floor), D2 (the out-of-ring 5:4 lane crashed the first run; rerun from 38f4905), D3 (operationalisations in a post-freeze evaluator), D4 (concurrent CPU load).
 
 **Why** The corrector study (732da58, 46bbd3f) found post-hoc that the incumbent's error is dominated by the uncorrected start. Its 12-spp and input-only conclusions were exploratory. EXP-035 shows WH16 spends 25% of the A6 per-tracer allowance on its own truncation.
 
-**Alternatives** Full output correction only; higher-order splittings (SABA_n, rejected at matched cost in the corrector study); finer steps (WH32); a corrected CPU reference without any GPU change.
+**Alternatives** Full output correction only; higher-order splittings (SABA_n, rejected at matched cost in the corrector study); finer steps (WH32); a corrected CPU reference without any GPU change; a modified-kernel WH (WHCKL) for the remaining O(Δt²) secular term, not tested.
 
-**Limits** CPU f64 only; no GPU arithmetic. Planar circular moon without encounters. The edit reference shares the TwoBody ephemeris. The S density reference is FULL64, validated against Radau on 304 tracers.
+**Limits** CPU f64 only; no GPU arithmetic. Planar circular moon without encounters. The edit reference shares the TwoBody ephemeris. FULL64 failed as a density reference (H11), so S density and A8 are reference-limited. Pointwise post-edit comparisons at 2000 periods may be sensitivity-limited (no MEGNO run). CPU timings ran under concurrent load.
 
-**Revisit** Repeat on the GPU with the polar f32 kernel and X-D+X-E if the decision rule holds; repeat after any change to the integrator, fixture or ephemeris.
+**Revisit** Run the conditional GPU experiment (input corrector with X-D+X-E) under a new ID; test a modified-kernel WH for the remaining O(Δt²) term; repeat after any change to the integrator, fixture or ephemeris.
 
-**Design** preregistered. See the commands in docs/validation/input-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/input-corrector at the protocol commit.
+**Design** preregistered. See the commands in docs/validation/input-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/input-corrector at 38f4905; evaluation: python research/archive/EXP-038/evaluate.py.
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
-**Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md)
+**Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md) · [EXP-038](../research/archive/EXP-038)
+
+**Git** `e3cf17eb18` → `38f4905281`
 
 ### EXP-039
 

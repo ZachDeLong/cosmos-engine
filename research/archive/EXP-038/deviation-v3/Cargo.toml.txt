@@ -1,0 +1,10 @@
+[package]
+name = "diag"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+cosmos-core = { path = "C:/Users/zachd/cosmos-engine/crates/cosmos-core" }
+cosmos-reference = { path = "C:/Users/zachd/cosmos-engine/crates/cosmos-reference" }
+[workspace]
+[profile.release]
+opt-level = 3
