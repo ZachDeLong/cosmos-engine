@@ -17,6 +17,7 @@
 //! with a baseline: exact equality for hashes, relative tolerance for floats.
 
 mod encounter;
+mod encounter_proto;
 mod encounter_v2;
 mod encounter_v3;
 mod gpu;
@@ -87,6 +88,7 @@ fn main() -> ExitCode {
         }
         Some("precision") => precision::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
+        Some("encounter-proto") => encounter_proto::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
         Some("lanes") => {
             let mut out = PathBuf::from("baselines/phase2b-lanes.json");

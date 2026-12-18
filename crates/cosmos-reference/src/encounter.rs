@@ -943,6 +943,87 @@ pub fn fixtures() -> Vec<Fixture> {
     v
 }
 
+/// Exploratory pilot fixtures for EXP-037 parameter choice, disjoint from
+/// every EXP-033/036 fixture: other impact parameters, distances, speeds,
+/// radii and RNG seeds. Families reuse the G/C/F/S/H codes; `reference` marks
+/// the S-like reference subsample.
+pub fn pilot_fixtures() -> Vec<Fixture> {
+    let rh = hill();
+    let mut v = Vec::new();
+    for b in [1.9, 2.7, 3.5] {
+        for sgn in [1.0, -1.0] {
+            v.push(shear_fixture(
+                format!("P-G b={:+.1}", sgn * b),
+                Family::G,
+                sgn * b,
+                PI,
+                None,
+            ));
+        }
+    }
+    for d in [0.7, 0.3, 0.07] {
+        for k in [1.5, 2.2] {
+            for s in [1.0, -1.0] {
+                v.push(designed_rel(
+                    format!("P-C d={d} κ={k} s={:+}", s as i32),
+                    Family::C,
+                    d * rh,
+                    k * v_esc(d * rh),
+                    s,
+                    20.0,
+                ));
+            }
+        }
+    }
+    for vr in [0.15, 0.25] {
+        for d in [0.3, 0.8] {
+            v.push(designed_rel(
+                format!("P-F v={vr} d={d}"),
+                Family::F,
+                d * rh,
+                vr,
+                1.0,
+                10.0,
+            ));
+        }
+    }
+    for (delta, k) in [(-0.2, 2.0), (0.05, 2.0), (-0.05, 1.3), (0.2, 1.3)] {
+        let r = 0.2 * rh;
+        let d = r * (1.0 + delta);
+        let mut f = designed_rel(
+            format!("P-H R=0.2 δ={delta:+} κ={k}"),
+            Family::H,
+            d,
+            k * v_esc(d),
+            1.0,
+            10.0,
+        );
+        f.radius = r;
+        v.push(f);
+    }
+    for (seed, fam, radius, prefix) in [
+        (133u64, Family::S, 0.0, "P-S"),
+        (134, Family::Hs, 0.3 * rh, "P-HS"),
+    ] {
+        let mut rng = Rng::new(seed);
+        let mut k = 0;
+        while k < 512 {
+            let b = rng.range(-4.0, 4.0);
+            if b.abs() < 0.3 {
+                continue;
+            }
+            let a = 1.0 + b * rh;
+            let phi = -(n_kepler(a) - omega()) * 50.0;
+            let mut f = shear_fixture(format!("{prefix} {k}"), fam, b, phi, Some(100.0));
+            f.reference = k % 8 == 0;
+            f.radius = radius;
+            v.push(f);
+            k += 1;
+        }
+    }
+    v
+}
+
 /// Every EXP-036 fixture: G, R, S and X exactly as in [`fixtures`]; C and F
 /// rebuilt in moon-relative coordinates (W2); and the absorbing-surface
 /// families H, HS and HR (W4).

@@ -11,6 +11,7 @@ pub mod diagnostics;
 pub mod encounter;
 pub mod experiments;
 pub mod forces;
+pub mod hybrid;
 pub mod integrate;
 pub mod kepler;
 pub mod lanes;
