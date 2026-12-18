@@ -21,6 +21,6 @@
 
 ## Boundaries under review
 
-The [original long run](validation/ring-lanes.md) supports the locations of three resonances. A6 and A8 failed. [E1](validation/ring-lanes/e1-results.md) found one bin of disagreement at the late 3:2 center and a larger change in depth. The [precision study](validation/fp32-precision-protocol.md) has its own selection rule. A candidate can be useful while a science gate remains failed.
+The [original long run](validation/ring-lanes.md) supports the locations of three resonances. A6 and A8 failed. [E1](validation/ring-lanes/e1-results.md) found one bin of disagreement at the late 3:2 center and a larger change in depth. The [precision study](validation/fp32-precision.md) traced the f32 error to the Kepler drift. Its candidate `X-D+X-E` (`wh_x`, opt-in) passed every GPU-side clause on two seeds at 1.34× device time, but the pre-registered rule keeps the frozen `wh_polar` as default ([ADR-024](../research/CATALOG.md#adr-024)). A candidate can be useful while a science gate remains failed.
 
 [Adaptive reconstruction](../research/CATALOG.md#adr-018) remains a CPU feasibility study. Direct propagation is the control. Mutual gravity would require synchronized coupling, collisions would require new conservation accounting, and moving a moon through the ring requires a validated encounter solver. Those changes reopen assumptions about the current one-way data flow.

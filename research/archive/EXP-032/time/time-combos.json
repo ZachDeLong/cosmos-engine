@@ -1,0 +1,89 @@
+{
+  "schema": "cosmos-bench/exp-032/v1",
+  "step": "time",
+  "metadata": {
+    "git_commit": "9bea721a9c6a1cda84c925b8486329bdabb80ca3",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797592224
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "protocol": "docs/validation/fp32-precision-protocol.md",
+  "reference": null,
+  "metrics": [],
+  "timings": [
+    {
+      "label": "baseline (frozen wh_polar)",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.041325362500000004,
+      "reps": [
+        0.041325362500000004,
+        0.04134603750000001,
+        0.0410591375
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    },
+    {
+      "label": "X-I+X-C+X-P+X-D+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.06244179999999999,
+      "reps": [
+        0.06240495,
+        0.06244179999999999,
+        0.0624498
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    },
+    {
+      "label": "X-D+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0554130625,
+      "reps": [
+        0.0554130625,
+        0.0555003125,
+        0.05538599999999999
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 124
+    },
+    {
+      "label": "lab C32 P32 V32 D32 K32 I32",
+      "kind": "lab",
+      "ns_per_tracer_step": 0.1467034,
+      "reps": [
+        0.14629480000000003,
+        0.1467524,
+        0.1467034
+      ],
+      "steps_per_dispatch": 128,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    },
+    {
+      "label": "lab C32 P32 V32 D64 K32 I32",
+      "kind": "lab",
+      "ns_per_tracer_step": 1.8343617999999997,
+      "reps": [
+        1.8343617999999997,
+        1.8414568,
+        1.826125
+      ],
+      "steps_per_dispatch": 128,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    }
+  ],
+  "notes": []
+}

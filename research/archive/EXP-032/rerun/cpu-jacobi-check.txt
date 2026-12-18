@@ -1,0 +1,14 @@
+seed 20261217
+  t=500: median 7.56e-9 p99 1.90e-7 max 2.54e-7
+  t=1000.37: median 7.43e-9 p99 1.84e-7 max 2.09e-7
+  t=2000: median 8.20e-9 p99 1.99e-7 max 2.36e-7
+  t=4000.61: median 2.93e-9 p99 1.95e-7 max 2.34e-7
+  t=8000: median 5.49e-9 p99 1.99e-7 max 2.11e-7
+  t=8000.29: median 7.18e-9 p99 1.98e-7 max 2.29e-7
+seed 90210417
+  t=500: median 9.07e-9 p99 2.04e-7 max 2.44e-7
+  t=1000.37: median 7.38e-9 p99 1.93e-7 max 2.32e-7
+  t=2000: median 1.04e-8 p99 2.32e-7 max 2.81e-7
+  t=4000.61: median 4.54e-9 p99 2.11e-7 max 2.40e-7
+  t=8000: median 6.38e-9 p99 2.12e-7 max 2.36e-7
+  t=8000.29: median 7.16e-9 p99 2.44e-7 max 2.58e-7

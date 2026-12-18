@@ -35,9 +35,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-029](#exp-029) · **passed** · 1–2A · Encounter flags and exceptional trajectories
 - [EXP-030](#exp-030) · **observed** · Precision pilot · Native double capability
 - [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
-- [EXP-032](#exp-032) · **in-progress** · Precision attribution and unchanged A6 and A8 retest
+- [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
 
-### [Architecture decisions](#architecture-decisions), 23 records
+### [Architecture decisions](#architecture-decisions), 24 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -62,8 +62,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-021](#adr-021) · **deferred** · Preserve a path to persistent worlds and a game
 - [ADR-022](#adr-022) · **accepted** · Qualify each hardware path separately
 - [ADR-023](#adr-023) · **accepted** · Preserve evidence and allow future architectural challenges
+- [ADR-024](#adr-024) · **accepted** · Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in
 
-### [Assumptions](#assumptions), 10 records
+### [Assumptions](#assumptions), 11 records
 
 - [ASM-001](#asm-001) · **supported** · The reference resolves the tested observables
 - [ASM-002](#asm-002) · **limited** · Tracers have no backreaction
@@ -75,6 +76,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ASM-008](#asm-008) · **open** · Smooth residual fields can save GPU time
 - [ASM-009](#asm-009) · **limited** · Probe errors predict unresolved detail
 - [ASM-010](#asm-010) · **open** · The interactive result generalizes to sustained play
+- [ASM-011](#asm-011) · **refuted** · GPU f32 arithmetic behaves as written
 
 ## Experiments
 
@@ -832,25 +834,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-032
 
-**Precision attribution and unchanged A6 and A8 retest** · 2026-12-18 · in-progress · [record](../research/experiments/EXP-032.json)
+**Precision attribution and unchanged A6 and A8 retest** · 2026-12-18 · mixed · [record](../research/experiments/EXP-032.json)
 
-**Result** Test whether isolating and correcting a component of the polar update can recover the original gates at acceptable cost. No outcome recorded yet.
+**Result** The Kepler drift is the whole long-horizon f32 error: injected alone in f32 it reproduces 86–120% of the excess, while clock, phase, velocity and parameters are each below 6%. Biased hardware sin/cos (mean s²+c²−1 = −1.5e-7) damps e, and rebuilding the energy from rounded residuals random-walks it. Single fixes X-I, X-C, X-P, X-Pk and X-V had no measurable effect; X-E alone passed A8; X-D alone improved band e only. X-D+X-E (screened post-hoc) passed A1–A9 on seed 20261217 at 1.34× GPU time. On unseen seed 90210417 it passed A1, A6 and every GPU clause of A8, but A8 failed through the CPU f64 WH reference's own median (1.04e-8 at 2000 periods). By the pre-registered rule the baseline stays the default.
 
-**Why** Inject and rescue six components on 32768 labels, screen candidates and validate selected changes at full scale under the recorded decision rule.
+**Why** Inject and rescue six components with a lab kernel on 32768 labels, screen f32 candidates singly and combined at full scale, time them, then rerun the original A1–A9 protocol with the strongest candidate and an unseen seed.
 
-**Alternatives** Keep the baseline or offer an opt-in precision mode. A cheaper partial improvement can still fail both science gates.
+**Alternatives** Native f64 in the drift passes on S but costs 44×. The pre-registered five-option combination also passed A6 and A8 but cost 1.51× against a 1.5× cap. Enforcing Jacobi conservation was excluded by protocol.
 
-**Limits** Only the protocol is frozen here. The two design pilots preceded it. Implementation and output commits are pending.
+**Limits** One GPU, driver and timestep (16 steps per inner orbit). X-D+X-E entered by a post-hoc screen; the unseen-seed rerun is its confirmatory test. Lab A8 is over S, not 10⁶. The unseen seed repeats A1, A6 and A8 but not A7. The trig bias and the compiler's algebraic folding are driver properties.
 
-**Revisit** Record all comparisons, timings, deviations and the full rerun before revising ADR-013.
+**Revisit** Decide in a new pre-registered record whether A8's CPU-reference clause should gate a GPU candidate and whether 1.34× is acceptable; repeat on another driver or GPU before relying on X-D+X-E elsewhere.
 
-**Design** preregistered. Follow parts 1 through 4 of the precision protocol. Add the exact runner and producer commit with the results.
+**Design** preregistered. From a clean checkout at or after 9b3eb9d, run the cosmos-bench precision probe, lab, screen, time and report steps and the lanes rerun listed in docs/validation/fp32-precision.md (Reproduction), each with a fresh --out-dir. The viewer bench takes --kernel X-D+X-E.
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
 
-**Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md)
+**Used by** [ADR-024](#adr-024)
 
-**Git** `bc25c379ab`
+**Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [fp32-precision.md](../docs/validation/fp32-precision.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [](../research/archive/EXP-032/)
+
+**Git** `bc25c379ab` → `9bea721a9c` → `9b3eb9d0a2`
 
 ## Architecture decisions
 
@@ -1030,7 +1034,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1107,6 +1111,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** Compare a precision challenger at fixed step, then rerun the original gates and new seeds.
 
 **Depends on** [ADR-009](#adr-009) · [ADR-012](#adr-012) · [EXP-017](#exp-017) · [ASM-006](#asm-006)
+
+**Used by** [ADR-024](#adr-024)
 
 **Git** `bb56d27ddc` → `01ca0798cd`
 
@@ -1290,6 +1296,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-012](#adr-012)
 
+### ADR-024
+
+**Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in** · 2026-12-18 · accepted · [record](../decisions/ADR-024.json)
+
+**Decision** Apply EXP-032's pre-registered rule as written: the strongest candidate failed A8 on the unseen seed through the CPU reference clause and costs 1.34×, above the 1.2× allowed for partial adoption, so the frozen wh_polar stays the default. X-D+X-E stays available through RingSim::new_x and cosmos-viewer --kernel.
+
+**Why** Thresholds and the decision rule were fixed before the runs. The candidate passed every GPU-side clause on both seeds, but re-reading the rule after the fact to adopt it would defeat pre-registration.
+
+**Alternatives** Adopt X-D+X-E now on the grounds that the failing clause measures the reference; adopt X-E alone (passes A8, fails A6, 1.11×); adopt the five-option combination (passes both at 1.51×).
+
+**Limits** Quantitative late-horizon amplitudes from the default kernel remain limited by ADR-013. The opt-in kernel is validated on one platform and timestep.
+
+**Revisit** A new pre-registered record that settles whether A8's CPU-reference clause should gate GPU candidates and what cost is acceptable, or a cheaper candidate that passes as written.
+
+**Depends on** [ADR-009](#adr-009) · [ADR-013](#adr-013) · [EXP-032](#exp-032) · [ASM-011](#asm-011)
+
+**Git** `9b3eb9d0a2`
+
 ## Assumptions
 
 ### ASM-001
@@ -1346,7 +1370,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** Change driver, backend, features, adapter or CubeCL version.
 
-**Used by** [ADR-022](#adr-022) · [EXP-005](#exp-005) · [EXP-006](#exp-006) · [EXP-009](#exp-009) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
+**Used by** [ADR-022](#adr-022) · [ASM-011](#asm-011) · [EXP-005](#exp-005) · [EXP-006](#exp-006) · [EXP-009](#exp-009) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
 
 **Evidence** [phase0b.md](../baselines/phase0b.md) · [phase0b.json](../baselines/phase0b.json)
 
@@ -1487,3 +1511,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png)
 
 **Git** `5c3b895435` → `ae2074f7b0`
+
+### ASM-011
+
+**GPU f32 arithmetic behaves as written** · 2026-12-18 · refuted · [record](../research/assumptions/ASM-011.json)
+
+**Assumption** On the RTX 5060 Ti Vulkan driver, f32 sin and cos are approximations with a biased norm (mean s²+c²−1 = −1.5e-7, error up to 3.4e-7 on [−π, π], growing with the argument), and the compiler folds (a + b) − a to b and s − (s − a) to a, which silently disables TwoSum.
+
+**Why** Measured by the EXP-032 pilot probes and the candidate arithmetic test; the trig bias is the mechanism of the eccentricity deficit A6 caught.
+
+**Alternatives** Use polynomial kernels with hi/lo constants for trig that must be unbiased; hide compensated sums inside FMAs with a launch-time one; verify on each new driver.
+
+**Limits** One driver and backend. Other vendors may differ in either direction.
+
+**Revisit** Re-run the precision probe and crates/cosmos-gpu/tests/wh_x.rs on any new GPU, driver or backend.
+
+**Depends on** [ASM-003](#asm-003)
+
+**Used by** [ADR-024](#adr-024)
+
+**Evidence** [fp32-precision.md](../docs/validation/fp32-precision.md) · [](../research/archive/EXP-032/)
+
+**Git** `9bea721a9c`

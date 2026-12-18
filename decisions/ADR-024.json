@@ -1,0 +1,21 @@
+{
+  "id": "ADR-024",
+  "title": "Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "Apply EXP-032's pre-registered rule as written: the strongest candidate failed A8 on the unseen seed through the CPU reference clause and costs 1.34×, above the 1.2× allowed for partial adoption, so the frozen wh_polar stays the default. X-D+X-E stays available through RingSim::new_x and cosmos-viewer --kernel.",
+  "rationale": "Thresholds and the decision rule were fixed before the runs. The candidate passed every GPU-side clause on both seeds, but re-reading the rule after the fact to adopt it would defeat pre-registration.",
+  "alternatives": "Adopt X-D+X-E now on the grounds that the failing clause measures the reference; adopt X-E alone (passes A8, fails A6, 1.11×); adopt the five-option combination (passes both at 1.51×).",
+  "limits": "Quantitative late-horizon amplitudes from the default kernel remain limited by ADR-013. The opt-in kernel is validated on one platform and timestep.",
+  "revisit": "A new pre-registered record that settles whether A8's CPU-reference clause should gate GPU candidates and what cost is acceptable, or a cheaper candidate that passes as written.",
+  "depends_on": [
+    "ADR-009",
+    "ADR-013",
+    "EXP-032",
+    "ASM-011"
+  ],
+  "evidence": [],
+  "commits": [
+    "9b3eb9d0a240d4c0fb9b9340285cc112065d6734"
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "schema": "cosmos-bench/exp-032/v1",
+  "step": "time",
+  "metadata": {
+    "git_commit": "9bea721a9c6a1cda84c925b8486329bdabb80ca3",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797592040
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "protocol": "docs/validation/fp32-precision-protocol.md",
+  "reference": null,
+  "metrics": [],
+  "timings": [
+    {
+      "label": "baseline (frozen wh_polar)",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.04125755,
+      "reps": [
+        0.041323175,
+        0.041116749999999994,
+        0.04125755
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    },
+    {
+      "label": "X-I",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0429819,
+      "reps": [
+        0.04301857500000001,
+        0.04287921249999999,
+        0.0429819
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    },
+    {
+      "label": "X-C",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.05163026249999999,
+      "reps": [
+        0.05163026249999999,
+        0.0516346875,
+        0.05158951249999999
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    },
+    {
+      "label": "X-P",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0430547875,
+      "reps": [
+        0.0430547875,
+        0.0428497625,
+        0.044700275
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 112
+    },
+    {
+      "label": "X-Pk",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0432933375,
+      "reps": [
+        0.0432933375,
+        0.04327729999999999,
+        0.045976762500000004
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 112
+    },
+    {
+      "label": "X-V",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.046096425,
+      "reps": [
+        0.046086675,
+        0.046302225,
+        0.046096425
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 116
+    },
+    {
+      "label": "X-D",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0544775375,
+      "reps": [
+        0.0544775375,
+        0.0534003125,
+        0.0553066
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 124
+    },
+    {
+      "label": "X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.045822275,
+      "reps": [
+        0.045822275,
+        0.045673349999999995,
+        0.045997987500000004
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    }
+  ],
+  "notes": []
+}

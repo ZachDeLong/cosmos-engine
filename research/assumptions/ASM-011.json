@@ -1,0 +1,21 @@
+{
+  "id": "ASM-011",
+  "title": "GPU f32 arithmetic behaves as written",
+  "date": "2026-12-18",
+  "status": "refuted",
+  "summary": "On the RTX 5060 Ti Vulkan driver, f32 sin and cos are approximations with a biased norm (mean s²+c²−1 = −1.5e-7, error up to 3.4e-7 on [−π, π], growing with the argument), and the compiler folds (a + b) − a to b and s − (s − a) to a, which silently disables TwoSum.",
+  "rationale": "Measured by the EXP-032 pilot probes and the candidate arithmetic test; the trig bias is the mechanism of the eccentricity deficit A6 caught.",
+  "alternatives": "Use polynomial kernels with hi/lo constants for trig that must be unbiased; hide compensated sums inside FMAs with a launch-time one; verify on each new driver.",
+  "limits": "One driver and backend. Other vendors may differ in either direction.",
+  "revisit": "Re-run the precision probe and crates/cosmos-gpu/tests/wh_x.rs on any new GPU, driver or backend.",
+  "depends_on": [
+    "ASM-003"
+  ],
+  "evidence": [
+    "docs/validation/fp32-precision.md",
+    "research/archive/EXP-032/"
+  ],
+  "commits": [
+    "9bea721a9c6a1cda84c925b8486329bdabb80ca3"
+  ]
+}

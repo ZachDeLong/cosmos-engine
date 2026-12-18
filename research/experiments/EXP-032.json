@@ -2,12 +2,12 @@
   "id": "EXP-032",
   "title": "Precision attribution and unchanged A6 and A8 retest",
   "date": "2026-12-18",
-  "status": "in-progress",
-  "summary": "Test whether isolating and correcting a component of the polar update can recover the original gates at acceptable cost. No outcome recorded yet.",
-  "rationale": "Inject and rescue six components on 32768 labels, screen candidates and validate selected changes at full scale under the recorded decision rule.",
-  "alternatives": "Keep the baseline or offer an opt-in precision mode. A cheaper partial improvement can still fail both science gates.",
-  "limits": "Only the protocol is frozen here. The two design pilots preceded it. Implementation and output commits are pending.",
-  "revisit": "Record all comparisons, timings, deviations and the full rerun before revising ADR-013.",
+  "status": "mixed",
+  "summary": "The Kepler drift is the whole long-horizon f32 error: injected alone in f32 it reproduces 86–120% of the excess, while clock, phase, velocity and parameters are each below 6%. Biased hardware sin/cos (mean s²+c²−1 = −1.5e-7) damps e, and rebuilding the energy from rounded residuals random-walks it. Single fixes X-I, X-C, X-P, X-Pk and X-V had no measurable effect; X-E alone passed A8; X-D alone improved band e only. X-D+X-E (screened post-hoc) passed A1–A9 on seed 20261217 at 1.34× GPU time. On unseen seed 90210417 it passed A1, A6 and every GPU clause of A8, but A8 failed through the CPU f64 WH reference's own median (1.04e-8 at 2000 periods). By the pre-registered rule the baseline stays the default.",
+  "rationale": "Inject and rescue six components with a lab kernel on 32768 labels, screen f32 candidates singly and combined at full scale, time them, then rerun the original A1–A9 protocol with the strongest candidate and an unseen seed.",
+  "alternatives": "Native f64 in the drift passes on S but costs 44×. The pre-registered five-option combination also passed A6 and A8 but cost 1.51× against a 1.5× cap. Enforcing Jacobi conservation was excluded by protocol.",
+  "limits": "One GPU, driver and timestep (16 steps per inner orbit). X-D+X-E entered by a post-hoc screen; the unseen-seed rerun is its confirmatory test. Lab A8 is over S, not 10⁶. The unseen seed repeats A1, A6 and A8 but not A7. The trig bias and the compiler's algebraic folding are driver properties.",
+  "revisit": "Decide in a new pre-registered record whether A8's CPU-reference clause should gate a GPU candidate and whether 1.34× is acceptable; repeat on another driver or GPU before relying on X-D+X-E elsewhere.",
   "depends_on": [
     "EXP-014",
     "EXP-016",
@@ -17,11 +17,15 @@
   ],
   "evidence": [
     "docs/validation/fp32-precision-protocol.md",
-    "docs/validation/ring-lanes-protocol.md"
+    "docs/validation/fp32-precision.md",
+    "docs/validation/ring-lanes-protocol.md",
+    "research/archive/EXP-032/"
   ],
   "commits": [
-    "bc25c379abed7c0fdcff062ebb5497f3feb32901"
+    "bc25c379abed7c0fdcff062ebb5497f3feb32901",
+    "9bea721a9c6a1cda84c925b8486329bdabb80ca3",
+    "9b3eb9d0a240d4c0fb9b9340285cc112065d6734"
   ],
   "design": "preregistered",
-  "reproduce": "Follow parts 1 through 4 of the precision protocol. Add the exact runner and producer commit with the results."
+  "reproduce": "From a clean checkout at or after 9b3eb9d, run the cosmos-bench precision probe, lab, screen, time and report steps and the lanes rerun listed in docs/validation/fp32-precision.md (Reproduction), each with a fresh --out-dir. The viewer bench takes --kernel X-D+X-E."
 }

@@ -1,0 +1,102 @@
+{
+  "schema": "cosmos-bench/exp-032/v1",
+  "step": "time",
+  "metadata": {
+    "git_commit": "9bea721a9c6a1cda84c925b8486329bdabb80ca3",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797592437
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "protocol": "docs/validation/fp32-precision-protocol.md",
+  "reference": null,
+  "metrics": [],
+  "timings": [
+    {
+      "label": "baseline (frozen wh_polar)",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0412178375,
+      "reps": [
+        0.0412178375,
+        0.04120165,
+        0.04124511250000001
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 108
+    },
+    {
+      "label": "X-C+X-P+X-D+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0686951,
+      "reps": [
+        0.0686951,
+        0.0686214125,
+        0.06872129999999999
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    },
+    {
+      "label": "X-I+X-P+X-D+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.057057675,
+      "reps": [
+        0.057057675,
+        0.05701606250000001,
+        0.0570630125
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    },
+    {
+      "label": "X-I+X-C+X-D+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0616744875,
+      "reps": [
+        0.06178645,
+        0.0616279,
+        0.0616744875
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 124
+    },
+    {
+      "label": "X-I+X-C+X-P+X-E",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0516140875,
+      "reps": [
+        0.0516140875,
+        0.0512237375,
+        0.05282106249999999
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 112
+    },
+    {
+      "label": "X-I+X-C+X-P+X-D",
+      "kind": "f32",
+      "ns_per_tracer_step": 0.0614586375,
+      "reps": [
+        0.0614586375,
+        0.0587155875,
+        0.06241608750000001
+      ],
+      "steps_per_dispatch": 2048,
+      "tracers": 1000000,
+      "bytes_per_tracer": 128
+    }
+  ],
+  "notes": []
+}
