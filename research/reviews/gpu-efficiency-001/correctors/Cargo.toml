@@ -1,0 +1,17 @@
+[package]
+name = "corrector-study"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "GPU efficiency review 001: symplectic correctors and splitting schemes for the ring WH integrator (CPU f64)."
+
+[dependencies]
+cosmos-core = { path = "../../../../crates/cosmos-core" }
+cosmos-reference = { path = "../../../../crates/cosmos-reference" }
+
+# Standalone on purpose: not a member of the engine workspace.
+[workspace]
+
+[profile.release]
+opt-level = 3
+debug = false

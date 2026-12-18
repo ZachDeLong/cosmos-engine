@@ -1,0 +1,9 @@
+PROTOCOL.md SHA-256: 4693097425c6fbe30a2327bd8cdaece8c00d790e652f24c2e63084173d020134
+Computed: 2026-12-18T11:34:19Z (UTC), before any confirmatory suite ran.
+Engine HEAD: ecf6d1511ccb3257e7f5eea4ed82c6537f795c31
+Source SHA-256 at freeze:
+8fc8d8f12ef8e3990b4bbc50834e07707644984d3dff1684bd25c2a1c7e93827 *src/main.rs
+a29338727102439c31f32cb9c3a4c8602221004fa413b83acddb2e42be6e819c *src/sim.rs
+e2672f99b8e282f2ffe8c1fde3646a693e3df7a9b8da22abd7965c6f6b94758c *Cargo.toml
+Results present at freeze: costs.md
+smoke.md

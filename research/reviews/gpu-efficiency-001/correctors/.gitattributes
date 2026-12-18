@@ -1,0 +1,9 @@
+# Keep working-tree bytes identical to the SHA-256 values in prereg.txt on every platform.
+src/main.rs text eol=crlf
+src/sim.rs text eol=lf
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf
+PROTOCOL.md text eol=lf
+prereg.txt text eol=lf
+results/* text eol=lf
+README.md text eol=lf
