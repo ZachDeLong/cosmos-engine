@@ -36,7 +36,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-030](#exp-030) · **observed** · Precision pilot · Native double capability
 - [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
 - [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
-- [EXP-033](#exp-033) · **planned** · Close-encounter validation suite and CPU f64 reference
+- [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
 
 ### [Architecture decisions](#architecture-decisions), 24 records
 
@@ -859,23 +859,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-033
 
-**Close-encounter validation suite and CPU f64 reference** · 2026-12-18 · planned · [record](../research/experiments/EXP-033.json)
+**Close-encounter validation suite and CPU f64 reference** · 2026-12-18 · failed · [record](../research/experiments/EXP-033.json)
 
-**Result** Prediction: CPU f64 WH at 16 steps per inner orbit exceeds the solver bounds for every fixture below 1 Hill radius and meets them for grazers at |b| ≥ 4 r_H; WH errors fall as Δt² until d_min ≲ v_rel·Δt, then plateau, so even 1024 steps fail S1 or S2 at d_min ≤ 0.1 r_H; the existing GPU flag catches every reference event within 3 r_H but overestimates d_min by >10% when v_rel·Δt > d_min; the independent reference passes R1–R6.
+**Result** The independent CPU f64 three-body reference (Bulirsch–Stoer primary, DP5 second) ran on all fixtures but failed pre-registered qualification: R1 or R2 fails in every family, R3 in G/R/S, R4 for F, R6 for R, and 3 of 32 chaotic tracers underflowed at 1e-7–2e-6 r_H. Causes: an ill-posed deflection observable (planet curvature dominates), absolute floors too tight for symmetry-zero Δa, no sensitivity rule for deep or repeated passes, a too-tight long-window control floor, and genuine digit loss in barycentric r_t − r_m during deep passes. Part B baselines were measured but are unqualified. Predictions: P1 did not hold (far grazers fail S1 through the endpoint estimator), P2 held, P3 did not hold (one NaN failure missed; estimates only 0.2–4.6% high).
 
 **Why** Fix the fixtures (grazing, designed close, fast, repeated, simultaneous, crossing eccentric moon), an independent three-body f64 reference with qualification criteria, the WH baselines and the acceptance criteria for any future encounter solver before any of them exist.
 
 **Alternatives** Validate a solver against analytic formulas only (valid only for distant or fast encounters), against a refined copy of itself (not independent), or by inspecting trajectories.
 
-**Limits** Planar, massless tracers, point masses, no collisions or moon radius, q = 1e-5 only. Part S verdicts belong to later solver experiments that cite this protocol.
+**Limits** Part B numbers may not be used as validated baselines. Planar, point masses, q = 1e-5.
 
-**Revisit** When a solver is proposed for review, or if the reference fails R1–R6 for a family.
+**Revisit** EXP-034 revises the reference (moon-relative tracer coordinates), the deflection observable and the qualification rules under a new pre-registration; EXP-033's thresholds and failures stay as recorded.
 
-**Design** preregistered. Pending: the reference and runner are implemented after this protocol is committed (cosmos-bench encounter --out-dir research/archive/EXP-033).
+**Design** preregistered. From a clean checkout at fdc31da: cargo run --release -p cosmos-bench -- encounter --out-dir <fresh dir>. About 33 s on 16 threads plus the GPU baseline.
 
 **Depends on** [EXP-029](#exp-029) · [ASM-004](#asm-004) · [ASM-007](#asm-007)
 
-**Evidence** [encounter-protocol.md](../docs/validation/encounter-protocol.md)
+**Evidence** [encounter-protocol.md](../docs/validation/encounter-protocol.md) · [encounter-reference.md](../docs/validation/encounter-reference.md) · [](../research/archive/EXP-033/)
+
+**Git** `56f28dd43f` → `d494a8b6a1` → `fdc31dafd8`
 
 ## Architecture decisions
 
