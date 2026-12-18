@@ -876,8 +876,9 @@ pub fn run(args: &[String]) -> ExitCode {
     match revision {
         1 => {}
         2 => return crate::encounter_v2::run(out, gpu),
+        3 => return crate::encounter_v3::run(out, gpu),
         r => {
-            eprintln!("unknown --revision {r} (1 = EXP-033, 2 = EXP-034)");
+            eprintln!("unknown --revision {r} (1 = EXP-033, 2 = EXP-034, 3 = EXP-036)");
             return ExitCode::FAILURE;
         }
     }

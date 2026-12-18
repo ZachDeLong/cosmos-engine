@@ -158,7 +158,7 @@ fn t_sample(fx: &Fixture) -> Option<f64> {
 }
 
 /// WH run ending exactly at `t_end`, returning the moon-relative velocity.
-fn wh_velocity_at(fx: &Fixture, spp: u64, t_end: f64) -> Option<[f64; 2]> {
+pub(crate) fn wh_velocity_at(fx: &Fixture, spp: u64, t_end: f64) -> Option<[f64; 2]> {
     let sc = scenario_of(&[fx]);
     let n = (t_end / (inner_period() / spp as f64)).round().max(1.0) as u64;
     let mut wh = WhTracers::new(&sc.state, &sc.force, t_end / n as f64).ok()?;
@@ -171,7 +171,7 @@ fn wh_velocity_at(fx: &Fixture, spp: u64, t_end: f64) -> Option<[f64; 2]> {
     v.is_finite().then_some([v.x, v.y])
 }
 
-fn gpu_velocity_at(ctx: &GpuContext, fx: &Fixture, t_end: f64) -> Option<[f64; 2]> {
+pub(crate) fn gpu_velocity_at(ctx: &GpuContext, fx: &Fixture, t_end: f64) -> Option<[f64; 2]> {
     let sc = scenario_of(&[fx]);
     let n = (t_end / (inner_period() / 16.0)).round().max(1.0) as u64;
     let res = gwh::run(ctx, Variant::Polar, &sc, n, 1, t_end, None, false, None).ok()?;
@@ -711,6 +711,7 @@ pub fn run(out: PathBuf, gpu: bool) -> ExitCode {
             relative: true,
             sample_at: ts,
             perturb: 0.0,
+            window: None,
         };
         let refs: Vec<Out> = REFS
             .iter()
@@ -747,6 +748,7 @@ pub fn run(out: PathBuf, gpu: bool) -> ExitCode {
                 relative: true,
                 sample_at: None,
                 perturb: SHADOW_EPS,
+                window: None,
             },
         ));
         let b = &refs[BS14];

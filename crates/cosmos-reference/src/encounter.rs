@@ -148,8 +148,17 @@ fn axpy(y: &Y, a: f64, x: &Y) -> Y {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Method {
-    Bs { tol: f64 },
-    Dp { tol: f64 },
+    Bs {
+        tol: f64,
+    },
+    Dp {
+        tol: f64,
+    },
+    /// Six-stage Gauss–Legendre collocation, order 12, with step-doubling
+    /// error control (EXP-036 W1).
+    Gl {
+        tol: f64,
+    },
 }
 
 impl Method {
@@ -157,11 +166,12 @@ impl Method {
         match self {
             Method::Bs { tol } => format!("BS {tol:.0e}"),
             Method::Dp { tol } => format!("DP5 {tol:.0e}"),
+            Method::Gl { tol } => format!("GL12 {tol:.0e}"),
         }
     }
     fn tol(&self) -> f64 {
         match self {
-            Method::Bs { tol } | Method::Dp { tol } => *tol,
+            Method::Bs { tol } | Method::Dp { tol } | Method::Gl { tol } => *tol,
         }
     }
 }
@@ -364,12 +374,29 @@ impl Integrator {
         match self.method {
             Method::Bs { .. } => self.try_bs(y, h, tol),
             Method::Dp { .. } => self.try_dp(y, h, tol),
+            Method::Gl { .. } => self.try_gl(y, h, tol),
         }
     }
 
     /// Integrate from (t0, y0) to t1 (either direction), calling `obs`
     /// after every accepted step. The last step lands exactly on t1.
     pub fn integrate(&mut self, t0: f64, y0: &Y, t1: f64, obs: &mut dyn FnMut(f64, &Y)) -> Y {
+        self.integrate_ctl(t0, y0, t1, &mut |t, y| {
+            obs(t, y);
+            false
+        })
+        .1
+    }
+
+    /// As [`Integrator::integrate`], but `obs` may stop the integration by
+    /// returning true. Returns (time reached, state, stopped).
+    pub fn integrate_ctl(
+        &mut self,
+        t0: f64,
+        y0: &Y,
+        t1: f64,
+        obs: &mut dyn FnMut(f64, &Y) -> bool,
+    ) -> (f64, Y, bool) {
         let dir = if t1 >= t0 { 1.0 } else { -1.0 };
         let mut t = t0;
         let mut y = *y0;
@@ -377,6 +404,7 @@ impl Integrator {
         if h == 0.0 {
             h = 1e-3 * dir;
         }
+        let mut stopped = false;
         while (t1 - t) * dir > 0.0 {
             let last = (t + h - t1) * dir >= 0.0;
             let hs = if last { t1 - t } else { h };
@@ -385,7 +413,13 @@ impl Integrator {
                     t = if last { t1 } else { t + hs };
                     y = yn;
                     self.steps += 1;
-                    obs(t, &y);
+                    if obs(t, &y) {
+                        stopped = true;
+                        if !last || hn.abs() < h.abs() {
+                            h = hn.abs().min(H_MAX) * dir;
+                        }
+                        break;
+                    }
                     if !last || hn.abs() < h.abs() {
                         h = hn.abs().min(H_MAX) * dir;
                     }
@@ -404,8 +438,156 @@ impl Integrator {
             }
         }
         self.h = h;
-        y
+        (t, y, stopped)
     }
+
+    /// One collocation solve of the 6-stage Gauss–Legendre method:
+    /// Some(y_new), or None if the stage iteration did not converge.
+    fn gl_solve(&mut self, y: &Y, h: f64, tol: f64) -> Option<Y> {
+        let g = gl_tableau();
+        let f0 = self.f(y);
+        let mut z = [[0.0; 12]; GL_S];
+        for (i, zi) in z.iter_mut().enumerate() {
+            for k in 0..12 {
+                zi[k] = g.c[i] * h * f0[k];
+            }
+        }
+        let mut fz = [[0.0; 12]; GL_S];
+        let mut prev = f64::INFINITY;
+        let mut converged = false;
+        for _ in 0..GL_SWEEPS {
+            for i in 0..GL_S {
+                let mut yi = *y;
+                for k in 0..12 {
+                    yi[k] += z[i][k];
+                }
+                fz[i] = self.f(&yi);
+            }
+            let mut inc = 0.0f64;
+            for i in 0..GL_S {
+                for k in 0..12 {
+                    let mut acc = 0.0;
+                    for j in 0..GL_S {
+                        acc += g.a[i][j] * fz[j][k];
+                    }
+                    let zn = h * acc;
+                    inc = inc.max((zn - z[i][k]).abs() / (1.0 + y[k].abs()));
+                    z[i][k] = zn;
+                }
+            }
+            if inc <= 1e-3 * tol || (inc >= prev && inc <= 1e-1 * tol) {
+                converged = true;
+                break;
+            }
+            prev = inc;
+        }
+        if !converged {
+            return None;
+        }
+        for i in 0..GL_S {
+            let mut yi = *y;
+            for k in 0..12 {
+                yi[k] += z[i][k];
+            }
+            fz[i] = self.f(&yi);
+        }
+        let mut yn = *y;
+        for k in 0..12 {
+            let mut acc = 0.0;
+            for j in 0..GL_S {
+                acc += g.b[j] * fz[j][k];
+            }
+            yn[k] += h * acc;
+        }
+        Some(yn)
+    }
+
+    /// One Gauss–Legendre step with step-doubling error control.
+    fn try_gl(&mut self, y: &Y, h: f64, tol: f64) -> Result<(Y, f64), f64> {
+        let full = self.gl_solve(y, h, tol);
+        let half = self
+            .gl_solve(y, 0.5 * h, tol)
+            .and_then(|m| self.gl_solve(&m, 0.5 * h, tol));
+        let (Some(full), Some(half)) = (full, half) else {
+            return Err(0.5 * h);
+        };
+        let mut e = [0.0; 12];
+        let p = (1u64 << (2 * GL_S)) as f64 - 1.0;
+        for k in 0..12 {
+            e[k] = (half[k] - full[k]) / p;
+        }
+        let err = err_norm_max(tol, y, &half, &e);
+        let ex = -1.0 / (2.0 * GL_S as f64 + 1.0);
+        if err <= 1.0 {
+            let fac = if err == 0.0 {
+                4.0
+            } else {
+                (0.9 * err.powf(ex)).clamp(0.2, 4.0)
+            };
+            Ok((half, h * fac))
+        } else {
+            Err(h * (0.9 * err.powf(ex)).clamp(0.1, 0.5))
+        }
+    }
+}
+
+// ------------------------------------------------------ Gauss–Legendre
+
+const GL_S: usize = 6;
+const GL_SWEEPS: usize = 60;
+
+/// Butcher tableau of the s-stage Gauss–Legendre collocation method.
+pub struct GlTableau {
+    pub c: [f64; GL_S],
+    pub a: [[f64; GL_S]; GL_S],
+    pub b: [f64; GL_S],
+}
+
+/// Nodes are the roots of the shifted Legendre polynomial (Newton on the
+/// three-term recurrence), b the Gauss weights 1/((1 − x²)·P′(x)²), and
+/// a_ij = ∫₀^{c_i} L_j by the same Gauss rule on [0, c_i], which is exact
+/// for the degree-5 Lagrange basis L_j evaluated in product form.
+pub fn gl_tableau() -> &'static GlTableau {
+    static T: std::sync::OnceLock<GlTableau> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let n = GL_S;
+        let mut nodes = [(0.0, 0.0); GL_S];
+        for (i, nd) in nodes.iter_mut().enumerate() {
+            let mut z = (PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
+            let mut dp = 1.0;
+            for _ in 0..100 {
+                let (mut p0, mut p1) = (1.0, z);
+                for k in 2..=n {
+                    let p2 = ((2 * k - 1) as f64 * z * p1 - (k - 1) as f64 * p0) / k as f64;
+                    p0 = p1;
+                    p1 = p2;
+                }
+                dp = n as f64 * (z * p1 - p0) / (z * z - 1.0);
+                let dz = p1 / dp;
+                z -= dz;
+                if dz.abs() < 1e-17 {
+                    break;
+                }
+            }
+            // Map [−1, 1] → [0, 1]: node (1 + x)/2, weight 1/((1 − x²) P′²).
+            *nd = (0.5 * (1.0 + z), 1.0 / ((1.0 - z * z) * dp * dp));
+        }
+        nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let c: [f64; GL_S] = std::array::from_fn(|i| nodes[i].0);
+        let b: [f64; GL_S] = std::array::from_fn(|i| nodes[i].1);
+        let lagrange = |j: usize, x: f64| {
+            (0..n)
+                .filter(|&m| m != j)
+                .map(|m| (x - c[m]) / (c[j] - c[m]))
+                .product::<f64>()
+        };
+        let a: [[f64; GL_S]; GL_S] = std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                c[i] * (0..n).map(|k| b[k] * lagrange(j, c[i] * c[k])).sum::<f64>()
+            })
+        });
+        GlTableau { c, a, b }
+    })
 }
 
 // --------------------------------------------------------------- geometry
@@ -480,6 +662,12 @@ pub enum Family {
     R,
     S,
     X,
+    /// Designed passes against an absorbing moon surface (EXP-036).
+    H,
+    /// The S geometry with an absorbing moon surface.
+    Hs,
+    /// The R chaotic ensemble with an absorbing moon surface.
+    Hr,
 }
 
 impl Family {
@@ -491,6 +679,9 @@ impl Family {
             Family::R => "R",
             Family::S => "S",
             Family::X => "X",
+            Family::H => "H",
+            Family::Hs => "HS",
+            Family::Hr => "HR",
         }
     }
 }
@@ -513,13 +704,19 @@ pub struct Fixture {
     /// Designed closest approach and relative speed (C, F).
     pub designed_d: Option<f64>,
     pub designed_v: Option<f64>,
+    /// Physical moon radius (ADR-026); 0 is a point mass. A tracer whose
+    /// moon distance reaches it is absorbed.
+    pub radius: f64,
+    /// Designed moon-relative state (ρ, v_ρ) at t_c, exact (EXP-036 W2).
+    pub design_rel: Option<[f64; 4]>,
 }
 
 impl Fixture {
-    /// The same fixture with a massless moon (control).
+    /// The same fixture with a massless point-mass moon (control).
     pub fn control(&self) -> Fixture {
         let mut f = self.clone();
         f.sys.gm_m = 0.0;
+        f.radius = 0.0;
         f.id = format!("{} control", self.id);
         f
     }
@@ -583,6 +780,8 @@ fn shear_fixture(id: String, family: Family, b: f64, phi: f64, duration: Option<
         design: None,
         designed_d: None,
         designed_v: None,
+        radius: 0.0,
+        design_rel: None,
     }
 }
 
@@ -610,6 +809,36 @@ fn designed(id: String, family: Family, d: f64, v: f64, s: f64, back: f64) -> Fi
         design: Some((back, yc)),
         designed_d: Some(d),
         designed_v: Some(v),
+        radius: 0.0,
+        design_rel: None,
+    }
+}
+
+/// Designed encounter built in moon-relative coordinates (EXP-036 W2): the
+/// state at t_c is exactly ρ = d·r̂, v_ρ = s·v·θ̂, and the backward
+/// integration uses the moon-relative BS 10⁻¹⁴ integrator.
+fn designed_rel(id: String, family: Family, d: f64, v: f64, s: f64, back: f64) -> Fixture {
+    let mut yr = circular_pair();
+    yr[4] = d;
+    yr[5] = 0.0;
+    yr[10] = 0.0;
+    yr[11] = s * v;
+    let mut integ = Integrator::new_relative(Sys::NOMINAL, Method::Bs { tol: 1e-14 });
+    let y0 = from_rel(&integ.integrate(0.0, &yr, -back, &mut |_, _| {}));
+    Fixture {
+        id,
+        family,
+        sys: Sys::NOMINAL,
+        y0,
+        duration: 2.0 * back,
+        circular: true,
+        chaotic: false,
+        reference: true,
+        design: Some((back, from_rel(&yr))),
+        designed_d: Some(d),
+        designed_v: Some(v),
+        radius: 0.0,
+        design_rel: Some([d, 0.0, 0.0, s * v]),
     }
 }
 
@@ -707,7 +936,78 @@ pub fn fixtures() -> Vec<Fixture> {
             design: None,
             designed_d: None,
             designed_v: None,
+            radius: 0.0,
+            design_rel: None,
         });
+    }
+    v
+}
+
+/// Every EXP-036 fixture: G, R, S and X exactly as in [`fixtures`]; C and F
+/// rebuilt in moon-relative coordinates (W2); and the absorbing-surface
+/// families H, HS and HR (W4).
+pub fn fixtures_v3() -> Vec<Fixture> {
+    let rh = hill();
+    let mut v: Vec<Fixture> = Vec::new();
+    for f in fixtures() {
+        match f.family {
+            Family::C => {
+                let (d, vv) = (f.designed_d.unwrap(), f.designed_v.unwrap());
+                let s = f.design.unwrap().1[11] - f.design.unwrap().1[9];
+                v.push(designed_rel(
+                    f.id.clone(),
+                    Family::C,
+                    d,
+                    vv,
+                    s.signum(),
+                    30.0,
+                ));
+            }
+            Family::F => {
+                let (d, vv) = (f.designed_d.unwrap(), f.designed_v.unwrap());
+                v.push(designed_rel(f.id.clone(), Family::F, d, vv, 1.0, 10.0));
+            }
+            _ => v.push(f),
+        }
+    }
+    for r in [0.05, 0.5] {
+        for delta in [-0.5, -0.01, 0.01, 0.5] {
+            for (label, k, escape) in [
+                ("κ=1.2", 1.2, true),
+                ("κ=3", 3.0, true),
+                ("v=0.3", 0.3, false),
+            ] {
+                for s in [1.0, -1.0] {
+                    let d = r * rh * (1.0 + delta);
+                    let vv = if escape { k * v_esc(d) } else { k };
+                    let mut f = designed_rel(
+                        format!("H R={r} δ={delta:+} {label} s={:+}", s as i32),
+                        Family::H,
+                        d,
+                        vv,
+                        s,
+                        10.0,
+                    );
+                    f.radius = r * rh;
+                    v.push(f);
+                }
+            }
+        }
+    }
+    let base = fixtures();
+    for f in base.iter().filter(|f| f.family == Family::S) {
+        let mut g = f.clone();
+        g.family = Family::Hs;
+        g.id = f.id.replacen("S ", "HS ", 1);
+        g.radius = 0.5 * rh;
+        v.push(g);
+    }
+    for f in base.iter().filter(|f| f.family == Family::R && f.chaotic) {
+        let mut g = f.clone();
+        g.family = Family::Hr;
+        g.id = f.id.replacen("R chaotic", "HR", 1);
+        g.radius = 0.5 * rh;
+        v.push(g);
     }
     v
 }
@@ -747,6 +1047,22 @@ pub struct Outcome {
     pub pair_err: Option<f64>,
     pub steps: u64,
     pub fevals: u64,
+    /// Absorption by the moon surface (fixtures with a radius): the window
+    /// ends at the hit, and Δa, Δe, Jacobi and the end state refer to it.
+    pub absorbed: Option<Hit>,
+    /// Moon-relative velocity at the two window times, if requested.
+    pub window_v: Option<([f64; 2], [f64; 2])>,
+    /// Design-time error in the moon-relative norm (C, F, H built with W2).
+    pub design_err_rel: Option<f64>,
+}
+
+/// First crossing of the moon surface: time, hit angle of r_t − r_m
+/// (inertial, radians) and impact speed |v_t − v_m|.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub t: f64,
+    pub psi: f64,
+    pub v: f64,
 }
 
 fn refine_min(sys: Sys, method: Method, rel: bool, t_a: f64, y_a: &Y, t_b: f64) -> (f64, Y) {
@@ -774,6 +1090,39 @@ fn refine_min(sys: Sys, method: Method, rel: bool, t_a: f64, y_a: &Y, t_b: f64) 
     (lo, y_lo)
 }
 
+/// First time in (t_a, t_b] at which the moon distance reaches `radius`,
+/// by bisection on |r_t − r_m| − R with the integrator itself; the distance
+/// is above R at t_a. Returns the time and the state there (just outside).
+fn locate_hit(
+    sys: Sys,
+    method: Method,
+    rel: bool,
+    t_a: f64,
+    y_a: &Y,
+    t_b: f64,
+    radius: f64,
+) -> (f64, Y) {
+    let (mut lo, mut hi) = (t_a, t_b);
+    let mut y_lo = *y_a;
+    for _ in 0..200 {
+        if (hi - lo).abs() <= 1e-13 * (1.0 + hi.abs()) {
+            break;
+        }
+        let mid = 0.5 * (lo + hi);
+        let mut integ = Integrator::new(sys, method);
+        integ.relative = rel;
+        integ.h = (mid - lo).abs().max(1e-12);
+        let ym = integ.integrate(lo, &y_lo, mid, &mut |_, _| {});
+        if distance(&ym, rel) > radius {
+            lo = mid;
+            y_lo = ym;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo, y_lo)
+}
+
 /// Options of a reference run.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RefOpts {
@@ -784,6 +1133,8 @@ pub struct RefOpts {
     /// Displace the tracer's initial position radially (about the planet)
     /// by this relative amount (EXP-034 V4 shadow runs).
     pub perturb: f64,
+    /// Also record the moon-relative velocity at these two times (EXP-036 W3).
+    pub window: Option<(f64, f64)>,
 }
 
 /// Run the reference on one fixture (EXP-033 settings: barycentric).
@@ -813,6 +1164,7 @@ pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts)
     let sys = fx.sys;
     let om = omega();
     let rel = o.relative;
+    let surface = fx.radius;
     let mut y_init = fx.y0;
     if o.perturb != 0.0 {
         let (dx, dy) = (y_init[4] - y_init[0], y_init[5] - y_init[1]);
@@ -829,8 +1181,27 @@ pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts)
     let mut pending: Vec<(f64, Y, f64)> = Vec::new();
     let mut pair_err = 0.0f64;
     let circular = fx.circular;
-    let mut obs = |t: f64, y: &Y| {
+    // Crossing bracket (t_a, y_a, t_b): distance above R at t_a, at or
+    // below it at t_b (EXP-036 W4).
+    let mut bracket: Option<(f64, Y, f64)> = None;
+    let mut obs = |t: f64, y: &Y| -> bool {
         let g = radial_rate(y, rel);
+        if surface > 0.0 {
+            let d = distance(y, rel);
+            if prev.2 < 0.0 && g >= 0.0 && distance(&prev.1, rel).min(d) < 10.0 * surface {
+                let (tmin, ymin) = refine_min(sys, method, rel, prev.0, &prev.1, t);
+                if distance(&ymin, rel) <= surface {
+                    bracket = Some((prev.0, prev.1, tmin));
+                } else if d <= surface {
+                    bracket = Some((tmin, ymin, t));
+                }
+            } else if d <= surface {
+                bracket = Some((prev.0, prev.1, t));
+            }
+            if bracket.is_some() {
+                return true;
+            }
+        }
         if prev.2 < 0.0 && g >= 0.0 {
             pending.push((prev.0, prev.1, t));
         }
@@ -839,8 +1210,9 @@ pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts)
             pair_err = pair_err.max((sep - 1.0).abs());
         }
         prev = (t, *y, g);
+        false
     };
-    // Checkpoints: design time and sample time, in order.
+    // Checkpoints in time order: design (0), sample (1), window ends (2, 3).
     let mut marks: Vec<(f64, u8)> = Vec::new();
     if let Some((tc, _)) = fx.design {
         marks.push((tc, 0));
@@ -848,31 +1220,67 @@ pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts)
     if let Some(ts) = o.sample_at {
         marks.push((ts.min(fx.duration), 1));
     }
+    if let Some((ta, tb)) = o.window {
+        marks.push((ta.min(fx.duration), 2));
+        marks.push((tb.min(fx.duration), 3));
+    }
     marks.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut y = y_start;
     let mut t = 0.0;
     let mut design_err = None;
+    let mut design_err_rel = None;
     let mut sample_v = None;
+    let mut win: [Option<[f64; 2]>; 2] = [None, None];
+    let mut stopped = false;
     for (tm_, kind) in marks {
         if integ.failed.is_some() {
             break;
         }
-        y = integ.integrate(t, &y, tm_, &mut obs);
+        let (_, yy, st) = integ.integrate_ctl(t, &y, tm_, &mut obs);
+        y = yy;
+        if st {
+            stopped = true;
+            break;
+        }
         t = tm_;
-        if kind == 0 {
-            let yd = fx.design.unwrap().1;
-            let yb = if rel { from_rel(&y) } else { y };
-            let dr = (yb[4] - yd[4]).hypot(yb[5] - yd[5]) / yd[4].hypot(yd[5]);
-            let dv = (yb[10] - yd[10]).hypot(yb[11] - yd[11]) / yd[10].hypot(yd[11]);
-            design_err = Some(dr.max(dv));
-        } else {
-            sample_v = Some(tm(&y, rel).1);
+        match kind {
+            0 => {
+                let yd = fx.design.unwrap().1;
+                let yb = if rel { from_rel(&y) } else { y };
+                let dr = (yb[4] - yd[4]).hypot(yb[5] - yd[5]) / yd[4].hypot(yd[5]);
+                let dv = (yb[10] - yd[10]).hypot(yb[11] - yd[11]) / yd[10].hypot(yd[11]);
+                design_err = Some(dr.max(dv));
+                if let Some(d) = fx.design_rel {
+                    let (r, v) = tm(&y, rel);
+                    let er = (r[0] - d[0]).hypot(r[1] - d[1]) / d[0].hypot(d[1]);
+                    let ev = (v[0] - d[2]).hypot(v[1] - d[3]) / d[2].hypot(d[3]);
+                    design_err_rel = Some(er.max(ev));
+                }
+            }
+            1 => sample_v = Some(tm(&y, rel).1),
+            k => win[(k - 2) as usize] = Some(tm(&y, rel).1),
         }
     }
-    let y_last = if integ.failed.is_none() {
-        integ.integrate(t, &y, fx.duration, &mut obs)
+    let y_last = if integ.failed.is_none() && !stopped {
+        let (_, yy, st) = integ.integrate_ctl(t, &y, fx.duration, &mut obs);
+        stopped = st;
+        yy
     } else {
         y
+    };
+    let mut absorbed = None;
+    let y_last = match (stopped, bracket) {
+        (true, Some((ta, ya, tb))) => {
+            let (th, yh) = locate_hit(sys, method, rel, ta, &ya, tb, surface);
+            let (r, v) = tm(&yh, rel);
+            absorbed = Some(Hit {
+                t: th,
+                psi: r[1].atan2(r[0]),
+                v: v[0].hypot(v[1]),
+            });
+            yh
+        }
+        _ => y_last,
     };
     for (ta, ya, tb) in pending {
         let (tmin, ym) = refine_min(sys, method, rel, ta, &ya, tb);
@@ -903,6 +1311,9 @@ pub fn run_reference_with(fx: &Fixture, method: Method, radius: f64, o: RefOpts)
         pair_err: circular.then_some(pair_err),
         steps: integ.steps,
         fevals: integ.fevals,
+        absorbed,
+        window_v: win[0].zip(win[1]),
+        design_err_rel,
     }
 }
 
@@ -915,6 +1326,39 @@ pub fn hyperbolic_deflection(b: f64, v: f64) -> f64 {
 /// Hill-regime distant-encounter eccentricity: 2.24 q (a/Δa)².
 pub fn hill_delta_e(da: f64) -> f64 {
     2.24 * (GM_MOON / GM_PLANET) / (da * da)
+}
+
+/// Two-body (moon-only) hyperbola with periapse distance q and periapse
+/// speed v: (eccentricity, |a|, mean motion).
+fn hyperbola(q: f64, v: f64) -> (f64, f64, f64) {
+    let e = q * v * v / GM_MOON - 1.0;
+    let a = q / (e - 1.0);
+    (e, a, (GM_MOON / (a * a * a)).sqrt())
+}
+
+/// Rotation of the moon-relative velocity over the symmetric window
+/// [t_p − τ, t_p + τ] about periapse, on the two-body hyperbola with
+/// periapse distance q and speed v (EXP-036 W3 analytic value).
+pub fn two_body_window_rotation(q: f64, v: f64, tau: f64) -> f64 {
+    let (e, _, n) = hyperbola(q, v);
+    let m = n * tau;
+    let mut h = (m / e).asinh();
+    for _ in 0..200 {
+        let dh = (e * h.sinh() - h - m) / (e * h.cosh() - 1.0);
+        h -= dh;
+        if dh.abs() <= 1e-16 * (1.0 + h.abs()) {
+            break;
+        }
+    }
+    let nu = 2.0 * (((e + 1.0) / (e - 1.0)).sqrt() * (0.5 * h).tanh()).atan();
+    2.0 * ((e + nu.cos()).atan2(-nu.sin()) - 0.5 * PI)
+}
+
+/// Time from moon distance r (≥ q) to periapse on the same hyperbola.
+pub fn two_body_time_to_periapse(q: f64, v: f64, r: f64) -> f64 {
+    let (e, a, n) = hyperbola(q, v);
+    let h = ((r / a + 1.0) / e).max(1.0).acosh();
+    (e * h.sinh() - h) / n
 }
 
 #[cfg(test)]
@@ -1015,6 +1459,84 @@ mod tests {
         assert!(o.jacobi_rel.unwrap() < 1e-11, "{:e}", o.jacobi_rel.unwrap());
         let d = o.events.iter().map(|e| e.d).fold(f64::INFINITY, f64::min);
         assert!((d / (0.05 * hill()) - 1.0).abs() < 1e-6, "d_min {d:e}");
+    }
+
+    #[test]
+    fn gauss_legendre_tableau_is_consistent() {
+        let g = gl_tableau();
+        let sb: f64 = g.b.iter().sum();
+        assert!((sb - 1.0).abs() < 1e-14, "Σb − 1 = {:e}", sb - 1.0);
+        for i in 0..GL_S {
+            let row: f64 = g.a[i].iter().sum();
+            assert!((row - g.c[i]).abs() < 1e-14, "row {i}: {row} vs {}", g.c[i]);
+            assert!((g.c[i] + g.c[GL_S - 1 - i] - 1.0).abs() < 1e-15);
+            assert!((g.b[i] - g.b[GL_S - 1 - i]).abs() < 1e-14);
+        }
+        // Order conditions Σ b_j c_j^k = 1/(k+1) up to k = 2s − 1.
+        for k in 0..2 * GL_S {
+            let q: f64 = (0..GL_S).map(|j| g.b[j] * g.c[j].powi(k as i32)).sum();
+            assert!((q - 1.0 / (k as f64 + 1.0)).abs() < 1e-14, "k {k}: {q}");
+        }
+    }
+
+    #[test]
+    fn gauss_legendre_follows_the_circular_pair() {
+        let y0 = with_circular_tracer(circular_pair(), 0.7, 1.0);
+        let t1 = 20.0 * moon_period();
+        let mut integ = Integrator::new(Sys::NOMINAL, Method::Gl { tol: 1e-13 });
+        let y = integ.integrate(0.0, &y0, t1, &mut |_, _| {});
+        let ang = omega() * t1;
+        let q = GM_MOON / (GM_PLANET + GM_MOON);
+        let err = (y[2] - (1.0 - q) * ang.cos()).hypot(y[3] - (1.0 - q) * ang.sin());
+        assert!(err < 1e-10, "moon error {err:e}");
+        assert!(integ.failed.is_none());
+    }
+
+    #[test]
+    fn two_body_window_limits() {
+        let (q, v) = (0.01, 0.1);
+        let e = q * v * v / GM_MOON - 1.0;
+        let full = two_body_window_rotation(q, v, 1e6);
+        assert!((full - 2.0 * (1.0 / e).asin()).abs() < 1e-9, "{full}");
+        // Short window: rotation ≈ 2·(Gm/q²)·τ/v.
+        let short = two_body_window_rotation(q, v, 1e-6);
+        let lin = 2.0 * GM_MOON / (q * q) * 1e-6 / v;
+        assert!((short / lin - 1.0).abs() < 1e-6, "{short:e} vs {lin:e}");
+        assert!(two_body_time_to_periapse(q, v, q) == 0.0);
+        // Nearly straight passage (Gm/(r·v²) = 1e-4): time ≈ sqrt(r² − q²)/v.
+        let t = two_body_time_to_periapse(1e-3, 10.0, 2e-3);
+        assert!((t - (3e-6f64).sqrt() / 10.0).abs() < 1e-3 * t, "{t}");
+    }
+
+    /// Designed H passes just inside and just outside the surface are
+    /// absorbed before t_c, or survive through it.
+    #[test]
+    fn absorbing_surface_classifies_designed_passes() {
+        let f = fixtures_v3();
+        let opts = RefOpts {
+            relative: true,
+            ..Default::default()
+        };
+        for (id, absorbed) in [
+            ("H R=0.05 δ=-0.01 κ=3 s=+1", true),
+            ("H R=0.05 δ=+0.01 κ=3 s=+1", false),
+        ] {
+            let fx = f.iter().find(|x| x.id == id).unwrap();
+            let o = run_reference_with(fx, Method::Bs { tol: 1e-13 }, 3.0 * hill(), opts);
+            let tc = fx.design.unwrap().0;
+            match (absorbed, o.absorbed) {
+                (true, Some(h)) => {
+                    let d = fx.designed_d.unwrap();
+                    let dt = two_body_time_to_periapse(d, fx.designed_v.unwrap(), fx.radius);
+                    assert!(((tc - h.t) / dt - 1.0).abs() < 1e-2, "{} {}", tc - h.t, dt);
+                }
+                (false, None) => {
+                    let d = o.events.iter().map(|e| e.d).fold(f64::INFINITY, f64::min);
+                    assert!(d > fx.radius, "{d:e}");
+                }
+                (_, h) => panic!("{id}: {h:?}"),
+            }
+        }
     }
 
     #[test]

@@ -9,7 +9,7 @@
 //! cargo run --release -p cosmos-bench -- gpu-wh [--out baselines/phase1-gpu-wh.json]
 //! cargo run --release -p cosmos-bench -- lanes  [--out baselines/phase2b-lanes.json]
 //! cargo run --release -p cosmos-bench -- precision probe|lab|screen|time|report --out-dir DIR
-//! cargo run --release -p cosmos-bench -- encounter [--revision 1|2] --out-dir DIR [--no-gpu]
+//! cargo run --release -p cosmos-bench -- encounter [--revision 1|2|3] --out-dir DIR [--no-gpu]
 //! ```
 //!
 //! `run` measures everything and writes JSON plus a Markdown summary on stdout.
@@ -18,6 +18,7 @@
 
 mod encounter;
 mod encounter_v2;
+mod encounter_v3;
 mod gpu;
 mod gpu_wh;
 mod integrators;
