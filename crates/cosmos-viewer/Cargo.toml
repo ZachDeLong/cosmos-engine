@@ -1,0 +1,26 @@
+[package]
+name = "cosmos-viewer"
+description = "Phase 2A interactive ring viewer: GPU-resident Wisdom-Holman tracers drawn straight from simulation buffers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+cosmos-core.workspace = true
+cosmos-reference.workspace = true
+cosmos-gpu.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }
+wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
+# egui 0.38.1 is built against the same wgpu 30.0.2 and winit 0.30.
+egui = { version = "=0.38.1", features = ["default_fonts"] }
+egui-wgpu = { version = "=0.38.1", default-features = false }
+egui-winit = { version = "=0.38.1", default-features = false, features = ["clipboard", "links"] }
+winit = "=0.30.13"
+glam = "0.34.3"
+png = "0.18.1"
+
+[lints]
+workspace = true

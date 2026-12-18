@@ -30,12 +30,27 @@ impl SharedAllocation {
     /// that buffer is submitted to the shared queue first, so a later
     /// submission on the same queue observes it.
     pub fn of(ctx: &GpuContext, buf: &Vec4Buffer) -> Self {
+        Self::of_handle(ctx, &buf.handle)
+    }
+
+    /// Same, for any CubeCL handle (e.g. the ring simulation's outputs).
+    pub fn of_handle(ctx: &GpuContext, handle: &cubecl::server::Handle) -> Self {
         ctx.client.flush().expect("flush compute");
         let managed = ctx
             .client
-            .get_resource::<WgpuServer<AutoCompiler>>(buf.handle.clone())
+            .get_resource::<WgpuServer<AutoCompiler>>(handle.clone())
             .expect("CubeCL resource");
         Self { managed }
+    }
+
+    /// Binding over the first `bytes` of the allocation, at its offset.
+    pub fn binding(&self, bytes: u64) -> wgpu::BufferBinding<'_> {
+        assert!(bytes <= self.size());
+        wgpu::BufferBinding {
+            buffer: self.buffer(),
+            offset: self.offset(),
+            size: wgpu::BufferSize::new(bytes),
+        }
     }
 
     pub fn resource(&self) -> &WgpuResource {

@@ -1,6 +1,26 @@
 [
   {
     "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "disc_fs",
+    "wgsl_entry_point": "disc_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "disc_vs",
+    "wgsl_entry_point": "disc_vs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "line_fs",
+    "wgsl_entry_point": "line_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "line_vs",
+    "wgsl_entry_point": "line_vs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
     "entry_point": "point_fs",
     "wgsl_entry_point": "point_fs"
   },
@@ -8,5 +28,25 @@
     "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
     "entry_point": "point_vs",
     "wgsl_entry_point": "point_vs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "ring_fs",
+    "wgsl_entry_point": "ring_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "ring_vs",
+    "wgsl_entry_point": "ring_vs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "tone_fs",
+    "wgsl_entry_point": "tone_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "tone_vs",
+    "wgsl_entry_point": "tone_vs"
   }
 ]

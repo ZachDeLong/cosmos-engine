@@ -86,6 +86,19 @@ impl KeplerOrbit {
         std::f64::consts::TAU / self.n
     }
 
+    /// Relative position and velocity at time `t`.
+    pub fn state(&self, t: f64) -> Result<(Vec3, Vec3), KeplerError> {
+        let big_e = solve_kepler(self.m0 + self.n * t, self.e)?;
+        let (s, c) = big_e.sin_cos();
+        let b = (1.0 - self.e * self.e).sqrt();
+        let x = self.a * (c - self.e);
+        let y = self.a * b * s;
+        let edot = self.n / (1.0 - self.e * c);
+        let vx = -self.a * s * edot;
+        let vy = self.a * b * c * edot;
+        Ok((self.p * x + self.q * y, self.p * vx + self.q * vy))
+    }
+
     /// Relative position at time `t`.
     pub fn position(&self, t: f64) -> Result<Vec3, KeplerError> {
         let big_e = solve_kepler(self.m0 + self.n * t, self.e)?;
@@ -181,6 +194,18 @@ mod tests {
         let e0 = 0.5 * v0.norm2() - mu / r0.norm();
         let e1 = 0.5 * v.norm2() - mu / r.norm();
         assert!(((e1 - e0) / e0).abs() < 1e-13);
+    }
+
+    #[test]
+    fn state_round_trips() {
+        let r = Vec3::new(0.3, -0.2, 0.05);
+        let v = Vec3::new(0.9, 1.4, -0.1);
+        let o = KeplerOrbit::from_state(1.0, r, v).unwrap();
+        let (r0, v0) = o.state(0.0).unwrap();
+        assert!((r0 - r).norm() < 1e-13 && (v0 - v).norm() < 1e-13);
+        let (r1, v1) = o.state(0.37).unwrap();
+        let (r2, v2, _) = kepler_drift(1.0, r, v, 0.37).unwrap();
+        assert!((r1 - r2).norm() < 1e-12 && (v1 - v2).norm() < 1e-12);
     }
 
     #[test]

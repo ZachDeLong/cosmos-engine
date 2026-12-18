@@ -2,7 +2,7 @@
 
 Working name. A Rust planetary physics engine aimed at the most measurable physical detail per unit of compute. The long-term plan is in [docs/PLAN.md](docs/PLAN.md).
 
-**Status: Phase 1, orbital solver.** The CPU `f64` reference and Rust-authored GPU compute and drawing on one shared device (Phase 0B) are in place. A Wisdom–Holman (Kepler drift) integrator for ring tracers is compared against leapfrog. There is no viewer and no game systems yet.
+**Status: Phase 2A, interactive ring viewer.** 1M Wisdom–Holman tracers (polar f32 form) live on the GPU and are drawn straight from the simulation buffers. The CPU `f64` reference, the integrator comparison and the GPU validation baselines remain the ground truth. There are no game systems.
 
 ## Layout
 
@@ -11,6 +11,7 @@ Working name. A Rust planetary physics engine aimed at the most measurable physi
 | `cosmos-core` | Typed state (massive bodies and massless tracers are separate types), units (G = 1), explicit softening, seeded scenarios, stable state hash |
 | `cosmos-reference` | CPU `f64` ground truth: direct forces in two independent summation orders, kick–drift–kick leapfrog, RK4 cross-check, analytic Kepler orbits and Kepler drift, a Wisdom–Holman tracer integrator, diagnostics, and shared experiment routines including the integrator comparison |
 | `cosmos-gpu` | One wgpu device owned by us and shared with CubeCL. Rust-authored compute kernels: a position pattern, tiled all-pairs gravity in `f32`, and Wisdom–Holman ring tracers in `f32` (Cartesian, and a planar polar-residual form). A point renderer that draws straight from the compute allocation |
+| `cosmos-viewer` | Interactive ring viewer (winit, egui HUD, Rust-GPU shaders) and its 1080p benchmark |
 | `cosmos-bench` | Release benchmark that writes machine-readable baselines (`run`, `check`, `gpu`) |
 | `shaders/cosmos-draw` | Rust-GPU draw shaders. Not a workspace member; built to the committed `crates/cosmos-gpu/shaders/cosmos_draw.spv` |
 
@@ -50,6 +51,17 @@ cmp target/spv-check/cosmos_draw.spv crates/cosmos-gpu/shaders/cosmos_draw.spv
 ```
 
 To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shaders` instead.
+
+## Viewer
+
+```sh
+cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
+cargo run --release -p cosmos-viewer -- --tracers 200000
+cargo run --release -p cosmos-viewer -- --bench          # 1920×1080, no vsync, writes baselines/phase2a-viewer.{json,md}
+cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
+```
+
+The controls are: drag to orbit, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Moon dragging is disabled until an encounter fallback is validated.
 
 ## Fixtures
 

@@ -6,6 +6,7 @@ members = [
     "crates/cosmos-reference",
     "crates/cosmos-bench",
     "crates/cosmos-gpu",
+    "crates/cosmos-viewer",
 ]
 
 [workspace.package]

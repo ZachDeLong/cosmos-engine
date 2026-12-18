@@ -1,0 +1,609 @@
+//! Cosmos Engine ring viewer (Phase 2A).
+//!
+//! ```text
+//! cargo run --release -p cosmos-viewer                       # interactive, 1M tracers
+//! cargo run --release -p cosmos-viewer -- --tracers 200000
+//! cargo run --release -p cosmos-viewer -- --bench [--out baselines/phase2a-viewer.json]
+//! cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240]
+//! ```
+//!
+//! The tracer population never leaves the GPU during normal rendering: the
+//! ring pass binds the simulation's output buffers directly. The only
+//! per-frame transfers are the moon ephemeris window for the steps being
+//! taken (tens of bytes per step), the frame uniform, and once a second a
+//! 32-byte diagnostics record reduced on the GPU.
+
+mod bench;
+mod camera;
+mod hud;
+mod render;
+mod sim;
+
+use camera::Camera;
+use cosmos_gpu::GpuContext;
+use cosmos_gpu::render::SharedAllocation;
+use render::{FrameUniform, ORBIT_POINTS, Renderer};
+use sim::Clock;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
+use std::time::Instant;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, NamedKey};
+use winit::window::{Window, WindowId};
+
+pub const SEED: u64 = 20261217;
+
+#[derive(Clone, Debug)]
+pub struct Args {
+    pub tracers: usize,
+    pub bench: bool,
+    pub bench_out: PathBuf,
+    pub screenshot: Option<PathBuf>,
+    pub screenshot_after: u64,
+    pub radial: bool,
+}
+
+fn parse_args() -> Args {
+    let mut a = Args {
+        tracers: 1_000_000,
+        bench: false,
+        bench_out: PathBuf::from("baselines/phase2a-viewer.json"),
+        screenshot: None,
+        screenshot_after: 240,
+        radial: false,
+    };
+    let v: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < v.len() {
+        let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
+        match v[i].as_str() {
+            "--tracers" => {
+                a.tracers = next(i).parse().expect("--tracers N");
+                i += 1;
+            }
+            "--bench" => a.bench = true,
+            "--out" => {
+                a.bench_out = PathBuf::from(next(i));
+                i += 1;
+            }
+            "--screenshot" => {
+                a.screenshot = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
+            "--color" => {
+                a.radial = next(i) == "radial";
+                i += 1;
+            }
+            "--after" => {
+                a.screenshot_after = next(i).parse().expect("--after FRAMES");
+                i += 1;
+            }
+            other => panic!("unknown argument {other}"),
+        }
+        i += 1;
+    }
+    a
+}
+
+type PhysicsTiming = Pin<Box<dyn Future<Output = Option<f64>> + Send>>;
+
+struct Gfx {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    ctx: GpuContext,
+    renderer: Renderer,
+    egui_ctx: egui::Context,
+    egui_state: egui_winit::State,
+    egui_renderer: egui_wgpu::Renderer,
+    clock: Clock,
+    camera: Camera,
+    display: hud::Display,
+    stats: hud::Stats,
+    frame_times: std::collections::VecDeque<f64>,
+    last_frame: Instant,
+    frames: u64,
+    pending_physics: Option<(PhysicsTiming, u64)>,
+    last_summary: Instant,
+    speed_window: (Instant, f64),
+    orbit_edits: usize,
+    mouse: (f64, f64),
+    buttons: (bool, bool),
+    bench: Option<bench::Recorder>,
+}
+
+struct App {
+    args: Args,
+    gfx: Option<Gfx>,
+}
+
+fn poll_once(f: &mut PhysicsTiming) -> Poll<Option<f64>> {
+    let mut cx = Context::from_waker(Waker::noop());
+    f.as_mut().poll(&mut cx)
+}
+
+impl App {
+    fn init(&mut self, el: &ActiveEventLoop) {
+        let size = if self.args.bench {
+            PhysicalSize::new(1920, 1080)
+        } else {
+            PhysicalSize::new(1600, 960)
+        };
+        let window = Arc::new(
+            el.create_window(
+                Window::default_attributes()
+                    .with_title("Cosmos Engine · ring")
+                    .with_inner_size(size)
+                    .with_resizable(!self.args.bench),
+            )
+            .expect("window"),
+        );
+        let mut desc = wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
+            el.owned_display_handle(),
+        ));
+        desc.backends = wgpu::Backends::VULKAN;
+        let instance = wgpu::Instance::new(desc);
+        let surface = instance.create_surface(window.clone()).expect("surface");
+        let ctx = cubecl::future::block_on(GpuContext::from_instance(instance, Some(&surface)))
+            .expect("GPU context");
+        let caps = surface.get_capabilities(&ctx.adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(caps.formats[0]);
+        let present_mode = if self.args.bench {
+            wgpu::PresentMode::AutoNoVsync
+        } else {
+            wgpu::PresentMode::AutoVsync
+        };
+        let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+            usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+        let inner = window.inner_size();
+        let config = wgpu::SurfaceConfiguration {
+            usage,
+            format,
+            width: inner.width.max(1),
+            height: inner.height.max(1),
+            present_mode,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: caps.alpha_modes[0],
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&ctx.device, &config);
+        let renderer = Renderer::new(&ctx.device, &ctx.queue, format);
+        let egui_ctx = egui::Context::default();
+        hud::style(&egui_ctx);
+        let egui_state = egui_winit::State::new(
+            egui_ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(ctx.device.limits().max_texture_dimension_2d as usize),
+        );
+        let egui_renderer = egui_wgpu::Renderer::new(&ctx.device, format, Default::default());
+        eprintln!("building {} tracers…", self.args.tracers);
+        let clock = Clock::new(&ctx, self.args.tracers, SEED);
+        let bench = self.args.bench.then(bench::Recorder::new);
+        let mut stats = hud::Stats {
+            present_mode: format!("{present_mode:?}"),
+            ..Default::default()
+        };
+        stats.surface = (config.width, config.height);
+        self.gfx = Some(Gfx {
+            window,
+            surface,
+            config,
+            ctx,
+            renderer,
+            egui_ctx,
+            egui_state,
+            egui_renderer,
+            clock,
+            camera: Camera::new(),
+            display: hud::Display {
+                color_mode: self.args.radial as u32,
+                ..Default::default()
+            },
+            stats,
+            frame_times: Default::default(),
+            last_frame: Instant::now(),
+            frames: 0,
+            pending_physics: None,
+            last_summary: Instant::now(),
+            speed_window: (Instant::now(), 0.0),
+            orbit_edits: usize::MAX,
+            mouse: (0.0, 0.0),
+            buttons: (false, false),
+            bench,
+        });
+    }
+}
+
+impl Gfx {
+    fn resize(&mut self, w: u32, h: u32) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        self.config.width = w;
+        self.config.height = h;
+        self.surface.configure(&self.ctx.device, &self.config);
+        self.stats.surface = (w, h);
+    }
+
+    fn update_orbit(&mut self) {
+        if self.orbit_edits == self.clock.sim.edits.len() {
+            return;
+        }
+        self.orbit_edits = self.clock.sim.edits.len();
+        let tb = self.clock.sim.two_body;
+        let period = tb.orbit.period();
+        let pts: Vec<[f32; 3]> = (0..ORBIT_POINTS)
+            .map(|i| {
+                let t = tb.epoch + period * i as f64 / (ORBIT_POINTS - 1) as f64;
+                let r = tb.relative(t).expect("orbit");
+                [r.x as f32, r.y as f32, r.z as f32]
+            })
+            .collect();
+        self.renderer.set_orbit(&self.ctx.queue, &pts);
+    }
+
+    fn frame_stats(&mut self, real_dt: f64) {
+        self.frame_times.push_back(real_dt * 1e3);
+        while self.frame_times.len() > 240 {
+            self.frame_times.pop_front();
+        }
+        let mut v: Vec<f64> = self.frame_times.iter().copied().collect();
+        let mean = v.iter().sum::<f64>() / v.len() as f64;
+        v.sort_by(f64::total_cmp);
+        let q = |p: f64| v[((v.len() as f64 * p).ceil() as usize).clamp(1, v.len()) - 1];
+        self.stats.frame_ms_mean = mean;
+        self.stats.frame_ms_p95 = q(0.95);
+        self.stats.frame_ms_p99 = q(0.99);
+        self.stats.fps = 1e3 / mean;
+    }
+
+    fn redraw(&mut self, el: &ActiveEventLoop, args: &Args) {
+        let now = Instant::now();
+        let real_dt = (now - self.last_frame).as_secs_f64();
+        self.last_frame = now;
+        self.frames += 1;
+        if self.frames > 2 {
+            self.frame_stats(real_dt);
+        }
+
+        // Benchmark script drives speed and camera; otherwise the user does.
+        if let Some(b) = self.bench.as_mut() {
+            match b.tick(real_dt, &mut self.clock, &mut self.camera) {
+                bench::Tick::Continue => {}
+                bench::Tick::Finished => {
+                    let summary = self.clock.sim.summary(&self.ctx.client);
+                    b.write(
+                        args,
+                        &self.stats,
+                        &self.ctx.adapter_summary(),
+                        &self.clock,
+                        &summary,
+                    );
+                    if args.screenshot.is_none() {
+                        el.exit();
+                        return;
+                    }
+                }
+            }
+        }
+        self.camera.update(real_dt as f32);
+
+        // Physics: whole steps only, fixed dt; timing sampled without blocking.
+        let steps = self.clock.plan(real_dt);
+        self.clock.steps_last_frame = steps;
+        if steps > 0 {
+            if self.pending_physics.is_none() {
+                let client = self.ctx.client.clone();
+                let sim = &mut self.clock.sim;
+                let (_, prof) = self
+                    .ctx
+                    .client
+                    .profile(|| sim.advance(&client, steps), "ring physics")
+                    .expect("profile");
+                let fut: PhysicsTiming = Box::pin(async move {
+                    prof.resolve()
+                        .await
+                        .map(|t| t.duration().as_secs_f64() * 1e3)
+                });
+                self.pending_physics = Some((fut, steps));
+            } else {
+                self.clock.sim.advance(&self.ctx.client, steps);
+            }
+        }
+        if let Some((fut, n)) = self.pending_physics.as_mut()
+            && let Poll::Ready(ms) = poll_once(fut)
+        {
+            if let Some(ms) = ms {
+                let per_step = ms / *n as f64;
+                self.stats.physics_ms_per_step = Some(per_step);
+                if let Some(b) = self.bench.as_mut() {
+                    b.physics_sample(per_step);
+                }
+            }
+            self.pending_physics = None;
+        }
+        if self.last_summary.elapsed().as_secs_f64() > 1.0 {
+            self.clock.summary = self.clock.sim.summary(&self.ctx.client);
+            self.last_summary = Instant::now();
+            let (t0, p0) = self.speed_window;
+            let p1 = self.clock.moon_periods_elapsed();
+            self.stats.actual_speed = (p1 - p0) / t0.elapsed().as_secs_f64();
+            self.speed_window = (Instant::now(), p1);
+        }
+        self.update_orbit();
+
+        let tex = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            other => {
+                eprintln!("surface: {other:?}; reconfiguring");
+                self.surface.configure(&self.ctx.device, &self.config);
+                return;
+            }
+        };
+        let view = tex.texture.create_view(&Default::default());
+        let size = (self.config.width, self.config.height);
+
+        // Scene uniforms; the moon marker sits at the displayed time.
+        let tau = self.clock.tau();
+        let t_disp = self.clock.sim.time() + tau;
+        let moon = self.clock.sim.moon_relative(t_disp);
+        let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
+        let d = &self.display;
+        let frame = FrameUniform {
+            view_proj: vp,
+            right,
+            up,
+            viewport: [size.0 as f32, size.1 as f32],
+            sprite_px: d.sprite_px * self.window.scale_factor() as f32,
+            tau: tau as f32,
+            intensity: d.intensity,
+            color_mode: d.color_mode as f32,
+            color_gain: d.color_gain,
+            exposure: d.exposure,
+            line: [0.45, 0.55, 0.75, 0.35],
+        };
+        self.renderer.set_discs(
+            &self.ctx.queue,
+            &[
+                ([0.0, 0.0, 0.0], 0.26, [0.50, 0.46, 0.41]),
+                (
+                    [moon.x as f32, moon.y as f32, moon.z as f32],
+                    0.022,
+                    [0.78, 0.78, 0.80],
+                ),
+            ],
+        );
+
+        // HUD.
+        let raw = self.egui_state.take_egui_input(&self.window);
+        let mut actions = hud::Actions::default();
+        let out = self.egui_ctx.run_ui(raw, |ui| {
+            actions = hud::ui(ui.ctx(), &mut self.clock, &mut self.display, &self.stats);
+        });
+        self.egui_state
+            .handle_platform_output(&self.window, out.platform_output);
+        let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
+        for (id, deltas) in &out.textures_delta.set {
+            for delta in deltas {
+                self.egui_renderer
+                    .update_texture(&self.ctx.device, &self.ctx.queue, *id, delta);
+            }
+        }
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [size.0, size.1],
+            pixels_per_point: out.pixels_per_point,
+        };
+
+        // Bind the simulation's own buffers; this also submits pending compute.
+        let n = self.clock.sim.n;
+        let pos = SharedAllocation::of_handle(&self.ctx, &self.clock.sim.out_pos);
+        let vel = SharedAllocation::of_handle(&self.ctx, &self.clock.sim.out_vel);
+        let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+        self.renderer.encode(
+            &self.ctx.device,
+            &self.ctx.queue,
+            &mut enc,
+            &view,
+            size,
+            &frame,
+            [pos.binding(n as u64 * 16), vel.binding(n as u64 * 16)],
+            n as u32,
+            self.display.show_orbit,
+        );
+        self.egui_renderer.update_buffers(
+            &self.ctx.device,
+            &self.ctx.queue,
+            &mut enc,
+            &jobs,
+            &screen,
+        );
+        {
+            let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hud"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.egui_renderer
+                .render(&mut pass.forget_lifetime(), &jobs, &screen);
+        }
+        let shot = args
+            .screenshot
+            .as_ref()
+            .filter(|_| match &self.bench {
+                Some(b) => b.finished(),
+                None => self.frames >= args.screenshot_after,
+            })
+            .map(|p| {
+                (
+                    p.clone(),
+                    bench::encode_capture(&self.ctx.device, &mut enc, &tex.texture),
+                )
+            });
+        self.ctx.queue.submit([enc.finish()]);
+        self.renderer.after_submit();
+        if let Some(ms) = self.renderer.gpu_render_ms {
+            self.stats.render_ms = Some(ms);
+        }
+        if let Some(b) = self.bench.as_mut() {
+            b.frame(
+                real_dt,
+                steps,
+                self.renderer.gpu_render_ms,
+                self.clock.limited,
+            );
+        }
+        for id in &out.textures_delta.free {
+            self.egui_renderer.free_texture(id);
+        }
+        drop((pos, vel));
+        self.window.pre_present_notify();
+        self.ctx.queue.present(tex);
+        let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+
+        if let Some((path, cap)) = shot {
+            bench::save_capture(&self.ctx.device, cap, &path, self.config.format);
+            eprintln!("saved {}", path.display());
+            el.exit();
+        }
+
+        if actions.reset_sim {
+            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed);
+            self.orbit_edits = usize::MAX;
+            self.pending_physics = None;
+            self.speed_window = (Instant::now(), 0.0);
+        }
+        if actions.reset_camera {
+            self.camera.reset();
+        }
+    }
+
+    fn input(&mut self, event: &WindowEvent) {
+        let over_ui =
+            self.egui_ctx.egui_wants_pointer_input() || self.egui_ctx.is_pointer_over_egui();
+        match event {
+            WindowEvent::MouseInput { state, button, .. } => {
+                let down = *state == ElementState::Pressed && !over_ui;
+                let up = *state == ElementState::Released;
+                match button {
+                    MouseButton::Left if down || up => self.buttons.0 = down,
+                    MouseButton::Right | MouseButton::Middle if down || up => self.buttons.1 = down,
+                    _ => {}
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
+                self.mouse = (position.x, position.y);
+                if self.buttons.0 {
+                    self.camera.orbit(dx as f32, dy as f32);
+                } else if self.buttons.1 {
+                    self.camera.pan(dx as f32, dy as f32);
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } if !over_ui => {
+                let y = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
+                };
+                self.camera.zoom(y);
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !self.egui_ctx.egui_wants_keyboard_input() =>
+            {
+                match &event.logical_key {
+                    Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
+                    Key::Character(c) => match c.as_str() {
+                        "r" | "R" => {
+                            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed);
+                            self.orbit_edits = usize::MAX;
+                            self.pending_physics = None;
+                        }
+                        "c" | "C" => self.camera.reset(),
+                        "[" => self.clock.speed = (self.clock.speed / 2.0).max(0.01),
+                        "]" => self.clock.speed = (self.clock.speed * 2.0).min(300.0),
+                        "m" | "M" => self.display.color_mode ^= 1,
+                        "h" | "H" => self.display.show_hud = !self.display.show_hud,
+                        "o" | "O" => self.display.show_orbit = !self.display.show_orbit,
+                        _ => {}
+                    },
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.gfx.is_none() {
+            self.init(el);
+        }
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let Some(g) = self.gfx.as_mut() else { return };
+        let consumed = g.egui_state.on_window_event(&g.window, &event).consumed;
+        match &event {
+            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::Resized(s) => g.resize(s.width, s.height),
+            WindowEvent::RedrawRequested => g.redraw(el, &self.args),
+            // Pointer moves and releases always reach the camera so drags end
+            // cleanly; other input only when egui did not consume it. The
+            // benchmark ignores user input.
+            _ if g.bench.is_none()
+                && (!consumed
+                    || matches!(
+                        event,
+                        WindowEvent::MouseInput { .. } | WindowEvent::CursorMoved { .. }
+                    )) =>
+            {
+                g.input(&event)
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
+        if let Some(g) = &self.gfx {
+            g.window.request_redraw();
+        }
+    }
+}
+
+fn main() {
+    let args = parse_args();
+    let el = EventLoop::new().expect("event loop");
+    el.set_control_flow(ControlFlow::Poll);
+    let mut app = App { args, gfx: None };
+    el.run_app(&mut app).expect("run");
+}

@@ -1,0 +1,590 @@
+//! Scene renderer. Every pipeline uses the Rust-GPU shaders in
+//! `shaders/cosmos-draw`; ring sprites read the simulation's own storage
+//! buffers each frame (no copy, no read-back).
+//!
+//! Passes: HDR scene (planet and moon impostors with depth, moon orbit,
+//! additive ring sprites) → tone map to the surface → HUD. GPU time for the
+//! scene and tone-map passes comes from timestamp queries read back a few
+//! frames later without blocking.
+
+use cosmos_gpu::render::DRAW_SPV;
+use glam::{Mat4, Vec3};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const ORBIT_POINTS: usize = 512;
+const QUERY_SLOTS: usize = 4;
+
+/// Host mirror of the shader `Frame` uniform (std140, 176 bytes).
+#[derive(Clone, Copy, Debug)]
+pub struct FrameUniform {
+    pub view_proj: Mat4,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub viewport: [f32; 2],
+    pub sprite_px: f32,
+    pub tau: f32,
+    pub intensity: f32,
+    pub color_mode: f32,
+    pub color_gain: f32,
+    pub exposure: f32,
+    pub line: [f32; 4],
+}
+
+impl FrameUniform {
+    fn bytes(&self) -> Vec<u8> {
+        let mut f = Vec::with_capacity(44);
+        f.extend_from_slice(&self.view_proj.to_cols_array());
+        f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, 0.0]);
+        f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, 0.0]);
+        f.extend_from_slice(&[self.viewport[0], self.viewport[1], self.sprite_px, self.tau]);
+        f.extend_from_slice(&[
+            self.intensity,
+            self.color_mode,
+            self.color_gain,
+            self.exposure,
+        ]);
+        f.extend_from_slice(&self.line);
+        f.extend_from_slice(&[0.0; 4]);
+        f.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+}
+
+struct Targets {
+    hdr: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    tone_bind: wgpu::BindGroup,
+    size: (u32, u32),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SlotState {
+    Free,
+    /// Copy recorded in this frame's encoder.
+    Encoded,
+    /// `map_async` requested after submit.
+    Mapping,
+}
+
+struct QuerySlot {
+    readback: wgpu::Buffer,
+    ready: Arc<AtomicBool>,
+    state: SlotState,
+}
+
+pub struct Renderer {
+    uniform: wgpu::Buffer,
+    discs: wgpu::Buffer,
+    orbit: wgpu::Buffer,
+    ring_layout: wgpu::BindGroupLayout,
+    ring_pipe: wgpu::RenderPipeline,
+    disc_bind: wgpu::BindGroup,
+    disc_pipe: wgpu::RenderPipeline,
+    line_bind: wgpu::BindGroup,
+    line_pipe: wgpu::RenderPipeline,
+    tone_layout: wgpu::BindGroupLayout,
+    tone_pipe: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
+    targets: Option<Targets>,
+    queries: Option<(wgpu::QuerySet, wgpu::Buffer)>,
+    slots: Vec<QuerySlot>,
+    slot: usize,
+    period_ns: f32,
+    /// Most recent GPU time of scene + tone-map passes, in ms.
+    pub gpu_render_ms: Option<f64>,
+}
+
+fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+fn uniform_entry() -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding: 2,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::BindGroupLayout,
+    vs: &str,
+    fs: &str,
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+    topology: wgpu::PrimitiveTopology,
+    depth: Option<(bool, wgpu::CompareFunction)>,
+) -> wgpu::RenderPipeline {
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(vs),
+        bind_group_layouts: &[Some(layout)],
+        immediate_size: 0,
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(vs),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some(vs),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fs),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology,
+            ..Default::default()
+        },
+        depth_stencil: depth.map(|(write, compare)| wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(write),
+            depth_compare: Some(compare),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+impl Renderer {
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        surface_format: wgpu::TextureFormat,
+    ) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("cosmos-draw (rust-gpu)"),
+            source: wgpu::util::make_spirv(DRAW_SPV),
+        });
+        let buf = |label, size, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let uniform = buf(
+            "frame",
+            176,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
+        let discs = buf("discs", 4 * 16, sto);
+        let orbit = buf("orbit", (ORBIT_POINTS * 16) as u64, sto);
+
+        let ring_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ring"),
+            entries: &[storage_entry(0), storage_entry(1), uniform_entry()],
+        });
+        let one_storage = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("storage+frame"),
+            entries: &[storage_entry(0), uniform_entry()],
+        });
+        let tone_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("tone"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                uniform_entry(),
+            ],
+        });
+        let additive = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::OVER,
+        };
+        let tri = wgpu::PrimitiveTopology::TriangleList;
+        let ring_pipe = pipeline(
+            device,
+            &module,
+            &ring_layout,
+            "ring_vs",
+            "ring_fs",
+            HDR_FORMAT,
+            Some(additive),
+            tri,
+            Some((false, wgpu::CompareFunction::LessEqual)),
+        );
+        let disc_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "disc_vs",
+            "disc_fs",
+            HDR_FORMAT,
+            None,
+            tri,
+            Some((true, wgpu::CompareFunction::Less)),
+        );
+        let line_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "line_vs",
+            "line_fs",
+            HDR_FORMAT,
+            Some(additive),
+            wgpu::PrimitiveTopology::LineStrip,
+            Some((false, wgpu::CompareFunction::LessEqual)),
+        );
+        let tone_pipe = pipeline(
+            device,
+            &module,
+            &tone_layout,
+            "tone_vs",
+            "tone_fs",
+            surface_format,
+            None,
+            tri,
+            None,
+        );
+        let bind = |buffer: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &one_storage,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: uniform.as_entire_binding(),
+                    },
+                ],
+            })
+        };
+        let disc_bind = bind(&discs);
+        let line_bind = bind(&orbit);
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
+        let queries = device
+            .features()
+            .contains(wgpu::Features::TIMESTAMP_QUERY)
+            .then(|| {
+                let set = device.create_query_set(&wgpu::QuerySetDescriptor {
+                    label: Some("render timestamps"),
+                    ty: wgpu::QueryType::Timestamp,
+                    count: 2,
+                });
+                let resolve = buf(
+                    "timestamp resolve",
+                    16,
+                    wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+                );
+                (set, resolve)
+            });
+        let slots = (0..QUERY_SLOTS)
+            .map(|_| QuerySlot {
+                readback: buf(
+                    "timestamp readback",
+                    16,
+                    wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                ),
+                ready: Arc::new(AtomicBool::new(false)),
+                state: SlotState::Free,
+            })
+            .collect();
+        Self {
+            uniform,
+            discs,
+            orbit,
+            ring_layout,
+            ring_pipe,
+            disc_bind,
+            disc_pipe,
+            line_bind,
+            line_pipe,
+            tone_layout,
+            tone_pipe,
+            sampler,
+            targets: None,
+            queries,
+            slots,
+            slot: 0,
+            period_ns: queue.get_timestamp_period(),
+            gpu_render_ms: None,
+        }
+    }
+
+    fn ensure_targets(&mut self, device: &wgpu::Device, size: (u32, u32)) {
+        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+            return;
+        }
+        let tex = |format, usage| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: None,
+                    size: wgpu::Extent3d {
+                        width: size.0,
+                        height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        let hdr = tex(
+            HDR_FORMAT,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        let depth = tex(DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let tone_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tone"),
+            layout: &self.tone_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&hdr),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.uniform.as_entire_binding(),
+                },
+            ],
+        });
+        self.targets = Some(Targets {
+            hdr,
+            depth,
+            tone_bind,
+            size,
+        });
+    }
+
+    /// Upload the moon orbit polyline (planet-centred, world units).
+    pub fn set_orbit(&self, queue: &wgpu::Queue, points: &[[f32; 3]]) {
+        let mut data = Vec::with_capacity(ORBIT_POINTS * 16);
+        for i in 0..ORBIT_POINTS {
+            let p = points[i % points.len()];
+            for v in [p[0], p[1], p[2], 1.0] {
+                data.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        queue.write_buffer(&self.orbit, 0, &data);
+    }
+
+    /// Planet and moon impostors: (centre, radius, colour).
+    pub fn set_discs(&self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+        let mut data = Vec::new();
+        for (c, r, col) in discs {
+            for v in [c[0], c[1], c[2], *r, col[0], col[1], col[2], 0.0] {
+                data.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        queue.write_buffer(&self.discs, 0, &data);
+    }
+
+    /// Encode the scene and tone map into `surface_view`. `ring` binds the
+    /// simulation's position and velocity buffers at their offsets.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        surface_view: &wgpu::TextureView,
+        size: (u32, u32),
+        frame: &FrameUniform,
+        ring: [wgpu::BufferBinding<'_>; 2],
+        n: u32,
+        show_orbit: bool,
+    ) {
+        self.ensure_targets(device, size);
+        queue.write_buffer(&self.uniform, 0, &frame.bytes());
+        let ring_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ring"),
+            layout: &self.ring_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(ring[0].clone()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Buffer(ring[1].clone()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.uniform.as_entire_binding(),
+                },
+            ],
+        });
+        let t = self.targets.as_ref().unwrap();
+        let ts = |begin: bool| {
+            self.queries
+                .as_ref()
+                .map(|(set, _)| wgpu::RenderPassTimestampWrites {
+                    query_set: set,
+                    beginning_of_pass_write_index: begin.then_some(0),
+                    end_of_pass_write_index: (!begin).then_some(1),
+                })
+        };
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("scene"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &t.hdr,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.0035,
+                            g: 0.004,
+                            b: 0.0055,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &t.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: ts(true),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.disc_pipe);
+            pass.set_bind_group(0, &self.disc_bind, &[]);
+            pass.draw(0..6, 0..2);
+            if show_orbit {
+                pass.set_pipeline(&self.line_pipe);
+                pass.set_bind_group(0, &self.line_bind, &[]);
+                pass.draw(0..ORBIT_POINTS as u32, 0..1);
+            }
+            pass.set_pipeline(&self.ring_pipe);
+            pass.set_bind_group(0, &ring_bind, &[]);
+            pass.draw(0..6, 0..n);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tone map"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: surface_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: ts(false),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.tone_pipe);
+            pass.set_bind_group(0, &t.tone_bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        // Resolve timestamps into a free slot; read it back frames later.
+        if let Some((set, resolve)) = &self.queries {
+            let s = &mut self.slots[self.slot];
+            if s.state == SlotState::Free {
+                encoder.resolve_query_set(set, 0..2, resolve, 0);
+                encoder.copy_buffer_to_buffer(resolve, 0, &s.readback, 0, 16);
+                s.state = SlotState::Encoded;
+            }
+        }
+    }
+
+    /// Call after submit: start mapping this frame's slot and harvest any
+    /// slot whose mapping has completed. Never blocks.
+    pub fn after_submit(&mut self) {
+        if self.queries.is_none() {
+            return;
+        }
+        let s = &mut self.slots[self.slot];
+        if s.state == SlotState::Encoded {
+            let flag = s.ready.clone();
+            s.readback
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |r| {
+                    if r.is_ok() {
+                        flag.store(true, Ordering::Release);
+                    }
+                });
+            s.state = SlotState::Mapping;
+        }
+        self.slot = (self.slot + 1) % QUERY_SLOTS;
+        for s in &mut self.slots {
+            if s.state == SlotState::Mapping && s.ready.load(Ordering::Acquire) {
+                {
+                    let data = s.readback.slice(..).get_mapped_range().expect("mapped");
+                    let a = u64::from_le_bytes(data[0..8].try_into().unwrap());
+                    let b = u64::from_le_bytes(data[8..16].try_into().unwrap());
+                    if b > a {
+                        self.gpu_render_ms = Some((b - a) as f64 * self.period_ns as f64 * 1e-6);
+                    }
+                }
+                s.readback.unmap();
+                s.ready.store(false, Ordering::Release);
+                s.state = SlotState::Free;
+            }
+        }
+    }
+}

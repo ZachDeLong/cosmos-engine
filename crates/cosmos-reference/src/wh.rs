@@ -25,22 +25,67 @@ use cosmos_core::{ForceModel, Softening, State, Vec3};
 pub struct TwoBody {
     pub gm_central: f64,
     pub gm_secondary: f64,
+    /// Centre of mass at `epoch`, and its (constant) velocity.
     pub com_pos: Vec3,
     pub com_vel: Vec3,
+    /// Relative orbit, with its time origin at `epoch`.
     pub orbit: KeplerOrbit,
+    /// Simulation time at which this two-body solution starts. A moon-mass
+    /// edit starts a new solution at the edit time.
+    pub epoch: f64,
 }
 
 impl TwoBody {
+    /// Build from barycentric (or any inertial) states at time `epoch`.
+    pub fn from_states(
+        gm_central: f64,
+        gm_secondary: f64,
+        (pc, vc): (Vec3, Vec3),
+        (ps, vs): (Vec3, Vec3),
+        epoch: f64,
+    ) -> Result<Self, KeplerError> {
+        let total = gm_central + gm_secondary;
+        Ok(Self {
+            gm_central,
+            gm_secondary,
+            com_pos: (pc * gm_central + ps * gm_secondary) / total,
+            com_vel: (vc * gm_central + vs * gm_secondary) / total,
+            orbit: KeplerOrbit::from_state(total, ps - pc, vs - vc)?,
+            epoch,
+        })
+    }
+
     /// Secondary minus central at time `t`.
     pub fn relative(&self, t: f64) -> Result<Vec3, KeplerError> {
-        self.orbit.position(t)
+        self.orbit.position(t - self.epoch)
+    }
+
+    /// Inertial (position, velocity) of the central body and the secondary.
+    #[allow(clippy::type_complexity)]
+    pub fn states(&self, t: f64) -> Result<((Vec3, Vec3), (Vec3, Vec3)), KeplerError> {
+        let (r, v) = self.orbit.state(t - self.epoch)?;
+        let total = self.gm_central + self.gm_secondary;
+        let (fc, fs) = (self.gm_secondary / total, self.gm_central / total);
+        let com = self.com_pos + self.com_vel * (t - self.epoch);
+        Ok((
+            (com - r * fc, self.com_vel - v * fc),
+            (com + r * fs, self.com_vel + v * fs),
+        ))
+    }
+
+    /// The same bodies, at the same positions and velocities at time `t`,
+    /// with the secondary's G·m changed: an instantaneous mass edit. The
+    /// relative orbit and the barycentre change accordingly.
+    pub fn with_secondary_gm(&self, t: f64, gm_secondary: f64) -> Result<Self, KeplerError> {
+        let (c, s) = self.states(t)?;
+        Self::from_states(self.gm_central, gm_secondary, c, s, t)
     }
 
     /// Barycentric positions (central, secondary) at time `t`.
     pub fn positions(&self, t: f64) -> Result<(Vec3, Vec3), KeplerError> {
         let rel = self.relative(t)?;
         let total = self.gm_central + self.gm_secondary;
-        let com = self.com_pos + self.com_vel * t;
+        let com = self.com_pos + self.com_vel * (t - self.epoch);
         Ok((
             com - rel * (self.gm_secondary / total),
             com + rel * (self.gm_central / total),
@@ -86,23 +131,16 @@ impl WhTracers {
         let g = force.g();
         let perturber = match m.len() {
             1 => None,
-            2 => {
-                let gm0 = g * m.mass[0];
-                let gm1 = g * m.mass[1];
-                let total = m.mass[0] + m.mass[1];
-                let com_pos = (m.pos[0] * m.mass[0] + m.pos[1] * m.mass[1]) / total;
-                let com_vel = (m.vel[0] * m.mass[0] + m.vel[1] * m.mass[1]) / total;
-                let orbit =
-                    KeplerOrbit::from_state(gm0 + gm1, m.pos[1] - m.pos[0], m.vel[1] - m.vel[0])
-                        .map_err(WhError::Kepler)?;
-                Some(TwoBody {
-                    gm_central: gm0,
-                    gm_secondary: gm1,
-                    com_pos,
-                    com_vel,
-                    orbit,
-                })
-            }
+            2 => Some(
+                TwoBody::from_states(
+                    g * m.mass[0],
+                    g * m.mass[1],
+                    (m.pos[0], m.vel[0]),
+                    (m.pos[1], m.vel[1]),
+                    0.0,
+                )
+                .map_err(WhError::Kepler)?,
+            ),
             k => return Err(WhError::UnsupportedMassiveCount(k)),
         };
         let p0 = m.pos[0];
@@ -131,6 +169,18 @@ impl WhTracers {
     pub fn perturber_relative(&self) -> Option<Vec3> {
         self.perturber
             .map(|p| p.relative(self.time()).expect("perturber orbit is bound"))
+    }
+
+    /// Change the perturber's G·m at the current step boundary. Tracer
+    /// states are untouched; the perturber's orbit restarts from its current
+    /// position and velocity with the new mass. G·m = 0 keeps a massless
+    /// moon on its orbit.
+    pub fn set_perturber_gm(&mut self, gm: f64) -> Result<(), WhError> {
+        let p = self.perturber.ok_or(WhError::UnsupportedMassiveCount(1))?;
+        let t = self.time();
+        self.perturber = Some(p.with_secondary_gm(t, gm).map_err(WhError::Kepler)?);
+        self.acc_step = None;
+        Ok(())
     }
 
     fn eval_perturbation(&mut self) {
@@ -212,6 +262,37 @@ mod tests {
             );
         }
         assert_eq!(wh.kepler_failures, 0);
+    }
+
+    /// A mass edit keeps both bodies' positions and velocities continuous,
+    /// and leaves tracers untouched.
+    #[test]
+    fn mass_edit_is_continuous() {
+        let sc = ring_fixture(8, 3, true);
+        let mut wh = WhTracers::new(&sc.state, &sc.force, 0.05).unwrap();
+        for _ in 0..37 {
+            wh.step();
+        }
+        let t = wh.time();
+        let before = wh.perturber.unwrap().states(t).unwrap();
+        let tracers = (wh.r.clone(), wh.v.clone());
+        wh.set_perturber_gm(4e-5).unwrap();
+        let after = wh.perturber.unwrap().states(t).unwrap();
+        for (a, b) in [
+            (before.0.0, after.0.0),
+            (before.0.1, after.0.1),
+            (before.1.0, after.1.0),
+            (before.1.1, after.1.1),
+        ] {
+            // Classical elements are ill-conditioned at small e (≈3e-5 after
+            // this edit): E₀ = atan2(e sin E, e cos E) loses ~1e-16 / e. First
+            // run: 3.6e-12, four orders below the moon-driven displacement.
+            assert!((a - b).norm() < 1e-11, "{:e}", (a - b).norm());
+        }
+        assert_eq!(tracers, (wh.r.clone(), wh.v.clone()));
+        assert_eq!(wh.perturber.unwrap().gm_secondary, 4e-5);
+        wh.step();
+        assert!(wh.r.iter().all(|x| x.is_finite()));
     }
 
     #[test]

@@ -258,6 +258,9 @@ fn turn_angle(base: u32) -> f32 {
 }
 
 /// Planar polar-residual f32 WH.
+/// `moon[e]` holds epoch `mbase + e`, so a dispatch needs only its own
+/// window of the ephemeris. Step indices wrap modulo 2³²; the turn clock
+/// `turn₀ + k·rate` is exact under that wrap.
 /// `state`: (δr, u, w, φ); `params`: (r₀, v_c, h = Δt v_c / r₀, 0);
 /// `clock`: (turn₀, turns per step) in u32 fixed point (2³² per turn).
 /// Writes Cartesian planet-centred `out_pos`/`out_vel` (drawable) at the end.
@@ -275,6 +278,7 @@ pub fn wh_polar(
     n: u32,
     k0: u32,
     k1: u32,
+    mbase: u32,
     dt: f32,
     enc_r2: f32,
     nan: f32,
@@ -306,7 +310,7 @@ pub fn wh_polar(
         let mut c = f32::cos(th);
         let mut s = f32::sin(th);
         let mut rr = r0 * (1.0f32 + dr);
-        let mb = (k0 * 4) as usize;
+        let mb = ((k0 - mbase) * 4) as usize;
         let mut dx = moon[mb] - rr * c;
         let mut dy = moon[mb + 1] - rr * s;
         let mut d2 = dx * dx + dy * dy;
@@ -320,6 +324,11 @@ pub fn wh_polar(
             ay = dy * g - moon[mb + 1] * moon[mb + 3];
         }
         let mut hk = 0.5f32 * dt / vc;
+        // A dispatch with no steps only refreshes the drawable outputs: an
+        // unmatched half kick would corrupt the state.
+        if k1 == k0 {
+            hk = 0.0f32;
+        }
         u += (ax * c + ay * s) * hk;
         w += (ay * c - ax * s) * hk;
 
@@ -385,7 +394,7 @@ pub fn wh_polar(
             c = f32::cos(th);
             s = f32::sin(th);
             rr = r0 * (1.0f32 + dr);
-            let mb = ((k + 1) * 4) as usize;
+            let mb = ((k + 1 - mbase) * 4) as usize;
             let nx = moon[mb] - rr * c;
             let ny = moon[mb + 1] - rr * s;
             if enc_r2 > 0.0 {
@@ -509,26 +518,72 @@ fn ephemeris(wh: &WhTracers, n_steps: u64, dt: f64, polar: bool) -> (Vec<f32>, f
     (v, gm as f32)
 }
 
-fn upload_f32(client: &Client, data: &[f32]) -> Handle {
+/// Polar residual initial state, per-tracer parameters and turn clock for
+/// the tracers of `wh` at step size `dt` (all computed in f64, then rounded).
+#[allow(clippy::type_complexity)]
+pub fn polar_init(wh: &WhTracers, dt: f64) -> Result<(Vec<f32>, Vec<f32>, Vec<u32>), GpuWhError> {
+    let n = wh.r.len();
+    let gm_c = wh.gm_central;
+    let mut st = Vec::with_capacity(n * 4);
+    let mut pa = Vec::with_capacity(n * 4);
+    let mut cl = Vec::with_capacity(n * 2);
+    for i in 0..n {
+        let (r, v) = (wh.r[i], wh.v[i]);
+        if r.z.abs() > 1e-12 || v.z.abs() > 1e-12 {
+            return Err(GpuWhError::NotPlanar { tracer: i });
+        }
+        let r0 = r.norm();
+        let vc = (gm_c / r0).sqrt();
+        let h = dt * vc / r0;
+        let ur = r.dot(v) / (r0 * vc);
+        let wt = (r.x * v.y - r.y * v.x) / (r0 * vc) - 1.0;
+        st.extend_from_slice(&[0.0, ur as f32, wt as f32, 0.0]);
+        pa.extend_from_slice(&[r0 as f32, vc as f32, h as f32, 0.0]);
+        cl.extend_from_slice(&[turn(r.y.atan2(r.x)), turn(h)]);
+    }
+    Ok((st, pa, cl))
+}
+
+/// Angle as a u32 fraction of a turn (2³² per turn), rounded in f64.
+pub fn turn(angle: f64) -> u32 {
+    let t = angle / std::f64::consts::TAU;
+    let f = t - t.floor();
+    ((f * 4294967296.0).round() as u64 % 4294967296) as u32
+}
+
+/// Moon ephemeris window for steps `k0..=k1` of size `dt`: planet-centred
+/// (x, y, G m_moon, G m_moon / |r|³) per epoch, for the polar kernel.
+pub fn polar_ephemeris(p: &cosmos_reference::wh::TwoBody, k0: u64, k1: u64, dt: f64) -> Vec<f32> {
+    let mut v = Vec::with_capacity(((k1 - k0) as usize + 1) * 4);
+    let gm = p.gm_secondary;
+    for k in k0..=k1 {
+        let r = p.relative(k as f64 * dt).expect("bound perturber");
+        let ind = gm / (r.norm2() * r.norm());
+        v.extend_from_slice(&[r.x as f32, r.y as f32, gm as f32, ind as f32]);
+    }
+    v
+}
+
+pub(crate) fn upload_f32(client: &Client, data: &[f32]) -> Handle {
     client.create_from_slice(f32::as_bytes(data))
 }
 
-fn upload_u32(client: &Client, data: &[u32]) -> Handle {
+pub(crate) fn upload_u32(client: &Client, data: &[u32]) -> Handle {
     client.create_from_slice(u32::as_bytes(data))
 }
 
-fn read_f32(client: &Client, h: &Handle, len: usize) -> Vec<f32> {
+pub(crate) fn read_f32(client: &Client, h: &Handle, len: usize) -> Vec<f32> {
     let b = client.read_one(h.clone()).expect("GPU read");
     f32::from_bytes(&b)[..len].to_vec()
 }
 
-fn read_u32(client: &Client, h: &Handle, len: usize) -> Vec<u32> {
+pub(crate) fn read_u32(client: &Client, h: &Handle, len: usize) -> Vec<u32> {
     let b = client.read_one(h.clone()).expect("GPU read");
     u32::from_bytes(&b)[..len].to_vec()
 }
 
 #[allow(unsafe_code)]
-fn arg(h: &Handle, len: usize) -> BufferArg {
+pub(crate) fn arg(h: &Handle, len: usize) -> BufferArg {
     // SAFETY: every handle passed here was allocated with at least `len`
     // elements of the kernel's element type, and the kernels index below it.
     unsafe { BufferArg::from_raw_parts(h.clone(), len) }
@@ -598,28 +653,7 @@ pub fn run(
             out_vel_h = b_h.clone();
         }
         Variant::Polar => {
-            let mut st = Vec::with_capacity(n * 4);
-            let mut pa = Vec::with_capacity(n * 4);
-            let mut cl = Vec::with_capacity(n * 2);
-            let turn = |angle: f64| -> u32 {
-                let t = angle / std::f64::consts::TAU;
-                let f = t - t.floor();
-                ((f * 4294967296.0).round() as u64 % 4294967296) as u32
-            };
-            for i in 0..n {
-                let (r, v) = (wh.r[i], wh.v[i]);
-                if r.z.abs() > 1e-12 || v.z.abs() > 1e-12 {
-                    return Err(GpuWhError::NotPlanar { tracer: i });
-                }
-                let r0 = r.norm();
-                let vc = (gm_c / r0).sqrt();
-                let h = dt * vc / r0;
-                let ur = r.dot(v) / (r0 * vc);
-                let wt = (r.x * v.y - r.y * v.x) / (r0 * vc) - 1.0;
-                st.extend_from_slice(&[0.0, ur as f32, wt as f32, 0.0]);
-                pa.extend_from_slice(&[r0 as f32, vc as f32, h as f32, 0.0]);
-                cl.extend_from_slice(&[turn(r.y.atan2(r.x)), turn(h)]);
-            }
+            let (st, pa, cl) = polar_init(&wh, dt)?;
             a_h = upload_f32(client, &st);
             b_h = a_h.clone();
             params_h = Some(upload_f32(client, &pa));
@@ -667,6 +701,7 @@ pub fn run(
             n as u32,
             k0,
             k1,
+            0,
             dt as f32,
             enc_r2,
             f32::NAN,

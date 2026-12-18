@@ -57,11 +57,21 @@ impl GpuContext {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
         desc.backends = backends;
         let instance = wgpu::Instance::new(desc);
+        Self::from_instance(instance, None).await
+    }
+
+    /// Context on an existing instance. With `surface`, the adapter must be
+    /// able to present to it (windowed viewer); compute and drawing still
+    /// share the one device.
+    pub async fn from_instance(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Result<Self, GpuInitError> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 force_fallback_adapter: false,
-                compatible_surface: None,
+                compatible_surface: surface,
                 apply_limit_buckets: false,
             })
             .await
