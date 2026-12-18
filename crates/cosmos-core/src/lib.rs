@@ -7,6 +7,8 @@
 //! platform math library and are not guaranteed to round identically, so they
 //! are kept out of initial-condition generation.
 
+#![forbid(unsafe_code)]
+
 pub mod detmath;
 pub mod hash;
 pub mod rng;

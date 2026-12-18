@@ -1,0 +1,22 @@
+[package]
+name = "cosmos-gpu"
+description = "Phase 0B GPU feasibility: CubeCL compute and Rust-GPU drawing on one shared wgpu device."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+cosmos-core.workspace = true
+# Pinned together: cubecl-wgpu 0.11.4 is built against wgpu 30.0.2, and the
+# render path must use the very same wgpu types to share buffers.
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }
+cubecl-wgpu = "=0.11.4"
+cubecl-runtime = "=0.11.4"
+wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
+
+[dev-dependencies]
+cosmos-reference.workspace = true
+
+[lints]
+workspace = true

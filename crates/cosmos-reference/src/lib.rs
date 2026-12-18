@@ -4,6 +4,8 @@
 //! favours clarity and reproducibility over speed: single-threaded, fixed
 //! summation orders, no fused multiply-add.
 
+#![forbid(unsafe_code)]
+
 pub mod diagnostics;
 pub mod experiments;
 pub mod forces;

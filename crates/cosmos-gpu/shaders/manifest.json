@@ -1,0 +1,12 @@
+[
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "point_fs",
+    "wgsl_entry_point": "point_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "point_vs",
+    "wgsl_entry_point": "point_vs"
+  }
+]

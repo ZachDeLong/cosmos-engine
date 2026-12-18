@@ -2,7 +2,7 @@
 
 Working name. A Rust planetary physics engine aimed at the most measurable physical detail per unit of compute. The long-term plan is in [docs/PLAN.md](docs/PLAN.md).
 
-**Status: Phase 0A, CPU reference.** It has no GPU code, no viewer and no game systems yet.
+**Status: Phase 0B, GPU feasibility.** A CPU `f64` reference exists, plus Rust-authored GPU compute and drawing on one shared device. There is no viewer and no game systems yet.
 
 ## Layout
 
@@ -10,7 +10,9 @@ Working name. A Rust planetary physics engine aimed at the most measurable physi
 |---|---|
 | `cosmos-core` | Typed state (massive bodies and massless tracers are separate types), units (G = 1), explicit softening, seeded scenarios, stable state hash |
 | `cosmos-reference` | CPU `f64` ground truth: direct forces in two independent summation orders, kick–drift–kick leapfrog, RK4 cross-check, analytic Kepler orbits, diagnostics, shared experiment routines |
-| `cosmos-bench` | Release benchmark that writes a machine-readable baseline and checks a checkout against it |
+| `cosmos-gpu` | One wgpu device owned by us and shared with CubeCL. Rust-authored compute kernels (a position pattern and tiled all-pairs gravity in `f32`). A point renderer that draws straight from the compute allocation |
+| `cosmos-bench` | Release benchmark that writes machine-readable baselines (`run`, `check`, `gpu`) |
+| `shaders/cosmos-draw` | Rust-GPU draw shaders. Not a workspace member; built to the committed `crates/cosmos-gpu/shaders/cosmos_draw.spv` |
 
 Seeded initial conditions use only `+ − × ÷ √` (the Plummer radius uses a Newton cube root built from those operations). The seeded hash therefore depends only on IEEE-754 arithmetic, not on the platform's libm.
 
@@ -24,9 +26,24 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run --release -p cosmos-bench -- run --out baselines/phase0a.json
 cargo run --release -p cosmos-bench -- check baselines/phase0a.json
+cargo run --release -p cosmos-bench -- gpu --out baselines/phase0b.json
 ```
 
 `run` measures accuracy and single-threaded CPU throughput. It prints a Markdown summary and writes JSON with hardware, toolchain and commit metadata. It exits non-zero if a gate fails, and failures are still written. `check` recomputes only the accuracy results. Hashes and integers must match exactly; floats must match within 1e-9 relative. That check is the Phase 0A advance criterion: another checkout reproduces the convergence table and the seeded snapshot.
+
+### GPU
+
+The GPU tests skip with a notice when no Vulkan adapter exists. Set `COSMOS_REQUIRE_GPU=1` to make a missing GPU a failure. `gpu` writes the Phase 0B baseline. It includes the shared-buffer draw check, f32 force errors against CPU f64, device and wall timings, and transfer accounting.
+
+Compute kernels are Rust (CubeCL 0.11.4, which generates WGSL at run time). Draw shaders are Rust (Rust-GPU / spirv-builder 0.11.0) and need a pinned nightly, so they are built separately and the SPIR-V is committed. The normal build stays on stable 1.100.1. To check that a fresh checkout reproduces the SPIR-V:
+
+```sh
+cargo install cargo-gpu --version =0.11.0 --locked
+cargo gpu build --shader-crate shaders/cosmos-draw --output-dir target/spv-check --spirv-metadata name-variables --auto-install-rust-toolchain
+cmp target/spv-check/cosmos_draw.spv crates/cosmos-gpu/shaders/cosmos_draw.spv
+```
+
+To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shaders` instead.
 
 ## Fixtures
 

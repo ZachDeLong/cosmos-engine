@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 cosmos-core.workspace = true
 cosmos-reference.workspace = true
+cosmos-gpu.workspace = true
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }
 serde.workspace = true
 serde_json.workspace = true
 

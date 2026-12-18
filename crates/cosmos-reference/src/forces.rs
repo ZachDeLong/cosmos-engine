@@ -79,6 +79,31 @@ pub fn accel_tracers(m: &Massive, tracer_pos: &[Vec3], force: &ForceModel, out: 
     }
 }
 
+/// Acceleration on the massive bodies listed in `targets` only, gathering
+/// from every other body in index order. Lets large-N GPU results be checked
+/// on a sample without an O(N²) CPU pass.
+pub fn accel_on_targets(m: &Massive, targets: &[usize], force: &ForceModel) -> Vec<Vec3> {
+    let g = force.g();
+    let eps2 = force.softening.eps2();
+    targets
+        .iter()
+        .map(|&i| {
+            let pi = m.pos[i];
+            let mut acc = Vec3::ZERO;
+            for j in 0..m.len() {
+                if j == i {
+                    continue;
+                }
+                let d = m.pos[j] - pi;
+                let r2 = d.norm2() + eps2;
+                let inv = 1.0 / r2.sqrt();
+                acc += d * (g * m.mass[j] * inv * inv * inv);
+            }
+            acc
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +114,18 @@ mod tests {
         m.push(BodyId(0), 2.0, Vec3::new(0.0, 0.0, 0.0), Vec3::ZERO);
         m.push(BodyId(1), 3.0, Vec3::new(2.0, 0.0, 0.0), Vec3::ZERO);
         m
+    }
+
+    #[test]
+    fn sampled_targets_match_pairwise() {
+        let s = cosmos_core::scenario::plummer(200, 5, Softening::Plummer { eps: 0.01 });
+        let mut all = vec![Vec3::ZERO; 200];
+        accel_pairwise(&s.state.massive, &s.force, &mut all);
+        let t = [0, 17, 199];
+        let some = accel_on_targets(&s.state.massive, &t, &s.force);
+        for (k, &i) in t.iter().enumerate() {
+            assert!((some[k] - all[i]).norm() <= 1e-13 * all[i].norm());
+        }
     }
 
     #[test]

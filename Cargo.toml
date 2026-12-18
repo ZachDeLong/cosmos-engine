@@ -1,9 +1,11 @@
 [workspace]
 resolver = "3"
+exclude = ["shaders"]
 members = [
     "crates/cosmos-core",
     "crates/cosmos-reference",
     "crates/cosmos-bench",
+    "crates/cosmos-gpu",
 ]
 
 [workspace.package]
@@ -15,11 +17,12 @@ publish = false
 [workspace.dependencies]
 cosmos-core = { path = "crates/cosmos-core" }
 cosmos-reference = { path = "crates/cosmos-reference" }
+cosmos-gpu = { path = "crates/cosmos-gpu" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 float_cmp = "allow"
