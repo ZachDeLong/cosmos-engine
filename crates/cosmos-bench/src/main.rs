@@ -17,6 +17,7 @@
 //! with a baseline: exact equality for hashes, relative tolerance for floats.
 
 mod encounter;
+mod encounter_options;
 mod encounter_proto;
 mod encounter_v2;
 mod encounter_v3;

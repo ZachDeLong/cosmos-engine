@@ -110,6 +110,92 @@ pub fn reduce_records(input: &[u32], out: &mut [u32], count: u32) {
     }
 }
 
+/// Encounter fallback harness (EXP-037 P3/P4): append the index of every
+/// tracer among the first `n` whose drawable position is within √r2 of the
+/// moon (planet-centred `moon[0..2]`). Order is nondeterministic.
+#[cube(launch)]
+pub fn flag_compact(
+    pos: &[f32],
+    moon: &[f32],
+    r2: f32,
+    n: u32,
+    count: &[Atomic<u32>],
+    idx: &mut [u32],
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let p = (i * 4) as usize;
+        let dx = pos[p] - moon[0];
+        let dy = pos[p + 1] - moon[1];
+        if dx * dx + dy * dy < r2 {
+            let k = count[0].fetch_add(1u32);
+            idx[k as usize] = i;
+        }
+    }
+}
+
+/// Gather `count` flagged tracers into compact records: 16 f32 (polar
+/// state, params, drawable position, velocity) and 2 u32 (clock) each.
+#[cube(launch)]
+pub fn gather_records(
+    idx: &[u32],
+    count: u32,
+    state: &[f32],
+    params: &[f32],
+    clock: &[u32],
+    pos: &[f32],
+    vel: &[f32],
+    out_f: &mut [f32],
+    out_u: &mut [u32],
+) {
+    let k = ABSOLUTE_POS as u32;
+    if k < count {
+        let i = idx[k as usize];
+        let o = (k * 16) as usize;
+        let s = (i * 4) as usize;
+        for j in 0..4u32 {
+            let jj = j as usize;
+            out_f[o + jj] = state[s + jj];
+            out_f[o + 4 + jj] = params[s + jj];
+            out_f[o + 8 + jj] = pos[s + jj];
+            out_f[o + 12 + jj] = vel[s + jj];
+        }
+        let c = (i * 2) as usize;
+        let oc = (k * 2) as usize;
+        out_u[oc] = clock[c];
+        out_u[oc + 1] = clock[c + 1];
+    }
+}
+
+/// Write `count` compact records back to their tracers (state, params,
+/// clock).
+#[cube(launch)]
+pub fn scatter_records(
+    idx: &[u32],
+    count: u32,
+    in_f: &[f32],
+    in_u: &[u32],
+    state: &mut [f32],
+    params: &mut [f32],
+    clock: &mut [u32],
+) {
+    let k = ABSOLUTE_POS as u32;
+    if k < count {
+        let i = idx[k as usize];
+        let o = (k * 16) as usize;
+        let s = (i * 4) as usize;
+        for j in 0..4u32 {
+            let jj = j as usize;
+            state[s + jj] = in_f[o + jj];
+            params[s + jj] = in_f[o + 4 + jj];
+        }
+        let c = (i * 2) as usize;
+        let oc = (k * 2) as usize;
+        clock[c] = in_u[oc];
+        clock[c + 1] = in_u[oc + 1];
+    }
+}
+
 /// Population-wide numerical diagnostics, cumulative since (re)start.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Summary {
@@ -429,6 +515,85 @@ impl RingSim {
                 min as f64
             },
         }
+    }
+
+    /// Encounter harness: flag tracers among the first `n` within `r_flag`
+    /// of the moon at the current step, and read back their count and
+    /// indices (EXP-037 P3/P4). This read is the per-step synchronization.
+    pub fn flag_compact(&self, client: &Client, r_flag: f64, n: usize) -> Vec<u32> {
+        let m = self.moon_relative(self.time());
+        let moon = upload_f32(client, &[m.x as f32, m.y as f32]);
+        let count = upload_u32(client, &[0u32]);
+        let idx = client.empty(n.max(1) * 4);
+        let r2 = (r_flag * r_flag) as f32;
+        flag_compact::launch(
+            client,
+            CubeCount::Static((n as u32).div_ceil(CUBE).max(1), 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&self.out_pos, self.n * 4),
+            arg(&moon, 2),
+            r2,
+            n as u32,
+            arg(&count, 1),
+            arg(&idx, n.max(1)),
+        );
+        let k = read_u32(client, &count, 1)[0] as usize;
+        if k == 0 {
+            return Vec::new();
+        }
+        read_u32(client, &idx, k)
+    }
+
+    /// Gather the records of `idx` and read them back: (16 f32, 2 u32) per
+    /// tracer.
+    pub fn gather(&self, client: &Client, idx: &[u32]) -> (Vec<f32>, Vec<u32>) {
+        let k = idx.len();
+        if k == 0 {
+            return (Vec::new(), Vec::new());
+        }
+        let ih = upload_u32(client, idx);
+        let of = client.empty(k * 64);
+        let ou = client.empty(k * 8);
+        gather_records::launch(
+            client,
+            CubeCount::Static((k as u32).div_ceil(CUBE), 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&ih, k),
+            k as u32,
+            arg(&self.state, self.n * 4),
+            arg(&self.params, self.n * 4),
+            arg(&self.clock, self.n * 2),
+            arg(&self.out_pos, self.n * 4),
+            arg(&self.out_vel, self.n * 4),
+            arg(&of, k * 16),
+            arg(&ou, k * 2),
+        );
+        (read_f32(client, &of, k * 16), read_u32(client, &ou, k * 2))
+    }
+
+    /// Upload records for `idx` and scatter them into the tracer state,
+    /// then wait for the device.
+    pub fn scatter(&self, client: &Client, idx: &[u32], f: &[f32], u: &[u32]) {
+        let k = idx.len();
+        if k == 0 {
+            return;
+        }
+        let ih = upload_u32(client, idx);
+        let fh = upload_f32(client, f);
+        let uh = upload_u32(client, u);
+        scatter_records::launch(
+            client,
+            CubeCount::Static((k as u32).div_ceil(CUBE), 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&ih, k),
+            k as u32,
+            arg(&fh, k * 16),
+            arg(&uh, k * 2),
+            arg(&self.state, self.n * 4),
+            arg(&self.params, self.n * 4),
+            arg(&self.clock, self.n * 2),
+        );
+        cubecl::future::block_on(client.sync()).expect("sync");
     }
 
     /// Polynomial-range fallbacks summed over tracers (candidate X-D only;

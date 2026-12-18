@@ -42,6 +42,14 @@ pub struct ProtoOut {
     pub hit: Option<(f64, f64, f64)>,
     /// Moon-relative velocity at the end (θ″ windows).
     pub v_rel_end: [f64; 2],
+    /// Planet-centred end state (bitwise S7 checks).
+    pub r_end: [f64; 2],
+    pub v_end: [f64; 2],
+    /// Contiguous flagged intervals: (start, end, moon distance at start).
+    pub flag_spans: Vec<(f64, f64, f64)>,
+    /// Wall time of each flagged base step, seconds (P1).
+    #[serde(skip)]
+    pub flagged_cost: Vec<f64>,
     pub wall_s: f64,
 }
 
@@ -107,9 +115,26 @@ pub fn run_proto_r(
         .then(|| jacobi_planet_centred(&tb, 0.0, tr.r, tr.v));
     let mut log = Log::default();
     let mut t_last = 0.0;
+    let mut spans: Vec<(f64, f64, f64)> = Vec::new();
+    let mut costs = Vec::new();
+    let mut open = false;
     for k in 0..n {
         let (ta, tb_) = (k as f64 * dt, (k + 1) as f64 * dt);
+        let before = log.flagged_steps;
+        let (rm, _) = hy.moon_state(ta);
+        let d0 = (tr.r - rm).norm();
+        let c0 = Instant::now();
         hy.step(ta, tb_, dt, &mut tr, &mut log);
+        let flagged = log.flagged_steps > before;
+        if flagged {
+            costs.push(c0.elapsed().as_secs_f64());
+            if open {
+                spans.last_mut().unwrap().1 = tb_;
+            } else {
+                spans.push((ta, tb_, d0));
+            }
+        }
+        open = flagged;
         t_last = tb_;
         if !tr.alive || log.failed {
             break;
@@ -136,13 +161,24 @@ pub fn run_proto_r(
         jacobi_rel: c0.map(|c| ((jacobi_planet_centred(&tb, t_fin, tr.r, tr.v) - c) / c).abs()),
         hit: log.hit.map(|h| (h.t, h.psi, h.v)),
         v_rel_end: [w.x, w.y],
+        r_end: [tr.r.x, tr.r.y],
+        v_end: [tr.v.x, tr.v.y],
+        flag_spans: spans,
+        flagged_cost: costs,
         wall_s: t0.elapsed().as_secs_f64(),
     }
 }
 
 /// Forward over the fixture's duration and back again with −dt, without a
-/// surface: relative position and velocity error of the round trip.
-pub fn round_trip(fx: &Fixture, scheme: Scheme, flag: f64, spp: u64) -> Option<(f64, f64)> {
+/// surface: relative position and velocity error of the round trip, and
+/// how many base steps took a different trigger decision backwards
+/// (mismatches, steps).
+pub fn round_trip_rv(
+    fx: &Fixture,
+    scheme: Scheme,
+    flag: f64,
+    spp: u64,
+) -> Option<(f64, f64, u64, u64)> {
     let sc = scenario_of(&[fx]);
     let (n, dt) = grid(fx.duration, spp);
     let wh = WhTracers::new(&sc.state, &sc.force, dt).ok()?;
@@ -161,11 +197,17 @@ pub fn round_trip(fx: &Fixture, scheme: Scheme, flag: f64, spp: u64) -> Option<(
     };
     let mut tr = start;
     let mut log = Log::default();
+    let mut fwd = Vec::with_capacity(n as usize);
     for k in 0..n {
+        let b = log.flagged_steps;
         hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut tr, &mut log);
+        fwd.push(log.flagged_steps > b);
     }
+    let mut mism = 0u64;
     for k in (0..n).rev() {
+        let b = log.flagged_steps;
         hy.step((k + 1) as f64 * dt, k as f64 * dt, -dt, &mut tr, &mut log);
+        mism += ((log.flagged_steps > b) != fwd[k as usize]) as u64;
     }
     if log.failed {
         return None;
@@ -173,7 +215,14 @@ pub fn round_trip(fx: &Fixture, scheme: Scheme, flag: f64, spp: u64) -> Option<(
     Some((
         (tr.r - start.r).norm() / start.r.norm(),
         (tr.v - start.v).norm() / start.v.norm(),
+        mism,
+        n,
     ))
+}
+
+/// [`round_trip_rv`] without the decision count.
+pub fn round_trip(fx: &Fixture, scheme: Scheme, flag: f64, spp: u64) -> Option<(f64, f64)> {
+    round_trip_rv(fx, scheme, flag, spp).map(|x| (x.0, x.1))
 }
 
 // ------------------------------------------------------------------ pilot
@@ -436,8 +485,9 @@ pub fn run(args: &[String]) -> ExitCode {
     };
     match args.first().map(|s| s.as_str()) {
         Some("pilot") => pilot(out),
+        Some("run") => crate::encounter_options::run(out),
         other => {
-            eprintln!("usage: encounter-proto pilot --out-dir DIR (got {other:?})");
+            eprintln!("usage: encounter-proto pilot|run --out-dir DIR (got {other:?})");
             ExitCode::FAILURE
         }
     }
