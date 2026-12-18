@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 33 records
+### [Experiments](#experiments), 34 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -37,6 +37,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
 - [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
+- [EXP-034](#exp-034) · **planned** · Revised close-encounter reference and qualification
 
 ### [Architecture decisions](#architecture-decisions), 24 records
 
@@ -875,9 +876,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-029](#exp-029) · [ASM-004](#asm-004) · [ASM-007](#asm-007)
 
+**Used by** [EXP-034](#exp-034)
+
 **Evidence** [encounter-protocol.md](../docs/validation/encounter-protocol.md) · [encounter-reference.md](../docs/validation/encounter-reference.md) · [](../research/archive/EXP-033/)
 
 **Git** `56f28dd43f` → `d494a8b6a1` → `fdc31dafd8`
+
+### EXP-034
+
+**Revised close-encounter reference and qualification** · 2026-12-18 · planned · [record](../research/experiments/EXP-034.json)
+
+**Result** Prediction: with moon-relative tracer coordinates, a near-collision exclusion (d_min < 1e-3 r_H), a control-subtracted deflection observable and a shadow-run sensitivity rule, the reference passes R0′–R6′ (bounds one tenth of the Part S bounds) in every family; the collisional fixtures are a subset of EXP-033's three underflowed chaotic tracers; worst non-collisional Jacobi drift falls ≥100× in G and S; fixtures with a pass below 0.2 r_H (and multi-event S fixtures) are sensitive while horseshoes and |b| ≥ 3 grazers are not.
+
+**Why** EXP-033's reference failed for diagnosed reasons: four flaws in the criteria and one real accuracy limit (barycentric digit loss). Each revision answers one diagnosed failure, and the reference bounds are tied to the solver bounds they serve.
+
+**Alternatives** Loosen EXP-033's bounds (not allowed), use extended precision for the whole reference, or regularise (Levi-Civita) the moon term.
+
+**Limits** Revisions were designed after seeing EXP-033's data, so this qualification is not blind to that run. The fixtures and solver thresholds are unchanged.
+
+**Revisit** If R′ fails, or when a solver experiment cites EXP-033/034.
+
+**Design** preregistered. Pending: cosmos-bench encounter --revision 2 --out-dir research/archive/EXP-034 after the producer commit.
+
+**Depends on** [EXP-033](#exp-033)
+
+**Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md)
 
 ## Architecture decisions
 
