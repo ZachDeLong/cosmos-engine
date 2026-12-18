@@ -59,6 +59,8 @@ pub struct OutcomeOut {
     pub jacobi_rel: Option<f64>,
     pub design_err: Option<f64>,
     pub pair_err: Option<f64>,
+    /// Reference integration failure: (time, moon distance).
+    pub failure: Option<(f64, f64)>,
     pub steps: u64,
     pub fevals: u64,
     pub y_end: Vec<f64>,
@@ -82,6 +84,7 @@ impl From<&Outcome> for OutcomeOut {
             jacobi_rel: o.jacobi_rel,
             design_err: o.design_err,
             pair_err: o.pair_err,
+            failure: o.failure,
             steps: o.steps,
             fevals: o.fevals,
             y_end: o.y_end.to_vec(),
@@ -431,11 +434,52 @@ fn ks_pvalue(mut a: Vec<f64>, mut b: Vec<f64>) -> (f64, f64) {
     (d, p.clamp(0.0, 1.0))
 }
 
+/// Every reference integration of the fixture completed.
+fn ref_ok(f: &FixtureOut) -> bool {
+    f.refs.iter().all(|r| r.failure.is_none()) && f.control.failure.is_none()
+}
+
 fn part_r(fixtures: &[FixtureOut]) -> Vec<Criterion> {
     let mut out = Vec::new();
     let fams = ["G", "C", "F", "R", "S", "X"];
     for fam in fams {
-        let fs: Vec<&FixtureOut> = fixtures.iter().filter(|f| f.family == fam).collect();
+        let all: Vec<&FixtureOut> = fixtures.iter().filter(|f| f.family == fam).collect();
+        if all.is_empty() {
+            continue;
+        }
+        let failed: Vec<String> = all
+            .iter()
+            .filter(|f| !ref_ok(f))
+            .map(|f| {
+                let (m, (t, d)) = f
+                    .refs
+                    .iter()
+                    .chain(std::iter::once(&f.control))
+                    .find_map(|r| r.failure.map(|x| (r.method.clone(), x)))
+                    .unwrap();
+                format!(
+                    "{} ({m}: step underflow at t = {t:.1}, moon distance {:.1e} r_H)",
+                    f.id,
+                    d / hill()
+                )
+            })
+            .collect();
+        out.push(Criterion {
+            id: "R0 reference completion".into(),
+            family: fam.into(),
+            pass: failed.is_empty(),
+            detail: if failed.is_empty() {
+                format!("all {} fixtures integrated by every method", all.len())
+            } else {
+                format!(
+                    "{} of {} excluded: {}",
+                    failed.len(),
+                    all.len(),
+                    failed.join("; ")
+                )
+            },
+        });
+        let fs: Vec<&FixtureOut> = all.into_iter().filter(|f| ref_ok(f)).collect();
         if fs.is_empty() {
             continue;
         }
@@ -897,6 +941,7 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
 
+    let qualified: Vec<FixtureOut> = results.iter().filter(|f| ref_ok(f)).cloned().collect();
     let b = Baseline {
         schema: "cosmos-bench/exp-033/v1".into(),
         metadata: metadata::collect(),
@@ -905,13 +950,14 @@ pub fn run(args: &[String]) -> ExitCode {
         hill_radius: rh,
         dt16: inner_period() / 16.0,
         part_r: part_r(&results),
-        predictions: predictions(&results),
-        part_s_on_baselines: part_s_baselines(&results),
+        predictions: predictions(&qualified),
+        part_s_on_baselines: part_s_baselines(&qualified),
         fixtures: results,
         deviations: vec![
             "R6's 'no O1 events' clause is ill-posed: a massless moon still has geometric distance minima. It is evaluated as no deflection (|Δa|, |Δe| ≤ 1e-12); the minima are reported.".into(),
             "The GPU baseline (Part B) covers G, C, F, S and X; R (2,000 periods) is CPU WH only.".into(),
             "Part B WH runs use one tracer per fixture; GPU runs group S (4,096) and X (256), whose fixtures share the planet–moon state and duration. Only the S reference subsample is scored.".into(),
+            "The protocol did not anticipate reference integration failure: with point masses and no moon radius, a tracer can pass close enough to the moon that the adaptive step underflows (1e-14). Such fixtures are recorded under R0 with the time and moon distance and excluded from R1–R6, Part B and Part S (the protocol's rule for a fixture whose reference is not qualified).".into(),
         ],
     };
     std::fs::create_dir_all(&out).expect("mkdir");
@@ -1006,7 +1052,9 @@ fn results_md(b: &Baseline) -> String {
             let fs: Vec<&FixtureOut> = b
                 .fixtures
                 .iter()
-                .filter(|f| f.family == fam && !f.chaotic && class_of(f.refs[2].d_min) == cl)
+                .filter(|f| {
+                    f.family == fam && !f.chaotic && ref_ok(f) && class_of(f.refs[2].d_min) == cl
+                })
                 .collect();
             if fs.is_empty() {
                 continue;

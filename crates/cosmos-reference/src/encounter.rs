@@ -146,6 +146,9 @@ pub struct Integrator {
     pub steps: u64,
     pub rejects: u64,
     pub fevals: u64,
+    /// Set when the step size underflowed: (time, moon distance). The
+    /// integration stops there; the state returned is the last accepted one.
+    pub failed: Option<(f64, f64)>,
     fsal: Option<(Y, Y)>,
 }
 
@@ -158,6 +161,7 @@ impl Integrator {
             steps: 0,
             rejects: 0,
             fevals: 0,
+            failed: None,
             fsal: None,
         }
     }
@@ -323,7 +327,10 @@ impl Integrator {
                 Err(hr) => {
                     self.rejects += 1;
                     h = hr;
-                    assert!(h.abs() > 1e-14, "step size underflow at t = {t}");
+                    if h.abs() <= 1e-14 {
+                        self.failed = Some((t, moon_distance(&y)));
+                        break;
+                    }
                 }
             }
         }
@@ -644,6 +651,8 @@ pub struct Outcome {
     pub jacobi_rel: Option<f64>,
     /// Max relative error of the tracer state at the design time (C, F).
     pub design_err: Option<f64>,
+    /// Integration failure (step-size underflow): (time, moon distance).
+    pub failure: Option<(f64, f64)>,
     /// Moon–planet separation error against the circular orbit (max over
     /// the window, circular pair only).
     pub pair_err: Option<f64>,
@@ -708,7 +717,11 @@ pub fn run_reference(fx: &Fixture, method: Method, radius: f64) -> Outcome {
         let dv = (y[10] - yd[10]).hypot(y[11] - yd[11]) / yd[10].hypot(yd[11]);
         design_err = Some(dr.max(dv));
     }
-    let y_end = integ.integrate(t, &y, fx.duration, &mut obs);
+    let y_end = if integ.failed.is_none() {
+        integ.integrate(t, &y, fx.duration, &mut obs)
+    } else {
+        y
+    };
     for (ta, ya, tb) in pending {
         let (tm, ym) = refine_min(sys, method, ta, &ya, tb);
         let d = moon_distance(&ym);
@@ -732,6 +745,7 @@ pub fn run_reference(fx: &Fixture, method: Method, radius: f64) -> Outcome {
         deflection: defl,
         jacobi_rel: c0.map(|c| ((jacobi(&sys, om, &y_end) - c) / c).abs()),
         design_err,
+        failure: integ.failed,
         pair_err: circular.then_some(pair_err),
         steps: integ.steps,
         fevals: integ.fevals,
