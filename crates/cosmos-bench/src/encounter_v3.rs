@@ -581,10 +581,12 @@ fn part_r(fixtures: &[Fx], exp034: &BTreeMap<String, serde_json::Value>) -> Vec<
             let errs: Vec<(f64, Option<f64>)> = ok
                 .iter()
                 .map(|f| {
-                    f.design_check.unwrap_or((
-                        f.refs[BS14].design_err.unwrap(),
-                        f.refs[BS14].design_err_rel,
-                    ))
+                    f.design_check.unwrap_or_else(|| {
+                        (
+                            f.refs[BS14].design_err.unwrap_or(f64::INFINITY),
+                            f.refs[BS14].design_err_rel,
+                        )
+                    })
                 })
                 .collect();
             let m = errs.iter().map(|e| e.0).fold(0.0, f64::max);
@@ -1164,6 +1166,7 @@ pub fn run(out: PathBuf, gpu: bool) -> ExitCode {
             "Part B covers only the changed families (C, F, H, HS); G, R, S and X baselines stand from EXP-034. The GPU baseline adds H and HS.".into(),
             "GPU θ″ uses two further GPU runs ending exactly at t_c ± τ.".into(),
             "KS p-values use the asymptotic Kolmogorov series, taken as 1 where it has not converged (λ < 0.3); EXP-034's runner summed the series unconditionally.".into(),
+            "The first run of the committed producer (590c8d0) crashed in R5″ scoring before writing any output (an eagerly evaluated unwrap for absorbed H fixtures). Fixed in the next commit; nothing else changed.".into(),
         ],
     };
     std::fs::create_dir_all(&out).expect("mkdir");
