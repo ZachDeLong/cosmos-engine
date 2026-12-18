@@ -32,6 +32,9 @@ pub enum Method {
     Leapfrog,
     WisdomHolman,
     Rk4,
+    /// Produced outside this crate (GPU kernels); scored by the same
+    /// [`Setup::accuracy`]. [`run`] cannot execute it.
+    External(&'static str),
 }
 
 impl Method {
@@ -40,6 +43,7 @@ impl Method {
             Method::Leapfrog => "leapfrog",
             Method::WisdomHolman => "wisdom-holman",
             Method::Rk4 => "rk4",
+            Method::External(name) => name,
         }
     }
 }
@@ -171,6 +175,7 @@ pub fn run(
 
     let mut h = StableHasher::default();
     let kepler = match method {
+        Method::External(name) => panic!("{name} runs outside cosmos-reference"),
         Method::Leapfrog | Method::Rk4 => {
             let mut s = sc.state.clone();
             let mut lf = Leapfrog::new();
@@ -249,6 +254,51 @@ pub fn run(
     }
 }
 
+impl Run {
+    /// The same run restricted to the tracers at `idx` (encounters filtered
+    /// to those tracers by ID).
+    pub fn subset(&self, idx: &[usize], ids: &[u32]) -> Run {
+        let keep: std::collections::HashSet<u32> = idx.iter().map(|&i| ids[i]).collect();
+        Run {
+            method: self.method,
+            with_moon: self.with_moon,
+            n_steps: self.n_steps,
+            dt: self.dt,
+            pos: self
+                .pos
+                .iter()
+                .map(|p| idx.iter().map(|&i| p[i]).collect())
+                .collect(),
+            vel: self
+                .vel
+                .iter()
+                .map(|v| idx.iter().map(|&i| v[i]).collect())
+                .collect(),
+            encounters: self
+                .encounters
+                .iter()
+                .filter(|e| keep.contains(&e.tracer_id))
+                .copied()
+                .collect(),
+            kepler: self.kepler,
+            final_hash: self.final_hash,
+        }
+    }
+}
+
+impl Reference {
+    /// Use two runs of any method (e.g. CPU f64 WH) as the comparison target.
+    pub fn from_runs(moon: Run, control: Run) -> Self {
+        Reference {
+            moon,
+            control,
+            self_rel_diff: 0.0,
+            moon_effect_rms_final: f64::NAN,
+            control_p99_vs_kepler: f64::NAN,
+        }
+    }
+}
+
 fn percentile(mut v: Vec<f64>, q: f64) -> f64 {
     // NaN sorts last under total_cmp, so failures surface as the maximum.
     v.sort_by(f64::total_cmp);
@@ -316,6 +366,12 @@ impl Setup {
     pub fn new(cfg: Config) -> Self {
         let moon = scenario::ring_fixture(cfg.n_tracers, cfg.seed, true);
         let control = scenario::ring_fixture(cfg.n_tracers, cfg.seed, false);
+        Self::from_scenarios(cfg, moon, control)
+    }
+
+    /// Same tracers (by slot) in a moon scenario and its no-moon control.
+    pub fn from_scenarios(cfg: Config, moon: Scenario, control: Scenario) -> Self {
+        assert_eq!(moon.state.tracers.len(), control.state.tracers.len());
         let p0 = control.state.massive.pos[0];
         let r0: Vec<f64> = control
             .state
@@ -349,6 +405,22 @@ impl Setup {
             total_time,
             output_times,
         }
+    }
+
+    /// A setup over the tracers at `idx` only. Tracers are massless, so
+    /// their trajectories are exactly those they have in the full run.
+    pub fn subset(&self, idx: &[usize]) -> Self {
+        let pick = |sc: &Scenario| {
+            let mut s = sc.clone();
+            let t = &sc.state.tracers;
+            s.state.tracers.id = idx.iter().map(|&i| t.id[i]).collect();
+            s.state.tracers.pos = idx.iter().map(|&i| t.pos[i]).collect();
+            s.state.tracers.vel = idx.iter().map(|&i| t.vel[i]).collect();
+            s
+        };
+        let mut cfg = self.cfg.clone();
+        cfg.n_tracers = idx.len();
+        Self::from_scenarios(cfg, pick(&self.moon), pick(&self.control))
     }
 
     pub fn steps(&self, spp: u64) -> u64 {

@@ -4,11 +4,13 @@
 //! * [`kernels`] — Rust-authored compute (CubeCL): a known position pattern
 //!   and tiled all-pairs gravity in f32.
 //! * [`render`] — Rust-GPU point shaders drawing from the compute allocation.
+//! * [`wh`] — Wisdom–Holman ring tracers in f32, Cartesian and polar-residual.
 //!
 //! The CPU f64 reference in `cosmos-reference` stays the ground truth.
 
 pub mod context;
 pub mod kernels;
 pub mod render;
+pub mod wh;
 
 pub use context::{Client, GpuContext, GpuInitError};

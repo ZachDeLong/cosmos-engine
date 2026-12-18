@@ -10,7 +10,7 @@ Working name. A Rust planetary physics engine aimed at the most measurable physi
 |---|---|
 | `cosmos-core` | Typed state (massive bodies and massless tracers are separate types), units (G = 1), explicit softening, seeded scenarios, stable state hash |
 | `cosmos-reference` | CPU `f64` ground truth: direct forces in two independent summation orders, kick–drift–kick leapfrog, RK4 cross-check, analytic Kepler orbits and Kepler drift, a Wisdom–Holman tracer integrator, diagnostics, and shared experiment routines including the integrator comparison |
-| `cosmos-gpu` | One wgpu device owned by us and shared with CubeCL. Rust-authored compute kernels (a position pattern and tiled all-pairs gravity in `f32`). A point renderer that draws straight from the compute allocation |
+| `cosmos-gpu` | One wgpu device owned by us and shared with CubeCL. Rust-authored compute kernels: a position pattern, tiled all-pairs gravity in `f32`, and Wisdom–Holman ring tracers in `f32` (Cartesian, and a planar polar-residual form). A point renderer that draws straight from the compute allocation |
 | `cosmos-bench` | Release benchmark that writes machine-readable baselines (`run`, `check`, `gpu`) |
 | `shaders/cosmos-draw` | Rust-GPU draw shaders. Not a workspace member; built to the committed `crates/cosmos-gpu/shaders/cosmos_draw.spv` |
 
@@ -28,9 +28,12 @@ cargo run --release -p cosmos-bench -- run --out baselines/phase0a.json
 cargo run --release -p cosmos-bench -- check baselines/phase0a.json
 cargo run --release -p cosmos-bench -- gpu --out baselines/phase0b.json
 cargo run --release -p cosmos-bench -- integrators --out baselines/phase1-integrators.json
+cargo run --release -p cosmos-bench -- gpu-wh --out baselines/phase1-gpu-wh.json
 ```
 
 `integrators` runs the ten-moon-period comparison on the ring fixture. It takes about a minute and runs the CPU only. Leapfrog and Wisdom–Holman are measured against RK4 with identical initial conditions and output times. It reports position, velocity and moon-effect errors, a no-moon control, close-encounter flags, and runtime at matched accuracy.
+
+`gpu-wh` validates both GPU Wisdom–Holman variants on the original 1024 tracers (two seeds, 8–64 steps per inner orbit). It measures them against RK4 (the physics gates) and against CPU f64 WH (representation error) separately. It then scales the variants that pass to 10k, 100k and 1M tracers, checking accuracy on a 1024-tracer sample and separating upload, device and wall time.
 
 `run` measures accuracy and single-threaded CPU throughput. It prints a Markdown summary and writes JSON with hardware, toolchain and commit metadata. It exits non-zero if a gate fails, and failures are still written. `check` recomputes only the accuracy results. Hashes and integers must match exactly; floats must match within 1e-9 relative. That check is the Phase 0A advance criterion: another checkout reproduces the convergence table and the seeded snapshot.
 
