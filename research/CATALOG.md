@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 37 records
+### [Experiments](#experiments), 38 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -40,6 +40,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 - [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
 - [EXP-036](#exp-036) · **mixed** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
+- [EXP-037](#exp-037) · **planned** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
 - [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 
 ### [Architecture decisions](#architecture-decisions), 26 records
@@ -954,9 +955,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-034](#exp-034) · [ADR-026](#adr-026)
 
+**Used by** [EXP-037](#exp-037)
+
 **Evidence** [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md) · [encounter-reference-v3.md](../docs/validation/encounter-reference-v3.md) · [](../research/archive/EXP-036/)
 
 **Git** `c9408f8254` → `590c8d0b9d` → `4d7fe6ba80` → `e65d2d55ef`
+
+### EXP-037
+
+**Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost** · 2026-12-18 · planned · [record](../research/experiments/EXP-037.json)
+
+**Result** Pre-registered comparison of option D (reversible switching with step rejection, adaptive BS fallback) and option E (moon-centric universal Kepler drift with tidal kicks, 16 substeps), both CPU f64 prototypes around the production WH bulk with a time-symmetric 5 r_H trigger and an absorbing moon surface. Scored end to end against EXP-036's qualified reference (amended Part S), encounter-isolated against a tight-tolerance D on the same bulk, for round-trip reversibility, and for CPU cost, GPU synchronization overhead, simultaneous-encounter scaling and worst-case per-step latency beside a 1,000,000-tracer ring. The decision rule names when C is warranted. Settings came from an exploratory pilot on disjoint fixtures.
+
+**Why** Zach's review answers (moon radius accepted, CPU f64 fallback acceptable for the first prototype, reversibility prioritized, D and E first) fix the order. The pilot showed that S2's absolute floors and S11's timing bound are limited by the 16-step bulk for any option that keeps the default bulk kernel, so encounter handling is also scored against D_ref on the same bulk.
+
+**Alternatives** Score only end to end (would fail both candidates for bulk reasons); refine the bulk (breaks S7); prototype C first; GPU prototypes first.
+
+**Limits** CPU f64 prototypes only: E's GPU-resident cost is not measured. In the sync harness, flagged records are moved but not re-encoded. Settings were tuned on pilot fixtures, not on the scored families.
+
+**Revisit** After a GPU-resident prototype of the recommended option, or if C is warranted under the decision rule.
+
+**Design** preregistered. cargo run --release -p cosmos-bench -- encounter-proto run --out-dir <fresh dir>, from the committed producer; the exploratory pilot is encounter-proto pilot.
+
+**Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
+
+**Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [](../research/archive/EXP-037/pilot/)
 
 ### EXP-038
 
@@ -1454,7 +1477,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-015](#adr-015) · [EXP-034](#exp-034) · [ASM-012](#asm-012)
 
-**Used by** [ADR-026](#adr-026)
+**Used by** [ADR-026](#adr-026) · [EXP-037](#exp-037)
 
 **Git** `5bb2e64837`
 
@@ -1474,7 +1497,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-025](#adr-025) · [ASM-012](#asm-012) · [EXP-034](#exp-034)
 
-**Used by** [EXP-036](#exp-036)
+**Used by** [EXP-036](#exp-036) · [EXP-037](#exp-037)
 
 **Evidence** [encounter-architectures.md](../docs/encounter-architectures.md) · [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
 
