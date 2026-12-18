@@ -79,6 +79,7 @@ fn main() -> ExitCode {
             };
             gpu::run(out)
         }
+        Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
         Some("lanes") => {
             let out = match args.get(1).map(String::as_str) {
                 Some("--out") => PathBuf::from(args.get(2).expect("--out needs a path")),

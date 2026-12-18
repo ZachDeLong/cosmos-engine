@@ -1255,3 +1255,232 @@ fn results_md(b: &LanesBaseline) -> String {
     }
     o
 }
+
+// ------------------------------------------------------------ exploratory E1
+//
+// Post-hoc (not pre-registered): A6 compares band means of 96 coherently
+// librating tracers, which is phase-sensitive. E1 asks the distribution-level
+// question directly: on identical tracers, do GPU f32 and CPU f64 WH produce
+// the same lane profiles and eccentricity distributions?
+
+const E1_N: usize = 200_000;
+const E1_THREADS: usize = 16;
+
+#[derive(Serialize)]
+pub struct E1Snapshot {
+    pub t_periods: f64,
+    pub counts_f32: Vec<u64>,
+    pub counts_f64: Vec<u64>,
+    pub mean_e_f32: Vec<f64>,
+    pub mean_e_f64: Vec<f64>,
+    pub chi2_dof: f64,
+    pub lanes_f32: Vec<LaneOut>,
+    pub lanes_f64: Vec<LaneOut>,
+    pub mean_e_rel_rms: f64,
+}
+
+fn e_by_r0(states: &[(Vec3, Vec3)], r0: &[f64]) -> Vec<f64> {
+    let mut s = vec![0.0; BINS];
+    let mut c = vec![0u64; BINS];
+    for (i, (r, v)) in states.iter().enumerate() {
+        if let Some(b) = bin_of(r0[i]) {
+            s[b] += elements(RING_PLANET_MASS, *r, *v).1;
+            c[b] += 1;
+        }
+    }
+    s.iter()
+        .zip(&c)
+        .map(|(a, n)| if *n > 0 { a / *n as f64 } else { f64::NAN })
+        .collect()
+}
+
+pub fn explore_f64(out: PathBuf) -> ExitCode {
+    let started = Instant::now();
+    let ctx = match GpuContext::new() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("no GPU: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let sc = scenario::ring_fixture(E1_N, SEEDS[0], true);
+    let dt = sc.period / 16.0;
+    let r0 = planet_centred_r0(&sc);
+    let p0 = sc.state.massive.pos[0];
+    // Moon-off reference: circular Kepler orbits keep their radius (G0 showed
+    // |z| ≤ 0.04), so the initial radial counts serve as the control.
+    let control = radial_counts(sc.state.tracers.pos.iter().map(|x| *x - p0));
+
+    // CPU f64 WH in parallel chunks (tracers are independent).
+    eprintln!("E1: CPU f64 WH on {E1_N} tracers, {E1_THREADS} threads…");
+    let chunks: Vec<Vec<usize>> = (0..E1_THREADS)
+        .map(|t| (t * E1_N / E1_THREADS..(t + 1) * E1_N / E1_THREADS).collect())
+        .collect();
+    let cpu: Vec<Vec<Vec<(Vec3, Vec3)>>> = std::thread::scope(|s| {
+        let hs: Vec<_> = chunks
+            .iter()
+            .map(|c| {
+                let sub = subset_scenario(&sc, c);
+                s.spawn(move || {
+                    let mut wh = WhTracers::new(&sub.state, &sub.force, dt).expect("wh");
+                    let mut snaps = Vec::new();
+                    for &tp in &SNAPS {
+                        let target = snap_step(tp, dt);
+                        while wh.step < target {
+                            wh.step();
+                        }
+                        snaps.push(wh.r.iter().zip(&wh.v).map(|(r, v)| (*r, *v)).collect());
+                    }
+                    snaps
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().expect("thread")).collect()
+    });
+    eprintln!(
+        "E1: CPU done ({:.0} s); GPU f32…",
+        started.elapsed().as_secs_f64()
+    );
+    let mut sim = RingSim::new(&ctx, &sc, dt, 0.0).expect("sim");
+    let mut snaps = Vec::new();
+    for (k, &tp) in SNAPS.iter().enumerate() {
+        let target = snap_step(tp, dt);
+        while sim.step < target {
+            sim.advance(&ctx.client, (target - sim.step).min(CHUNK));
+        }
+        let (pos, vel) = sim.read_outputs(&ctx.client);
+        let to3 = |p: &[f32; 4]| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
+        let g: Vec<(Vec3, Vec3)> = pos
+            .iter()
+            .zip(&vel)
+            .map(|(p, v)| (to3(p), to3(v)))
+            .collect();
+        let c: Vec<(Vec3, Vec3)> = cpu.iter().flat_map(|ch| ch[k].iter().copied()).collect();
+        let cf32 = radial_counts(g.iter().map(|x| x.0));
+        let cf64 = radial_counts(c.iter().map(|x| x.0));
+        let q = RING_MOON_MASS / RING_PLANET_MASS;
+        let (d32, z32) = deficit(&cf32, &control);
+        let (d64, z64) = deficit(&cf64, &control);
+        let ef32 = e_by_r0(&g, &r0);
+        let ef64 = e_by_r0(&c, &r0);
+        let (mut num, mut den) = (0.0, 0.0);
+        for i in 0..BINS {
+            if ef64[i].is_finite() && ef32[i].is_finite() {
+                num += (ef32[i] - ef64[i]).powi(2);
+                den += ef64[i].powi(2);
+            }
+        }
+        // Counts of the two runs share initial conditions, so a Poisson χ²
+        // between them is conservative (it overstates independent noise).
+        let chi = chi2_dof(&cf32, &control, &cf64, &control);
+        snaps.push(E1Snapshot {
+            t_periods: tp,
+            mean_e_rel_rms: (num / den).sqrt(),
+            chi2_dof: chi,
+            lanes_f32: outs(&find_lanes(&d32, &z32, 1.0, q)),
+            lanes_f64: outs(&find_lanes(&d64, &z64, 1.0, q)),
+            counts_f32: cf32,
+            counts_f64: cf64,
+            mean_e_f32: ef32,
+            mean_e_f64: ef64,
+        });
+        eprintln!("E1: t = {tp}");
+    }
+    let mut o = String::new();
+    let _ = writeln!(
+        o,
+        "# E1 (post-hoc): distribution convergence, GPU f32 vs CPU f64 WH\n\nNot pre-registered. {E1_N} identical tracers (seed {}), 16 steps per inner orbit. The moon-off control is the initial radial distribution. Generated by `cargo run --release -p cosmos-bench -- lanes-f64` ({:.0} s).\n\n| t (periods) | χ²/dof of deficit profiles | Mean-e profile relative RMS difference | Lanes f32 (r · res · z · depth) | Lanes f64 |\n|---:|---:|---:|---|---|",
+        SEEDS[0],
+        started.elapsed().as_secs_f64()
+    );
+    let fmt = |v: &[LaneOut]| {
+        v.iter()
+            .map(|l| {
+                format!(
+                    "{:.4} · {} · {:.1} · {:.1}%",
+                    l.r,
+                    l.nearest,
+                    l.z_min,
+                    l.depth * 100.0
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    for s in &snaps {
+        let _ = writeln!(
+            o,
+            "| {} | {:.3} | {:.2}% | {} | {} |",
+            s.t_periods,
+            s.chi2_dof,
+            s.mean_e_rel_rms * 100.0,
+            fmt(&s.lanes_f32),
+            fmt(&s.lanes_f64)
+        );
+    }
+    let dir = Path::new("docs/validation/ring-lanes");
+    std::fs::create_dir_all(dir).expect("mkdir");
+    let last = snaps.iter().find(|s| s.t_periods == SNAPS[MAIN]).unwrap();
+    let mut p = Plot::new(
+        "E1: deficit at 8,000 periods, identical tracers, GPU f32 vs CPU f64 WH",
+        "r",
+        "D(r)  (%)",
+    );
+    let prof = |c: &[u64]| -> Vec<(f64, f64)> {
+        let (d, _) = deficit(c, &control);
+        (0..BINS).map(|i| (bin_center(i), d[i] * 100.0)).collect()
+    };
+    p.series
+        .push(Series::new("GPU f32 polar WH", prof(&last.counts_f32), PALETTE[0]).thin());
+    p.series.push(
+        Series::new("CPU f64 WH", prof(&last.counts_f64), PALETTE[1])
+            .thin()
+            .dashed(),
+    );
+    p.vlines = resonances()
+        .iter()
+        .map(|r| {
+            (
+                resonance_radius(r, 1.0, RING_MOON_MASS / RING_PLANET_MASS),
+                r.name.to_string(),
+            )
+        })
+        .collect();
+    p.save(&dir.join("fig10-e1-f32-vs-f64.svg"));
+    let mut p = Plot::new(
+        "E1: mean eccentricity by initial radius at 8,000 periods",
+        "r₀",
+        "mean e",
+    );
+    p.series.push(
+        Series::new(
+            "GPU f32",
+            (0..BINS)
+                .map(|i| (bin_center(i), last.mean_e_f32[i]))
+                .collect(),
+            PALETTE[0],
+        )
+        .thin(),
+    );
+    p.series.push(
+        Series::new(
+            "CPU f64",
+            (0..BINS)
+                .map(|i| (bin_center(i), last.mean_e_f64[i]))
+                .collect(),
+            PALETTE[1],
+        )
+        .thin()
+        .dashed(),
+    );
+    p.log_y = true;
+    p.save(&dir.join("fig11-e1-eccentricity.svg"));
+    let _ = writeln!(
+        o,
+        "\n![E1 deficit](fig10-e1-f32-vs-f64.svg)\n\n![E1 eccentricity](fig11-e1-eccentricity.svg)"
+    );
+    std::fs::write(dir.join("e1-results.md"), &o).expect("write");
+    std::fs::write(&out, serde_json::to_string(&snaps).expect("json") + "\n").expect("write");
+    print!("{o}");
+    ExitCode::SUCCESS
+}
