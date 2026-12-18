@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 39 records
+### [Experiments](#experiments), 40 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -43,6 +43,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-037](#exp-037) · **mixed** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
 - [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
+- [EXP-040](#exp-040) · **planned** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 
 ### [Architecture decisions](#architecture-decisions), 28 records
 
@@ -982,7 +983,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
 
-**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039)
+**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039) · [EXP-040](#exp-040)
 
 **Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
@@ -1026,11 +1027,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-037](#exp-037) · [ADR-027](#adr-027)
 
-**Used by** [ADR-028](#adr-028)
+**Used by** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
 **Evidence** [encounter-option-c-protocol.md](../docs/validation/encounter-option-c-protocol.md) · [encounter-option-c.md](../docs/validation/encounter-option-c.md) · [](../research/archive/EXP-039/)
 
 **Git** `84ae8b71d2` → `507d6fd9ac`
+
+### EXP-040
+
+**Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget** · 2026-12-18 · planned · [record](../research/experiments/EXP-040.json)
+
+**Result** Pre-registered test of ADR-028 option 2. D's BS fallback is replaced by 4-stage Gauss–Legendre collocation with a time-symmetric subdivision choice (DG), plus symmetric-rejection (DG-R1), conservative-band (DG-R2) and fixed-subdivision (DG-F) variants. All are scored with EXP-037's fixtures, layers, gates and thresholds. Also: fallback-only and matched-decision reversibility; S 3888 reproduction and seam statistics over 4,096 round trips; observation-mode evaluation of Codex's Verus-verified cubic skip certificate and a physical-bridge variant against accurate per-step truth and synthetic near-grazes; accuracy lost by WH16, corrected WH16 (EXP-038 C5) and WH1024 before the trigger; and controlled-load CPU, synchronization and full viewer frame budgets with several physics steps per frame.
+
+**Why** EXP-037 found D's accuracy reference-level, but its reversibility broken by its BS fallback (1.6e-8) and by one seam mismatch (2.6e-5). A symmetric collocation fallback addresses the first; the switching rules and diagnostics address the second.
+
+**Alternatives** Sundman-time Gauss–Legendre; a smooth changeover with a symmetric inner integrator (C-GL); accepting D's rare breaks (ADR-028 option 1); repairing E (option 3).
+
+**Limits** CPU f64 prototypes. The certificate's proof covers only the exact cubic on integer data, and the physical bridge is unverified. Settings came from the disjoint pilot.
+
+**Revisit** After the confirmatory run.
+
+**Design** preregistered. cargo run --release -p cosmos-bench -- encounter-proto run-sym --out-dir <fresh dir>; cargo run --release -p cosmos-viewer -- --encounter-bench --out <file>; both from the committed producer.
+
+**Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
+
+**Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [](../research/archive/EXP-040/pilot/) · [](../research/archive/EXP-040/diagnostic/)
 
 ## Architecture decisions
 
@@ -1571,6 +1592,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** When review chooses among the three options, or a symmetric-fallback D or repaired E passes EXP-037's gates under a new ID.
 
 **Depends on** [ADR-027](#adr-027) · [EXP-037](#exp-037) · [EXP-039](#exp-039)
+
+**Used by** [EXP-040](#exp-040)
 
 **Evidence** [encounter-option-c.md](../docs/validation/encounter-option-c.md) · [encounter-options.md](../docs/validation/encounter-options.md)
 
