@@ -1,0 +1,57 @@
+# config Config { label: "T-edit-nu", seed: 202, probe_seed: 303, r_lo: 0.55, r_hi: 0.85, mu0: 1e-5, edits: [(100.37, 3e-5)], t_end: 300.0, nr: 1025, na: 64, n_audit: 16384, n_probe: 1024, nu_star: 1000000000.0, i2_star: 1000000000.0, c2: 0.001, c1: 0.005, tol: 0.00025, wphi: 1.0, trig: 0.2, safety: 2.0, steps: 128, node_steps: 128, node_order4: true, order4: true, threads: 8, sigma_e: 0.0, dens: false, strides: [], online: true, fixed_band: None, demote_test: false, rem_elem: true, ups: 8, pin: 1, prof: false, est_raw: true, decide_probe: true, ppc: 4, model: 2, tda: 0.0001 }
+label	t	subset	n	pos_p50	pos_p99	pos_max	rms_over_signal	vel_p99	vel_max	vrms_over_signal	da_p99	da_max	de_p99	de_max	dth_p99	dth_max	n_over_tol
+# T-edit-nu: PO table mu=1e-5: 4001 radii x (512 phases x 4 + 128 phases x 8) values, 36 failed, 98.4 MB f64, built in 1.49 s on 8 threads (2.98 ms per radius, thread time)
+# T-edit-nu: PO table mu=3e-5: 4001 radii x (512 phases x 4 + 128 phases x 8) values, 86 failed, 98.4 MB f64, built in 1.55 s on 8 threads (3.09 ms per radius, thread time)
+# T-edit-nu: nodes 66624 (1025x64 + pad), probes 4096, audit 16384, a-priori direct cells 0.106
+# T-edit-nu: t=5: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9998 | actual/estimate p50 0.00 p99 0.22 max 2.94 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=10: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9998 | actual/estimate p50 0.00 p99 0.21 max 2.88 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=15.37: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9998 | actual/estimate p50 0.00 p99 0.21 max 2.88 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=25: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.21 max 2.84 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=40.61: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.21 max 2.77 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=60: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.20 max 2.72 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: t=100: direct0 0.1136 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.20 max 2.77 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# T-edit-nu: edit at 100.37 to mu=3e-5: promoted 2093, direct cells 0.203
+# T-edit-nu: t=150.37: direct0 0.1136 promoted 0.1036 | bulk coverage 1.0000 | actual/estimate p50 0.07 p99 0.63 max 1.03 | est flags 1, probe violations 45, safety 2.00 | promoted now: probes 172, audit 831 | direct cells 0.245
+# T-edit-nu: t=250: direct0 0.1136 promoted 0.1543 | bulk coverage 1.0000 | actual/estimate p50 0.07 p99 0.64 max 1.03 | est flags 1, probe violations 73, safety 2.00 | promoted now: probes 280, audit 1231 | direct cells 0.313
+# T-edit-nu: t=300: direct0 0.1136 promoted 0.2294 | bulk coverage 1.0000 | actual/estimate p50 0.07 p99 0.66 max 1.03 | est flags 0, probe violations 21, safety 2.00 | promoted now: probes 80, audit 323 | direct cells 0.333
+# T-edit-nu: wall 102.2s | integration 95.2s (75.9 ns per tracer sub-step, 8 threads) | reconstruction 2.54 us per tracer (CPU f64, thread-seconds)
+T-edit-nu	5	all	16384	3.585e-11	1.488e-8	3.095e-7	3.518e-6	1.448e-8	3.026e-7	3.364e-6	6.721e-10	8.561e-9	1.870e-9	1.096e-8	1.480e-8	3.098e-7	0
+T-edit-nu	5	bulk	14523	5.441e-11	1.755e-8	3.095e-7	3.941e-6	1.735e-8	3.026e-7	3.744e-6	7.484e-10	8.561e-9	2.024e-9	1.096e-8	1.754e-8	3.098e-7	0
+T-edit-nu	5	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	5	model_only_bulk	14523	8.261e-9	1.324e-6	5.216e-6	1.309e-4	1.343e-6	5.556e-6	1.349e-4	2.776e-8	1.013e-7	2.213e-7	4.257e-7	1.318e-6	5.200e-6	0
+T-edit-nu	10	all	16384	6.777e-11	2.856e-8	5.782e-7	3.581e-6	2.842e-8	5.779e-7	3.399e-6	5.686e-10	5.152e-9	1.879e-9	6.255e-9	2.854e-8	5.788e-7	0
+T-edit-nu	10	bulk	14523	1.058e-10	3.457e-8	5.782e-7	4.079e-6	3.561e-8	5.779e-7	3.816e-6	6.307e-10	5.152e-9	2.022e-9	6.255e-9	3.460e-8	5.788e-7	0
+T-edit-nu	10	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	10	model_only_bulk	14523	1.629e-8	2.878e-6	1.038e-5	1.471e-4	2.886e-6	1.013e-5	1.439e-4	2.591e-8	8.823e-8	2.456e-7	4.856e-7	2.871e-6	1.037e-5	0
+T-edit-nu	15.37	all	16384	1.021e-10	4.403e-8	8.983e-7	3.619e-6	4.399e-8	8.938e-7	3.419e-6	6.337e-10	6.523e-9	1.946e-9	1.016e-8	4.402e-8	8.990e-7	0
+T-edit-nu	15.37	bulk	14523	1.574e-10	5.349e-8	8.983e-7	4.090e-6	5.412e-8	8.938e-7	3.816e-6	7.225e-10	6.523e-9	2.038e-9	1.016e-8	5.352e-8	8.990e-7	0
+T-edit-nu	15.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	15.37	model_only_bulk	14523	2.431e-8	4.293e-6	1.516e-5	1.478e-4	4.300e-6	1.509e-5	1.430e-4	2.299e-8	1.079e-7	2.183e-7	4.570e-7	4.294e-6	1.517e-5	0
+T-edit-nu	25	all	16384	1.647e-10	6.956e-8	1.452e-6	3.647e-6	7.017e-8	1.449e-6	3.433e-6	7.957e-10	7.862e-9	1.681e-9	8.966e-9	6.956e-8	1.452e-6	0
+T-edit-nu	25	bulk	14523	2.542e-10	8.958e-8	1.452e-6	4.126e-6	8.924e-8	1.449e-6	3.832e-6	9.097e-10	7.862e-9	1.792e-9	8.966e-9	8.961e-8	1.452e-6	0
+T-edit-nu	25	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	25	model_only_bulk	14523	4.021e-8	7.040e-6	2.359e-5	1.479e-4	7.038e-6	2.387e-5	1.439e-4	2.487e-8	9.117e-8	2.147e-7	4.296e-7	7.039e-6	2.358e-5	0
+T-edit-nu	40.61	all	16384	2.673e-10	1.138e-7	2.364e-6	3.615e-6	1.139e-7	2.355e-6	3.402e-6	1.077e-9	1.203e-8	2.599e-9	1.220e-8	1.138e-7	2.368e-6	0
+T-edit-nu	40.61	bulk	14523	4.087e-10	1.375e-7	2.364e-6	4.124e-6	1.370e-7	2.355e-6	3.834e-6	1.130e-9	1.203e-8	2.781e-9	1.220e-8	1.374e-7	2.368e-6	0
+T-edit-nu	40.61	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	40.61	model_only_bulk	14523	6.490e-8	1.135e-5	3.859e-5	1.461e-4	1.123e-5	3.899e-5	1.426e-4	2.559e-8	9.234e-8	2.062e-7	4.589e-7	1.136e-5	3.859e-5	0
+T-edit-nu	60	all	16384	4.101e-10	1.733e-7	3.447e-6	3.487e-6	1.748e-7	3.443e-6	3.284e-6	2.859e-9	1.515e-8	5.785e-9	1.972e-8	1.732e-7	3.449e-6	0
+T-edit-nu	60	bulk	14523	6.298e-10	2.144e-7	3.447e-6	4.139e-6	2.143e-7	3.443e-6	3.844e-6	2.969e-9	1.515e-8	6.016e-9	1.972e-8	2.147e-7	3.449e-6	0
+T-edit-nu	60	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	60	model_only_bulk	14523	9.530e-8	1.673e-5	5.818e-5	1.465e-4	1.674e-5	5.837e-5	1.427e-4	2.674e-8	1.074e-7	2.069e-7	4.326e-7	1.675e-5	5.818e-5	0
+T-edit-nu	100	all	16384	7.338e-10	4.457e-7	5.784e-6	3.050e-6	4.462e-7	5.777e-6	2.883e-6	9.784e-9	3.480e-8	1.765e-8	1.032e-7	4.453e-7	5.795e-6	0
+T-edit-nu	100	bulk	14523	1.132e-9	4.853e-7	5.784e-6	4.312e-6	4.763e-7	5.777e-6	3.995e-6	1.023e-8	3.480e-8	1.866e-8	1.032e-7	4.851e-7	5.795e-6	0
+T-edit-nu	100	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+T-edit-nu	100	model_only_bulk	14523	1.592e-7	2.772e-5	9.795e-5	1.470e-4	2.778e-5	9.751e-5	1.431e-4	2.661e-8	1.048e-7	2.297e-7	5.146e-7	2.770e-5	9.796e-5	0
+T-edit-nu	150.37	all	16384	1.890e-7	4.750e-5	1.971e-4	7.433e-5	4.764e-5	1.979e-4	7.082e-5	1.223e-7	6.609e-7	2.726e-7	2.840e-6	4.749e-5	1.971e-4	0
+T-edit-nu	150.37	bulk	12826	3.686e-7	5.562e-5	1.971e-4	1.714e-4	5.555e-5	1.979e-4	1.582e-4	1.424e-7	6.609e-7	3.255e-7	2.840e-6	5.564e-5	1.971e-4	0
+T-edit-nu	150.37	promoted	1697	3.809e-8	1.313e-6	5.075e-6	3.492e-6	1.320e-6	5.090e-6	3.439e-6	1.129e-9	7.753e-9	2.329e-8	3.663e-8	1.311e-6	5.071e-6	0
+T-edit-nu	150.37	model_only_bulk	12826	4.224e-7	8.355e-5	2.200e-4	2.400e-4	8.342e-5	2.193e-4	2.219e-4	1.646e-7	6.400e-7	5.831e-7	2.799e-6	8.352e-5	2.206e-4	0
+T-edit-nu	250	all	16384	5.350e-7	6.899e-5	2.011e-4	4.941e-5	6.892e-5	2.005e-4	4.785e-5	5.058e-8	3.337e-7	3.391e-7	3.368e-6	6.910e-5	2.010e-4	0
+T-edit-nu	250	bulk	11995	9.416e-7	6.024e-5	1.732e-4	9.884e-5	6.030e-5	1.736e-4	9.926e-5	5.162e-8	2.676e-7	2.168e-7	1.288e-6	6.026e-5	1.729e-4	0
+T-edit-nu	250	promoted	2528	2.102e-7	1.123e-4	2.011e-4	9.689e-5	1.116e-4	2.005e-4	9.490e-5	7.711e-8	3.337e-7	1.013e-6	3.368e-6	1.121e-4	2.010e-4	0
+T-edit-nu	250	model_only_bulk	11995	1.063e-6	9.222e-5	2.625e-4	1.585e-4	9.208e-5	2.620e-4	1.529e-4	7.004e-8	3.318e-7	3.217e-7	1.629e-6	9.230e-5	2.626e-4	3
+T-edit-nu	300	all	16384	6.999e-7	7.578e-5	2.011e-4	4.956e-5	7.581e-5	2.007e-4	4.858e-5	3.825e-8	3.700e-7	3.167e-7	3.571e-6	7.577e-5	2.009e-4	0
+T-edit-nu	300	bulk	10764	9.668e-7	4.730e-5	1.351e-4	6.791e-5	4.730e-5	1.353e-4	6.743e-5	3.105e-8	1.140e-7	1.044e-7	9.560e-7	4.732e-5	1.354e-4	0
+T-edit-nu	300	promoted	3759	1.737e-6	1.096e-4	2.011e-4	8.910e-5	1.097e-4	2.007e-4	9.224e-5	8.818e-8	3.700e-7	7.830e-7	3.571e-6	1.095e-4	2.009e-4	0
+T-edit-nu	300	model_only_bulk	10764	1.130e-6	6.172e-5	1.823e-4	9.404e-5	6.176e-5	1.826e-4	9.090e-5	3.504e-8	1.575e-7	1.972e-7	9.650e-7	6.171e-5	1.823e-4	0

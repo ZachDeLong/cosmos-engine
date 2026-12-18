@@ -1,0 +1,2 @@
+# cost-po1: wall 29.2s | integration 18.2s (54.3 ns per tracer sub-step, 1 threads) | reconstruction 1.75 us per tracer (CPU f64, thread-seconds)
+# cost-lin: wall 19.3s | integration 17.8s (53.2 ns per tracer sub-step, 1 threads) | reconstruction 1.28 us per tracer (CPU f64, thread-seconds)

@@ -1,6 +1,6 @@
 # Periodic-orbit and Floquet reconstruction · pre-registered protocol
 
-**Status: registered 2026-12-18, before any code for this study existed and before any run.** This file is committed on its own first. A second freeze (hashes of sources and constants, in `FREEZE.txt`) is made after the gate and before any sealed case.
+**Status: registered 2026-12-18 (commit 3cb282f), before any code for this study existed and before any run. Amended and frozen a second time after the gate and before any sealed case; the amendments are listed near the end and the hashes are in `FREEZE.txt`.** The text down to "What is not claimed" is as registered.
 
 Final bounded investigation of reconstruction for [independent review 001](../README.md). It follows the region-split study ([results](../region-split/RESULTS.md)), which found that 30 % of tracers at moon mass 10⁻⁵ must still be integrated because the model is first order in the moon's mass.
 
@@ -90,6 +90,65 @@ Otherwise the recommendation is to close reconstruction for the first engine mil
 
 One moon on a circle. Planar. CPU f64 only; no GPU work of any kind. No engine code is touched.
 
+## Gate outcome (Stage F, tuning seeds only)
+
+Details and every abandoned step are in [DESIGN.md](DESIGN.md).
+
+| Gate | Result | Verdict |
+|---|---|---|
+| Positive control | first-order model edges 0.0090, 0.0085, 0.0098 | valid (after the repair below) |
+| G1 | B1 worst first-order edge 0.0045 on 513 × 64, 0.0039 on 1,025 × 64 | **pass** |
+| G2 | B1, 1,025 × 64, c₁ = 0.005, c₂ = 0.001: 11.4 % direct + 0 promoted, no bulk tracer over tolerance. (513 × 64: 16.7 %, would fail) | **pass**, on the finer grid only |
+| G3 (informative) | μ = 10⁻⁴: 46.1 % against 45 %; one bulk tracer over tolerance | marginal fail |
+| B0 | no measurable gain over first order | as predicted |
+
+The kill rule is not triggered. Stage C runs.
+
+## Amendments made before the second freeze
+
+All were made on tuning-seed evidence, before any sealed seed was used.
+
+1. **Edge measurement repair.** A first-order edge ignores tracers within 0.004 of a second-order resonance (the 9:7 core was being counted as the 4:3 edge in the positive control). Second-order windows are ±0.004.
+2. **Model form.** The first-order forced response stays analytic; the table holds the periodic orbit minus that response (512 phases) and the Floquet mode minus the Kepler epicycle (128 phases). Same model content as registered, higher evaluation cost.
+3. **Label-distortion guard disabled** (`nu=1e9`). It is a third region constant inherited from v2e. It changes nothing at t = 0 and misfires at edits (tuning run T-edit). This goes beyond "the two band constants may be tuned" and is declared here as a deviation from the registration.
+4. **Predictions changed after tuning runs**, as V5's was in the previous study:
+   - P4 (σ_e = 10⁻³): **fail** C1 and C5, pass C2. Was "pass". Tuning run T-warm showed 48 % promoted by 250 periods.
+   - P5, P6: **fail**. Were "pass" and "marginal".
+   - P8 (edits): C1 holds through both edits (70 %), **economy bound fails** (more than 30 % at the end). Was "≤ 30 %". Tuning run T-edit showed 34 % at 300 periods and rising.
+   - P3 (μ = 10⁻⁴): C1 at risk, C5 fails, economy near the 50 % bound. Was "pass on accuracy".
+5. **Two cases added** to locate the warm-ring breakdown, since every registered warm case is now expected to fail:
+
+| Id | Seed | Setting | Horizon | Economy bound | Prediction |
+|---|---|---|---|---|---|
+| P10 | 888010 | warm, σ_e = 10⁻⁴ | 1000 | ≤ 15 % | pass |
+| P11 | 888011 | warm, σ_e = 3 × 10⁻⁴ | 1000 | ≤ 20 % | C1 holds, C5 fails (more than 2 % promoted) |
+
+6. **Same-label comparator added:** v2e (first-order model, its frozen constants and grid) on P1's seed, 2000 periods.
+
+Remaining predictions stand: P1 pass with 11–13 % direct + promoted; P1L C1 holds, C5 uncertain; P2 pass; P7 fail; P9 pass.
+
+## Frozen configuration
+
+Common flags: `model=po1 grid=1025x64 trig=0.2 c1=0.005 c2=0.001 nu=1e9 tol=2.5e-4 ppc=4 steps=128 pin=1 rem=elem ups=8 tda=1e-4 threads=8`, probe seed = seed + 1000. Table: radial spacing 10⁻⁴ from r_lo − 0.05 to r_hi + 0.05, one per moon mass in the schedule.
+
+| Case | Command after `po-recon case` plus the common flags |
+|---|---|
+| P1 | `label=P1 seed=888001 pseed=889001 T=2000 audit=16384` |
+| P1L | `label=P1L seed=888001 pseed=889001 T=8000.29 audit=4096` |
+| P2 | `label=P2 seed=888002 pseed=889002 mu=3e-5 T=1000 audit=16384` |
+| P3 | `label=P3 seed=888003 pseed=889003 mu=1e-4 T=600 audit=16384` |
+| P4 | `label=P4 seed=888004 pseed=889004 sigma_e=1e-3 T=1000 audit=16384` |
+| P5 | `label=P5 seed=888005 pseed=889005 sigma_e=3e-3 T=400 audit=16384` |
+| P6 | `label=P6 seed=888006 pseed=889006 sigma_e=1e-2 T=400 audit=16384` |
+| P7 | `label=P7 seed=888007 pseed=889007 sigma_e=3e-2 T=400 audit=16384` |
+| P8 | `label=P8 seed=888008 pseed=889008 edits=120.37:3e-5,350.61:1.2e-5 T=700 audit=16384` |
+| P9 | `label=P9 seed=888009 pseed=889009 T=2000 audit=200000 dens=1` |
+| P10 | `label=P10 seed=888010 pseed=889010 sigma_e=1e-4 T=1000 audit=16384` |
+| P11 | `label=P11 seed=888011 pseed=889011 sigma_e=3e-4 T=1000 audit=16384` |
+| P1 with v2e | `label=P1v2e seed=888001 pseed=889001 T=2000 audit=16384 model=lin grid=513x64 trig=0.2 c1=0.0125 c2=0.0025 nu=0.1 threads=8` (replaces the common flags) |
+
+Run order: P1, P2, P8, P10, P11, P4, P5, P6, P7, P3, P1 with v2e, P9, P1L (`run_sealed.sh`). A sealed case is run once. A crash unrelated to the method is recorded below and the case rerun in full. No constant is changed.
+
 ## Deviations
 
-None at registration.
+Amendments 1–6 above, all before the second freeze. None after it at the time of freezing.

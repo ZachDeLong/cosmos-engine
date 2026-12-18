@@ -1,0 +1,7 @@
+table build, 16 threads: 1.39 s wall for 4001 radii (36 without an orbit)
+table build, 8 threads: 1.57 s wall for 4001 radii (36 without an orbit)
+table build, 1 thread: 7.67 s for 4001 radii = 1.92 ms per radius; 98.4 MB f64
+WH4 at 128 macro-steps per period: 51.9 ns per tracer sub-step
+WH2 at 40 steps per period: 56.4 ns per tracer step
+mode 0: fit 2.94 us, eval 0.851 us per tracer (19848 of 20000 fits ok, checksum 69428.712271)
+mode 2: fit 20.43 us, eval 1.037 us per tracer (19697 of 20000 fits ok, checksum 68848.644399)
