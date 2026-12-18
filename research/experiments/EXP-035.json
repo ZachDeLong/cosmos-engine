@@ -1,0 +1,48 @@
+{
+  "id": "EXP-035",
+  "title": "Independent long-horizon ring reference and attribution",
+  "date": "2026-12-18",
+  "status": "mixed",
+  "summary": "An independent Gauss–Radau 15 reference, cross-checked by Gragg–Bulirsch–Stoer, passed two-body verification to 20,000 orbits (V1–V4), setup identity (S1) and self-consistency (R1a, R1b). WH truncation is cleanly second order (R2: 21 ratios, 3.91–4.04). R5 FAILED on its per-tracer clause: CPU f64 WH16 itself differs from the reference by p99 |Δa|/a 2.24e-5 at 8000 periods and 2.54e-5 at 8000.29, against a 2e-5 limit (one fifth of the A6 per-tracer bound). WH16 therefore spends about 25% of A6's per-tracer allowance on truncation that a GPU–CPU comparison cannot see. R5's band means passed (at most 0.149 of the allowance). Reported, not gated: the GPU 3:2 band means fail A6 against the reference at 4000.61 (−10.1%), 8000 and 8000.29 (−5.8%), attributed to floating-point representation. All 304 tracers are regular and none is pointwise-sensitive (max amp_a 60.5 against 167). Reference uncertainty is at least four orders of magnitude below the disagreement. Predictions 1, 2 and 4 held; 3 (R5) and 5 (sensitive tracers exist) failed. Use adopted on review: WH16 stays the matched implementation comparator; this reference is used for future absolute-accuracy evaluations; WH32 or finer (p99 6.4e-6 here) may serve where a cheaper, independently validated reference is sufficient.",
+  "rationale": "The A6 and A8 comparisons pit GPU f32 WH against CPU f64 WH, which share the splitting, step, drift, frame and indirect term, so any error common to both is invisible. A reference sharing none of the WH formulation separates floating-point, truncation, physical sensitivity and reference uncertainty, using a fixed rule: U ≥ |D|/2 reference; |D|/10 < U < |D|/2 unresolved; otherwise |F| ≥ 2|T| floating-point, |T| ≥ 2|F| truncation, else mixed.",
+  "alternatives": "WH at a much finer step (shares the formulation, so cannot test it), RK4 to 2000 periods as in A7 (too short and too costly beyond), extended-precision WH (still WH), or attributing the GPU failure from EXP-032's lab kernels alone (no absolute truth).",
+  "limits": "One seed, one fixture (16 steps per inner orbit at r = 0.55) and 304 sampled tracers; the R5 margin depends on step, moon mass and radius. GPU comparisons are band means only, because GPU per-tracer states were not saved in the baseline. amp_a uses one tangent direction. Gauss–Radau error grows faster than Brouwer's law, immaterial here by about four orders. WH32 passing R5 was measured post-hoc, not gated. Deviations (RESULTS.md): (1) the evaluator was written after the freeze and applies the thresholds verbatim; (2) the R2 floor was ambiguous, the R1a reading was declared primary before the ratios were seen, and the R1b reading evaluates nothing; (3) the regular set equals all tracers; (4) R1 band means include 2:1; (5) cosmos-reference gained an unused encounter module after the freeze; (6) other sessions' untracked directories were present; (7) FREEZE.md wrongly says LF, five files were CRLF, preserved by .gitattributes (bb32d24). The protocol lives in the review directory; the docs/validation entry is a pointer added at registration, after the run. The pilot (runs/pilot-*) is exploratory. EXP-032 and its acceptance criteria are not changed by this record.",
+  "revisit": "Rerun under a new ID if a per-tracer gate is to use WH32+ as its reference on other fixtures, seeds, moon masses or radii; if GPU per-tracer states become available; or before 8000 periods is extended. A decision on whether A6's per-tracer tolerance should budget for shared truncation belongs in a new pre-registered record.",
+  "depends_on": [
+    "EXP-013",
+    "EXP-014",
+    "EXP-016",
+    "EXP-032"
+  ],
+  "evidence": [
+    "docs/validation/independent-reference-protocol.md",
+    "research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md",
+    "research/reviews/physical-scalability-001/independent-reference/FREEZE.md",
+    "research/reviews/physical-scalability-001/independent-reference/PILOT.md",
+    "research/reviews/physical-scalability-001/independent-reference/RESULTS.md",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json",
+    "research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md",
+    "research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json",
+    "research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md",
+    "research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt",
+    "research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json",
+    "research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md"
+  ],
+  "commits": [
+    "7d8502bfd4caacd5f41e20cabcf445b1098f71e0",
+    "bb32d24cca27cfbf013463e8f8e1830af23ebb0a",
+    "15c47ca8d0c564ca3440b9dd4279121a5e7095a7"
+  ],
+  "design": "preregistered",
+  "reproduce": "From a clean checkout at or after bb32d24, verify the hashes in FREEZE.md, then from research/reviews/physical-scalability-001/independent-reference/ (its own workspace) run cargo build --release --locked --offline and the three independent-reference commands in PROTOCOL.md (verify, setup-check, compare), replacing runs/confirm with a fresh directory so the sealed outputs are not overwritten. Evaluate with python -I evaluate.py copied into that directory, as in RESULTS.md. CPU only; about 3 minutes on 16 threads."
+}

@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 34 records
+### [Experiments](#experiments), 35 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -38,6 +38,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
 - [EXP-033](#exp-033) · **failed** · Close-encounter validation suite and CPU f64 reference
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
+- [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
 
 ### [Architecture decisions](#architecture-decisions), 25 records
 
@@ -410,7 +411,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-012](#exp-012) · [ASM-002](#asm-002)
 
-**Used by** [ADR-012](#adr-012) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
+**Used by** [ADR-012](#adr-012) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016) · [EXP-035](#exp-035)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -436,7 +437,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -488,7 +489,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006) · [ASM-007](#asm-007)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032) · [EXP-035](#exp-035)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -854,7 +855,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
 
-**Used by** [ADR-024](#adr-024)
+**Used by** [ADR-024](#adr-024) · [EXP-035](#exp-035)
 
 **Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [fp32-precision.md](../docs/validation/fp32-precision.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [](../research/archive/EXP-032/)
 
@@ -907,6 +908,28 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [encounter-reference-v2-protocol.md](../docs/validation/encounter-reference-v2-protocol.md) · [encounter-reference-v2.md](../docs/validation/encounter-reference-v2.md) · [](../research/archive/EXP-034/)
 
 **Git** `42ba6c44a9` → `6f6ec74730` → `d8725196c1`
+
+### EXP-035
+
+**Independent long-horizon ring reference and attribution** · 2026-12-18 · mixed · [record](../research/experiments/EXP-035.json)
+
+**Result** An independent Gauss–Radau 15 reference, cross-checked by Gragg–Bulirsch–Stoer, passed two-body verification to 20,000 orbits (V1–V4), setup identity (S1) and self-consistency (R1a, R1b). WH truncation is cleanly second order (R2: 21 ratios, 3.91–4.04). R5 FAILED on its per-tracer clause: CPU f64 WH16 itself differs from the reference by p99 |Δa|/a 2.24e-5 at 8000 periods and 2.54e-5 at 8000.29, against a 2e-5 limit (one fifth of the A6 per-tracer bound). WH16 therefore spends about 25% of A6's per-tracer allowance on truncation that a GPU–CPU comparison cannot see. R5's band means passed (at most 0.149 of the allowance). Reported, not gated: the GPU 3:2 band means fail A6 against the reference at 4000.61 (−10.1%), 8000 and 8000.29 (−5.8%), attributed to floating-point representation. All 304 tracers are regular and none is pointwise-sensitive (max amp_a 60.5 against 167). Reference uncertainty is at least four orders of magnitude below the disagreement. Predictions 1, 2 and 4 held; 3 (R5) and 5 (sensitive tracers exist) failed. Use adopted on review: WH16 stays the matched implementation comparator; this reference is used for future absolute-accuracy evaluations; WH32 or finer (p99 6.4e-6 here) may serve where a cheaper, independently validated reference is sufficient.
+
+**Why** The A6 and A8 comparisons pit GPU f32 WH against CPU f64 WH, which share the splitting, step, drift, frame and indirect term, so any error common to both is invisible. A reference sharing none of the WH formulation separates floating-point, truncation, physical sensitivity and reference uncertainty, using a fixed rule: U ≥ |D|/2 reference; |D|/10 < U < |D|/2 unresolved; otherwise |F| ≥ 2|T| floating-point, |T| ≥ 2|F| truncation, else mixed.
+
+**Alternatives** WH at a much finer step (shares the formulation, so cannot test it), RK4 to 2000 periods as in A7 (too short and too costly beyond), extended-precision WH (still WH), or attributing the GPU failure from EXP-032's lab kernels alone (no absolute truth).
+
+**Limits** One seed, one fixture (16 steps per inner orbit at r = 0.55) and 304 sampled tracers; the R5 margin depends on step, moon mass and radius. GPU comparisons are band means only, because GPU per-tracer states were not saved in the baseline. amp_a uses one tangent direction. Gauss–Radau error grows faster than Brouwer's law, immaterial here by about four orders. WH32 passing R5 was measured post-hoc, not gated. Deviations (RESULTS.md): (1) the evaluator was written after the freeze and applies the thresholds verbatim; (2) the R2 floor was ambiguous, the R1a reading was declared primary before the ratios were seen, and the R1b reading evaluates nothing; (3) the regular set equals all tracers; (4) R1 band means include 2:1; (5) cosmos-reference gained an unused encounter module after the freeze; (6) other sessions' untracked directories were present; (7) FREEZE.md wrongly says LF, five files were CRLF, preserved by .gitattributes (bb32d24). The protocol lives in the review directory; the docs/validation entry is a pointer added at registration, after the run. The pilot (runs/pilot-*) is exploratory. EXP-032 and its acceptance criteria are not changed by this record.
+
+**Revisit** Rerun under a new ID if a per-tracer gate is to use WH32+ as its reference on other fixtures, seeds, moon masses or radii; if GPU per-tracer states become available; or before 8000 periods is extended. A decision on whether A6's per-tracer tolerance should budget for shared truncation belongs in a new pre-registered record.
+
+**Design** preregistered. From a clean checkout at or after bb32d24, verify the hashes in FREEZE.md, then from research/reviews/physical-scalability-001/independent-reference/ (its own workspace) run cargo build --release --locked --offline and the three independent-reference commands in PROTOCOL.md (verify, setup-check, compare), replacing runs/confirm with a fresh directory so the sealed outputs are not overwritten. Evaluate with python -I evaluate.py copied into that directory, as in RESULTS.md. CPU only; about 3 minutes on 16 threads.
+
+**Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032)
+
+**Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
+
+**Git** `7d8502bfd4` → `bb32d24cca` → `15c47ca8d0`
 
 ## Architecture decisions
 
