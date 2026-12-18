@@ -7,6 +7,13 @@
 //! Writes baselines/phase2b-lanes.json, docs/validation/ring-lanes/results.md
 //! and SVG figures next to it. Criteria A1–A9 are evaluated exactly as
 //! pre-registered; nothing here adjusts a threshold.
+//!
+//! The EXP-032 rerun uses the same code with a candidate kernel, separate
+//! output paths and an unseen-seed supplement:
+//!
+//! ```text
+//! cosmos-bench lanes --out DIR/phase2b-lanes.json --fig-dir DIR --kernel X-… --unseen 90210417
+//! ```
 
 use crate::metadata::{self, Metadata};
 use crate::svg::{PALETTE, Plot, Series};
@@ -14,6 +21,7 @@ use cosmos_core::Vec3;
 use cosmos_core::scenario::{self, RING_MOON_MASS, RING_PLANET_MASS, Scenario};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::RingSim;
+use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::integrate::Rk4;
 use cosmos_reference::lanes::{
@@ -96,6 +104,7 @@ pub(crate) fn snap_step(t_periods: f64, dt: f64) -> u64 {
     (t_periods * moon_period() / dt).round() as u64
 }
 
+#[allow(clippy::too_many_arguments)]
 fn gpu_run(
     ctx: &GpuContext,
     id: &str,
@@ -103,6 +112,7 @@ fn gpu_run(
     spp: u64,
     moon_a: Option<f64>,
     subset: &[usize],
+    kernel: Option<XCfg>,
 ) -> Run {
     let t0 = Instant::now();
     let sc = scenario::ring_fixture_moon(N, seed, moon_a.is_some(), moon_a.unwrap_or(1.0));
@@ -121,12 +131,11 @@ fn gpu_run(
         s
     };
     let hill = a_m * (q / 3.0).cbrt();
-    let mut sim = RingSim::new(
-        ctx,
-        &sim_sc,
-        dt,
-        if moon_a.is_some() { 3.0 * hill } else { 0.0 },
-    )
+    let enc = if moon_a.is_some() { 3.0 * hill } else { 0.0 };
+    let mut sim = match kernel {
+        Some(c) => RingSim::new_x(ctx, &sim_sc, dt, enc, c),
+        None => RingSim::new(ctx, &sim_sc, dt, enc),
+    }
     .expect("ring sim");
     if moon_a.is_none() {
         sim.set_moon_gm(0.0).expect("massless moon");
@@ -420,6 +429,18 @@ pub(crate) fn close(a: f64, b: f64, rel: f64, abs: f64) -> bool {
 }
 
 pub fn run(out: PathBuf) -> ExitCode {
+    run_with(out, Path::new("docs/validation/ring-lanes"), None, None)
+}
+
+/// The protocol run with a candidate kernel (`None` = frozen baseline),
+/// figures and results.md in `fig_dir`, and optionally an unseen-seed
+/// supplement (EXP-032 Part 4) written to `fig_dir/unseen-seed-<seed>.json`.
+pub fn run_with(
+    out: PathBuf,
+    fig_dir: &Path,
+    kernel: Option<XCfg>,
+    unseen: Option<u64>,
+) -> ExitCode {
     let meta = metadata::collect();
     let ctx = match GpuContext::new() {
         Ok(c) => c,
@@ -453,9 +474,18 @@ pub fn run(out: PathBuf) -> ExitCode {
             16,
             Some(1.0),
             sub_idx,
+            kernel,
         ));
         eprintln!("G0 seed {seed}");
-        runs.push(gpu_run(&ctx, &format!("G0-s{seed}"), seed, 16, None, &[]));
+        runs.push(gpu_run(
+            &ctx,
+            &format!("G0-s{seed}"),
+            seed,
+            16,
+            None,
+            &[],
+            kernel,
+        ));
     }
     for spp in [32, 64] {
         eprintln!("G2 {spp} steps");
@@ -466,6 +496,7 @@ pub fn run(out: PathBuf) -> ExitCode {
             spp,
             Some(1.0),
             &[],
+            kernel,
         ));
         runs.push(gpu_run(
             &ctx,
@@ -474,6 +505,7 @@ pub fn run(out: PathBuf) -> ExitCode {
             spp,
             None,
             &[],
+            kernel,
         ));
     }
     for a_m in [0.95, 1.08] {
@@ -485,6 +517,7 @@ pub fn run(out: PathBuf) -> ExitCode {
             16,
             Some(a_m),
             &[],
+            kernel,
         ));
     }
     eprintln!("waiting for CPU references…");
@@ -841,11 +874,17 @@ pub fn run(out: PathBuf) -> ExitCode {
             "Moon-off GPU controls run with a massless moon (G·m = 0) so the same RingSim code path is used; kicks vanish exactly.".into(),
         ],
     };
+    let mut b = b;
+    if let Some(k) = kernel {
+        b.deviations.push(format!(
+            "EXP-032 rerun: every GPU run uses the candidate kernel {} (wh_polar_x) instead of the frozen wh_polar.",
+            k.label()
+        ));
+    }
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d).expect("mkdir");
     }
     std::fs::write(&out, serde_json::to_string(&b).expect("json") + "\n").expect("write");
-    let fig_dir = Path::new("docs/validation/ring-lanes");
     std::fs::create_dir_all(fig_dir).expect("mkdir");
     figures(&b, fig_dir, &cpu, &r256, &r512, &idx_of);
     let md = results_md(&b);
@@ -857,7 +896,204 @@ pub fn run(out: PathBuf) -> ExitCode {
         fig_dir.join("results.md").display(),
         started.elapsed().as_secs_f64()
     );
+    if let Some(seed) = unseen {
+        // Self-check: the stand-alone A6/A8 evaluation must reproduce the
+        // inline criteria on seed 1 before it is applied to the new seed.
+        let (c6, c8, ..) = a6_a8(
+            &b.runs[find(&b.runs, &format!("G1-s{}", SEEDS[0]))],
+            &cpu,
+            &slots_named,
+        );
+        let inline6 = b.criteria.iter().find(|c| c.id.starts_with("A6")).unwrap();
+        let inline8 = b.criteria.iter().find(|c| c.id.starts_with("A8")).unwrap();
+        assert_eq!(
+            (c6.pass, &c6.detail),
+            (inline6.pass, &inline6.detail),
+            "A6 replica"
+        );
+        assert_eq!(
+            (c8.pass, &c8.detail),
+            (inline8.pass, &inline8.detail),
+            "A8 replica"
+        );
+        unseen_supplement(&ctx, kernel, seed, &b.claimed_lanes, fig_dir);
+    }
     ExitCode::SUCCESS
+}
+
+/// (band, t, GPU mean e, CPU mean e).
+type BandMean = (String, f64, f64, f64);
+
+/// A6 and A8 for one G1 run with its subset and CPU WH reference, the same
+/// formulas and thresholds as the inline evaluation in [`run_with`].
+fn a6_a8(
+    gpu1: &Run,
+    cpu: &RefSnaps,
+    slots_named: &[(usize, &'static str)],
+) -> (Criterion, Criterion, Vec<BandMean>, Vec<f64>) {
+    let idx_of = |b: &str| -> Vec<usize> {
+        slots_named
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.1 == b)
+            .map(|(i, _)| i)
+            .collect()
+    };
+    let mut a6 = true;
+    let mut d6 = String::new();
+    let mut bands = Vec::new();
+    for b in ["3:2", "4:3", "control"] {
+        let idx = idx_of(b);
+        for k in 0..SNAPS.len() {
+            let g = band_mean_e(&gpu1.snapshots[k].subset, &idx);
+            let c = band_mean_e(&cpu[k].0, &idx);
+            if !close(g, c, 0.05, 2e-5) {
+                a6 = false;
+                let _ = write!(d6, "{b} t={} gpu {g:.3e} vs cpu {c:.3e}; ", SNAPS[k]);
+            }
+            bands.push((b.to_string(), SNAPS[k], g, c));
+        }
+    }
+    let mut ap = Vec::new();
+    for k in 0..SNAPS.len() {
+        let mut da: Vec<f64> = (0..slots_named.len())
+            .map(|i| {
+                let (ag, _) = elements(
+                    RING_PLANET_MASS,
+                    gpu1.snapshots[k].subset[i].0,
+                    gpu1.snapshots[k].subset[i].1,
+                );
+                let (ac, _) = elements(RING_PLANET_MASS, cpu[k].0[i].0, cpu[k].0[i].1);
+                ((ag - ac) / ac).abs()
+            })
+            .collect();
+        let (_, p99, _) = tails(&mut da);
+        if p99 >= 1e-4 {
+            a6 = false;
+        }
+        ap.push(p99);
+    }
+    if d6.is_empty() {
+        d6 = "band mean e within tolerance at every snapshot".into();
+    }
+    let _ = write!(
+        d6,
+        "; per-tracer |Δa|/a p99 max {:.2e}",
+        ap.iter().copied().fold(0.0, f64::max)
+    );
+    let mut ok = true;
+    let mut d = String::new();
+    for (k, s) in gpu1.snapshots.iter().enumerate() {
+        let (m, p, _) = s.jacobi.unwrap();
+        ok &= m < 1e-6 && p < 1e-5;
+        let _ = write!(d, "t={}: GPU median {m:.1e} p99 {p:.1e}; ", SNAPS[k]);
+    }
+    let m1 = gpu1.snapshots[1].jacobi.unwrap().0;
+    let m8 = gpu1.snapshots[MAIN].jacobi.unwrap().0;
+    ok &= m8 <= 2.0 * m1;
+    let _ = write!(d, "growth 1000.37→8000: ×{:.2}; ", m8 / m1);
+    for (k, c) in cpu.iter().enumerate() {
+        let mut v = c.1.clone();
+        let (m, _, _) = tails(&mut v);
+        ok &= m < 1e-8;
+        if k == MAIN {
+            let _ = write!(d, "CPU WH median at 8000: {m:.1e}");
+        }
+    }
+    (
+        crit("A6 GPU f32 vs CPU f64 WH", a6, d6),
+        crit("A8 Jacobi", ok, d),
+        bands,
+        ap,
+    )
+}
+
+#[derive(Serialize)]
+struct Unseen {
+    schema: String,
+    seed: u64,
+    kernel: String,
+    criteria: Vec<Criterion>,
+    lanes_at_8000: Vec<LaneOut>,
+    band_means: Vec<BandMean>,
+    subset_a_rel_p99: Vec<f64>,
+    runs: Vec<Run>,
+    notes: Vec<String>,
+}
+
+/// EXP-032 Part 4: G1/G0 for an unseen seed; A1 (lanes at the claimed
+/// radii, flat control) and A6/A8 on that seed's own subset and CPU WH.
+fn unseen_supplement(
+    ctx: &GpuContext,
+    kernel: Option<XCfg>,
+    seed: u64,
+    claimed: &[LaneOut],
+    dir: &Path,
+) {
+    eprintln!("unseen seed {seed}: CPU WH reference and GPU runs");
+    let full = scenario::ring_fixture(N, seed, true);
+    let r0 = planet_centred_r0(&full);
+    let slots_named = subset_slots(&r0);
+    let slots: Vec<usize> = slots_named.iter().map(|s| s.0).collect();
+    let sub = subset_scenario(&full, &slots);
+    let dt16 = full.period / 16.0;
+    let wh = std::thread::spawn(move || cpu_wh(&sub, dt16));
+    let on = gpu_run(
+        ctx,
+        &format!("G1-s{seed}"),
+        seed,
+        16,
+        Some(1.0),
+        &slots,
+        kernel,
+    );
+    let off = gpu_run(ctx, &format!("G0-s{seed}"), seed, 16, None, &[], kernel);
+    let cpu = wh.join().expect("cpu wh");
+    let found = lanes_at(&on, &off, MAIN);
+    let mut ok = !claimed.is_empty();
+    let mut d = String::new();
+    for l in claimed {
+        match found.iter().find(|x| (x.r - l.r).abs() <= 0.002) {
+            Some(f) => {
+                let _ = write!(d, "{} r={:.4}: z={:.1}; ", l.nearest, f.r, f.z_min);
+            }
+            None => {
+                ok = false;
+                let _ = write!(d, "{} r={:.4} MISSING; ", l.nearest, l.r);
+            }
+        }
+    }
+    let (_, z) = deficit(&off.snapshots[MAIN].counts_r, &off.initial_counts_r);
+    let zmax = z[lanes::EDGE_GUARD..BINS - lanes::EDGE_GUARD]
+        .iter()
+        .fold(0.0f64, |m, v| m.max(v.abs()));
+    ok &= zmax <= 5.0;
+    let _ = write!(d, "control max|z|={zmax:.2}");
+    let (c6, c8, bands, ap) = a6_a8(&on, &cpu, &slots_named);
+    let u = Unseen {
+        schema: "cosmos-bench/exp-032-unseen/v1".into(),
+        seed,
+        kernel: kernel.map(|k| k.label()).unwrap_or("baseline".into()),
+        criteria: vec![crit(&format!("A1 statistics [seed {seed}]"), ok, d), c6, c8],
+        lanes_at_8000: outs(&found),
+        band_means: bands,
+        subset_a_rel_p99: ap,
+        runs: vec![on, off],
+        notes: vec![
+            "A6 and A8 use the seed's own 256-tracer subset (same selection rule) and CPU f64 WH reference; A7 (RK4) is not repeated for this seed.".into(),
+        ],
+    };
+    let p = dir.join(format!("unseen-seed-{seed}.json"));
+    std::fs::write(&p, serde_json::to_string(&u).expect("json") + "\n").expect("write");
+    for c in &u.criteria {
+        println!(
+            "{} {}: {}",
+            c.id,
+            if c.pass { "PASS" } else { "FAIL" },
+            c.detail
+        );
+    }
+    eprintln!("wrote {}", p.display());
 }
 
 fn figures(

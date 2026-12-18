@@ -8,6 +8,7 @@
 use cosmos_core::scenario::{self, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
+use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 
 /// Physics steps per orbit at the ring's inner edge (Phase 1 operating point).
@@ -19,6 +20,8 @@ pub struct Clock {
     pub sim: RingSim,
     pub n: usize,
     pub seed: u64,
+    /// Candidate kernel (EXP-032); `None` = the frozen baseline.
+    pub kernel: Option<XCfg>,
     pub paused: bool,
     /// Target speed in moon periods per real second.
     pub speed: f64,
@@ -39,15 +42,20 @@ pub fn hill_radius(gm_moon: f64, distance: f64) -> f64 {
 }
 
 impl Clock {
-    pub fn new(ctx: &GpuContext, n: usize, seed: u64) -> Self {
+    pub fn new(ctx: &GpuContext, n: usize, seed: u64, kernel: Option<XCfg>) -> Self {
         let sc = scenario::ring_fixture(n, seed, true);
         let dt = sc.period / STEPS_PER_INNER_ORBIT;
         let radius = 3.0 * hill_radius(RING_MOON_MASS, 1.0);
-        let sim = RingSim::new(ctx, &sc, dt, radius).expect("ring setup");
+        let sim = match kernel {
+            Some(k) => RingSim::new_x(ctx, &sc, dt, radius, k),
+            None => RingSim::new(ctx, &sc, dt, radius),
+        }
+        .expect("ring setup");
         Self {
             sim,
             n,
             seed,
+            kernel,
             paused: false,
             speed: 0.5,
             owed: 0.0,

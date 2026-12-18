@@ -84,15 +84,38 @@ fn main() -> ExitCode {
         Some("precision") => precision::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
         Some("lanes") => {
-            let out = match args.get(1).map(String::as_str) {
-                Some("--out") => PathBuf::from(args.get(2).expect("--out needs a path")),
-                None => PathBuf::from("baselines/phase2b-lanes.json"),
-                Some(other) => {
-                    eprintln!("unknown argument {other}");
-                    return ExitCode::from(2);
+            let mut out = PathBuf::from("baselines/phase2b-lanes.json");
+            let mut fig_dir: Option<PathBuf> = None;
+            let mut kernel = None;
+            let mut unseen = None;
+            let mut it = args.iter().skip(1);
+            while let Some(a) = it.next() {
+                let v = it.next();
+                match (a.as_str(), v) {
+                    ("--out", Some(v)) => out = PathBuf::from(v),
+                    ("--fig-dir", Some(v)) => fig_dir = Some(PathBuf::from(v)),
+                    ("--kernel", Some(v)) => match cosmos_gpu::wh_x::XCfg::parse(v) {
+                        Some(k) => kernel = Some(k),
+                        None => {
+                            eprintln!("unknown kernel {v}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    ("--unseen", Some(v)) => unseen = v.parse::<u64>().ok(),
+                    (other, _) => {
+                        eprintln!("unknown or incomplete argument {other}");
+                        return ExitCode::from(2);
+                    }
                 }
-            };
-            lanes::run(out)
+            }
+            match fig_dir {
+                None if kernel.is_none() && unseen.is_none() => lanes::run(out),
+                None => {
+                    eprintln!("--kernel/--unseen need --fig-dir (keep the tracked figures)");
+                    ExitCode::from(2)
+                }
+                Some(d) => lanes::run_with(out, &d, kernel, unseen),
+            }
         }
         Some("gpu-wh") => {
             let out = match args.get(1).map(String::as_str) {

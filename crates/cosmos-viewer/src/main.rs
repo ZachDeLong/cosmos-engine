@@ -47,6 +47,8 @@ pub struct Args {
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
     pub radial: bool,
+    /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
+    pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
 }
 
 fn parse_args() -> Args {
@@ -57,6 +59,7 @@ fn parse_args() -> Args {
         screenshot: None,
         screenshot_after: 240,
         radial: false,
+        kernel: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -74,6 +77,11 @@ fn parse_args() -> Args {
             }
             "--screenshot" => {
                 a.screenshot = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
+            "--kernel" => {
+                let k = next(i);
+                a.kernel = Some(cosmos_gpu::wh_x::XCfg::parse(&k).expect("--kernel X-…"));
                 i += 1;
             }
             "--color" => {
@@ -194,7 +202,7 @@ impl App {
         );
         let egui_renderer = egui_wgpu::Renderer::new(&ctx.device, format, Default::default());
         eprintln!("building {} tracers…", self.args.tracers);
-        let clock = Clock::new(&ctx, self.args.tracers, SEED);
+        let clock = Clock::new(&ctx, self.args.tracers, SEED, self.args.kernel);
         let bench = self.args.bench.then(bench::Recorder::new);
         let mut stats = hud::Stats {
             present_mode: format!("{present_mode:?}"),
@@ -496,7 +504,7 @@ impl Gfx {
         }
 
         if actions.reset_sim {
-            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed);
+            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed, self.clock.kernel);
             self.orbit_edits = usize::MAX;
             self.pending_physics = None;
             self.speed_window = (Instant::now(), 0.0);
@@ -543,7 +551,12 @@ impl Gfx {
                     Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
                     Key::Character(c) => match c.as_str() {
                         "r" | "R" => {
-                            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed);
+                            self.clock = Clock::new(
+                                &self.ctx,
+                                self.clock.n,
+                                self.clock.seed,
+                                self.clock.kernel,
+                            );
                             self.orbit_edits = usize::MAX;
                             self.pending_physics = None;
                         }
