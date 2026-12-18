@@ -921,6 +921,9 @@ fn pct(mut v: Vec<f64>, q: f64) -> f64 {
     v[((v.len() - 1) as f64 * q).round() as usize]
 }
 
+/// A candidate's name, prototype, base step and per-step flagged states.
+type Sched = (&'static str, Hybrid, f64, Vec<Vec<(usize, Tracer)>>);
+
 /// Flagged pre-step states per base step for the 4,096 S tracers.
 #[allow(clippy::type_complexity)]
 fn schedule(fixtures: &[Fixture], scheme: Scheme) -> (Hybrid, f64, Vec<Vec<(usize, Tracer)>>) {
@@ -1044,7 +1047,7 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
         .collect();
     perf.p4_spawn_ms = median(spawn) * 1e3;
     // P2: scaling on the busiest S step.
-    let sched: Vec<(&str, Hybrid, f64, Vec<Vec<(usize, Tracer)>>)> = cands()
+    let sched: Vec<Sched> = cands()
         .map(|k| {
             let (hy, dt, sc) = schedule(fixtures, schemes()[k]);
             (names()[k], hy, dt, sc)

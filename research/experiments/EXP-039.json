@@ -1,0 +1,22 @@
+{
+  "id": "EXP-039",
+  "title": "Encounter option C: smooth changeover, CPU f64 prototype",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Pre-registered test of a MERCURIUS-style changeover (K = 1 inside 0.5 r_H, 0 outside 5 r_H, C² quintic; (1 − K) of the moon's direct term in the kicks, K in a drift that is analytic Kepler when K = 0 and adaptive BS at 1e-14 otherwise). It is scored with EXP-037's fixtures, layers, gates and Part P, against EXP-036's qualified reference, because EXP-037 found neither D nor E eligible (C warranted). The decision rule says when C becomes the provisional solver, when a GPU-resident inner integrator is needed, and when the tradeoff goes to review.",
+  "rationale": "D's and E's only shared failure was reversibility, broken when a discrete switching decision differed between the forward and backward passes. A single splitting everywhere turns such a mismatch into a change of solver for the same sub-flow, at tolerance-level cost.",
+  "alternatives": "A time-symmetric inner integrator (Gauss–Legendre with symmetric step selection), a symmetric fallback for D, a repaired E, or accepting D's rare reversibility breaks.",
+  "limits": "CPU f64 prototype; settings chosen on the disjoint pilot fixtures; GPU-resident cost of an adaptive inner integrator not measured.",
+  "revisit": "After the confirmatory run; or if a symmetric inner integrator is prototyped.",
+  "depends_on": [
+    "EXP-037",
+    "ADR-027"
+  ],
+  "evidence": [
+    "docs/validation/encounter-option-c-protocol.md",
+    "research/archive/EXP-039/pilot/"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir>, from the committed producer; pilot: encounter-proto pilot-c."
+}

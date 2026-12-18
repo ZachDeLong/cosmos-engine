@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 38 records
+### [Experiments](#experiments), 39 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -42,6 +42,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-036](#exp-036) · **mixed** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
 - [EXP-037](#exp-037) · **mixed** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
 - [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
+- [EXP-039](#exp-039) · **planned** · Encounter option C: smooth changeover, CPU f64 prototype
 
 ### [Architecture decisions](#architecture-decisions), 27 records
 
@@ -980,7 +981,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
 
-**Used by** [ADR-027](#adr-027)
+**Used by** [ADR-027](#adr-027) · [EXP-039](#exp-039)
 
 **Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
@@ -1005,6 +1006,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
 **Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md)
+
+### EXP-039
+
+**Encounter option C: smooth changeover, CPU f64 prototype** · 2026-12-18 · planned · [record](../research/experiments/EXP-039.json)
+
+**Result** Pre-registered test of a MERCURIUS-style changeover (K = 1 inside 0.5 r_H, 0 outside 5 r_H, C² quintic; (1 − K) of the moon's direct term in the kicks, K in a drift that is analytic Kepler when K = 0 and adaptive BS at 1e-14 otherwise). It is scored with EXP-037's fixtures, layers, gates and Part P, against EXP-036's qualified reference, because EXP-037 found neither D nor E eligible (C warranted). The decision rule says when C becomes the provisional solver, when a GPU-resident inner integrator is needed, and when the tradeoff goes to review.
+
+**Why** D's and E's only shared failure was reversibility, broken when a discrete switching decision differed between the forward and backward passes. A single splitting everywhere turns such a mismatch into a change of solver for the same sub-flow, at tolerance-level cost.
+
+**Alternatives** A time-symmetric inner integrator (Gauss–Legendre with symmetric step selection), a symmetric fallback for D, a repaired E, or accepting D's rare reversibility breaks.
+
+**Limits** CPU f64 prototype; settings chosen on the disjoint pilot fixtures; GPU-resident cost of an adaptive inner integrator not measured.
+
+**Revisit** After the confirmatory run; or if a symmetric inner integrator is prototyped.
+
+**Design** preregistered. cargo run --release -p cosmos-bench -- encounter-proto run-c --out-dir <fresh dir>, from the committed producer; pilot: encounter-proto pilot-c.
+
+**Depends on** [EXP-037](#exp-037) · [ADR-027](#adr-027)
+
+**Evidence** [encounter-option-c-protocol.md](../docs/validation/encounter-option-c-protocol.md) · [](../research/archive/EXP-039/pilot/)
 
 ## Architecture decisions
 
@@ -1523,6 +1544,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** When the option C prototype is scored against EXP-036's qualified reference, or if a repaired E or a symmetric-fallback D passes EXP-037's gates under a new ID.
 
 **Depends on** [ADR-025](#adr-025) · [ADR-026](#adr-026) · [EXP-037](#exp-037)
+
+**Used by** [EXP-039](#exp-039)
 
 **Evidence** [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
