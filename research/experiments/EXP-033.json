@@ -1,0 +1,22 @@
+{
+  "id": "EXP-033",
+  "title": "Close-encounter validation suite and CPU f64 reference",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Prediction: CPU f64 WH at 16 steps per inner orbit exceeds the solver bounds for every fixture below 1 Hill radius and meets them for grazers at |b| ≥ 4 r_H; WH errors fall as Δt² until d_min ≲ v_rel·Δt, then plateau, so even 1024 steps fail S1 or S2 at d_min ≤ 0.1 r_H; the existing GPU flag catches every reference event within 3 r_H but overestimates d_min by >10% when v_rel·Δt > d_min; the independent reference passes R1–R6.",
+  "rationale": "Fix the fixtures (grazing, designed close, fast, repeated, simultaneous, crossing eccentric moon), an independent three-body f64 reference with qualification criteria, the WH baselines and the acceptance criteria for any future encounter solver before any of them exist.",
+  "alternatives": "Validate a solver against analytic formulas only (valid only for distant or fast encounters), against a refined copy of itself (not independent), or by inspecting trajectories.",
+  "limits": "Planar, massless tracers, point masses, no collisions or moon radius, q = 1e-5 only. Part S verdicts belong to later solver experiments that cite this protocol.",
+  "revisit": "When a solver is proposed for review, or if the reference fails R1–R6 for a family.",
+  "depends_on": [
+    "EXP-029",
+    "ASM-004",
+    "ASM-007"
+  ],
+  "evidence": [
+    "docs/validation/encounter-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "Pending: the reference and runner are implemented after this protocol is committed (cosmos-bench encounter --out-dir research/archive/EXP-033)."
+}

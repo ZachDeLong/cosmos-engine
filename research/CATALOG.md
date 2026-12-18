@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 32 records
+### [Experiments](#experiments), 33 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -36,6 +36,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-030](#exp-030) · **observed** · Precision pilot · Native double capability
 - [EXP-031](#exp-031) · **observed** · Precision pilot · Hardware trigonometry
 - [EXP-032](#exp-032) · **mixed** · Precision attribution and unchanged A6 and A8 retest
+- [EXP-033](#exp-033) · **planned** · Close-encounter validation suite and CPU f64 reference
 
 ### [Architecture decisions](#architecture-decisions), 24 records
 
@@ -778,7 +779,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010)
 
-**Used by** [ADR-014](#adr-014)
+**Used by** [ADR-014](#adr-014) · [EXP-033](#exp-033)
 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [verification.md](../research/archive/import/verification.md)
 
@@ -855,6 +856,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [fp32-precision.md](../docs/validation/fp32-precision.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [](../research/archive/EXP-032/)
 
 **Git** `bc25c379ab` → `9bea721a9c` → `9b3eb9d0a2`
+
+### EXP-033
+
+**Close-encounter validation suite and CPU f64 reference** · 2026-12-18 · planned · [record](../research/experiments/EXP-033.json)
+
+**Result** Prediction: CPU f64 WH at 16 steps per inner orbit exceeds the solver bounds for every fixture below 1 Hill radius and meets them for grazers at |b| ≥ 4 r_H; WH errors fall as Δt² until d_min ≲ v_rel·Δt, then plateau, so even 1024 steps fail S1 or S2 at d_min ≤ 0.1 r_H; the existing GPU flag catches every reference event within 3 r_H but overestimates d_min by >10% when v_rel·Δt > d_min; the independent reference passes R1–R6.
+
+**Why** Fix the fixtures (grazing, designed close, fast, repeated, simultaneous, crossing eccentric moon), an independent three-body f64 reference with qualification criteria, the WH baselines and the acceptance criteria for any future encounter solver before any of them exist.
+
+**Alternatives** Validate a solver against analytic formulas only (valid only for distant or fast encounters), against a refined copy of itself (not independent), or by inspecting trajectories.
+
+**Limits** Planar, massless tracers, point masses, no collisions or moon radius, q = 1e-5 only. Part S verdicts belong to later solver experiments that cite this protocol.
+
+**Revisit** When a solver is proposed for review, or if the reference fails R1–R6 for a family.
+
+**Design** preregistered. Pending: the reference and runner are implemented after this protocol is committed (cosmos-bench encounter --out-dir research/archive/EXP-033).
+
+**Depends on** [EXP-029](#exp-029) · [ASM-004](#asm-004) · [ASM-007](#asm-007)
+
+**Evidence** [encounter-protocol.md](../docs/validation/encounter-protocol.md)
 
 ## Architecture decisions
 
@@ -1390,7 +1411,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** Test crossing, eccentric, massive and multiple perturbers independently.
 
-**Used by** [ADR-014](#adr-014) · [EXP-007](#exp-007)
+**Used by** [ADR-014](#adr-014) · [EXP-007](#exp-007) · [EXP-033](#exp-033)
 
 **Evidence** [phase1-integrators.md](../baselines/phase1-integrators.md) · [phase1-integrators.json](../baselines/phase1-integrators.json)
 
@@ -1450,7 +1471,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** Re-derive diagnostic validity at every model or epoch change.
 
-**Used by** [ADR-018](#adr-018) · [EXP-016](#exp-016) · [EXP-025](#exp-025)
+**Used by** [ADR-018](#adr-018) · [EXP-016](#exp-016) · [EXP-025](#exp-025) · [EXP-033](#exp-033)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
