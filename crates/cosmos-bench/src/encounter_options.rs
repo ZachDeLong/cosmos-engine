@@ -40,9 +40,47 @@ fn sch_e() -> Scheme {
 fn sch_dref() -> Scheme {
     Scheme::D { tol: 1e-13 }
 }
-const NAMES: [&str; 4] = ["WH", "D", "E", "D_ref"];
-fn schemes() -> [Scheme; 4] {
-    [Scheme::Wh, sch_d(), sch_e(), sch_dref()]
+fn sch_c() -> Scheme {
+    Scheme::C {
+        r_in: 0.5 * hill(),
+        r_out: 5.0 * hill(),
+        tol: 1e-14,
+    }
+}
+
+/// The schemes a run scores: WH first, candidates, D_ref last.
+struct Study {
+    id: &'static str,
+    names: Vec<&'static str>,
+    schemes: Vec<Scheme>,
+}
+
+static STUDY: std::sync::OnceLock<Study> = std::sync::OnceLock::new();
+
+fn study() -> &'static Study {
+    STUDY.get_or_init(|| Study {
+        id: "EXP-037",
+        names: vec!["WH", "D", "E", "D_ref"],
+        schemes: vec![Scheme::Wh, sch_d(), sch_e(), sch_dref()],
+    })
+}
+
+fn names() -> &'static [&'static str] {
+    &study().names
+}
+
+fn schemes() -> Vec<Scheme> {
+    study().schemes.clone()
+}
+
+/// Index of D_ref.
+fn dref() -> usize {
+    study().names.len() - 1
+}
+
+/// Indices of the candidates.
+fn cands() -> std::ops::Range<usize> {
+    1..dref()
 }
 
 // ---------------------------------------------------------------- reference
@@ -146,9 +184,9 @@ fn run_fixture(fx: &Fixture, r: &Ref) -> Row {
         .collect();
     let gcf = matches!(fx.family, Family::G | Family::C | Family::F);
     let conv = if gcf {
-        [sch_d(), sch_e()]
-            .iter()
-            .map(|&s| {
+        cands()
+            .map(|k| schemes()[k])
+            .map(|s| {
                 [32u64, 64, 128]
                     .iter()
                     .map(|&spp| {
@@ -320,8 +358,8 @@ const SCORED: [&str; 8] = ["G", "C", "F", "X", "S", "HS", "HR", "H"];
 /// Layer A (against the reference) or Layer B (against D_ref).
 fn layer(rows: &[Row], refs: &BTreeMap<String, Ref>, b: bool) -> Vec<Criterion> {
     let mut out = Vec::new();
-    for (k, name) in NAMES.iter().enumerate() {
-        if b && *name == "D_ref" {
+    for (k, name) in names().iter().enumerate() {
+        if b && k == dref() {
             continue;
         }
         for fam in SCORED {
@@ -338,7 +376,7 @@ fn layer(rows: &[Row], refs: &BTreeMap<String, Ref>, b: bool) -> Vec<Criterion> 
                 let o = &r.runs[k];
                 fails += o.failed as usize;
                 let t = if b {
-                    target_run(&r.runs[3], r.theta2[3])
+                    target_run(&r.runs[dref()], r.theta2[dref()])
                 } else {
                     target_ref(rf)
                 };
@@ -402,7 +440,7 @@ fn layer(rows: &[Row], refs: &BTreeMap<String, Ref>, b: bool) -> Vec<Criterion> 
 
 fn s3(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
     let mut out = Vec::new();
-    for (k, name) in NAMES.iter().enumerate().take(3) {
+    for (k, name) in names().iter().enumerate().take(dref()) {
         for fam in ["G", "C", "F", "S", "HS"] {
             let j: Vec<f64> = rows
                 .iter()
@@ -443,7 +481,7 @@ fn s3(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
 fn s6(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
     let rh = hill();
     let mut out = Vec::new();
-    for (k, name) in NAMES.iter().enumerate().take(3) {
+    for (k, name) in names().iter().enumerate().take(dref()) {
         let (mut ok, mut n, mut late, mut miss) = (0, 0, Vec::new(), Vec::new());
         for r in rows {
             let rf = &refs[&r.id];
@@ -489,7 +527,8 @@ fn s6(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
 fn s5(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
     let mut out = Vec::new();
     let dts: Vec<f64> = [16.0, 32.0, 64.0, 128.0].iter().map(|s| 1.0 / s).collect();
-    for (k, name) in ["D", "E"].iter().enumerate() {
+    for (j, k) in cands().enumerate() {
+        let name = names()[k];
         let mut med = Vec::new();
         for level in 0..4 {
             let mut errs = Vec::new();
@@ -499,10 +538,10 @@ fn s5(rows: &[Row], refs: &BTreeMap<String, Ref>) -> Vec<Criterion> {
                     continue;
                 }
                 let (da, de, th, failed) = if level == 0 {
-                    let o = &r.runs[k + 1];
-                    (o.da, o.de, r.theta2[k + 1], o.failed)
+                    let o = &r.runs[k];
+                    (o.da, o.de, r.theta2[k], o.failed)
                 } else {
-                    r.conv[k][level - 1]
+                    r.conv[j][level - 1]
                 };
                 if failed {
                     errs.push(f64::INFINITY);
@@ -668,9 +707,9 @@ fn s4(fixtures: &[Fixture]) -> (Vec<Criterion>, Vec<Turnarounds>) {
         let reference: Vec<(f64, f64)> = r.events.iter().map(|e| (e.t, e.d)).collect();
         let schemes = schemes()
             .iter()
-            .take(3)
-            .zip(NAMES)
-            .map(|(&s, n)| {
+            .take(dref())
+            .zip(names())
+            .map(|(&s, &n)| {
                 let (t, f) = proto_turnarounds(fx, s);
                 (n.to_string(), t, f)
             })
@@ -682,7 +721,7 @@ fn s4(fixtures: &[Fixture]) -> (Vec<Criterion>, Vec<Turnarounds>) {
         }
     });
     let mut out = Vec::new();
-    for (k, name) in NAMES.iter().enumerate().take(3) {
+    for (k, name) in names().iter().enumerate().take(dref()) {
         let mut ok = true;
         let mut detail = Vec::new();
         for t in &res {
@@ -736,15 +775,17 @@ fn full_population(fixtures: &[Fixture]) -> Vec<Criterion> {
             .cloned()
             .collect();
         let runs = par_map(all.clone(), |fx| {
-            [Scheme::Wh, sch_d(), sch_e()]
+            schemes()
                 .iter()
+                .take(dref())
                 .map(|&s| run_proto_r(fx, s, FLAG, SPP, None))
                 .collect::<Vec<_>>()
         });
-        for (k, name) in ["D", "E"].iter().enumerate() {
+        for k in cands() {
+            let name = names()[k];
             let (mut never, mut same, mut fails) = (0, 0, 0);
             for r in &runs {
-                let o = &r[k + 1];
+                let o = &r[k];
                 fails += o.failed as usize;
                 if o.flagged_steps == 0 {
                     never += 1;
@@ -804,7 +845,7 @@ fn reversibility(fixtures: &[Fixture], refs: &BTreeMap<String, Ref>) -> (Vec<Cri
         .collect();
     let mut crit = Vec::new();
     let mut rvs = Vec::new();
-    for (k, name) in NAMES.iter().enumerate().take(3) {
+    for (k, name) in names().iter().enumerate().take(dref()) {
         let s = schemes()[k];
         let res = par_map(set.clone(), |fx| round_trip_rv(fx, s, FLAG, SPP));
         let mut errs = Vec::new();
@@ -951,7 +992,8 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
     let mut perf = Perf::default();
     // P1: single-thread cost per flagged step (sequential reruns).
     let rh = hill();
-    for (name, s) in [("D", sch_d()), ("E", sch_e())] {
+    for k in cands() {
+        let (name, s) = (names()[k], schemes()[k]);
         for fam in ["C", "F", "S", "HS"] {
             let mut by: BTreeMap<String, Vec<f64>> = BTreeMap::new();
             for fx in fixtures
@@ -960,7 +1002,7 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
             {
                 let row = rows.iter().find(|r| r.id == fx.id);
                 let cls = row
-                    .and_then(|r| r.runs[3].d_min_est)
+                    .and_then(|r| r.runs[dref()].d_min_est)
                     .map(|d| {
                         if d < 0.2 * rh {
                             "< 0.2 r_H"
@@ -1002,24 +1044,31 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
         .collect();
     perf.p4_spawn_ms = median(spawn) * 1e3;
     // P2: scaling on the busiest S step.
-    let (hy_d, dt, sched_d) = schedule(fixtures, sch_d());
-    let (hy_e, _, sched_e) = schedule(fixtures, sch_e());
-    let (kmax, busiest) = sched_d
+    let sched: Vec<(&str, Hybrid, f64, Vec<Vec<(usize, Tracer)>>)> = cands()
+        .map(|k| {
+            let (hy, dt, sc) = schedule(fixtures, schemes()[k]);
+            (names()[k], hy, dt, sc)
+        })
+        .collect();
+    let dt = sched[0].2;
+    let (kmax, busiest) = sched[0]
+        .3
         .iter()
         .enumerate()
         .map(|(k, v)| (k, v.len()))
         .max_by_key(|x| x.1)
         .unwrap();
     perf.p2_busiest = (kmax, busiest);
-    let base = &sched_d[kmax];
-    for (name, hy) in [("D", &hy_d), ("E", &hy_e)] {
+    let base = &sched[0].3[kmax];
+    for (name, hy, _, _) in &sched {
         for k in [1usize, 16, 256, 4096, 16384] {
             let items: Vec<(usize, Tracer)> = (0..k).map(|i| base[i % base.len()]).collect();
             for threads in [1usize, 4, 16] {
                 let reps: Vec<f64> = (0..5)
                     .map(|_| fallback(hy, kmax, dt, &items, threads))
                     .collect();
-                perf.p2.push((name.into(), k, threads, median(reps) * 1e3));
+                perf.p2
+                    .push((name.to_string(), k, threads, median(reps) * 1e3));
             }
         }
     }
@@ -1079,10 +1128,10 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
         ));
     }
     // P4: end-to-end through the S window, synchronously each step.
-    for (name, hy, sched) in [("D", &hy_d, &sched_d), ("E", &hy_e, &sched_e)] {
+    for (name, hy, _, sc) in &sched {
         let (mut tot, mut cpu) = (Vec::new(), Vec::new());
         let mut nmax = 0;
-        for (k, items) in sched.iter().enumerate() {
+        for (k, items) in sc.iter().enumerate() {
             let t0 = Instant::now();
             sim.advance(client, 1);
             let _ = sim.flag_compact(client, FLAG * rh, sim.n);
@@ -1100,7 +1149,7 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
             nmax = nmax.max(items.len());
         }
         perf.p4.push((
-            name.into(),
+            name.to_string(),
             median(tot.clone()),
             pct(tot.clone(), 0.99),
             tot.iter().cloned().fold(0.0, f64::max),
@@ -1156,6 +1205,23 @@ fn eligible(c: &[Criterion], name: &str) -> (bool, Vec<String>) {
 }
 
 pub fn run(out: PathBuf) -> ExitCode {
+    run_study(out)
+}
+
+/// EXP-039: option C against the same reference, gates and Part P.
+pub fn run_c(out: PathBuf) -> ExitCode {
+    STUDY
+        .set(Study {
+            id: "EXP-039",
+            names: vec!["WH", "C", "D_ref"],
+            schemes: vec![Scheme::Wh, sch_c(), sch_dref()],
+        })
+        .ok()
+        .expect("study set once");
+    run_study(out)
+}
+
+fn run_study(out: PathBuf) -> ExitCode {
     let started = Instant::now();
     let rh = hill();
     let refs = load_refs();
@@ -1171,7 +1237,7 @@ pub fn run(out: PathBuf) -> ExitCode {
         .filter(|f| !refs[&f.id].collisional)
         .cloned()
         .collect();
-    eprintln!("EXP-037: {} scored fixtures…", set.len());
+    eprintln!("{}: {} scored fixtures…", study().id, set.len());
     let rows: Vec<Row> = par_map(set.clone(), |fx| run_fixture(fx, &refs[&fx.id]));
     eprintln!("  fixtures done ({:.0} s)", started.elapsed().as_secs_f64());
     let h_info: Vec<Fixture> = all
@@ -1201,6 +1267,9 @@ pub fn run(out: PathBuf) -> ExitCode {
     eprintln!("  Part P ({:.0} s)…", started.elapsed().as_secs_f64());
     let gpu = std::env::var("COSMOS_NO_GPU").is_err();
     let perf = part_p(&all, &rows, gpu);
+    if study().id == "EXP-039" {
+        return finish_c(out, started, criteria, rvs, horse, perf, info_h, rows);
+    }
     let (ed, bd) = eligible(&criteria, "D");
     let (ee, be) = eligible(&criteria, "E");
     let p4_d = perf.p4.iter().find(|x| x.0 == "D").map(|x| x.3);
@@ -1252,6 +1321,120 @@ pub fn run(out: PathBuf) -> ExitCode {
     )
     .expect("write");
     let md = results_md(&b, &bd, &be);
+    std::fs::write(out.join("results.md"), &md).expect("write");
+    print!("{md}");
+    eprintln!(
+        "wrote {} ({:.0} s)",
+        out.display(),
+        started.elapsed().as_secs_f64()
+    );
+    ExitCode::SUCCESS
+}
+
+/// EXP-039 decision rule and predictions (docs/validation/encounter-option-c-protocol.md).
+#[allow(clippy::too_many_arguments)]
+fn finish_c(
+    out: PathBuf,
+    started: Instant,
+    criteria: Vec<Criterion>,
+    rvs: Vec<Rv>,
+    horse: Vec<Turnarounds>,
+    perf: Perf,
+    info_h: Vec<Criterion>,
+    rows: Vec<Row>,
+) -> ExitCode {
+    let (ec, bc) = eligible(&criteria, "C");
+    let p4 = perf.p4.iter().find(|x| x.0 == "C").map(|x| x.3);
+    let decision = match (ec, p4) {
+        (true, Some(m)) if m <= 16.7 => format!(
+            "Rule 2: C is eligible and P4's maximum per-step latency is {m:.2} ms ≤ 16.7 ms. Recommend C with a CPU f64 fallback as the provisional encounter solver."
+        ),
+        (true, Some(m)) => format!(
+            "Rule 3: C is eligible, but P4's maximum is {m:.2} ms > 16.7 ms: a GPU-resident inner integrator is needed."
+        ),
+        (true, None) => "Rule 2/3: C is eligible; P4 was not measured.".into(),
+        (false, _) => format!(
+            "Rule 4: C is not eligible ({}). No prototype meets every gate; the tradeoff goes to review.",
+            bc.join("; ")
+        ),
+    };
+    let find_pass = |id: &str| find(&criteria, id, "C").iter().all(|x| x.pass);
+    let mut predictions = Vec::new();
+    let mut push = |id: &str, pass: bool, detail: String| {
+        predictions.push(Criterion {
+            id: id.into(),
+            family: String::new(),
+            scheme: String::new(),
+            pass,
+            detail,
+        })
+    };
+    push(
+        "W1",
+        find_pass("RV1"),
+        format!("RV1 for C: {}", find_pass("RV1")),
+    );
+    push(
+        "W2",
+        find_pass("A·S3"),
+        format!("S3 for C: {}", find_pass("A·S3")),
+    );
+    let b1_fail = find(&criteria, "B·S1", "C")
+        .iter()
+        .any(|x| !x.pass && (x.family == "G" || x.family == "C"));
+    push(
+        "W3",
+        b1_fail && !ec,
+        format!("Layer B S1 fails on G or C: {b1_fail}; C eligible: {ec}"),
+    );
+    let w4 = ["A·S10", "A·S6", "A·S7", "A·S8"]
+        .iter()
+        .all(|id| find_pass(id));
+    push("W4", w4, format!("S6, S7, S8 and S10 all pass: {w4}"));
+    let med = |s: &str| {
+        let v: Vec<f64> = perf.p1.iter().filter(|x| x.0 == s).map(|x| x.3).collect();
+        if v.is_empty() { f64::NAN } else { median(v) }
+    };
+    let p4c = p4.unwrap_or(f64::NAN);
+    push(
+        "W5",
+        med("C") > 5.7 && p4c > 13.4,
+        format!(
+            "C median of class medians {:.1} µs (D in EXP-037: 5.7); C P4 max {p4c:.2} ms (D in EXP-037: 13.41)",
+            med("C")
+        ),
+    );
+    push(
+        "W6",
+        find_pass("A·S4"),
+        format!("S4 for C: {}", find_pass("A·S4")),
+    );
+    let b = Baseline {
+        schema: "cosmos-bench/exp-039/v1".into(),
+        metadata: metadata::collect(),
+        protocol: "docs/validation/encounter-option-c-protocol.md".into(),
+        hill_radius: hill(),
+        criteria,
+        reversibility: rvs,
+        horseshoes: horse,
+        perf,
+        eligible: if ec { vec!["C".into()] } else { vec![] },
+        decision,
+        predictions,
+        info_h,
+        rows,
+        deviations: vec![],
+    };
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(
+        out.join("baseline.json"),
+        serde_json::to_string(&b).expect("json") + "\n",
+    )
+    .expect("write");
+    let md = results_md(&b, &bc, &[]).replace(
+        "# EXP-037: encounter options D and E (generated)",
+        "# EXP-039: encounter option C (generated)",
+    );
     std::fs::write(out.join("results.md"), &md).expect("write");
     print!("{md}");
     eprintln!(
@@ -1389,8 +1572,25 @@ fn results_md(b: &Baseline, bd: &[String], be: &[String]) -> String {
     let mut md = String::new();
     let _ = writeln!(
         md,
-        "# EXP-037: encounter options D and E (generated)\n\nGenerated by `cosmos-bench encounter-proto run`. Protocol: [encounter-options-protocol.md](../../../docs/validation/encounter-options-protocol.md). Trigger 5 r_H; D = BS 1e-11; E = 16 substeps, r_s = 1 r_H; D_ref = BS 1e-13; 16 steps per inner orbit.\n\n**Decision.** {}\n\nEligible: {:?}. D gate failures: {:?}. E gate failures: {:?}.\n",
-        b.decision, b.eligible, bd, be
+        "# EXP-037: encounter options D and E (generated)\n\nGenerated by `cosmos-bench encounter-proto {}`. Protocol: [{}](../../../{}). Schemes: {}. D_ref = BS 1e-13; 16 steps per inner orbit.\n\n**Decision.** {}\n\nEligible: {:?}. Gate failures: {:?} {:?}.\n",
+        if study().id == "EXP-039" {
+            "run-c"
+        } else {
+            "run"
+        },
+        b.protocol.rsplit('/').next().unwrap_or(""),
+        b.protocol,
+        study()
+            .schemes
+            .iter()
+            .zip(names())
+            .map(|(s, n)| format!("{n} = {}", s.label()))
+            .collect::<Vec<_>>()
+            .join("; "),
+        b.decision,
+        b.eligible,
+        bd,
+        be
     );
     let _ = writeln!(
         md,

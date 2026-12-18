@@ -258,6 +258,49 @@ fn within(a: f64, b: f64, rel: f64, abs: f64) -> bool {
 }
 
 pub fn pilot(out: PathBuf) -> ExitCode {
+    let rh = hill();
+    let mut schemes: Vec<(Scheme, f64)> = vec![(Scheme::Wh, 3.0)];
+    for flag in [3.0, 5.0, 8.0, 12.0] {
+        for tol in [1e-9, 1e-11] {
+            schemes.push((Scheme::D { tol }, flag));
+        }
+        for sub in [8u32, 16, 32, 64] {
+            for rs in [0.5, 1.0] {
+                schemes.push((
+                    Scheme::E {
+                        sub,
+                        r_switch: rs * rh,
+                    },
+                    flag,
+                ));
+            }
+        }
+    }
+    pilot_with(out, schemes, "pilot")
+}
+
+/// Exploratory pilot for option C (EXP-039), same fixtures and scoring.
+pub fn pilot_c(out: PathBuf) -> ExitCode {
+    let rh = hill();
+    let mut schemes: Vec<(Scheme, f64)> = vec![(Scheme::Wh, 5.0), (Scheme::D { tol: 1e-11 }, 5.0)];
+    for r_out in [3.0, 4.0, 5.0] {
+        for frac in [0.1, 0.3] {
+            for tol in [1e-11, 1e-13, 1e-14] {
+                schemes.push((
+                    Scheme::C {
+                        r_in: frac * r_out * rh,
+                        r_out: r_out * rh,
+                        tol,
+                    },
+                    5.0,
+                ));
+            }
+        }
+    }
+    pilot_with(out, schemes, "pilot-c")
+}
+
+fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode {
     let started = Instant::now();
     let rh = hill();
     let fixtures: Vec<Fixture> = enc::pilot_fixtures()
@@ -291,23 +334,6 @@ pub fn pilot(out: PathBuf) -> ExitCode {
         };
         (o, sens)
     });
-    let mut schemes: Vec<(Scheme, f64)> = vec![(Scheme::Wh, 3.0)];
-    for flag in [3.0, 5.0, 8.0, 12.0] {
-        for tol in [1e-9, 1e-11] {
-            schemes.push((Scheme::D { tol }, flag));
-        }
-        for sub in [8u32, 16, 32, 64] {
-            for rs in [0.5, 1.0] {
-                schemes.push((
-                    Scheme::E {
-                        sub,
-                        r_switch: rs * rh,
-                    },
-                    flag,
-                ));
-            }
-        }
-    }
     let mut rows = Vec::new();
     for (scheme, flag) in schemes {
         let t0 = Instant::now();
@@ -425,7 +451,7 @@ pub fn pilot(out: PathBuf) -> ExitCode {
     };
     std::fs::create_dir_all(&out).expect("mkdir");
     std::fs::write(
-        out.join("pilot.json"),
+        out.join(format!("{name}.json")),
         serde_json::to_string(&p).expect("json") + "\n",
     )
     .expect("write");
@@ -457,7 +483,7 @@ pub fn pilot(out: PathBuf) -> ExitCode {
             r.wall_s
         );
     }
-    std::fs::write(out.join("pilot.md"), &md).expect("write");
+    std::fs::write(out.join(format!("{name}.md")), &md).expect("write");
     print!("{md}");
     eprintln!(
         "wrote {} ({:.0} s)",
@@ -485,10 +511,14 @@ pub fn run(args: &[String]) -> ExitCode {
     };
     match args.first().map(|s| s.as_str()) {
         Some("pilot") => pilot(out),
+        Some("pilot-c") => pilot_c(out),
         Some("run") => crate::encounter_options::run(out),
+        Some("run-c") => crate::encounter_options::run_c(out),
         Some("posthoc") => crate::encounter_options::posthoc(out),
         other => {
-            eprintln!("usage: encounter-proto pilot|run|posthoc --out-dir DIR (got {other:?})");
+            eprintln!(
+                "usage: encounter-proto pilot|pilot-c|run|run-c|posthoc --out-dir DIR (got {other:?})"
+            );
             ExitCode::FAILURE
         }
     }

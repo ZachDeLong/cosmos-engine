@@ -41,6 +41,12 @@ pub enum Scheme {
     D { tol: f64 },
     /// Option E: `sub` substeps, moon-centric inside `r_switch`.
     E { sub: u32, r_switch: f64 },
+    /// Option C (MERCURIUS-style changeover): the moon's direct term is
+    /// split by a C² function K(ρ) — 1 inside `r_in`, 0 outside `r_out` —
+    /// with (1 − K) in the kicks and K in the drift. The drift is the
+    /// analytic Kepler flow when K = 0 along the step, otherwise adaptive BS
+    /// at `tol`.
+    C { r_in: f64, r_out: f64, tol: f64 },
 }
 
 impl Scheme {
@@ -49,6 +55,9 @@ impl Scheme {
             Scheme::Wh => "WH".into(),
             Scheme::D { tol } => format!("D BS {tol:.0e}"),
             Scheme::E { sub, r_switch } => format!("E ×{sub} r_s {r_switch:.4}"),
+            Scheme::C { r_in, r_out, tol } => {
+                format!("C {r_in:.4}–{r_out:.4} BS {tol:.0e}")
+            }
         }
     }
 }
@@ -192,6 +201,54 @@ impl Hybrid {
         let (rm, _) = self.moon_state(t);
         let d2 = rho.norm2();
         rho * (-self.gm_m() / (d2 * d2.sqrt())) + self.tide(rm, rho)
+    }
+
+    /// Option C drift force in moon-relative coordinates: the planet's
+    /// Kepler force and the frame acceleration, plus the K-weighted part of
+    /// the moon's direct term, −∇[K(ρ)·Φ(ρ)].
+    fn accel_drift(&self, t: f64, rho: Vec3, r_in: f64, r_out: f64) -> Vec3 {
+        let (rm, _) = self.moon_state(t);
+        let gm = self.gm_m();
+        let m3 = rm.norm2() * rm.norm();
+        let base = self.tide(rm, rho) + rm * (gm / m3);
+        let d = rho.norm();
+        let (k, dk) = changeover(d, r_in, r_out);
+        if k == 0.0 && dk == 0.0 {
+            return base;
+        }
+        base - rho * (k * gm / (d * d * d)) + rho * (gm * dk / (d * d))
+    }
+
+    /// Option C kick acceleration at planet-centred r: (1 − K) of the
+    /// moon's direct term, its changeover gradient and the indirect term.
+    /// Outside r_out it is exactly the WH perturbation.
+    fn kick_c(&self, rs: Vec3, r: Vec3, r_in: f64, r_out: f64) -> Vec3 {
+        let rho = r - rs;
+        let d = rho.norm();
+        if d >= r_out {
+            return self.pert(rs, r);
+        }
+        let gm = self.gm_m();
+        let (k, dk) = changeover(d, r_in, r_out);
+        let rs3 = rs.norm2() * rs.norm();
+        rho * (-(1.0 - k) * gm / (d * d * d)) - rho * (gm * dk / (d * d)) - rs * (gm / rs3)
+    }
+}
+
+/// MERCURIUS-style changeover K(r) and dK/dr: 1 for r ≤ r_in, 0 for
+/// r ≥ r_out, and 10y³ − 15y⁴ + 6y⁵ with y = (r_out − r)/(r_out − r_in)
+/// between (C², monotone).
+pub fn changeover(r: f64, r_in: f64, r_out: f64) -> (f64, f64) {
+    if r <= r_in {
+        (1.0, 0.0)
+    } else if r >= r_out {
+        (0.0, 0.0)
+    } else {
+        let w = r_out - r_in;
+        let y = (r_out - r) / w;
+        let k = y * y * y * (10.0 - 15.0 * y + 6.0 * y * y);
+        let dk_dy = 30.0 * y * y * (1.0 - y) * (1.0 - y);
+        (k, -dk_dy / w)
     }
 }
 
@@ -412,12 +469,18 @@ struct Bs<'a> {
     h: f64,
     fevals: u64,
     failed: bool,
+    /// Option C drift force with (r_in, r_out); None is the full force (D).
+    drift: Option<(f64, f64)>,
 }
 
 impl Bs<'_> {
     fn f(&mut self, t: f64, y: &S4) -> S4 {
         self.fevals += 1;
-        let a = self.hy.accel_rel(t, Vec3::new(y[0], y[1], 0.0));
+        let rho = Vec3::new(y[0], y[1], 0.0);
+        let a = match self.drift {
+            None => self.hy.accel_rel(t, rho),
+            Some((a, b)) => self.hy.accel_drift(t, rho, a, b),
+        };
         [y[2], y[3], a.x, a.y]
     }
 
@@ -518,6 +581,7 @@ impl Bs<'_> {
             h: (t - ta).abs(),
             fevals: 0,
             failed: false,
+            drift: self.drift,
         };
         let (_, y, _) = sub.run(ta, ya, t, &mut |_, _, _, _, _| false);
         self.fevals += sub.fevals;
@@ -552,6 +616,10 @@ impl Hybrid {
     /// absorption is not detected).
     pub fn step(&self, t: f64, t1: f64, h: f64, tr: &mut Tracer, log: &mut Log) {
         if !tr.alive || log.failed {
+            return;
+        }
+        if let Scheme::C { r_in, r_out, tol } = self.cfg.scheme {
+            self.step_c(t, t1, h, tr, log, r_in, r_out, tol);
             return;
         }
         let trial = self.wh_step(t, t1, h, tr.r, tr.v);
@@ -600,7 +668,7 @@ impl Hybrid {
                     self.step_e_planet(t, t1, tr.r, tr.v, sub, log)
                 }
             }
-            Scheme::Wh => unreachable!(),
+            Scheme::Wh | Scheme::C { .. } => unreachable!(),
         };
         match out {
             Some(Ok((r, v))) => {
@@ -616,6 +684,72 @@ impl Hybrid {
             }
             None => log.failed = true,
         }
+    }
+
+    /// Option C: kick (1 − K) at t, drift (analytic when K = 0 along the
+    /// step, else BS on the K-weighted drift), kick at t1. Far from the
+    /// moon this is the WH step bitwise.
+    #[allow(clippy::too_many_arguments)]
+    fn step_c(
+        &self,
+        t: f64,
+        t1: f64,
+        h: f64,
+        tr: &mut Tracer,
+        log: &mut Log,
+        r_in: f64,
+        r_out: f64,
+        tol: f64,
+    ) {
+        let half = 0.5 * h;
+        let rs0 = self.moon.relative(t).expect("bound");
+        let v = tr.v + self.kick_c(rs0, tr.r, r_in, r_out) * half;
+        // Analytic drift unless the drift path may enter r_out (with a 25%
+        // margin on the symmetric endpoint estimate).
+        let trial = kepler_drift(self.gm_p(), tr.r, v, h)
+            .ok()
+            .map(|(r1, v1, _)| (r1, v1))
+            .filter(|(r1, v1)| r1.is_finite() && v1.is_finite());
+        let d_hat = match trial {
+            Some((r1, v1)) => {
+                let (a0, b0) = self.rel_state(t, tr.r, v);
+                let (a1, b1) = self.rel_state(t1, r1, v1);
+                closest_estimate(a0, b0, a1, b1, h)
+            }
+            None => {
+                log.invalid_trials += 1;
+                0.0
+            }
+        };
+        let (r1, v1) = if d_hat >= 1.25 * r_out {
+            trial.expect("finite trial")
+        } else {
+            log.flagged_steps += 1;
+            let (rho0, w0) = self.rel_state(t, tr.r, v);
+            match self.bs_segment(t, t1, rho0, w0, tol, Some((r_in, r_out)), log) {
+                Some(Ok(x)) => x,
+                Some(Err(hit)) => {
+                    tr.alive = false;
+                    let (r, v) = self.abs_state(hit.t, hit.rho, hit.w);
+                    tr.r = r;
+                    tr.v = v;
+                    log.hit = Some(hit);
+                    return;
+                }
+                None => {
+                    log.failed = true;
+                    return;
+                }
+            }
+        };
+        let rs1 = self.moon.relative(t1).expect("bound");
+        let v1 = v1 + self.kick_c(rs1, r1, r_in, r_out) * half;
+        if !(r1.is_finite() && v1.is_finite()) {
+            log.failed = true;
+            return;
+        }
+        tr.r = r1;
+        tr.v = v1;
     }
 
     fn hit_at(t: f64, rho: Vec3, w: Vec3) -> Hit {
@@ -640,6 +774,23 @@ impl Hybrid {
         tol: f64,
         log: &mut Log,
     ) -> Option<Result<(Vec3, Vec3), Hit>> {
+        self.bs_segment(t, t1, rho0, w0, tol, None, log)
+    }
+
+    /// Adaptive BS from (t, ρ₀, w₀) to t1 in moon-relative coordinates with
+    /// the full force (`drift` None) or option C's drift force, recording
+    /// minima and locating surface crossings (forward only).
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn bs_segment(
+        &self,
+        t: f64,
+        t1: f64,
+        rho0: Vec3,
+        w0: Vec3,
+        tol: f64,
+        drift: Option<(f64, f64)>,
+        log: &mut Log,
+    ) -> Option<Result<(Vec3, Vec3), Hit>> {
         let h = t1 - t;
         let y0: S4 = [rho0.x, rho0.y, w0.x, w0.y];
         let dt_guess = 0.1 * rho0.norm() / w0.norm().max(1e-12);
@@ -649,6 +800,7 @@ impl Hybrid {
             h: dt_guess.min(h.abs()),
             fevals: 0,
             failed: false,
+            drift,
         };
         let radius = if h > 0.0 { self.cfg.radius } else { 0.0 };
         let r_flag = self.cfg.r_flag;
@@ -902,40 +1054,97 @@ mod tests {
         assert!(hit.is_none() && peri.is_some());
     }
 
-    /// Unflagged steps are bitwise the production CPU WH step.
+    /// Unflagged steps are bitwise the production CPU WH step (D and C).
     #[test]
     fn unflagged_steps_match_wh() {
         use crate::wh::WhTracers;
         use cosmos_core::scenario::ring_fixture;
-        let sc = ring_fixture(32, 5, true);
-        let dt = sc.period / 16.0;
-        let mut wh = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
+        for scheme in [
+            Scheme::D { tol: 1e-12 },
+            Scheme::C {
+                r_in: 0.0075,
+                r_out: 0.045,
+                tol: 1e-12,
+            },
+        ] {
+            let sc = ring_fixture(32, 5, true);
+            let dt = sc.period / 16.0;
+            let mut wh = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
+            let hy = Hybrid::new(
+                Config {
+                    scheme,
+                    r_flag: 0.045,
+                    radius: 0.0,
+                },
+                wh.perturber.unwrap(),
+            );
+            let mut trs: Vec<Tracer> = (0..wh.r.len())
+                .map(|i| Tracer {
+                    r: wh.r[i],
+                    v: wh.v[i],
+                    alive: true,
+                })
+                .collect();
+            let mut log = Log::default();
+            for k in 0..300u64 {
+                for tr in &mut trs {
+                    hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, tr, &mut log);
+                }
+                wh.step();
+            }
+            for (i, tr) in trs.iter().enumerate() {
+                assert_eq!((tr.r, tr.v), (wh.r[i], wh.v[i]), "{scheme:?} tracer {i}");
+            }
+            assert_eq!(log.flagged_steps, 0);
+        }
+    }
+
+    #[test]
+    fn changeover_is_smooth_and_split_sums_to_the_full_force() {
+        let (a, b) = (0.01, 0.05);
+        for r in [0.0101, 0.02, 0.03, 0.0499] {
+            let (k, dk) = changeover(r, a, b);
+            let e = 1e-7;
+            let num = (changeover(r + e, a, b).0 - changeover(r - e, a, b).0) / (2.0 * e);
+            assert!(
+                (dk - num).abs() < 1e-6 * (1.0 + dk.abs()),
+                "{r}: {dk} vs {num}"
+            );
+            assert!((0.0..=1.0).contains(&k));
+        }
+        assert_eq!(changeover(0.005, a, b), (1.0, 0.0));
+        assert_eq!(changeover(0.06, a, b), (0.0, 0.0));
+        // Kick + drift accelerations add up to the full moon-relative force.
         let hy = Hybrid::new(
             Config {
-                scheme: Scheme::D { tol: 1e-12 },
-                r_flag: 0.045,
+                scheme: Scheme::C {
+                    r_in: a,
+                    r_out: b,
+                    tol: 1e-12,
+                },
+                r_flag: 0.075,
                 radius: 0.0,
             },
-            wh.perturber.unwrap(),
+            pair(),
         );
-        let mut trs: Vec<Tracer> = (0..wh.r.len())
-            .map(|i| Tracer {
-                r: wh.r[i],
-                v: wh.v[i],
-                alive: true,
-            })
-            .collect();
-        let mut log = Log::default();
-        for k in 0..300u64 {
-            for tr in &mut trs {
-                hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, tr, &mut log);
-            }
-            wh.step();
+        let t = 0.7;
+        let (rm, _) = hy.moon_state(t);
+        let rs = hy.moon.relative(t).unwrap();
+        for rho in [Vec3::new(0.02, 0.01, 0.0), Vec3::new(-0.004, 0.003, 0.0)] {
+            let r = rho + rm;
+            let full = hy.accel_rel(t, rho);
+            let kick = hy.kick_c(rs, r, a, b);
+            let drift = hy.accel_drift(t, rho, a, b);
+            // Drift is in the moon frame; the planet-centred kick adds to it.
+            let sum = drift + kick;
+            let planet = r * (-1.0 / (r.norm2() * r.norm()));
+            let full_pc = full + planet - planet; // same frame as drift + kick
+            assert!(
+                (sum - full_pc).norm() < 1e-12 * full.norm().max(1e-9),
+                "{:e}",
+                (sum - full_pc).norm()
+            );
         }
-        for (i, tr) in trs.iter().enumerate() {
-            assert_eq!((tr.r, tr.v), (wh.r[i], wh.v[i]), "tracer {i}");
-        }
-        assert_eq!(log.flagged_steps, 0);
     }
 
     /// E's symmetric substeps reverse exactly up to round-off.
