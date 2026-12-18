@@ -1,0 +1,26 @@
+{
+  "id": "EXP-038",
+  "title": "Input-only symplectic correction of the ring WH integrator through 8000.29 periods",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Pre-registered CPU f64 test of a one-time C5 corrector applied to the initial state, with the production KDK kernel otherwise unchanged. The comparison covers WH16, input-corrected WH16 and WH12 on shifted and unshifted grids, fully corrected outputs, WH32 and WH8, against the EXP-035 Gauss–Radau reference on the A6 subset plus the 2:1 supplement. There are four seeds, two never used before. Predictions H1–H16 cover phase, semimajor axis, eccentricity, A6, A8, density and lanes, polar_init survival, scheduled edits, cost break-even and 12-spp step resonances.",
+  "rationale": "The corrector study (732da58, 46bbd3f) found post-hoc that the incumbent's error is dominated by the uncorrected start. Its 12-spp and input-only conclusions were exploratory. EXP-035 shows WH16 spends 25% of the A6 per-tracer allowance on its own truncation.",
+  "alternatives": "Full output correction only; higher-order splittings (SABA_n, rejected at matched cost in the corrector study); finer steps (WH32); a corrected CPU reference without any GPU change.",
+  "limits": "CPU f64 only; no GPU arithmetic. Planar circular moon without encounters. The edit reference shares the TwoBody ephemeris. The S density reference is FULL64, validated against Radau on 304 tracers.",
+  "revisit": "Repeat on the GPU with the polar f32 kernel and X-D+X-E if the decision rule holds; repeat after any change to the integrator, fixture or ephemeris.",
+  "depends_on": [
+    "EXP-014",
+    "EXP-016",
+    "EXP-032",
+    "EXP-035",
+    "ADR-007",
+    "ADR-009",
+    "ADR-013"
+  ],
+  "evidence": [
+    "docs/validation/input-corrector-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "See the commands in docs/validation/input-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/input-corrector at the protocol commit."
+}

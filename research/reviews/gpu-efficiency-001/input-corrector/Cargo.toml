@@ -1,0 +1,19 @@
+[package]
+name = "input-corrector"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "EXP-038: confirmatory CPU f64 study of input-only symplectic correction for the ring Wisdom-Holman integrator."
+
+# Standalone on purpose: not a member of the engine workspace.
+[workspace]
+
+[dependencies]
+cosmos-core = { path = "../../../../crates/cosmos-core" }
+cosmos-reference = { path = "../../../../crates/cosmos-reference" }
+# polar_init() and turn() only, called on the CPU. No GPU work is launched.
+cosmos-gpu = { path = "../../../../crates/cosmos-gpu" }
+
+[profile.release]
+opt-level = 3
+debug = false

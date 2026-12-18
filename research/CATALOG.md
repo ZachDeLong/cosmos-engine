@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 36 records
+### [Experiments](#experiments), 37 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -40,6 +40,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-034](#exp-034) · **mixed** · Revised close-encounter reference and qualification
 - [EXP-035](#exp-035) · **mixed** · Independent long-horizon ring reference and attribution
 - [EXP-036](#exp-036) · **planned** · Encounter reference revision 3: close passes, fast flybys and an absorbing moon surface
+- [EXP-038](#exp-038) · **planned** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 
 ### [Architecture decisions](#architecture-decisions), 26 records
 
@@ -439,7 +440,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -491,7 +492,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006) · [ASM-007](#asm-007)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032) · [EXP-035](#exp-035)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -857,7 +858,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
 
-**Used by** [ADR-024](#adr-024) · [EXP-035](#exp-035)
+**Used by** [ADR-024](#adr-024) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
 
 **Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [fp32-precision.md](../docs/validation/fp32-precision.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [](../research/archive/EXP-032/)
 
@@ -929,6 +930,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032)
 
+**Used by** [EXP-038](#exp-038)
+
 **Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
 
 **Git** `7d8502bfd4` → `bb32d24cca` → `15c47ca8d0`
@@ -952,6 +955,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [EXP-034](#exp-034) · [ADR-026](#adr-026)
 
 **Evidence** [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
+
+### EXP-038
+
+**Input-only symplectic correction of the ring WH integrator through 8000.29 periods** · 2026-12-18 · planned · [record](../research/experiments/EXP-038.json)
+
+**Result** Pre-registered CPU f64 test of a one-time C5 corrector applied to the initial state, with the production KDK kernel otherwise unchanged. The comparison covers WH16, input-corrected WH16 and WH12 on shifted and unshifted grids, fully corrected outputs, WH32 and WH8, against the EXP-035 Gauss–Radau reference on the A6 subset plus the 2:1 supplement. There are four seeds, two never used before. Predictions H1–H16 cover phase, semimajor axis, eccentricity, A6, A8, density and lanes, polar_init survival, scheduled edits, cost break-even and 12-spp step resonances.
+
+**Why** The corrector study (732da58, 46bbd3f) found post-hoc that the incumbent's error is dominated by the uncorrected start. Its 12-spp and input-only conclusions were exploratory. EXP-035 shows WH16 spends 25% of the A6 per-tracer allowance on its own truncation.
+
+**Alternatives** Full output correction only; higher-order splittings (SABA_n, rejected at matched cost in the corrector study); finer steps (WH32); a corrected CPU reference without any GPU change.
+
+**Limits** CPU f64 only; no GPU arithmetic. Planar circular moon without encounters. The edit reference shares the TwoBody ephemeris. The S density reference is FULL64, validated against Radau on 304 tracers.
+
+**Revisit** Repeat on the GPU with the polar f32 kernel and X-D+X-E if the decision rule holds; repeat after any change to the integrator, fixture or ephemeris.
+
+**Design** preregistered. See the commands in docs/validation/input-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/input-corrector at the protocol commit.
+
+**Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
+
+**Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md)
 
 ## Architecture decisions
 
@@ -1091,7 +1114,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [ADR-004](#adr-004)
 
-**Used by** [ADR-009](#adr-009) · [ADR-014](#adr-014)
+**Used by** [ADR-009](#adr-009) · [ADR-014](#adr-014) · [EXP-038](#exp-038)
 
 **Git** `c3ed28573c` → `f1ec472716`
 
@@ -1131,7 +1154,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [EXP-038](#exp-038)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1209,7 +1232,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-012](#adr-012) · [EXP-017](#exp-017) · [ASM-006](#asm-006)
 
-**Used by** [ADR-024](#adr-024)
+**Used by** [ADR-024](#adr-024) · [EXP-038](#exp-038)
 
 **Git** `bb56d27ddc` → `01ca0798cd`
 
