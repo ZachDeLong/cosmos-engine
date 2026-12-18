@@ -15,6 +15,7 @@
 
 mod bench;
 mod camera;
+mod encbench;
 mod hud;
 mod render;
 mod sim;
@@ -43,6 +44,8 @@ pub const SEED: u64 = 20261217;
 pub struct Args {
     pub tracers: usize,
     pub bench: bool,
+    /// EXP-040 Part E: frame budget with a CPU encounter fallback.
+    pub encounter_bench: bool,
     pub bench_out: PathBuf,
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
@@ -55,6 +58,7 @@ fn parse_args() -> Args {
     let mut a = Args {
         tracers: 1_000_000,
         bench: false,
+        encounter_bench: false,
         bench_out: PathBuf::from("baselines/phase2a-viewer.json"),
         screenshot: None,
         screenshot_after: 240,
@@ -71,6 +75,10 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--bench" => a.bench = true,
+            "--encounter-bench" => {
+                a.encounter_bench = true;
+                a.tracers = 1_000_000 + 4096;
+            }
             "--out" => {
                 a.bench_out = PathBuf::from(next(i));
                 i += 1;
@@ -124,6 +132,7 @@ struct Gfx {
     mouse: (f64, f64),
     buttons: (bool, bool),
     bench: Option<bench::Recorder>,
+    enc: Option<encbench::EncBench>,
 }
 
 struct App {
@@ -138,7 +147,7 @@ fn poll_once(f: &mut PhysicsTiming) -> Poll<Option<f64>> {
 
 impl App {
     fn init(&mut self, el: &ActiveEventLoop) {
-        let size = if self.args.bench {
+        let size = if self.args.bench || self.args.encounter_bench {
             PhysicalSize::new(1920, 1080)
         } else {
             PhysicalSize::new(1600, 960)
@@ -148,7 +157,7 @@ impl App {
                 Window::default_attributes()
                     .with_title("Cosmos Engine · ring")
                     .with_inner_size(size)
-                    .with_resizable(!self.args.bench),
+                    .with_resizable(!(self.args.bench || self.args.encounter_bench)),
             )
             .expect("window"),
         );
@@ -167,7 +176,7 @@ impl App {
             .copied()
             .find(|f| f.is_srgb())
             .unwrap_or(caps.formats[0]);
-        let present_mode = if self.args.bench {
+        let present_mode = if self.args.bench || self.args.encounter_bench {
             wgpu::PresentMode::AutoNoVsync
         } else {
             wgpu::PresentMode::AutoVsync
@@ -204,6 +213,10 @@ impl App {
         eprintln!("building {} tracers…", self.args.tracers);
         let clock = Clock::new(&ctx, self.args.tracers, SEED, self.args.kernel);
         let bench = self.args.bench.then(bench::Recorder::new);
+        let enc = self
+            .args
+            .encounter_bench
+            .then(|| encbench::EncBench::new(self.args.tracers - 4096));
         let mut stats = hud::Stats {
             present_mode: format!("{present_mode:?}"),
             ..Default::default()
@@ -235,6 +248,7 @@ impl App {
             mouse: (0.0, 0.0),
             buttons: (false, false),
             bench,
+            enc,
         });
     }
 }
@@ -314,9 +328,14 @@ impl Gfx {
         self.camera.update(real_dt as f32);
 
         // Physics: whole steps only, fixed dt; timing sampled without blocking.
-        let steps = self.clock.plan(real_dt);
+        let steps = if let Some(e) = self.enc.as_mut() {
+            self.camera.goal.yaw += (0.15 * real_dt) as f32;
+            e.physics(&self.ctx, &mut self.clock.sim)
+        } else {
+            self.clock.plan(real_dt)
+        };
         self.clock.steps_last_frame = steps;
-        if steps > 0 {
+        if steps > 0 && self.enc.is_none() {
             if self.pending_physics.is_none() {
                 let client = self.ctx.client.clone();
                 let sim = &mut self.clock.sim;
@@ -489,6 +508,9 @@ impl Gfx {
                 self.clock.limited,
             );
         }
+        if let Some(e) = self.enc.as_mut() {
+            e.record(real_dt, self.renderer.gpu_render_ms);
+        }
         for id in &out.textures_delta.free {
             self.egui_renderer.free_texture(id);
         }
@@ -497,6 +519,18 @@ impl Gfx {
         self.ctx.queue.present(tex);
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
 
+        if let Some(e) = self.enc.as_ref()
+            && e.finished
+        {
+            e.write(
+                &args.bench_out,
+                &self.ctx.adapter_summary(),
+                self.stats.surface,
+                &self.stats.present_mode,
+            );
+            el.exit();
+            return;
+        }
         if let Some((path, cap)) = shot {
             bench::save_capture(&self.ctx.device, cap, &path, self.config.format);
             eprintln!("saved {}", path.display());

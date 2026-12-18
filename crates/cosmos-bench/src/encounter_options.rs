@@ -25,10 +25,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-const FLAG: f64 = 5.0;
-const SPP: u64 = 16;
+pub(crate) const FLAG: f64 = 5.0;
+pub(crate) const SPP: u64 = 16;
 
-fn sch_d() -> Scheme {
+pub(crate) fn sch_d() -> Scheme {
     Scheme::D { tol: 1e-11 }
 }
 fn sch_e() -> Scheme {
@@ -37,7 +37,7 @@ fn sch_e() -> Scheme {
         r_switch: hill(),
     }
 }
-fn sch_dref() -> Scheme {
+pub(crate) fn sch_dref() -> Scheme {
     Scheme::D { tol: 1e-13 }
 }
 fn sch_c() -> Scheme {
@@ -49,15 +49,15 @@ fn sch_c() -> Scheme {
 }
 
 /// The schemes a run scores: WH first, candidates, D_ref last.
-struct Study {
-    id: &'static str,
-    names: Vec<&'static str>,
-    schemes: Vec<Scheme>,
+pub(crate) struct Study {
+    pub(crate) id: &'static str,
+    pub(crate) names: Vec<&'static str>,
+    pub(crate) schemes: Vec<Scheme>,
 }
 
-static STUDY: std::sync::OnceLock<Study> = std::sync::OnceLock::new();
+pub(crate) static STUDY: std::sync::OnceLock<Study> = std::sync::OnceLock::new();
 
-fn study() -> &'static Study {
+pub(crate) fn study() -> &'static Study {
     STUDY.get_or_init(|| Study {
         id: "EXP-037",
         names: vec!["WH", "D", "E", "D_ref"],
@@ -65,21 +65,28 @@ fn study() -> &'static Study {
     })
 }
 
-fn names() -> &'static [&'static str] {
+pub(crate) fn names() -> &'static [&'static str] {
     &study().names
 }
 
-fn schemes() -> Vec<Scheme> {
+pub(crate) fn schemes() -> Vec<Scheme> {
     study().schemes.clone()
 }
 
+/// Candidates measured in Part P (EXP-040 measures D, DG and DG-R1).
+pub(crate) fn perf_cands() -> Vec<usize> {
+    cands()
+        .filter(|&k| study().id != "EXP-040" || ["D", "DG", "DG-R1"].contains(&names()[k]))
+        .collect()
+}
+
 /// Index of D_ref.
-fn dref() -> usize {
+pub(crate) fn dref() -> usize {
     study().names.len() - 1
 }
 
 /// Indices of the candidates.
-fn cands() -> std::ops::Range<usize> {
+pub(crate) fn cands() -> std::ops::Range<usize> {
     1..dref()
 }
 
@@ -104,7 +111,7 @@ impl Ref {
     }
 }
 
-fn load_refs() -> BTreeMap<String, Ref> {
+pub(crate) fn load_refs() -> BTreeMap<String, Ref> {
     let text = std::fs::read_to_string("research/archive/EXP-036/baseline.json")
         .expect("EXP-036 archive (run from the repository root)");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
@@ -229,17 +236,17 @@ pub struct Criterion {
     pub detail: String,
 }
 
-fn within(a: f64, b: f64, rel: f64, abs: f64) -> bool {
+pub(crate) fn within(a: f64, b: f64, rel: f64, abs: f64) -> bool {
     (a - b).abs() <= rel * b.abs() + abs
 }
 
-fn ang(a: f64, b: f64) -> f64 {
+pub(crate) fn ang(a: f64, b: f64) -> f64 {
     let d = (a - b).rem_euclid(std::f64::consts::TAU);
     d.min(std::f64::consts::TAU - d)
 }
 
 /// A comparison target: the reference (Layer A) or D_ref (Layer B).
-struct Target {
+pub(crate) struct Target {
     first: Option<f64>,
     d_min: Option<f64>,
     da: f64,
@@ -248,7 +255,7 @@ struct Target {
     hit: Option<(f64, f64, f64)>,
 }
 
-fn target_ref(r: &Ref) -> Target {
+pub(crate) fn target_ref(r: &Ref) -> Target {
     Target {
         first: r.events.first().map(|e| e.1),
         d_min: r.d_min(),
@@ -259,7 +266,7 @@ fn target_ref(r: &Ref) -> Target {
     }
 }
 
-fn target_run(o: &ProtoOut, th: Option<f64>) -> Target {
+pub(crate) fn target_run(o: &ProtoOut, th: Option<f64>) -> Target {
     Target {
         first: o.first(),
         d_min: o.d_min_est,
@@ -271,7 +278,7 @@ fn target_run(o: &ProtoOut, th: Option<f64>) -> Target {
 }
 
 /// S1 for one measurement: None when outside the population.
-fn s1(fam: &str, sens: bool, o: &ProtoOut, t: &Target) -> Option<bool> {
+pub(crate) fn s1(fam: &str, sens: bool, o: &ProtoOut, t: &Target) -> Option<bool> {
     if !["G", "C", "F", "X"].contains(&fam) {
         return None;
     }
@@ -286,7 +293,7 @@ fn s1(fam: &str, sens: bool, o: &ProtoOut, t: &Target) -> Option<bool> {
 }
 
 /// S2 for one measurement: None when outside the population.
-fn s2(fam: &str, sens: bool, o: &ProtoOut, th: Option<f64>, t: &Target) -> Option<bool> {
+pub(crate) fn s2(fam: &str, sens: bool, o: &ProtoOut, th: Option<f64>, t: &Target) -> Option<bool> {
     if sens || t.hit.is_some() || !["G", "C", "F", "X"].contains(&fam) {
         return None;
     }
@@ -304,7 +311,7 @@ fn s2(fam: &str, sens: bool, o: &ProtoOut, th: Option<f64>, t: &Target) -> Optio
 }
 
 /// S11 for one absorbed measurement.
-fn s11(radius: f64, o: &ProtoOut, t: &Target) -> Option<bool> {
+pub(crate) fn s11(radius: f64, o: &ProtoOut, t: &Target) -> Option<bool> {
     let h = t.hit?;
     Some(
         o.hit
@@ -312,7 +319,7 @@ fn s11(radius: f64, o: &ProtoOut, t: &Target) -> Option<bool> {
     )
 }
 
-struct Tally {
+pub(crate) struct Tally {
     pass: usize,
     n: usize,
     bad: Vec<String>,
@@ -913,7 +920,7 @@ pub struct Perf {
     pub adapter: Option<String>,
 }
 
-fn pct(mut v: Vec<f64>, q: f64) -> f64 {
+pub(crate) fn pct(mut v: Vec<f64>, q: f64) -> f64 {
     v.sort_by(f64::total_cmp);
     if v.is_empty() {
         return f64::NAN;
@@ -926,7 +933,10 @@ type Sched = (&'static str, Hybrid, f64, Vec<Vec<(usize, Tracer)>>);
 
 /// Flagged pre-step states per base step for the 4,096 S tracers.
 #[allow(clippy::type_complexity)]
-fn schedule(fixtures: &[Fixture], scheme: Scheme) -> (Hybrid, f64, Vec<Vec<(usize, Tracer)>>) {
+pub(crate) fn schedule(
+    fixtures: &[Fixture],
+    scheme: Scheme,
+) -> (Hybrid, f64, Vec<Vec<(usize, Tracer)>>) {
     let s: Vec<Fixture> = fixtures
         .iter()
         .filter(|f| f.family == Family::S)
@@ -973,7 +983,13 @@ fn schedule(fixtures: &[Fixture], scheme: Scheme) -> (Hybrid, f64, Vec<Vec<(usiz
 }
 
 /// Fallback work for one base step over `items`, on `threads` threads.
-fn fallback(hy: &Hybrid, k: usize, dt: f64, items: &[(usize, Tracer)], threads: usize) -> f64 {
+pub(crate) fn fallback(
+    hy: &Hybrid,
+    k: usize,
+    dt: f64,
+    items: &[(usize, Tracer)],
+    threads: usize,
+) -> f64 {
     let t0 = Instant::now();
     let chunk = items.len().div_ceil(threads.max(1)).max(1);
     std::thread::scope(|s| {
@@ -991,11 +1007,11 @@ fn fallback(hy: &Hybrid, k: usize, dt: f64, items: &[(usize, Tracer)], threads: 
     t0.elapsed().as_secs_f64()
 }
 
-fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
+pub(crate) fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
     let mut perf = Perf::default();
     // P1: single-thread cost per flagged step (sequential reruns).
     let rh = hill();
-    for k in cands() {
+    for k in perf_cands() {
         let (name, s) = (names()[k], schemes()[k]);
         for fam in ["C", "F", "S", "HS"] {
             let mut by: BTreeMap<String, Vec<f64>> = BTreeMap::new();
@@ -1047,7 +1063,8 @@ fn part_p(fixtures: &[Fixture], rows: &[Row], gpu: bool) -> Perf {
         .collect();
     perf.p4_spawn_ms = median(spawn) * 1e3;
     // P2: scaling on the busiest S step.
-    let sched: Vec<Sched> = cands()
+    let sched: Vec<Sched> = perf_cands()
+        .into_iter()
         .map(|k| {
             let (hy, dt, sc) = schedule(fixtures, schemes()[k]);
             (names()[k], hy, dt, sc)
@@ -1184,7 +1201,7 @@ pub struct Baseline {
     pub deviations: Vec<String>,
 }
 
-fn eligible(c: &[Criterion], name: &str) -> (bool, Vec<String>) {
+pub(crate) fn eligible(c: &[Criterion], name: &str) -> (bool, Vec<String>) {
     let gates = |x: &Criterion| {
         x.scheme == name
             && (x.id.starts_with("B·S1")
@@ -1224,7 +1241,7 @@ pub fn run_c(out: PathBuf) -> ExitCode {
     run_study(out)
 }
 
-fn run_study(out: PathBuf) -> ExitCode {
+pub(crate) fn run_study(out: PathBuf) -> ExitCode {
     let started = Instant::now();
     let rh = hill();
     let refs = load_refs();
@@ -1272,6 +1289,11 @@ fn run_study(out: PathBuf) -> ExitCode {
     let perf = part_p(&all, &rows, gpu);
     if study().id == "EXP-039" {
         return finish_c(out, started, criteria, rvs, horse, perf, info_h, rows);
+    }
+    if study().id == "EXP-040" {
+        return crate::encounter_sym::finish(
+            out, started, criteria, rvs, horse, perf, info_h, rows, &all, &refs,
+        );
     }
     let (ed, bd) = eligible(&criteria, "D");
     let (ee, be) = eligible(&criteria, "E");
@@ -1448,7 +1470,7 @@ fn finish_c(
     ExitCode::SUCCESS
 }
 
-fn find<'a>(c: &'a [Criterion], id: &str, scheme: &str) -> Vec<&'a Criterion> {
+pub(crate) fn find<'a>(c: &'a [Criterion], id: &str, scheme: &str) -> Vec<&'a Criterion> {
     c.iter()
         .filter(|x| {
             (if id.ends_with('·') {
@@ -1571,7 +1593,7 @@ fn predictions(
     out
 }
 
-fn results_md(b: &Baseline, bd: &[String], be: &[String]) -> String {
+pub(crate) fn results_md(b: &Baseline, bd: &[String], be: &[String]) -> String {
     let mut md = String::new();
     let _ = writeln!(
         md,

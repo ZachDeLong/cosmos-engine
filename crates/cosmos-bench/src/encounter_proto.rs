@@ -641,11 +641,12 @@ pub fn run(args: &[String]) -> ExitCode {
         Some("pilot-dg") => pilot_dg(out),
         Some("run") => crate::encounter_options::run(out),
         Some("run-c") => crate::encounter_options::run_c(out),
+        Some("run-sym") => crate::encounter_sym::run_sym(out),
         Some("posthoc") => crate::encounter_options::posthoc(out),
         Some("s3888") => crate::encounter_options::diag_s3888(out),
         other => {
             eprintln!(
-                "usage: encounter-proto pilot|pilot-c|run|run-c|posthoc --out-dir DIR (got {other:?})"
+                "usage: encounter-proto pilot|pilot-c|pilot-dg|run|run-c|run-sym|posthoc|s3888 --out-dir DIR (got {other:?})"
             );
             ExitCode::FAILURE
         }

@@ -1024,6 +1024,31 @@ pub fn pilot_fixtures() -> Vec<Fixture> {
     v
 }
 
+/// Near-grazing passes about a sphere of radius `r` (EXP-040 Part C): the
+/// designed moon-relative periapse is exactly r·(1 + δ) at t_c, with
+/// δ ∈ {−10⁻², −10⁻⁴, +10⁻⁴, +10⁻²}, speed ∈ {0.05, 0.3}, s = ±1 and
+/// three phases of t_c within a 16-step-per-inner-orbit step.
+pub fn near_graze_fixtures(r: f64) -> Vec<Fixture> {
+    let mut v = Vec::new();
+    for delta in [-1e-2, -1e-4, 1e-4, 1e-2] {
+        for speed in [0.05, 0.3] {
+            for s in [1.0, -1.0] {
+                for back in [3.0, 3.05, 3.1] {
+                    v.push(designed_rel(
+                        format!("NG δ={delta:+e} v={speed} s={:+} t_c={back}", s as i32),
+                        Family::H,
+                        r * (1.0 + delta),
+                        speed,
+                        s,
+                        back,
+                    ));
+                }
+            }
+        }
+    }
+    v
+}
+
 /// Every EXP-036 fixture: G, R, S and X exactly as in [`fixtures`]; C and F
 /// rebuilt in moon-relative coordinates (W2); and the absorbing-surface
 /// families H, HS and HR (W4).

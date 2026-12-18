@@ -1104,6 +1104,29 @@ impl Hybrid {
         }
     }
 
+    /// Accurate integration of one base step without a surface (EXP-040
+    /// Part C truth): the smallest moon distance over the path (stage
+    /// points, substep endpoints and located minima) and the end state.
+    pub fn accurate_step(&self, t: f64, t1: f64, r: Vec3, v: Vec3) -> Option<(f64, Vec3, Vec3)> {
+        let Scheme::Dg { stages, sub, .. } = self.cfg.scheme else {
+            return None;
+        };
+        let probe = Hybrid {
+            cfg: Config {
+                radius: 0.0,
+                r_flag: f64::INFINITY,
+                ..self.cfg
+            },
+            moon: self.moon,
+        };
+        let mut log = Log::default();
+        let (rho0, w0) = probe.rel_state(t, r, v);
+        let g = probe.gl_segment(t, t1, rho0, w0, rho0.norm(), stages, sub, &mut log)?;
+        let Ok((r1, v1)) = g.end else { return None };
+        let m = g.minima.iter().map(|x| x.1).fold(g.path_min, f64::min);
+        Some((m, r1, v1))
+    }
+
     /// Fallback-only reversibility (EXP-040 Part A): the Gauss–Legendre
     /// segment forward over [t, t1] from (r, v) and back again; the relative
     /// position error, and N each way. No surface.
@@ -1511,6 +1534,126 @@ impl Hybrid {
         }
         Some(Ok((r, v)))
     }
+}
+
+/// The S window's encounter workload (EXP-037/040 P4 and the EXP-040
+/// frame benchmark): for each base step of the 4,096-tracer simultaneous
+/// crossing, the tracers `scheme` flags and their pre-step states.
+pub struct Workload {
+    pub hy: Hybrid,
+    pub dt: f64,
+    pub steps: Vec<Vec<(usize, Tracer)>>,
+}
+
+impl Workload {
+    /// Redo the flagged steps of base step `k` for `items` on `threads`
+    /// threads (the CPU fallback's work for that step).
+    pub fn fallback(&self, k: usize, items: &[(usize, Tracer)], threads: usize) {
+        let chunk = items.len().div_ceil(threads.max(1)).max(1);
+        let (hy, dt) = (&self.hy, self.dt);
+        std::thread::scope(|s| {
+            for c in items.chunks(chunk) {
+                s.spawn(move || {
+                    for (_, tr) in c {
+                        let mut t = *tr;
+                        let mut log = Log::default();
+                        hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut t, &mut log);
+                        std::hint::black_box(&t);
+                    }
+                });
+            }
+        });
+    }
+}
+
+impl Workload {
+    /// Redo flagged steps from several base steps at once, each item
+    /// carrying its own step index (batched fallback).
+    pub fn fallback_many(&self, items: &[(usize, Tracer)], threads: usize) {
+        let chunk = items.len().div_ceil(threads.max(1)).max(1);
+        let (hy, dt) = (&self.hy, self.dt);
+        std::thread::scope(|s| {
+            for c in items.chunks(chunk) {
+                s.spawn(move || {
+                    for (k, tr) in c {
+                        let mut t = *tr;
+                        let mut log = Log::default();
+                        hy.step(*k as f64 * dt, (*k + 1) as f64 * dt, dt, &mut t, &mut log);
+                        std::hint::black_box(&t);
+                    }
+                });
+            }
+        });
+    }
+}
+
+pub fn s_window_workload(scheme: Scheme, r_flag: f64) -> Workload {
+    use crate::encounter::{Family, GM_PLANET, fixtures};
+    let s: Vec<_> = fixtures()
+        .into_iter()
+        .filter(|f| f.family == Family::S)
+        .collect();
+    let inner = std::f64::consts::TAU * (0.55f64.powi(3) / GM_PLANET).sqrt();
+    let n = (s[0].duration / (inner / 16.0)).round() as u64;
+    let dt = s[0].duration / n as f64;
+    let y = s[0].y0;
+    let tb = TwoBody::from_states(
+        s[0].sys.gm_p,
+        s[0].sys.gm_m,
+        (Vec3::new(y[0], y[1], 0.0), Vec3::new(y[6], y[7], 0.0)),
+        (Vec3::new(y[2], y[3], 0.0), Vec3::new(y[8], y[9], 0.0)),
+        0.0,
+    )
+    .expect("pair");
+    let hy = Hybrid::new(
+        Config {
+            scheme,
+            r_flag,
+            radius: 0.0,
+        },
+        tb,
+    );
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = s.len().div_ceil(threads);
+    let per: Vec<Vec<(usize, usize, Tracer)>> = std::thread::scope(|sc| {
+        let hs: Vec<_> = s
+            .chunks(chunk)
+            .enumerate()
+            .map(|(ci, c)| {
+                let hy = &hy;
+                sc.spawn(move || {
+                    let mut out = Vec::new();
+                    for (j, f) in c.iter().enumerate() {
+                        let y = f.y0;
+                        let mut tr = Tracer {
+                            r: Vec3::new(y[4] - y[0], y[5] - y[1], 0.0),
+                            v: Vec3::new(y[10] - y[6], y[11] - y[7], 0.0),
+                            alive: true,
+                        };
+                        let mut log = Log::default();
+                        for k in 0..n {
+                            let pre = tr;
+                            let b = log.flagged_steps;
+                            hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut tr, &mut log);
+                            if log.flagged_steps > b {
+                                out.push((k as usize, ci * chunk + j, pre));
+                            }
+                        }
+                    }
+                    out
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().expect("worker")).collect()
+    });
+    let mut steps = vec![Vec::new(); n as usize];
+    for (k, j, tr) in per.into_iter().flatten() {
+        steps[k].push((j, tr));
+    }
+    for st in &mut steps {
+        st.sort_by_key(|x| x.0);
+    }
+    Workload { hy, dt, steps }
 }
 
 #[cfg(test)]
