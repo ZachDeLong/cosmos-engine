@@ -50,6 +50,9 @@ pub struct ProtoOut {
     /// Wall time of each flagged base step, seconds (P1).
     #[serde(skip)]
     pub flagged_cost: Vec<f64>,
+    /// Gauss–Legendre fallback: solves, sweeps, non-converged solves, most
+    /// sweeps in one solve, substeps, largest N, rejected fallback runs.
+    pub gl: [u64; 7],
     pub wall_s: f64,
 }
 
@@ -165,6 +168,15 @@ pub fn run_proto_r(
         v_end: [tr.v.x, tr.v.y],
         flag_spans: spans,
         flagged_cost: costs,
+        gl: [
+            log.gl_solves,
+            log.gl_sweeps,
+            log.gl_nonconv,
+            log.gl_max_sweeps as u64,
+            log.gl_substeps,
+            log.gl_max_n as u64,
+            log.gl_rejected,
+        ],
         wall_s: t0.elapsed().as_secs_f64(),
     }
 }
@@ -221,6 +233,7 @@ pub fn round_trip_rv(
 }
 
 /// [`round_trip_rv`] without the decision count.
+#[allow(dead_code)]
 pub fn round_trip(fx: &Fixture, scheme: Scheme, flag: f64, spp: u64) -> Option<(f64, f64)> {
     round_trip_rv(fx, scheme, flag, spp).map(|x| (x.0, x.1))
 }
@@ -242,6 +255,13 @@ struct PilotRow {
     /// Round-trip relative position error, median and max, over
     /// non-sensitive point-mass pilot fixtures.
     round_trip: (f64, f64),
+    /// Steps decided differently backwards (RV2), and steps.
+    rv2: (u64, u64),
+    /// Gauss–Legendre sweeps per solve, non-converged solves, largest N.
+    gl: (f64, u64, u64),
+    /// Against D with BS 1e-13 on the same bulk (encounter-isolated):
+    /// S1, S2 and S11 passes over their populations.
+    layer_b: [(usize, usize); 3],
     wall_s: f64,
 }
 
@@ -300,6 +320,48 @@ pub fn pilot_c(out: PathBuf) -> ExitCode {
     pilot_with(out, schemes, "pilot-c")
 }
 
+/// Exploratory pilot for symmetric D (EXP-040), same fixtures and scoring.
+pub fn pilot_dg(out: PathBuf) -> ExitCode {
+    use cosmos_reference::hybrid::{Rule, Sub};
+    let mut schemes: Vec<(Scheme, f64)> = vec![(Scheme::D { tol: 1e-11 }, 5.0)];
+    for stages in [4usize, 6] {
+        for n in [16u32, 64, 256, 1024] {
+            schemes.push((
+                Scheme::Dg {
+                    stages,
+                    sub: Sub::Fixed(n),
+                    rule: Rule::Trial,
+                },
+                5.0,
+            ));
+        }
+        for eta in [0.5, 0.25, 0.1] {
+            schemes.push((
+                Scheme::Dg {
+                    stages,
+                    sub: Sub::Sym { eta, nmax: 1 << 14 },
+                    rule: Rule::Trial,
+                },
+                5.0,
+            ));
+        }
+    }
+    for rule in [Rule::Consistent { prescreen: 0.01 }, Rule::Band { u: 1e-3 }] {
+        schemes.push((
+            Scheme::Dg {
+                stages: 4,
+                sub: Sub::Sym {
+                    eta: 0.25,
+                    nmax: 1 << 14,
+                },
+                rule,
+            },
+            5.0,
+        ));
+    }
+    pilot_with(out, schemes, "pilot-dg")
+}
+
 fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode {
     let started = Instant::now();
     let rh = hill();
@@ -334,6 +396,9 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
         };
         (o, sens)
     });
+    let dref = par_map(fixtures.clone(), |fx| {
+        run_proto_r(fx, Scheme::D { tol: 1e-13 }, 5.0, 16, None)
+    });
     let mut rows = Vec::new();
     for (scheme, flag) in schemes {
         let t0 = Instant::now();
@@ -347,15 +412,57 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
                 .filter(|(f, (_, sens))| f.radius == 0.0 && !*sens)
                 .map(|(f, _)| f.clone())
                 .collect(),
-            |fx| round_trip(fx, scheme, flag, 16),
+            |fx| round_trip_rv(fx, scheme, flag, 16),
         );
         let trip: Vec<f64> = trips
             .iter()
             .map(|t| t.map(|x| x.0).unwrap_or(f64::INFINITY))
             .collect();
+        let rv2 = trips
+            .iter()
+            .flatten()
+            .fold((0, 0), |a, x| (a.0 + x.2, a.1 + x.3));
+        let gl = outs.iter().fold([0u64; 7], |mut a, o| {
+            for k in 0..7 {
+                a[k] = if k == 3 || k == 5 {
+                    a[k].max(o.gl[k])
+                } else {
+                    a[k] + o.gl[k]
+                };
+            }
+            a
+        });
         let (mut s1, mut s1n, mut s2, mut s2n, mut ab, mut abn, mut tm, mut tmn, mut fails) =
             (0, 0, 0, 0, 0, 0, 0, 0, 0);
         let mut jac = Vec::new();
+        let mut lb = [(0usize, 0usize); 3];
+        for ((fx, (_, sens)), (o, d)) in fixtures.iter().zip(&refs).zip(outs.iter().zip(&dref)) {
+            let gcf = matches!(fx.family, Family::G | Family::C | Family::F);
+            let (est, tru) = if *sens {
+                (o.first(), d.first())
+            } else {
+                (o.d_min_est, d.d_min_est)
+            };
+            if let Some(t) = tru.filter(|&t| gcf && t >= 0.05 * rh) {
+                lb[0].1 += 1;
+                lb[0].0 += est.is_some_and(|x| (x - t).abs() / t <= 1e-3 && !o.failed) as usize;
+            }
+            if matches!(fx.family, Family::G | Family::C) && !*sens && d.hit.is_none() {
+                lb[1].1 += 1;
+                lb[1].0 += (!o.failed
+                    && o.hit.is_none()
+                    && within(o.da, d.da, 1e-2, 1e-8)
+                    && within(o.de, d.de, 1e-2, 1e-7)) as usize;
+            }
+            if let Some(h) = d.hit.filter(|_| !*sens) {
+                lb[2].1 += 1;
+                lb[2].0 += o.hit.is_some_and(|x| {
+                    let dpsi = (x.1 - h.1).rem_euclid(std::f64::consts::TAU);
+                    (x.0 - h.0).abs() <= 1e-3 * fx.radius / h.2
+                        && dpsi.min(std::f64::consts::TAU - dpsi) <= 1e-3
+                }) as usize;
+            }
+        }
         let (mut work, mut fl) = (0u64, 0u64);
         for ((fx, (r, sens)), o) in fixtures.iter().zip(&refs).zip(&outs) {
             if r.failure.is_some() {
@@ -420,10 +527,13 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
                 median(trip.clone()),
                 trip.iter().cloned().fold(0.0, f64::max),
             ),
+            rv2,
+            gl: (gl[1] as f64 / gl[0].max(1) as f64, gl[2], gl[5]),
+            layer_b: lb,
             wall_s: t0.elapsed().as_secs_f64(),
         };
         eprintln!(
-            "  {:24} S1 {}/{} S2 {}/{} J {:.1e}/{:.1e} abs {}/{} timing {}/{} fail {} work {:.0} trip {:.1e}/{:.1e} ({:.1} s)",
+            "  {:24} S1 {}/{} S2 {}/{} J {:.1e}/{:.1e} abs {}/{} timing {}/{} fail {} work {:.0} trip {:.1e}/{:.1e} rv2 {}/{} gl {:.1} {} {} ({:.1} s)",
             row.config,
             row.s1.0,
             row.s1.1,
@@ -439,6 +549,11 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
             row.work_per_flagged_step,
             row.round_trip.0,
             row.round_trip.1,
+            row.rv2.0,
+            row.rv2.1,
+            row.gl.0,
+            row.gl.1,
+            row.gl.2,
             row.wall_s
         );
         rows.push(row);
@@ -458,12 +573,12 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
     let mut md = String::new();
     let _ = writeln!(
         md,
-        "# EXP-037 pilot (exploratory, generated)\n\nPilot fixtures disjoint from EXP-033/036; reference BS 10⁻¹² (moon-relative); 16 steps per inner orbit. Populations as EXP-033 Part S: S1 on G, C and F events ≥ 0.05 r_H (first event for sensitive fixtures); S2 on non-sensitive G and C (Δa, Δe); S3 on non-sensitive survivors of every circular family; absorption (S10, S11 bounds) on non-sensitive H and HS. Round trip: non-sensitive point-mass fixtures. Flag radius in r_H.\n\n| Config | S1 | S2 | S3 median | S3 max | Absorbed class | Timing | Failures | Work per flagged step | Flagged steps | Round trip median (max) | Wall s |\n|---|---|---|---:|---:|---|---|---:|---:|---:|---|---:|"
+        "# EXP-037 pilot (exploratory, generated)\n\nPilot fixtures disjoint from EXP-033/036; reference BS 10⁻¹² (moon-relative); 16 steps per inner orbit. Populations as EXP-033 Part S: S1 on G, C and F events ≥ 0.05 r_H (first event for sensitive fixtures); S2 on non-sensitive G and C (Δa, Δe); S3 on non-sensitive survivors of every circular family; absorption (S10, S11 bounds) on non-sensitive H and HS. Round trip: non-sensitive point-mass fixtures. Flag radius in r_H.\n\n| Config | S1 | S2 | S3 median | S3 max | Absorbed class | Timing | Failures | Work per flagged step | Flagged steps | Round trip median (max) | RV2 | GL sweeps/solve, non-conv, max N | Layer B vs D(BS 1e-13): S1, S2, S11 | Wall s |\n|---|---|---|---:|---:|---|---|---:|---:|---:|---|---|---|---|---:|"
     );
     for r in &p.rows {
         let _ = writeln!(
             md,
-            "| {} | {}/{} | {}/{} | {} | {} | {}/{} | {}/{} | {} | {:.0} | {} | {} ({}) | {:.1} |",
+            "| {} | {}/{} | {}/{} | {} | {} | {}/{} | {}/{} | {} | {:.0} | {} | {} ({}) | {}/{} | {:.1}, {}, {} | {}/{}, {}/{}, {}/{} | {:.1} |",
             r.config,
             r.s1.0,
             r.s1.1,
@@ -480,6 +595,17 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
             r.flagged_steps,
             sci(r.round_trip.0),
             sci(r.round_trip.1),
+            r.rv2.0,
+            r.rv2.1,
+            r.gl.0,
+            r.gl.1,
+            r.gl.2,
+            r.layer_b[0].0,
+            r.layer_b[0].1,
+            r.layer_b[1].0,
+            r.layer_b[1].1,
+            r.layer_b[2].0,
+            r.layer_b[2].1,
             r.wall_s
         );
     }
@@ -512,9 +638,11 @@ pub fn run(args: &[String]) -> ExitCode {
     match args.first().map(|s| s.as_str()) {
         Some("pilot") => pilot(out),
         Some("pilot-c") => pilot_c(out),
+        Some("pilot-dg") => pilot_dg(out),
         Some("run") => crate::encounter_options::run(out),
         Some("run-c") => crate::encounter_options::run_c(out),
         Some("posthoc") => crate::encounter_options::posthoc(out),
+        Some("s3888") => crate::encounter_options::diag_s3888(out),
         other => {
             eprintln!(
                 "usage: encounter-proto pilot|pilot-c|run|run-c|posthoc --out-dir DIR (got {other:?})"

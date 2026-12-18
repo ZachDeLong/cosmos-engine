@@ -1747,3 +1747,124 @@ pub fn posthoc(out: PathBuf) -> ExitCode {
     print!("{md}");
     ExitCode::SUCCESS
 }
+
+/// Exploratory (EXP-040 Part B): reproduce the S 3888 reversal failure and
+/// print the forward and backward step data at every mismatched decision.
+pub fn diag_s3888(out: PathBuf) -> ExitCode {
+    let fx = enc::fixtures_v3()
+        .into_iter()
+        .find(|f| f.id == "S 3888")
+        .expect("S 3888");
+    let sc = crate::encounter::scenario_of(&[&fx]);
+    let (n, dt) = crate::encounter_proto::grid(fx.duration, SPP);
+    let wh = WhTracers::new(&sc.state, &sc.force, dt).unwrap();
+    let rh = hill();
+    let mut md = String::from("# S 3888 reversal diagnostic (exploratory, generated)\n\n");
+    for (name, scheme) in [("D", sch_d()), ("E", sch_e())] {
+        let hy = Hybrid::new(
+            Config {
+                scheme,
+                r_flag: FLAG * rh,
+                radius: 0.0,
+            },
+            wh.perturber.unwrap(),
+        );
+        let start = Tracer {
+            r: wh.r[0],
+            v: wh.v[0],
+            alive: true,
+        };
+        let mut tr = start;
+        let mut log = Log::default();
+        let mut fwd: Vec<(Tracer, bool, f64)> = Vec::new();
+        for k in 0..n {
+            let (t0, t1) = (k as f64 * dt, (k + 1) as f64 * dt);
+            let pre = tr;
+            let trial = hy.wh_step(t0, t1, dt, pre.r, pre.v);
+            let dh = trial
+                .map(|(r, v)| {
+                    let (a0, b0) = hy.rel_state(t0, pre.r, pre.v);
+                    let (a1, b1) = hy.rel_state(t1, r, v);
+                    cosmos_reference::hybrid::closest_estimate(a0, b0, a1, b1, dt)
+                })
+                .unwrap_or(0.0);
+            let b = log.flagged_steps;
+            hy.step(t0, t1, dt, &mut tr, &mut log);
+            fwd.push((pre, log.flagged_steps > b, dh));
+        }
+        let end = tr;
+        let mut mism = Vec::new();
+        for k in (0..n).rev() {
+            let (t1, t0) = ((k + 1) as f64 * dt, k as f64 * dt);
+            let pre = tr;
+            let trial = hy.wh_step(t1, t0, -dt, pre.r, pre.v);
+            let dh = trial
+                .map(|(r, v)| {
+                    let (a0, b0) = hy.rel_state(t1, pre.r, pre.v);
+                    let (a1, b1) = hy.rel_state(t0, r, v);
+                    cosmos_reference::hybrid::closest_estimate(a0, b0, a1, b1, -dt)
+                })
+                .unwrap_or(0.0);
+            let b = log.flagged_steps;
+            hy.step(t1, t0, -dt, &mut tr, &mut log);
+            let flagged = log.flagged_steps > b;
+            let (fpre, fflag, fdh) = fwd[k as usize];
+            if flagged != fflag {
+                mism.push((k, fpre, fflag, fdh, pre, trial, dh, flagged, tr));
+            }
+        }
+        let err = (tr.r - start.r).norm() / start.r.norm();
+        let _ = writeln!(
+            md,
+            "## {name}\n\n{n} steps of {dt:.6}; trigger r_f = {:.9e} (5 r_H). Round-trip relative position error {err:.3e}; {} mismatched decisions; end state r = ({:.17e}, {:.17e}).\n",
+            FLAG * rh,
+            mism.len(),
+            end.r.x,
+            end.r.y
+        );
+        for (k, fpre, fflag, fdh, bpre, btrial, bdh, bflag, bpost) in mism {
+            let (t0, t1) = (k as f64 * dt, (k + 1) as f64 * dt);
+            let (rm0, _) = hy.moon_state(t0);
+            let (rm1, _) = hy.moon_state(t1);
+            let ftrial = hy.wh_step(t0, t1, dt, fpre.r, fpre.v).unwrap();
+            let _ = writeln!(
+                md,
+                "Step {k} (t {t0:.6} → {t1:.6}).\n\n| | Forward (from x at t0) | Backward (from y at t1) |\n|---|---|---|\n| Start state r | ({:.17e}, {:.17e}) | ({:.17e}, {:.17e}) |\n| Start state v | ({:.17e}, {:.17e}) | ({:.17e}, {:.17e}) |\n| Moon distance at start / r_H | {:.9} | {:.9} |\n| WH trial endpoint r | ({:.17e}, {:.17e}) | ({:.17e}, {:.17e}) |\n| Moon distance at trial end / r_H | {:.9} | {:.9} |\n| Trigger estimate d̂ / r_H | {:.12} | {:.12} |\n| d̂ − r_f (absolute) | {:+.6e} | {:+.6e} |\n| Selected method | {} | {} |\n| Backward result vs forward start: Δr | | {:.3e} |\n",
+                fpre.r.x,
+                fpre.r.y,
+                bpre.r.x,
+                bpre.r.y,
+                fpre.v.x,
+                fpre.v.y,
+                bpre.v.x,
+                bpre.v.y,
+                (fpre.r - rm0).norm() / rh,
+                (bpre.r - rm1).norm() / rh,
+                ftrial.0.x,
+                ftrial.0.y,
+                btrial.map(|x| x.0.x).unwrap_or(f64::NAN),
+                btrial.map(|x| x.0.y).unwrap_or(f64::NAN),
+                (ftrial.0 - rm1).norm() / rh,
+                btrial.map(|x| (x.0 - rm0).norm() / rh).unwrap_or(f64::NAN),
+                fdh / rh,
+                bdh / rh,
+                fdh - FLAG * rh,
+                bdh - FLAG * rh,
+                if fflag { "fallback" } else { "WH" },
+                if bflag { "fallback" } else { "WH" },
+                (bpost.r - fpre.r).norm()
+            );
+            let (yb, _) = (bpre.r, bpre.v);
+            let _ = writeln!(
+                md,
+                "Forward accepted y − forward WH trial: |Δr| = {:.3e}. The backward decision is evaluated on (y, W⁻¹(y)), not on (y, x): |W⁻¹(y) − x| = {:.3e}.\n",
+                (yb - ftrial.0).norm(),
+                btrial.map(|x| (x.0 - fpre.r).norm()).unwrap_or(f64::NAN)
+            );
+        }
+    }
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(out.join("s3888.md"), &md).expect("write");
+    print!("{md}");
+    ExitCode::SUCCESS
+}

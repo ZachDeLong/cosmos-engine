@@ -47,6 +47,37 @@ pub enum Scheme {
     /// analytic Kepler flow when K = 0 along the step, otherwise adaptive BS
     /// at `tol`.
     C { r_in: f64, r_out: f64, tol: f64 },
+    /// Option D with a time-symmetric fallback (EXP-040): `stages`-stage
+    /// Gauss–Legendre collocation in moon-relative coordinates, with
+    /// subdivision `sub` and switching rule `rule`.
+    Dg { stages: usize, sub: Sub, rule: Rule },
+}
+
+/// How a Gauss–Legendre fallback step is subdivided.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sub {
+    /// N equal substeps.
+    Fixed(u32),
+    /// The smallest power of two N whose own collocation path satisfies
+    /// N ≥ h/(η·τ_min), with τ_min = min |ρ|/√(|v_ρ|² + 2Gm/|ρ|) over the
+    /// path's stage points and endpoints. The path is the same set of points
+    /// forwards and backwards, so the choice depends on no direction.
+    Sym { eta: f64, nmax: u32 },
+}
+
+/// How a step chooses between the WH trial and the fallback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rule {
+    /// D's rule: the fallback if the trial pair's estimate is inside r_f.
+    Trial,
+    /// Symmetric rejection: when the trial estimate is inside
+    /// r_f·(1 + prescreen), compute the fallback and accept it only if its
+    /// own pair (start, fallback end, and its path samples) is inside r_f;
+    /// otherwise take the WH trial.
+    Consistent { prescreen: f64 },
+    /// Conservative uncertainty band: the fallback if the trial estimate is
+    /// inside r_f·(1 + u).
+    Band { u: f64 },
 }
 
 impl Scheme {
@@ -57,6 +88,18 @@ impl Scheme {
             Scheme::E { sub, r_switch } => format!("E ×{sub} r_s {r_switch:.4}"),
             Scheme::C { r_in, r_out, tol } => {
                 format!("C {r_in:.4}–{r_out:.4} BS {tol:.0e}")
+            }
+            Scheme::Dg { stages, sub, rule } => {
+                let sub = match sub {
+                    Sub::Fixed(n) => format!("N={n}"),
+                    Sub::Sym { eta, nmax } => format!("sym η={eta} ≤{nmax}"),
+                };
+                let rule = match rule {
+                    Rule::Trial => "trial".to_string(),
+                    Rule::Consistent { prescreen } => format!("consistent {prescreen}"),
+                    Rule::Band { u } => format!("band {u}"),
+                };
+                format!("D-GL{} {sub} {rule}", 2 * stages)
             }
         }
     }
@@ -110,6 +153,17 @@ pub struct Log {
     pub moon_centric_steps: u64,
     pub hit: Option<Hit>,
     pub failed: bool,
+    /// Gauss–Legendre fallback (EXP-040): collocation solves, fixed-point
+    /// sweeps, solves that did not converge, the most sweeps in one solve,
+    /// substeps taken, the largest subdivision and fallback evaluations
+    /// that were computed but not accepted (symmetric rejection).
+    pub gl_solves: u64,
+    pub gl_sweeps: u64,
+    pub gl_nonconv: u64,
+    pub gl_max_sweeps: u32,
+    pub gl_substeps: u64,
+    pub gl_max_n: u32,
+    pub gl_rejected: u64,
 }
 
 /// A tracer in planet-centred coordinates.
@@ -176,7 +230,7 @@ impl Hybrid {
     /// (= t0 + h, passed separately so the moon is evaluated at exactly the
     /// times `WhTracers` uses), with the same arithmetic as
     /// `WhTracers::step`: bitwise identical results.
-    fn wh_step(&self, t0: f64, t1: f64, h: f64, r: Vec3, v: Vec3) -> Option<(Vec3, Vec3)> {
+    pub fn wh_step(&self, t0: f64, t1: f64, h: f64, r: Vec3, v: Vec3) -> Option<(Vec3, Vec3)> {
         let rs0 = self.moon.relative(t0).expect("bound");
         let half = 0.5 * h;
         let v = v + self.pert(rs0, r) * half;
@@ -598,15 +652,498 @@ fn dist(y: &S4) -> f64 {
     y[0].hypot(y[1])
 }
 
+// ------------------------------------------------- Gauss–Legendre (EXP-040)
+
+/// Butcher tableau of the s-stage Gauss–Legendre collocation method (s ≤ 8).
+struct GlTab {
+    c: Vec<f64>,
+    a: Vec<Vec<f64>>,
+    b: Vec<f64>,
+}
+
+/// Nodes: roots of the shifted Legendre polynomial (Newton on the
+/// recurrence); weights 1/((1 − x²)P′²); a_ij = ∫₀^{c_i} L_j by the same
+/// Gauss rule, with L_j in product form.
+fn gl_tab(s: usize) -> &'static GlTab {
+    static T: [std::sync::OnceLock<GlTab>; 9] = [const { std::sync::OnceLock::new() }; 9];
+    assert!((1..=8).contains(&s), "Gauss–Legendre stages {s}");
+    T[s].get_or_init(|| {
+        let mut nodes: Vec<(f64, f64)> = (0..s)
+            .map(|i| {
+                let mut z = (std::f64::consts::PI * (i as f64 + 0.75) / (s as f64 + 0.5)).cos();
+                let mut dp = 1.0;
+                for _ in 0..100 {
+                    let (mut p0, mut p1) = (1.0, z);
+                    for k in 2..=s {
+                        let p2 = ((2 * k - 1) as f64 * z * p1 - (k - 1) as f64 * p0) / k as f64;
+                        p0 = p1;
+                        p1 = p2;
+                    }
+                    dp = s as f64 * (z * p1 - p0) / (z * z - 1.0);
+                    let dz = p1 / dp;
+                    z -= dz;
+                    if dz.abs() < 1e-17 {
+                        break;
+                    }
+                }
+                (0.5 * (1.0 + z), 1.0 / ((1.0 - z * z) * dp * dp))
+            })
+            .collect();
+        if s == 1 {
+            nodes = vec![(0.5, 1.0)];
+        }
+        nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let c: Vec<f64> = nodes.iter().map(|n| n.0).collect();
+        let b: Vec<f64> = nodes.iter().map(|n| n.1).collect();
+        let lag = |j: usize, x: f64| {
+            (0..s)
+                .filter(|&m| m != j)
+                .map(|m| (x - c[m]) / (c[j] - c[m]))
+                .product::<f64>()
+        };
+        let a = (0..s)
+            .map(|i| {
+                (0..s)
+                    .map(|j| c[i] * (0..s).map(|k| b[k] * lag(j, c[i] * c[k])).sum::<f64>())
+                    .collect()
+            })
+            .collect();
+        GlTab { c, a, b }
+    })
+}
+
+/// Output of one Gauss–Legendre fallback segment.
+struct GlSeg {
+    end: Result<(Vec3, Vec3), Hit>,
+    /// Smallest moon distance over the stage points and substep endpoints.
+    path_min: f64,
+    /// Smallest local passage time τ over the same points.
+    tau_min: f64,
+    minima: Vec<(f64, f64)>,
+    n: u32,
+}
+
+impl Hybrid {
+    fn rel_f(&self, t: f64, y: &S4) -> S4 {
+        let a = self.accel_rel(t, Vec3::new(y[0], y[1], 0.0));
+        [y[2], y[3], a.x, a.y]
+    }
+
+    /// Local passage time |ρ|/√(|v_ρ|² + 2Gm/|ρ|) at a moon-relative state.
+    fn tau_of(&self, y: &S4) -> f64 {
+        let d = dist(y);
+        let v2 = y[2] * y[2] + y[3] * y[3];
+        d / (v2 + 2.0 * self.gm_m() / d).sqrt()
+    }
+
+    /// One collocation solve of `hs` from (τ, y): the end state, the
+    /// smallest stage distance and stage passage time; None if the
+    /// fixed-point iteration does not converge.
+    fn gl_step(
+        &self,
+        tau: f64,
+        y: &S4,
+        hs: f64,
+        s: usize,
+        log: &mut Log,
+    ) -> Option<(S4, f64, f64)> {
+        let g = gl_tab(s);
+        let f0 = self.rel_f(tau, y);
+        let mut z: Vec<S4> =
+            g.c.iter()
+                .map(|&c| std::array::from_fn(|k| c * hs * f0[k]))
+                .collect();
+        let rs = dist(y).max(1e-300);
+        let ws = y[2].hypot(y[3]).max(1e-300);
+        let mut prev = f64::INFINITY;
+        let mut converged = false;
+        let mut sweeps = 0u32;
+        let mut fz: Vec<S4> = vec![[0.0; 4]; s];
+        for _ in 0..100 {
+            sweeps += 1;
+            for i in 0..s {
+                let yi: S4 = std::array::from_fn(|k| y[k] + z[i][k]);
+                fz[i] = self.rel_f(tau + g.c[i] * hs, &yi);
+            }
+            let mut inc = 0.0f64;
+            for i in 0..s {
+                let mut zn = [0.0; 4];
+                for k in 0..4 {
+                    let mut acc = 0.0;
+                    for j in 0..s {
+                        acc += g.a[i][j] * fz[j][k];
+                    }
+                    zn[k] = hs * acc;
+                }
+                let dr = (zn[0] - z[i][0]).hypot(zn[1] - z[i][1]) / rs;
+                let dv = (zn[2] - z[i][2]).hypot(zn[3] - z[i][3]) / ws;
+                inc = inc.max(dr).max(dv);
+                z[i] = zn;
+            }
+            if inc <= 4e-16 || (sweeps >= 3 && inc >= prev && inc <= 1e-12) {
+                converged = true;
+                break;
+            }
+            if sweeps >= 6 && inc >= prev {
+                break;
+            }
+            prev = inc;
+        }
+        log.gl_solves += 1;
+        log.gl_sweeps += sweeps as u64;
+        log.gl_max_sweeps = log.gl_max_sweeps.max(sweeps);
+        if !converged {
+            log.gl_nonconv += 1;
+            return None;
+        }
+        let mut stage_min = f64::INFINITY;
+        let mut tau_min = f64::INFINITY;
+        let mut yn = *y;
+        for i in 0..s {
+            let yi: S4 = std::array::from_fn(|k| y[k] + z[i][k]);
+            stage_min = stage_min.min(dist(&yi));
+            tau_min = tau_min.min(self.tau_of(&yi));
+            fz[i] = self.rel_f(tau + g.c[i] * hs, &yi);
+        }
+        for k in 0..4 {
+            let mut acc = 0.0;
+            for i in 0..s {
+                acc += g.b[i] * fz[i][k];
+            }
+            yn[k] += hs * acc;
+        }
+        (yn.iter().all(|x| x.is_finite())).then_some((yn, stage_min, tau_min))
+    }
+
+    /// State at τ_b from (τ_a, y_a) by one solve, halving into more solves
+    /// if it does not converge.
+    fn gl_reach(&self, ta: f64, ya: &S4, tb: f64, s: usize, log: &mut Log) -> Option<S4> {
+        for k in 0..12u32 {
+            let m = 1u32 << k;
+            let hs = (tb - ta) / m as f64;
+            let mut y = *ya;
+            let mut ok = true;
+            for j in 0..m {
+                match self.gl_step(ta + j as f64 * hs, &y, hs, s, log) {
+                    Some((yn, _, _)) => y = yn,
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if ok {
+                return Some(y);
+            }
+        }
+        None
+    }
+
+    /// N equal collocation substeps from (t, ρ₀, w₀) to t1, with minima and
+    /// (forward only) surface crossings located by bisection.
+    #[allow(clippy::too_many_arguments)]
+    fn gl_run(
+        &self,
+        t: f64,
+        t1: f64,
+        rho0: Vec3,
+        w0: Vec3,
+        s: usize,
+        n: u32,
+        log: &mut Log,
+    ) -> Option<GlSeg> {
+        let h = t1 - t;
+        let hs = h / n as f64;
+        let mut y: S4 = [rho0.x, rho0.y, w0.x, w0.y];
+        let mut path_min = dist(&y);
+        let mut tau_min = self.tau_of(&y);
+        let mut minima = Vec::new();
+        let radius = if h > 0.0 { self.cfg.radius } else { 0.0 };
+        for k in 0..n {
+            let ta = t + k as f64 * hs;
+            let tb = if k + 1 == n { t1 } else { ta + hs };
+            let (yb, smin, tmin) = self.gl_step(ta, &y, tb - ta, s, log)?;
+            log.gl_substeps += 1;
+            path_min = path_min.min(smin).min(dist(&yb));
+            tau_min = tau_min.min(tmin).min(self.tau_of(&yb));
+            if h > 0.0 {
+                let turning = rr(&y) < 0.0 && rr(&yb) >= 0.0;
+                let mut tm = None;
+                if turning {
+                    let (mut lo, mut hi, mut ylo) = (ta, tb, y);
+                    for _ in 0..200 {
+                        if (hi - lo).abs() <= 1e-13 * (1.0 + hi.abs()) {
+                            break;
+                        }
+                        let mid = 0.5 * (lo + hi);
+                        let ym = self.gl_reach(lo, &ylo, mid, s, log)?;
+                        if rr(&ym) < 0.0 {
+                            lo = mid;
+                            ylo = ym;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    tm = Some((lo, ylo));
+                    path_min = path_min.min(dist(&ylo));
+                }
+                if radius > 0.0 {
+                    let bracket = match tm {
+                        Some((tmm, ym)) if dist(&ym) <= radius => Some((ta, y, tmm)),
+                        Some((tmm, ym)) if dist(&yb) <= radius => Some((tmm, ym, tb)),
+                        None if dist(&yb) <= radius => Some((ta, y, tb)),
+                        _ => None,
+                    };
+                    if let Some((t_a, y_a, t_b)) = bracket {
+                        let (mut lo, mut hi, mut ylo) = (t_a, t_b, y_a);
+                        for _ in 0..200 {
+                            if (hi - lo).abs() <= 1e-13 * (1.0 + hi.abs()) {
+                                break;
+                            }
+                            let mid = 0.5 * (lo + hi);
+                            let ym = self.gl_reach(lo, &ylo, mid, s, log)?;
+                            if dist(&ym) > radius {
+                                lo = mid;
+                                ylo = ym;
+                            } else {
+                                hi = mid;
+                            }
+                        }
+                        let hit = Hybrid::hit_at(
+                            lo,
+                            Vec3::new(ylo[0], ylo[1], 0.0),
+                            Vec3::new(ylo[2], ylo[3], 0.0),
+                        );
+                        return Some(GlSeg {
+                            end: Err(hit),
+                            path_min,
+                            tau_min,
+                            minima,
+                            n,
+                        });
+                    }
+                }
+                if let Some((tmm, ym)) = tm
+                    && dist(&ym) < self.cfg.r_flag
+                {
+                    minima.push((tmm, dist(&ym)));
+                }
+            }
+            y = yb;
+        }
+        let (r, v) = self.abs_state(t1, Vec3::new(y[0], y[1], 0.0), Vec3::new(y[2], y[3], 0.0));
+        (r.is_finite() && v.is_finite()).then_some(GlSeg {
+            end: Ok((r, v)),
+            path_min,
+            tau_min,
+            minima,
+            n,
+        })
+    }
+
+    /// Gauss–Legendre fallback over a base step with the chosen subdivision.
+    #[allow(clippy::too_many_arguments)]
+    fn gl_segment(
+        &self,
+        t: f64,
+        t1: f64,
+        rho0: Vec3,
+        w0: Vec3,
+        d_trial: f64,
+        s: usize,
+        sub: Sub,
+        log: &mut Log,
+    ) -> Option<GlSeg> {
+        let h = (t1 - t).abs();
+        let out = match sub {
+            Sub::Fixed(n) => self.gl_run(t, t1, rho0, w0, s, n, log),
+            Sub::Sym { eta, nmax } => {
+                let need = |tau: f64| -> u32 {
+                    let q = (h / (eta * tau)).ceil();
+                    if q.is_finite() && q < nmax as f64 {
+                        (q as u32).max(1)
+                    } else {
+                        nmax
+                    }
+                };
+                let pow2 = |q: u32| q.max(1).next_power_of_two().min(nmax);
+                // Starting guess from the trial estimate only; the accepted N
+                // depends on the collocation path alone.
+                let w0n = w0.norm();
+                let d0 = d_trial.max(1e-300).min(rho0.norm());
+                let tau0 = d0 / (w0n * w0n + 2.0 * self.gm_m() / d0).sqrt();
+                // Ascend until the path is consistent with its subdivision,
+                // then descend to the smallest consistent power of two.
+                let mut n = pow2(need(tau0));
+                let mut bad = 0u32;
+                let mut cur: Option<GlSeg> = None;
+                for _ in 0..40 {
+                    let seg = self.gl_run(t, t1, rho0, w0, s, n, log);
+                    match seg {
+                        Some(g) if need(g.tau_min) <= n => {
+                            cur = Some(g);
+                            break;
+                        }
+                        other => {
+                            bad = bad.max(n);
+                            if n >= nmax {
+                                break;
+                            }
+                            let want = other.map(|g| need(g.tau_min)).unwrap_or(2 * n);
+                            n = pow2(want.max(2 * n));
+                        }
+                    }
+                }
+                let mut best = cur;
+                if best.is_some() {
+                    while n > 1 && n / 2 > bad {
+                        match self.gl_run(t, t1, rho0, w0, s, n / 2, log) {
+                            Some(g) if need(g.tau_min) <= n / 2 => {
+                                n /= 2;
+                                best = Some(g);
+                            }
+                            _ => break,
+                        }
+                    }
+                }
+                best
+            }
+        };
+        if let Some(g) = &out {
+            log.gl_max_n = log.gl_max_n.max(g.n);
+        }
+        out
+    }
+
+    /// Option D with the Gauss–Legendre fallback and switching `rule`.
+    #[allow(clippy::too_many_arguments)]
+    fn step_dg(
+        &self,
+        t: f64,
+        t1: f64,
+        h: f64,
+        tr: &mut Tracer,
+        log: &mut Log,
+        s: usize,
+        sub: Sub,
+        rule: Rule,
+    ) {
+        let trial = self.wh_step(t, t1, h, tr.r, tr.v);
+        let (rho0, w0) = self.rel_state(t, tr.r, tr.v);
+        let d_w = trial.map(|(r, v)| {
+            let (a1, b1) = self.rel_state(t1, r, v);
+            closest_estimate(rho0, w0, a1, b1, h)
+        });
+        if d_w.is_none() {
+            log.invalid_trials += 1;
+        }
+        let dw = d_w.unwrap_or(0.0);
+        let rf = self.cfg.r_flag;
+        let mut pre: Option<GlSeg> = None;
+        let use_b = match rule {
+            Rule::Trial => dw < rf,
+            Rule::Band { u } => dw < rf * (1.0 + u),
+            Rule::Consistent { prescreen } => {
+                if trial.is_some() && dw >= rf * (1.0 + prescreen) {
+                    false
+                } else {
+                    match self.gl_segment(t, t1, rho0, w0, dw, s, sub, log) {
+                        None => {
+                            log.failed = true;
+                            return;
+                        }
+                        Some(g) => {
+                            let inside = match g.end {
+                                Err(_) => true,
+                                Ok((r1, v1)) => {
+                                    let (a1, b1) = self.rel_state(t1, r1, v1);
+                                    closest_estimate(rho0, w0, a1, b1, h).min(g.path_min) < rf
+                                }
+                            };
+                            let take = inside || trial.is_none();
+                            if !take {
+                                log.gl_rejected += 1;
+                            }
+                            pre = Some(g);
+                            take
+                        }
+                    }
+                }
+            }
+        };
+        if !use_b {
+            let (r, v) = trial.expect("finite trial");
+            tr.r = r;
+            tr.v = v;
+            return;
+        }
+        log.flagged_steps += 1;
+        let seg = match pre {
+            Some(g) => Some(g),
+            None => self.gl_segment(t, t1, rho0, w0, dw, s, sub, log),
+        };
+        match seg {
+            None => log.failed = true,
+            Some(g) => {
+                log.fallback_work += g.n as u64;
+                log.minima.extend(g.minima);
+                match g.end {
+                    Ok((r, v)) => {
+                        tr.r = r;
+                        tr.v = v;
+                    }
+                    Err(hit) => {
+                        tr.alive = false;
+                        let (r, v) = self.abs_state(hit.t, hit.rho, hit.w);
+                        tr.r = r;
+                        tr.v = v;
+                        log.hit = Some(hit);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fallback-only reversibility (EXP-040 Part A): the Gauss–Legendre
+    /// segment forward over [t, t1] from (r, v) and back again; the relative
+    /// position error, and N each way. No surface.
+    pub fn gl_fallback_round_trip(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+    ) -> Option<(f64, u32, u32)> {
+        let Scheme::Dg { stages, sub, .. } = self.cfg.scheme else {
+            return None;
+        };
+        let mut log = Log::default();
+        let (rho0, w0) = self.rel_state(t, r, v);
+        let probe = Hybrid {
+            cfg: Config {
+                radius: 0.0,
+                ..self.cfg
+            },
+            moon: self.moon,
+        };
+        let f = probe.gl_segment(t, t1, rho0, w0, rho0.norm(), stages, sub, &mut log)?;
+        let Ok((r1, v1)) = f.end else { return None };
+        let (rho1, w1) = probe.rel_state(t1, r1, v1);
+        let b = probe.gl_segment(t1, t, rho1, w1, rho1.norm(), stages, sub, &mut log)?;
+        let Ok((rb, _)) = b.end else { return None };
+        Some(((rb - r).norm() / r.norm(), f.n, b.n))
+    }
+}
+
 // ------------------------------------------------------------ stepping
 
 impl Hybrid {
-    fn rel_state(&self, t: f64, r: Vec3, v: Vec3) -> (Vec3, Vec3) {
+    pub fn rel_state(&self, t: f64, r: Vec3, v: Vec3) -> (Vec3, Vec3) {
         let (rm, vm) = self.moon_state(t);
         (r - rm, v - vm)
     }
 
-    fn abs_state(&self, t: f64, rho: Vec3, w: Vec3) -> (Vec3, Vec3) {
+    pub fn abs_state(&self, t: f64, rho: Vec3, w: Vec3) -> (Vec3, Vec3) {
         let (rm, vm) = self.moon_state(t);
         (rho + rm, w + vm)
     }
@@ -620,6 +1157,10 @@ impl Hybrid {
         }
         if let Scheme::C { r_in, r_out, tol } = self.cfg.scheme {
             self.step_c(t, t1, h, tr, log, r_in, r_out, tol);
+            return;
+        }
+        if let Scheme::Dg { stages, sub, rule } = self.cfg.scheme {
+            self.step_dg(t, t1, h, tr, log, stages, sub, rule);
             return;
         }
         let trial = self.wh_step(t, t1, h, tr.r, tr.v);
@@ -668,7 +1209,7 @@ impl Hybrid {
                     self.step_e_planet(t, t1, tr.r, tr.v, sub, log)
                 }
             }
-            Scheme::Wh | Scheme::C { .. } => unreachable!(),
+            Scheme::Wh | Scheme::C { .. } | Scheme::Dg { .. } => unreachable!(),
         };
         match out {
             Some(Ok((r, v))) => {
@@ -1066,6 +1607,14 @@ mod tests {
                 r_out: 0.045,
                 tol: 1e-12,
             },
+            Scheme::Dg {
+                stages: 4,
+                sub: Sub::Sym {
+                    eta: 0.1,
+                    nmax: 4096,
+                },
+                rule: Rule::Consistent { prescreen: 0.01 },
+            },
         ] {
             let sc = ring_fixture(32, 5, true);
             let dt = sc.period / 16.0;
@@ -1144,6 +1693,79 @@ mod tests {
                 "{:e}",
                 (sum - full_pc).norm()
             );
+        }
+    }
+
+    #[test]
+    fn gauss_legendre_tableaux_meet_order_conditions() {
+        for s in [2usize, 4, 6] {
+            let g = gl_tab(s);
+            for k in 0..2 * s {
+                let q: f64 = (0..s).map(|j| g.b[j] * g.c[j].powi(k as i32)).sum();
+                assert!(
+                    (q - 1.0 / (k as f64 + 1.0)).abs() < 1e-14,
+                    "s {s} k {k}: {q}"
+                );
+            }
+            for i in 0..s {
+                let row: f64 = g.a[i].iter().sum();
+                assert!((row - g.c[i]).abs() < 1e-14);
+            }
+        }
+    }
+
+    /// A deep pass through the Gauss–Legendre fallback reverses to
+    /// round-off with either subdivision, and agrees with D's BS fallback.
+    #[test]
+    fn gauss_legendre_fallback_reverses_and_agrees_with_bs() {
+        let tb = pair();
+        let rh = (1e-5f64 / 3.0).cbrt();
+        let t = 3.0;
+        let mk = |scheme| {
+            Hybrid::new(
+                Config {
+                    scheme,
+                    r_flag: 5.0 * rh,
+                    radius: 0.0,
+                },
+                tb,
+            )
+        };
+        let probe = mk(Scheme::D { tol: 1e-13 });
+        let (rm, vm) = probe.moon_state(t);
+        // 0.1 r_H periapse in the middle of a 0.16 step at about 0.15 speed.
+        let rho = Vec3::new(0.1 * rh, -0.012, 0.0);
+        let w = Vec3::new(0.0, 0.15, 0.0);
+        let (r, v) = (rho + rm, w + vm);
+        for sub in [
+            Sub::Fixed(512),
+            Sub::Sym {
+                eta: 0.1,
+                nmax: 1 << 14,
+            },
+        ] {
+            let hy = mk(Scheme::Dg {
+                stages: 4,
+                sub,
+                rule: Rule::Trial,
+            });
+            let (err, nf, nb) = hy.gl_fallback_round_trip(t, t + 0.16, r, v).unwrap();
+            assert!(err < 1e-13, "{sub:?}: round trip {err:e} (N {nf}, {nb})");
+            let mut log = Log::default();
+            let a = hy
+                .gl_segment(t, t + 0.16, rho, w, 0.0, 4, sub, &mut log)
+                .unwrap();
+            let Ok((ra, _)) = a.end else { panic!() };
+            let mut log2 = Log::default();
+            let Some(Ok((rb, _))) = probe.step_d(t, t + 0.16, rho, w, 1e-13, &mut log2) else {
+                panic!()
+            };
+            assert!(
+                (ra - rb).norm() < 1e-9 * rh,
+                "{sub:?}: GL vs BS {:e}",
+                (ra - rb).norm()
+            );
+            assert_eq!(log.gl_nonconv, 0, "{sub:?}");
         }
     }
 
