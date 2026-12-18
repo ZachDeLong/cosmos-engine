@@ -63,6 +63,15 @@ cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--c
 
 The controls are: drag to orbit, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Moon dragging is disabled until an encounter fallback is validated.
 
+## Validation
+
+- [Ring lanes](docs/validation/ring-lanes.md): the lanes seen in the viewer are first-order mean-motion resonances (2:1, 3:2, 4:3), validated against a pre-registered protocol. GPU f32 is trusted at about 1% to ~2,000 moon periods; beyond that it carries a few-percent error that grows with time.
+
+```sh
+cargo run --release -p cosmos-bench -- lanes
+cargo run --release -p cosmos-bench -- lanes-f64
+```
+
 ## Fixtures
 
 - **Circular binary** (plan §1): m₁ = m₂ = 0.5, separation 1, period 2π, unsoftened. It runs 10 periods and compares against (cos t, sin t) at every step, with phase unwrapped continuously.
