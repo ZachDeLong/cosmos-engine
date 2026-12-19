@@ -15,6 +15,7 @@ pub mod hybrid;
 pub mod integrate;
 pub mod kepler;
 pub mod lanes;
+pub mod profile;
 pub mod replay;
 pub mod wh;
 
