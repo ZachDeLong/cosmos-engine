@@ -58,3 +58,15 @@
 - **Machine claims.** Each 4A timing stage runs under a GPU and CPU claim in the handoff log. When EXP-046 evaluation is ready, it takes priority between rounds, and the pause is recorded.
 - **Builds and verification.** Stage 1 code work and V-battery runs (GPU, but not timing) can overlap EXP-046 evaluation only if no timed trial is in progress.
 - **Branches.** Production changes go on a `claude/m4a-seek` branch from `main`. EXP-043's local commits on `main` are unpushed and stay untouched.
+
+## Status
+
+**Stage 0 done on 19 December 2026; exploratory** ([report](validation/seek-performance-stage0.md)). Findings:
+
+- The incumbent 2³² wrap is defective. It is reported separately as [EXP-048](validation/phase-wrap-defect.md) and left unfixed here.
+- The 1M one-step dispatch is a memory pass of about 405 µs. Even headless, one dispatch per one-step batch tops out at 54.6 periods/s, so only F can pass K2.
+- The 10k cost is host issue time, about 28 µs per dispatch.
+- A 1M rebuild takes 198 ms, which B removes.
+- The historical frame estimator missed 8 of the 13 backward-seek stalls in each 1M trial.
+
+Candidate implementation waits for Zach's review of these findings.

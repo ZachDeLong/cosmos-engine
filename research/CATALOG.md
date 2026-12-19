@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 46 records
+### [Experiments](#experiments), 47 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -49,7 +49,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-043](#exp-043) · **failed** · Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost
 - [EXP-044](#exp-044) · **passed** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
-- [EXP-047](#exp-047) · **planned** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
+- [EXP-047](#exp-047) · **in-progress** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
+- [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps
 
 ### [Architecture decisions](#architecture-decisions), 32 records
 
@@ -1191,9 +1192,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-047
 
-**Milestone 4A · Timeline seeking performance and million-tracer release qualification** · 2026-12-19 · planned · [record](../research/experiments/EXP-047.json)
+**Milestone 4A · Timeline seeking performance and million-tracer release qualification** · 2026-12-19 · in-progress · [record](../research/experiments/EXP-047.json)
 
-**Result** Pre-registered (amended after Zach's review); nothing run. The question is whether the frozen ring build reaches full release at 10k, 100k and 1M by changing only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold stay unchanged. Stage 0: instrumentation and an independent CPU f64 verification (W1–W4) of the incumbent 2^32 wrap, which a code reading suggests is defective. Stage 0 also adds an aligned frame-time estimator G next to the historical H, which attributes each interval to the following frame. Stage 1: candidates A (dispatch cap), A′ (lean host dispatch, ordering-safe), B (GPU tick-0 restore), C (verified keyframes), D (no drawable writes) and F (fused replay, approved; every boundary's half kicks and diagnostics preserved) are each bitwise-verified alone (V1–V8, zero mismatches) and selected by fixed margins. Failing combinations shed candidates in the fixed order C, D, A, A′, B, F. Freeze: candidate, scorer and selection are committed and pinned first, then blind 10-minute confirmation records and their receipt; a mechanical check enforces this. Stage 2 re-runs every Milestone 3 workload and criterion on the archived records (K1 must pass under both H and G), adds seek-long, seek-cold, seek-compare2 and seek-evict, runs a same-day e10a02c control and requires an exact A0 accuracy reproduction. Objectives O1–O6. Predictions: A fixes 10k K1, B removes the 1M stall, and only F clears 1M K2, if it is bitwise identical.
+**Result** Pre-registered (amended after Zach's review). Stage 0 done (exploratory, docs/validation/seek-performance-stage0.md). Findings: the incumbent 2^32 wrap is defective (reported as EXP-048); the 1M one-step dispatch is a 405 µs memory pass, giving a headless ceiling of 54.6 periods/s; the 1M rebuild takes 198 ms; the historical frame estimator missed 8 of 13 backward-seek stalls per 1M trial. Candidate code not started. The question is whether the frozen ring build reaches full release at 10k, 100k and 1M by changing only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold stay unchanged. Stage 0: instrumentation and an independent CPU f64 verification (W1–W4) of the incumbent 2^32 wrap, which a code reading suggests is defective. Stage 0 also adds an aligned frame-time estimator G next to the historical H, which attributes each interval to the following frame. Stage 1: candidates A (dispatch cap), A′ (lean host dispatch, ordering-safe), B (GPU tick-0 restore), C (verified keyframes), D (no drawable writes) and F (fused replay, approved; every boundary's half kicks and diagnostics preserved) are each bitwise-verified alone (V1–V8, zero mismatches) and selected by fixed margins. Failing combinations shed candidates in the fixed order C, D, A, A′, B, F. Freeze: candidate, scorer and selection are committed and pinned first, then blind 10-minute confirmation records and their receipt; a mechanical check enforces this. Stage 2 re-runs every Milestone 3 workload and criterion on the archived records (K1 must pass under both H and G), adds seek-long, seek-cold, seek-compare2 and seek-evict, runs a same-day e10a02c control and requires an exact A0 accuracy reproduction. Objectives O1–O6. Predictions: A fixes 10k K1, B removes the 1M stall, and only F clears 1M K2, if it is bitwise identical.
 
 **Why** ADR-032 deferred items 1, 2, 4 and 5. Seek re-qualification is required before the release configuration can change.
 
@@ -1207,7 +1208,33 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-032](#adr-032) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
 
-**Evidence** [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md)
+**Used by** [EXP-048](#exp-048)
+
+**Evidence** [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-stage0.md](../docs/validation/seek-performance-stage0.md) · [](../research/archive/EXP-047/)
+
+**Git** `9fb02ea2e9` → `878e16405d`
+
+### EXP-048
+
+**Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps** · 2026-12-19 · observed · [record](../research/experiments/EXP-048.json)
+
+**Result** Found by EXP-047 Stage 0 W and reported separately. When an incumbent RingSim::advance dispatch ends exactly at a multiple of 2^32, the kernel receives k1 as u32 = 0 and loops k0..k1 zero times. It executes no drift and no closing kick, applies an unmatched opening half kick and writes drawables at the start tick, while the CPU clock advances by the full step count. Against an independent CPU f64 WhTracers reference started from the GPU's outputs, the controls at 2^31-8 and 2^30-8 agree to 6e-6 in position after 16 steps; at 2^32-8 the error is 2.3e-4 to 1.3e-3 with the nominal moon and 2.9e-2 to 1.3e-1 with G·m = 1e-3. Newton iteration counts confirm the missing steps. cosmos_core::replay::dispatches mirrors the split, so replay reproduces the defect. W1 and W2 fail, W3 is not exercised and W4 passes. The defect is reachable only after about 1.1e8 moon periods (about 4.2 days at the viewer's 300 periods/s); no record, experiment or release claim reaches it.
+
+**Why** Zach required independent verification of the existing wrap before EXP-047 could rely on bitwise agreement with the incumbent at that boundary. Agreement with an incorrect incumbent is insufficient.
+
+**Alternatives** Fix the shader to loop on the wrapping step count; refuse advances that cross a multiple of 2^32 (host guard); publish a duration limit. None is taken; this needs a separate decision.
+
+**Limits** 1,024 tracers on the release fixture and 16 steps around one wrap. Encounter diagnostics were not exercised (the enc_first sentinel collision comes from reading the code only). One GPU, driver and CubeCL version; the loop codegen could differ elsewhere. No fix has been made or validated.
+
+**Revisit** Before any run longer than about 1e8 moon periods, on any change to wh_polar or RingSim::advance, or at Zach's decision on a fix.
+
+**Design** exploratory. cargo run --release --locked -p cosmos-bench -- seek-stage0 wrap --out DIR
+
+**Depends on** [ADR-009](#adr-009) · [ADR-031](#adr-031) · [EXP-047](#exp-047)
+
+**Evidence** [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [wrap.json](../research/archive/EXP-047/stage0/wrap.json)
+
+**Git** `878e16405d`
 
 ## Architecture decisions
 
@@ -1387,7 +1414,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1825,7 +1852,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045) · [EXP-047](#exp-047)
+**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
