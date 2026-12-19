@@ -1049,6 +1049,51 @@ pub fn near_graze_fixtures(r: f64) -> Vec<Fixture> {
     v
 }
 
+/// EXP-042's unseen confirmation fixtures, never run before the
+/// confirmatory run:
+///
+/// - "U-S k": 4,096 point-mass shear tracers from S's generator with the
+///   new seed 20261218 (every 16th marked `reference`);
+/// - "U-D …": 108 designed point-mass passes whose moon-relative periapse is
+///   q·r_H, q ∈ {10⁻², …, 10⁻⁷}, at κ ∈ {1.05, 1.5, 3} times the escape
+///   speed there, s = ±1, and three phases of the periapse within a step.
+pub fn confirm_fixtures() -> Vec<Fixture> {
+    let rh = hill();
+    let mut v = Vec::new();
+    let mut rng = Rng::new(20261218);
+    let mut k = 0;
+    while k < 4096 {
+        let b = rng.range(-4.0, 4.0);
+        if b.abs() < 0.3 {
+            continue;
+        }
+        let a = 1.0 + b * rh;
+        let phi = -(n_kepler(a) - omega()) * 50.0;
+        let mut f = shear_fixture(format!("U-S {k}"), Family::S, b, phi, Some(100.0));
+        f.reference = k % 16 == 0;
+        v.push(f);
+        k += 1;
+    }
+    for q in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+        for kappa in [1.05, 1.5, 3.0] {
+            for s in [1.0, -1.0] {
+                for back in [3.0, 3.05, 3.1] {
+                    let d = q * rh;
+                    v.push(designed_rel(
+                        format!("U-D q={q:e} κ={kappa} s={:+} t_c={back}", s as i32),
+                        Family::C,
+                        d,
+                        kappa * v_esc(d),
+                        s,
+                        back,
+                    ));
+                }
+            }
+        }
+    }
+    v
+}
+
 /// Every EXP-036 fixture: G, R, S and X exactly as in [`fixtures`]; C and F
 /// rebuilt in moon-relative coordinates (W2); and the absorbing-surface
 /// families H, HS and HR (W4).

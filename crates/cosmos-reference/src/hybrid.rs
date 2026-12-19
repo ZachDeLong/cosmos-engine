@@ -51,6 +51,17 @@ pub enum Scheme {
     /// Gauss–Legendre collocation in moon-relative coordinates, with
     /// subdivision `sub` and switching rule `rule`.
     Dg { stages: usize, sub: Sub, rule: Rule },
+    /// Option D with a Sundman-time symmetric fallback (EXP-042):
+    /// `stages`-stage Gauss–Legendre collocation in fictitious time s with
+    /// dt/ds = τ(ρ, v_ρ), N equal s-steps whose length is solved so the
+    /// physical end time is the step's end, N the smallest power of two
+    /// with Δs ≤ `sigma` (at most `nmax`), and switching rule `rule`.
+    Ds {
+        stages: usize,
+        sigma: f64,
+        nmax: u32,
+        rule: Rule,
+    },
 }
 
 /// How a Gauss–Legendre fallback step is subdivided.
@@ -100,6 +111,19 @@ impl Scheme {
                     Rule::Band { u } => format!("band {u}"),
                 };
                 format!("D-GL{} {sub} {rule}", 2 * stages)
+            }
+            Scheme::Ds {
+                stages,
+                sigma,
+                nmax,
+                rule,
+            } => {
+                let rule = match rule {
+                    Rule::Trial => "trial".to_string(),
+                    Rule::Consistent { prescreen } => format!("consistent {prescreen}"),
+                    Rule::Band { u } => format!("band {u}"),
+                };
+                format!("D-SGL{} σ={sigma} ≤{nmax} {rule}", 2 * stages)
             }
         }
     }
@@ -164,6 +188,20 @@ pub struct Log {
     pub gl_substeps: u64,
     pub gl_max_n: u32,
     pub gl_rejected: u64,
+    /// Sundman-time fallback (EXP-042): failures by reason (collocation not
+    /// converged at the cap, endpoint synchronization failed, subdivision
+    /// cap exceeded, non-finite), synchronization iterations (total, most
+    /// in one solve), largest synchronization residual |t_N − t1|/|h|, and
+    /// the most collocation solves in one flagged step.
+    pub ds_fail: [u64; 4],
+    pub ds_sync_iters: u64,
+    pub ds_max_sync: u32,
+    pub ds_max_resid: f64,
+    pub ds_max_step_solves: u64,
+    /// Segments where σ was halved because a σ-step did not converge.
+    pub ds_halved: u64,
+    /// Synchronizations that stopped at the noise floor of T_N.
+    pub ds_floor: u64,
 }
 
 /// A tracer in planet-centred coordinates.
@@ -721,6 +759,8 @@ struct GlSeg {
     tau_min: f64,
     minima: Vec<(f64, f64)>,
     n: u32,
+    /// The Sundman step length Δs (NaN for physical-time subdivision).
+    step: f64,
 }
 
 impl Hybrid {
@@ -920,6 +960,7 @@ impl Hybrid {
                             tau_min,
                             minima,
                             n,
+                            step: f64::NAN,
                         });
                     }
                 }
@@ -938,6 +979,7 @@ impl Hybrid {
             tau_min,
             minima,
             n,
+            step: f64::NAN,
         })
     }
 
@@ -1017,17 +1059,7 @@ impl Hybrid {
 
     /// Option D with the Gauss–Legendre fallback and switching `rule`.
     #[allow(clippy::too_many_arguments)]
-    fn step_dg(
-        &self,
-        t: f64,
-        t1: f64,
-        h: f64,
-        tr: &mut Tracer,
-        log: &mut Log,
-        s: usize,
-        sub: Sub,
-        rule: Rule,
-    ) {
+    fn step_dg(&self, t: f64, t1: f64, h: f64, tr: &mut Tracer, log: &mut Log, rule: Rule) {
         let trial = self.wh_step(t, t1, h, tr.r, tr.v);
         let (rho0, w0) = self.rel_state(t, tr.r, tr.v);
         let d_w = trial.map(|(r, v)| {
@@ -1047,7 +1079,7 @@ impl Hybrid {
                 if trial.is_some() && dw >= rf * (1.0 + prescreen) {
                     false
                 } else {
-                    match self.gl_segment(t, t1, rho0, w0, dw, s, sub, log) {
+                    match self.fallback_seg(t, t1, rho0, w0, dw, log) {
                         None => {
                             log.failed = true;
                             return;
@@ -1080,7 +1112,7 @@ impl Hybrid {
         log.flagged_steps += 1;
         let seg = match pre {
             Some(g) => Some(g),
-            None => self.gl_segment(t, t1, rho0, w0, dw, s, sub, log),
+            None => self.fallback_seg(t, t1, rho0, w0, dw, log),
         };
         match seg {
             None => log.failed = true,
@@ -1108,9 +1140,9 @@ impl Hybrid {
     /// Part C truth): the smallest moon distance over the path (stage
     /// points, substep endpoints and located minima) and the end state.
     pub fn accurate_step(&self, t: f64, t1: f64, r: Vec3, v: Vec3) -> Option<(f64, Vec3, Vec3)> {
-        let Scheme::Dg { stages, sub, .. } = self.cfg.scheme else {
+        if !matches!(self.cfg.scheme, Scheme::Dg { .. } | Scheme::Ds { .. }) {
             return None;
-        };
+        }
         let probe = Hybrid {
             cfg: Config {
                 radius: 0.0,
@@ -1121,7 +1153,7 @@ impl Hybrid {
         };
         let mut log = Log::default();
         let (rho0, w0) = probe.rel_state(t, r, v);
-        let g = probe.gl_segment(t, t1, rho0, w0, rho0.norm(), stages, sub, &mut log)?;
+        let g = probe.fallback_seg(t, t1, rho0, w0, rho0.norm(), &mut log)?;
         let Ok((r1, v1)) = g.end else { return None };
         let m = g.minima.iter().map(|x| x.1).fold(g.path_min, f64::min);
         Some((m, r1, v1))
@@ -1137,10 +1169,39 @@ impl Hybrid {
         r: Vec3,
         v: Vec3,
     ) -> Option<(f64, u32, u32)> {
-        let Scheme::Dg { stages, sub, .. } = self.cfg.scheme else {
-            return None;
-        };
+        self.fallback_round_trip_log(t, t1, r, v)
+            .ok()
+            .map(|x| (x.0, x.1, x.2))
+    }
+
+    /// As [`Hybrid::gl_fallback_round_trip`] for either symmetric fallback
+    /// (Dg or Ds), also returning the solver log of both directions; Err
+    /// carries the log of a failed attempt.
+    pub fn fallback_round_trip_log(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+    ) -> Result<(f64, u32, u32, Log), Box<Log>> {
+        self.fallback_round_trip_steps(t, t1, r, v)
+            .map(|x| (x.0, x.1, x.2, x.3))
+    }
+
+    /// As [`Hybrid::fallback_round_trip_log`], also returning the Sundman
+    /// step lengths |Δs| forward and backward (NaN for Dg).
+    #[allow(clippy::type_complexity)]
+    pub fn fallback_round_trip_steps(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+    ) -> Result<(f64, u32, u32, Log, f64, f64), Box<Log>> {
         let mut log = Log::default();
+        if !matches!(self.cfg.scheme, Scheme::Dg { .. } | Scheme::Ds { .. }) {
+            return Err(Box::new(log));
+        }
         let (rho0, w0) = self.rel_state(t, r, v);
         let probe = Hybrid {
             cfg: Config {
@@ -1149,12 +1210,613 @@ impl Hybrid {
             },
             moon: self.moon,
         };
-        let f = probe.gl_segment(t, t1, rho0, w0, rho0.norm(), stages, sub, &mut log)?;
-        let Ok((r1, v1)) = f.end else { return None };
+        let Some(f) = probe.fallback_seg(t, t1, rho0, w0, rho0.norm(), &mut log) else {
+            return Err(Box::new(log));
+        };
+        let Ok((r1, v1)) = f.end else {
+            return Err(Box::new(log));
+        };
         let (rho1, w1) = probe.rel_state(t1, r1, v1);
-        let b = probe.gl_segment(t1, t, rho1, w1, rho1.norm(), stages, sub, &mut log)?;
-        let Ok((rb, _)) = b.end else { return None };
-        Some(((rb - r).norm() / r.norm(), f.n, b.n))
+        let Some(b) = probe.fallback_seg(t1, t, rho1, w1, rho1.norm(), &mut log) else {
+            return Err(Box::new(log));
+        };
+        let Ok((rb, _)) = b.end else {
+            return Err(Box::new(log));
+        };
+        Ok((
+            (rb - r).norm() / r.norm(),
+            f.n,
+            b.n,
+            log,
+            f.step.abs(),
+            b.step.abs(),
+        ))
+    }
+
+    /// One base step of the configured symmetric fallback alone (no
+    /// surface, minima recorded): the planet-centred end state, the path's
+    /// smallest moon distance and N; and the solver log (EXP-042).
+    #[allow(clippy::type_complexity)]
+    pub fn fallback_once(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+    ) -> (Option<(Vec3, Vec3, f64, u32)>, Log) {
+        let probe = Hybrid {
+            cfg: Config {
+                radius: 0.0,
+                r_flag: f64::INFINITY,
+                ..self.cfg
+            },
+            moon: self.moon,
+        };
+        let mut log = Log::default();
+        let (rho0, w0) = probe.rel_state(t, r, v);
+        let out = probe
+            .fallback_seg(t, t1, rho0, w0, rho0.norm(), &mut log)
+            .and_then(|g| {
+                let m = g.minima.iter().map(|x| x.1).fold(g.path_min, f64::min);
+                g.end.ok().map(|(r1, v1)| (r1, v1, m, g.n))
+            });
+        (out, log)
+    }
+
+    /// Independent check for EXP-042: `sub` moon-centred drift–kick–drift
+    /// substeps (exact universal-variable Kepler drifts about the moon, the
+    /// planet's tide as kicks) over one base step, no surface. Planet-centred
+    /// end state.
+    pub fn kepler_split_once(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+        sub: u32,
+    ) -> Option<(Vec3, Vec3)> {
+        let probe = Hybrid {
+            cfg: Config {
+                radius: 0.0,
+                r_flag: f64::INFINITY,
+                ..self.cfg
+            },
+            moon: self.moon,
+        };
+        let mut log = Log::default();
+        let (rho0, w0) = probe.rel_state(t, r, v);
+        probe.step_e_moon(t, t1, rho0, w0, sub, &mut log)?.ok()
+    }
+
+    /// BS over one base step in moon-relative coordinates, no surface: the
+    /// planet-centred end state and the smallest recorded moon distance.
+    pub fn bs_once(
+        &self,
+        t: f64,
+        t1: f64,
+        r: Vec3,
+        v: Vec3,
+        tol: f64,
+    ) -> Option<(Vec3, Vec3, f64)> {
+        let probe = Hybrid {
+            cfg: Config {
+                radius: 0.0,
+                r_flag: f64::INFINITY,
+                ..self.cfg
+            },
+            moon: self.moon,
+        };
+        let mut log = Log::default();
+        let (rho0, w0) = probe.rel_state(t, r, v);
+        let end = probe.step_d(t, t1, rho0, w0, tol, &mut log)?.ok()?;
+        let m = log.minima.iter().map(|x| x.1).fold(rho0.norm(), f64::min);
+        Some((end.0, end.1, m))
+    }
+
+    /// The configured symmetric fallback over one base step.
+    fn fallback_seg(
+        &self,
+        t: f64,
+        t1: f64,
+        rho0: Vec3,
+        w0: Vec3,
+        dw: f64,
+        log: &mut Log,
+    ) -> Option<GlSeg> {
+        match self.cfg.scheme {
+            Scheme::Dg { stages, sub, .. } => {
+                self.gl_segment(t, t1, rho0, w0, dw, stages, sub, log)
+            }
+            Scheme::Ds {
+                stages,
+                sigma,
+                nmax,
+                ..
+            } => {
+                let before = log.gl_solves;
+                let out = self.ds_segment(t, t1, rho0, w0, dw, stages, sigma, nmax, log);
+                log.ds_max_step_solves = log.ds_max_step_solves.max(log.gl_solves - before);
+                out
+            }
+            _ => None,
+        }
+    }
+}
+
+// ------------------------------------------- Sundman time (EXP-042)
+
+/// Moon-relative state extended with elapsed physical time since the
+/// segment's start: (ρx, ρy, vx, vy, t − t₀).
+type S5 = [f64; 5];
+
+/// A Sundman-time run: end state, path minimum, minima, surface crossing.
+type DsRun = (S5, f64, Vec<(f64, f64)>, Option<Hit>);
+
+/// Why a Sundman-time fallback step failed (index into `Log::ds_fail`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DsFail {
+    /// The endpoint run did not converge at the selected N.
+    NonConverged = 0,
+    /// The step length could not be solved to land on the end time.
+    Sync = 1,
+    /// The path needed more than `nmax` s-steps.
+    Cap = 2,
+    NonFinite = 3,
+}
+
+impl Hybrid {
+    /// dZ/ds = τ(y)·(v_ρ, a(t₀ + Z₄, ρ), 1), τ the local passage time.
+    fn ds_f(&self, t0: f64, z: &S5) -> S5 {
+        let y: S4 = [z[0], z[1], z[2], z[3]];
+        let g = self.tau_of(&y);
+        let a = self.accel_rel(t0 + z[4], Vec3::new(z[0], z[1], 0.0));
+        [g * z[2], g * z[3], g * a.x, g * a.y, g]
+    }
+
+    /// One Gauss–Legendre collocation solve of `ds` in Sundman time: the
+    /// end state and the smallest stage distance; None if the stage
+    /// iteration does not converge.
+    fn ds_step(&self, t0: f64, z: &S5, ds: f64, s: usize, log: &mut Log) -> Option<(S5, f64)> {
+        self.ds_step_k(t0, z, ds, s, None, log).map(|x| (x.0, x.1))
+    }
+
+    /// As [`Hybrid::ds_step`], starting the stage iteration from `warm`
+    /// (the previous equal step's stage increments) when given, and also
+    /// returning the converged stage increments.
+    #[allow(clippy::type_complexity)]
+    fn ds_step_k(
+        &self,
+        t0: f64,
+        z: &S5,
+        ds: f64,
+        s: usize,
+        warm: Option<&[S5]>,
+        log: &mut Log,
+    ) -> Option<(S5, f64, Vec<S5>)> {
+        let g = gl_tab(s);
+        let f0 = self.ds_f(t0, z);
+        let mut k: Vec<S5> = match warm {
+            Some(w) if w.len() == s => w.to_vec(),
+            _ => {
+                g.c.iter()
+                    .map(|&c| std::array::from_fn(|i| c * ds * f0[i]))
+                    .collect()
+            }
+        };
+        let rs = z[0].hypot(z[1]).max(1e-300);
+        let ws = z[2].hypot(z[3]).max(1e-300);
+        let ts = (ds * f0[4]).abs().max(1e-300);
+        let mut prev = f64::INFINITY;
+        let mut converged = false;
+        let mut sweeps = 0u32;
+        let mut fz: Vec<S5> = vec![[0.0; 5]; s];
+        for _ in 0..100 {
+            sweeps += 1;
+            for i in 0..s {
+                let zi: S5 = std::array::from_fn(|j| z[j] + k[i][j]);
+                fz[i] = self.ds_f(t0, &zi);
+            }
+            let mut inc = 0.0f64;
+            for i in 0..s {
+                let mut kn = [0.0; 5];
+                for (j, x) in kn.iter_mut().enumerate() {
+                    let mut acc = 0.0;
+                    for m in 0..s {
+                        acc += g.a[i][m] * fz[m][j];
+                    }
+                    *x = ds * acc;
+                }
+                let dr = (kn[0] - k[i][0]).hypot(kn[1] - k[i][1]) / rs;
+                let dv = (kn[2] - k[i][2]).hypot(kn[3] - k[i][3]) / ws;
+                let dt = (kn[4] - k[i][4]).abs() / ts;
+                inc = inc.max(dr).max(dv).max(dt);
+                k[i] = kn;
+            }
+            if !inc.is_finite() {
+                break;
+            }
+            if inc <= 4e-16 || (sweeps >= 3 && inc >= prev && inc <= 1e-12) {
+                converged = true;
+                break;
+            }
+            if sweeps >= 6 && inc >= prev {
+                break;
+            }
+            prev = inc;
+        }
+        log.gl_solves += 1;
+        log.gl_sweeps += sweeps as u64;
+        log.gl_max_sweeps = log.gl_max_sweeps.max(sweeps);
+        if !converged {
+            log.gl_nonconv += 1;
+            return None;
+        }
+        let mut stage_min = f64::INFINITY;
+        let mut zn = *z;
+        for i in 0..s {
+            let zi: S5 = std::array::from_fn(|j| z[j] + k[i][j]);
+            stage_min = stage_min.min(zi[0].hypot(zi[1]));
+            fz[i] = self.ds_f(t0, &zi);
+        }
+        for (j, x) in zn.iter_mut().enumerate() {
+            let mut acc = 0.0;
+            for i in 0..s {
+                acc += g.b[i] * fz[i][j];
+            }
+            *x += ds * acc;
+        }
+        zn.iter()
+            .all(|x| x.is_finite())
+            .then_some((zn, stage_min, k))
+    }
+
+    /// The state `ds` along from `za`, by one solve, splitting into more
+    /// solves if it does not converge (locating minima and surfaces).
+    fn ds_reach(&self, t0: f64, za: &S5, ds: f64, s: usize, log: &mut Log) -> Option<S5> {
+        for k in 0..12u32 {
+            let m = 1u32 << k;
+            let h = ds / m as f64;
+            let mut z = *za;
+            let mut ok = true;
+            for _ in 0..m {
+                match self.ds_step(t0, &z, h, s, log) {
+                    Some((zn, _)) => z = zn,
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if ok {
+                return Some(z);
+            }
+        }
+        None
+    }
+
+    /// N s-steps of `ds` from `z0`: the end state and the path minimum
+    /// distance; with `detect`, also minima below r_flag and (forward only)
+    /// the first surface crossing.
+    #[allow(clippy::too_many_arguments)]
+    fn ds_run(
+        &self,
+        t0: f64,
+        z0: &S5,
+        ds: f64,
+        n: u32,
+        s: usize,
+        detect: bool,
+        log: &mut Log,
+    ) -> Option<DsRun> {
+        let mut z = *z0;
+        let d5 = |z: &S5| z[0].hypot(z[1]);
+        let rr5 = |z: &S5| z[0] * z[2] + z[1] * z[3];
+        let mut path_min = d5(&z);
+        let mut minima = Vec::new();
+        let fwd = detect && ds > 0.0;
+        let radius = if fwd { self.cfg.radius } else { 0.0 };
+        let mut warm: Option<Vec<S5>> = None;
+        for _ in 0..n {
+            let (zb, smin, k) = self.ds_step_k(t0, &z, ds, s, warm.as_deref(), log)?;
+            warm = Some(k);
+            path_min = path_min.min(smin).min(d5(&zb));
+            if fwd {
+                let mut tm: Option<(f64, S5)> = None;
+                if rr5(&z) < 0.0 && rr5(&zb) >= 0.0 {
+                    let (mut lo, mut hi, mut zlo) = (0.0, ds, z);
+                    for _ in 0..200 {
+                        if hi - lo <= 1e-14 * ds {
+                            break;
+                        }
+                        let mid = 0.5 * (lo + hi);
+                        let zm = self.ds_reach(t0, &zlo, mid - lo, s, log)?;
+                        if rr5(&zm) < 0.0 {
+                            lo = mid;
+                            zlo = zm;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    path_min = path_min.min(d5(&zlo));
+                    tm = Some((lo, zlo));
+                }
+                if radius > 0.0 {
+                    let bracket = match tm {
+                        Some((sm, zm)) if d5(&zm) <= radius => Some((0.0, z, sm)),
+                        Some((sm, zm)) if d5(&zb) <= radius => Some((sm, zm, ds)),
+                        None if d5(&zb) <= radius => Some((0.0, z, ds)),
+                        _ => None,
+                    };
+                    if let Some((sa, za, sb)) = bracket {
+                        let (mut lo, mut hi, mut zlo) = (sa, sb, za);
+                        for _ in 0..200 {
+                            if hi - lo <= 1e-14 * ds {
+                                break;
+                            }
+                            let mid = 0.5 * (lo + hi);
+                            let zm = self.ds_reach(t0, &zlo, mid - lo, s, log)?;
+                            if d5(&zm) > radius {
+                                lo = mid;
+                                zlo = zm;
+                            } else {
+                                hi = mid;
+                            }
+                        }
+                        let hit = Hybrid::hit_at(
+                            t0 + zlo[4],
+                            Vec3::new(zlo[0], zlo[1], 0.0),
+                            Vec3::new(zlo[2], zlo[3], 0.0),
+                        );
+                        return Some((zlo, path_min, minima, Some(hit)));
+                    }
+                }
+                if let Some((_, zm)) = tm
+                    && d5(&zm) < self.cfg.r_flag
+                {
+                    minima.push((t0 + zm[4], d5(&zm)));
+                }
+            }
+            z = zb;
+        }
+        Some((z, path_min, minima, None))
+    }
+
+    /// Count s-steps of σ from z₀ until they cover |h| of physical time:
+    /// the count m and the interpolated s at which |h| is reached.
+    #[allow(clippy::too_many_arguments)]
+    fn ds_count(
+        &self,
+        t0: f64,
+        h: f64,
+        z0: &S5,
+        sigma: f64,
+        nmax: u32,
+        s: usize,
+        log: &mut Log,
+    ) -> Result<(u32, f64), DsFail> {
+        let span = h.abs();
+        let ds = h.signum() * sigma;
+        let mut z = *z0;
+        let mut warm: Option<Vec<S5>> = None;
+        for m in 1..=nmax {
+            let Some((zn, _, k)) = self.ds_step_k(t0, &z, ds, s, warm.as_deref(), log) else {
+                return Err(DsFail::NonConverged);
+            };
+            warm = Some(k);
+            let (ta, tb) = (z[4].abs(), zn[4].abs());
+            if tb >= span {
+                // Cubic Hermite T(u) on the last σ-step (dT/ds = τ at its
+                // ends), solved for T = |h| by a few Newton steps.
+                let ga = self.tau_of(&[z[0], z[1], z[2], z[3]]) * sigma;
+                let gb = self.tau_of(&[zn[0], zn[1], zn[2], zn[3]]) * sigma;
+                let herm = |u: f64| {
+                    let (u2, u3) = (u * u, u * u * u);
+                    (
+                        (2.0 * u3 - 3.0 * u2 + 1.0) * ta
+                            + (u3 - 2.0 * u2 + u) * ga
+                            + (-2.0 * u3 + 3.0 * u2) * tb
+                            + (u3 - u2) * gb,
+                        (6.0 * u2 - 6.0 * u) * ta
+                            + (3.0 * u2 - 4.0 * u + 1.0) * ga
+                            + (-6.0 * u2 + 6.0 * u) * tb
+                            + (3.0 * u2 - 2.0 * u) * gb,
+                    )
+                };
+                let mut u = ((span - ta) / (tb - ta)).clamp(0.0, 1.0);
+                for _ in 0..4 {
+                    let (f, df) = herm(u);
+                    if df > 0.0 {
+                        u = (u - (f - span) / df).clamp(0.0, 1.0);
+                    }
+                }
+                return Ok((m, sigma * ((m - 1) as f64 + u)));
+            }
+            z = zn;
+        }
+        Err(DsFail::Cap)
+    }
+
+    /// Solve the s-step length Δs so N steps from z₀ cover exactly |h| of
+    /// physical time: a safeguarded secant on the monotone T_N(Δs) − |h|,
+    /// starting from `guess`.
+    #[allow(clippy::too_many_arguments)]
+    fn ds_sync(
+        &self,
+        t0: f64,
+        h: f64,
+        z0: &S5,
+        n: u32,
+        guess: f64,
+        s: usize,
+        log: &mut Log,
+    ) -> Result<(f64, DsRun), DsFail> {
+        let dir = h.signum();
+        let span = h.abs();
+        // 10⁻¹³ of the step: a time error well below the fallback's own
+        // accuracy, and above T_N's round-off on ordinary paths.
+        let tol = 1e-13 * span;
+        // T_N(Δs) − |h| and its slope dT_N/dΔs ≈ N·τ(end), from a
+        // detecting run (minima, and forward surface crossings) so the
+        // accepted run is the final one. A crossing inside the step ends
+        // the search; one beyond it bounds T_N from below.
+        let eval = |a: f64, log: &mut Log| -> Result<(f64, f64, DsRun), DsFail> {
+            log.ds_sync_iters += 1;
+            match self.ds_run(t0, z0, dir * a, n, s, true, log) {
+                Some(run) => {
+                    let zn = run.0;
+                    Ok((
+                        zn[4].abs() - span,
+                        n as f64 * self.tau_of(&[zn[0], zn[1], zn[2], zn[3]]),
+                        run,
+                    ))
+                }
+                None => Err(DsFail::NonConverged),
+            }
+        };
+        let (mut lo, mut hi) = (0.0f64, f64::INFINITY);
+        let (mut g_lo, mut g_hi) = (-span, f64::NAN);
+        let mut a0 = guess;
+        let (mut g0, d0, mut r0) = eval(a0, log)?;
+        let mut it = 1u32;
+        let (mut best_a, mut best_g, mut stall) = (a0, f64::INFINITY, 0u32);
+        let mut best_r = r0.clone();
+        let mut a1 = if d0 > 0.0 { a0 - g0 / d0 } else { 2.0 * a0 };
+        loop {
+            if r0.3.is_some() && g0 <= 0.0 {
+                // Absorbed inside the step: forward-only, no end time.
+                log.ds_max_sync = log.ds_max_sync.max(it);
+                return Ok((dir * a0, r0));
+            }
+            if g0 < 0.0 {
+                (lo, g_lo) = (a0, g0);
+            } else {
+                (hi, g_hi) = (a0, g0);
+            }
+            if r0.3.is_none()
+                && (g0.abs() <= tol || (hi.is_finite() && hi - lo <= 4.0 * f64::EPSILON * hi))
+            {
+                log.ds_max_sync = log.ds_max_sync.max(it);
+                log.ds_max_resid = log.ds_max_resid.max(g0.abs() / span);
+                return Ok((dir * a0, r0));
+            }
+            if r0.3.is_none() && g0.abs() < best_g {
+                (best_a, best_g, stall) = (a0, g0.abs(), 0);
+                best_r = r0.clone();
+            } else {
+                stall += 1;
+            }
+            // At the noise floor of T_N (ill-conditioned paths): keep the
+            // best Δs found and record its residual.
+            if stall >= 3 || it >= 64 {
+                log.ds_max_sync = log.ds_max_sync.max(it);
+                log.ds_max_resid = log.ds_max_resid.max(best_g / span);
+                log.ds_floor += 1;
+                return if best_g <= 1e-6 * span {
+                    Ok((dir * best_a, best_r))
+                } else {
+                    Err(DsFail::Sync)
+                };
+            }
+            if !(a1 > lo && a1 < hi) {
+                a1 = if hi.is_finite() {
+                    // Regula falsi inside the bracket, else bisection.
+                    let x = (lo * g_hi - hi * g_lo) / (g_hi - g_lo);
+                    if x > lo && x < hi { x } else { 0.5 * (lo + hi) }
+                } else {
+                    2.0 * lo.max(a0)
+                };
+            }
+            let (g1, d1, r1) = eval(a1, log)?;
+            it += 1;
+            // Newton with the endpoint slope; secant if the slope is unusable.
+            let next = if d1 > 0.0 {
+                a1 - g1 / d1
+            } else if g1 != g0 {
+                a1 - g1 * (a1 - a0) / (g1 - g0)
+            } else {
+                a1
+            };
+            (a0, g0, r0) = (a1, g1, r1);
+            a1 = next;
+        }
+    }
+
+    /// Sundman-time symmetric fallback over a base step. The step count m
+    /// is the number of s-steps of σ that cover the step from its own
+    /// start; N is the smallest power of two ≥ m (≤ nmax). σ is halved,
+    /// up to three times, only if a σ-step does not converge. Δs is then
+    /// solved so the N-step run ends at t1.
+    #[allow(clippy::too_many_arguments)]
+    fn ds_segment(
+        &self,
+        t: f64,
+        t1: f64,
+        rho0: Vec3,
+        w0: Vec3,
+        _d_trial: f64,
+        s: usize,
+        sigma: f64,
+        nmax: u32,
+        log: &mut Log,
+    ) -> Option<GlSeg> {
+        let h = t1 - t;
+        let z0: S5 = [rho0.x, rho0.y, w0.x, w0.y, 0.0];
+        if !z0.iter().all(|x| x.is_finite()) || h == 0.0 || !h.is_finite() {
+            log.ds_fail[DsFail::NonFinite as usize] += 1;
+            return None;
+        }
+        let mut counted = Err(DsFail::NonConverged);
+        for k in 0..4 {
+            let sk = sigma / f64::from(1u32 << k);
+            counted = self.ds_count(t, h, &z0, sk, nmax, s, log);
+            match counted {
+                Err(DsFail::NonConverged) => log.ds_halved += 1,
+                _ => break,
+            }
+        }
+        let (m, s_star) = match counted {
+            Ok(x) => x,
+            Err(e) => {
+                log.ds_fail[e as usize] += 1;
+                return None;
+            }
+        };
+        let n = m.next_power_of_two().min(nmax);
+        let (step, (zn, path_min, minima, hit)) =
+            match self.ds_sync(t, h, &z0, n, s_star / n as f64, s, log) {
+                Ok(x) => x,
+                Err(e) => {
+                    log.ds_fail[e as usize] += 1;
+                    return None;
+                }
+            };
+        log.gl_substeps += n as u64;
+        log.gl_max_n = log.gl_max_n.max(n);
+        let end = match hit {
+            Some(hit) => Err(hit),
+            None => {
+                // The run ends at t1 to within the synchronization
+                // tolerance (recorded); the state is reported at t1.
+                let (r, v) = self.abs_state(
+                    t1,
+                    Vec3::new(zn[0], zn[1], 0.0),
+                    Vec3::new(zn[2], zn[3], 0.0),
+                );
+                if !(r.is_finite() && v.is_finite()) {
+                    log.ds_fail[DsFail::NonFinite as usize] += 1;
+                    return None;
+                }
+                Ok((r, v))
+            }
+        };
+        Some(GlSeg {
+            end,
+            path_min,
+            tau_min: f64::NAN,
+            minima,
+            n,
+            step,
+        })
     }
 }
 
@@ -1186,8 +1848,8 @@ impl Hybrid {
             self.step_c(t, t1, h, tr, log, r_in, r_out, tol);
             return;
         }
-        if let Scheme::Dg { stages, sub, rule } = self.cfg.scheme {
-            self.step_dg(t, t1, h, tr, log, stages, sub, rule);
+        if let Scheme::Dg { rule, .. } | Scheme::Ds { rule, .. } = self.cfg.scheme {
+            self.step_dg(t, t1, h, tr, log, rule);
             return;
         }
         let trial = self.wh_step(t, t1, h, tr.r, tr.v);
@@ -1236,7 +1898,9 @@ impl Hybrid {
                     self.step_e_planet(t, t1, tr.r, tr.v, sub, log)
                 }
             }
-            Scheme::Wh | Scheme::C { .. } | Scheme::Dg { .. } => unreachable!(),
+            Scheme::Wh | Scheme::C { .. } | Scheme::Dg { .. } | Scheme::Ds { .. } => {
+                unreachable!()
+            }
         };
         match out {
             Some(Ok((r, v))) => {
@@ -1762,6 +2426,12 @@ mod tests {
                 },
                 rule: Rule::Consistent { prescreen: 0.01 },
             },
+            Scheme::Ds {
+                stages: 4,
+                sigma: 0.4,
+                nmax: 4096,
+                rule: Rule::Band { u: 1e-3 },
+            },
         ] {
             let sc = ring_fixture(32, 5, true);
             let dt = sc.period / 16.0;
@@ -1913,6 +2583,66 @@ mod tests {
                 (ra - rb).norm()
             );
             assert_eq!(log.gl_nonconv, 0, "{sub:?}");
+        }
+    }
+
+    /// EXP-042: the Sundman-time fallback reverses, lands on the step's
+    /// end time and agrees with BS 1e-13 on deep passes down to 1e-6 r_H,
+    /// with far fewer substeps than uniform subdivision.
+    #[test]
+    fn sundman_fallback_reverses_and_agrees_with_bs() {
+        let tb = pair();
+        let rh = (1e-5f64 / 3.0).cbrt();
+        let t = 3.0;
+        let mk = |scheme| {
+            Hybrid::new(
+                Config {
+                    scheme,
+                    r_flag: 5.0 * rh,
+                    radius: 0.0,
+                },
+                tb,
+            )
+        };
+        let probe = mk(Scheme::D { tol: 1e-13 });
+        let (rm, vm) = probe.moon_state(t);
+        for depth in [0.1, 1e-3, 1e-6] {
+            let rho = Vec3::new(depth * rh, -0.012, 0.0);
+            let w = Vec3::new(0.0, 0.15, 0.0);
+            let (r, v) = (rho + rm, w + vm);
+            let hy = mk(Scheme::Ds {
+                stages: 4,
+                sigma: 0.1,
+                nmax: 1 << 12,
+                rule: Rule::Trial,
+            });
+            let (err, nf, nb, log) = hy.fallback_round_trip_log(t, t + 0.16, r, v).unwrap();
+            assert!(err < 1e-13, "{depth}: round trip {err:e} (N {nf}, {nb})");
+            eprintln!(
+                "{depth}: N {nf}, round trip {err:e}, solves {}, sync {:e}, iters {} floor {}",
+                log.gl_solves, log.ds_max_resid, log.ds_sync_iters, log.ds_floor
+            );
+            assert_eq!(nf, nb, "{depth}");
+            assert!(nf <= 1024, "{depth}: N {nf}");
+            assert!(
+                log.ds_max_resid <= 1e-12,
+                "{depth}: sync {:e}",
+                log.ds_max_resid
+            );
+            let mut log = Log::default();
+            let a = hy.fallback_seg(t, t + 0.16, rho, w, 0.0, &mut log).unwrap();
+            let Ok((ra, _)) = a.end else { panic!() };
+            let mut log2 = Log::default();
+            let Some(Ok((rb, _))) = probe.step_d(t, t + 0.16, rho, w, 1e-13, &mut log2) else {
+                panic!()
+            };
+            assert!(
+                (ra - rb).norm() < 1e-9 * rh,
+                "{depth}: Sundman vs BS {:e} (N {})",
+                (ra - rb).norm(),
+                a.n
+            );
+            assert_eq!(log.gl_nonconv, 0, "{depth}");
         }
     }
 

@@ -1,0 +1,27 @@
+pilot: 154 fixtures; reference BS 1e-12…
+  D BS 1e-11 flag 5        S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 87 trip 3.7e-13/1.0e-8 rv2 0/30629 gl 0.0 0 0 (0.0 s)
+  D-GL8 sym η=0.25 ≤16384 band 0.001 flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 20 trip 3.7e-13/2.7e-12 rv2 0/30629 gl 3.8 13 16384 (0.1 s)
+    layer B [(22, 22), (6, 6), (13, 13)] solves/flagged 13 fail [0, 0, 0, 0] sync iters 7454 (max 5) halved 8 max solves/step 383 resid 9.9e-14
+  D-SGL8 σ=0.4 ≤4096 band 0.001 flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 2 trip 4.4e-13/2.2e-12 rv2 0/30629 gl 7.7 8 64 (0.0 s)
+    layer B [(22, 22), (6, 6), (13, 13)] solves/flagged 15 fail [0, 0, 0, 0] sync iters 6373 (max 5) halved 0 max solves/step 618 resid 1.0e-13
+  D-SGL8 σ=0.2 ≤4096 band 0.001 flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 3 trip 4.0e-13/5.3e-12 rv2 0/30629 gl 7.5 0 128 (0.0 s)
+    layer B [(22, 22), (6, 6), (13, 13)] solves/flagged 20 fail [0, 0, 0, 0] sync iters 5488 (max 5) halved 0 max solves/step 806 resid 1.0e-13
+  D-SGL8 σ=0.1 ≤4096 band 0.001 flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 5 trip 3.2e-13/4.2e-12 rv2 0/30629 gl 7.5 0 256 (0.0 s)
+    layer B [(22, 22), (6, 6), (13, 13)] solves/flagged 32 fail [0, 0, 0, 0] sync iters 5086 (max 4) halved 0 max solves/step 1518 resid 9.3e-14
+  D-SGL8 σ=0.05 ≤4096 band 0.001 flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 11 trip 3.4e-13/3.4e-12 rv2 0/30629 gl 7.3 0 512 (0.0 s)
+    layer B [(22, 22), (6, 6), (13, 13)] solves/flagged 20 fail [0, 0, 0, 0] sync iters 5484 (max 5) halved 0 max solves/step 806 resid 1.0e-13
+  D-SGL8 σ=0.1 ≤4096 trial flag 5 S1 20/20 S2 4/6 J 2.0e-8/3.0e-7 abs 52/52 timing 1/13 fail 0 work 5 trip 3.2e-13/4.2e-12 rv2 0/30629 gl 7.5 0 256 (0.0 s)
+# EXP-037 pilot (exploratory, generated)
+
+Pilot fixtures disjoint from EXP-033/036; reference BS 10⁻¹² (moon-relative); 16 steps per inner orbit. Populations as EXP-033 Part S: S1 on G, C and F events ≥ 0.05 r_H (first event for sensitive fixtures); S2 on non-sensitive G and C (Δa, Δe); S3 on non-sensitive survivors of every circular family; absorption (S10, S11 bounds) on non-sensitive H and HS. Round trip: non-sensitive point-mass fixtures. Flag radius in r_H.
+
+| Config | S1 | S2 | S3 median | S3 max | Absorbed class | Timing | Failures | Work per flagged step | Flagged steps | Round trip median (max) | RV2 | GL sweeps/solve, non-conv, max N | Layer B vs D(BS 1e-13): S1, S2, S11 | Wall s |
+|---|---|---|---:|---:|---|---|---:|---:|---:|---|---|---|---|---:|
+| D BS 1e-11 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 87 | 2525 | 3.73e-13 (1.04e-8) | 0/30629 | 0.0, 0, 0 | 22/22, 6/6, 13/13 | 0.0 |
+| D-GL8 sym η=0.25 ≤16384 band 0.001 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 20 | 2527 | 3.73e-13 (2.68e-12) | 0/30629 | 3.8, 13, 16384 | 22/22, 6/6, 13/13 | 0.1 |
+| D-SGL8 σ=0.4 ≤4096 band 0.001 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 2 | 2527 | 4.41e-13 (2.22e-12) | 0/30629 | 7.7, 8, 64 | 22/22, 6/6, 13/13 | 0.0 |
+| D-SGL8 σ=0.2 ≤4096 band 0.001 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 3 | 2527 | 3.97e-13 (5.25e-12) | 0/30629 | 7.5, 0, 128 | 22/22, 6/6, 13/13 | 0.0 |
+| D-SGL8 σ=0.1 ≤4096 band 0.001 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 5 | 2527 | 3.18e-13 (4.20e-12) | 0/30629 | 7.5, 0, 256 | 22/22, 6/6, 13/13 | 0.0 |
+| D-SGL8 σ=0.05 ≤4096 band 0.001 flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 11 | 2527 | 3.44e-13 (3.39e-12) | 0/30629 | 7.3, 0, 512 | 22/22, 6/6, 13/13 | 0.0 |
+| D-SGL8 σ=0.1 ≤4096 trial flag 5 | 20/20 | 4/6 | 1.98e-8 | 3.03e-7 | 52/52 | 1/13 | 0 | 5 | 2525 | 3.18e-13 (4.20e-12) | 0/30629 | 7.5, 0, 256 | 22/22, 6/6, 13/13 | 0.0 |
+wrote research/archive/EXP-042/pilot (3 s)

@@ -19,6 +19,7 @@
 mod encounter;
 mod encounter_options;
 mod encounter_proto;
+mod encounter_sundman;
 mod encounter_sym;
 mod encounter_v2;
 mod encounter_v3;

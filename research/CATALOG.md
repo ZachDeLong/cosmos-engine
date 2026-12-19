@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 41 records
+### [Experiments](#experiments), 42 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -45,6 +45,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
+- [EXP-042](#exp-042) · **planned** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
 
 ### [Architecture decisions](#architecture-decisions), 30 records
 
@@ -986,7 +987,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
 
-**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039) · [EXP-040](#exp-040)
+**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039) · [EXP-040](#exp-040) · [EXP-042](#exp-042)
 
 **Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
@@ -1058,7 +1059,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
 
-**Used by** [ADR-029](#adr-029)
+**Used by** [ADR-029](#adr-029) · [EXP-042](#exp-042)
 
 **Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
 
@@ -1085,6 +1086,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md) · [EXP-041](../research/archive/EXP-041)
 
 **Git** `3bec05b1a1`
+
+### EXP-042
+
+**Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation** · 2026-12-18 · planned · [record](../research/experiments/EXP-042.json)
+
+**Result** Pre-registered. DS, a Sundman-time Gauss–Legendre (order 8) fallback with dt/ds = local passage time, σ = 0.4, power-of-two step count chosen from each step's own start, endpoint-synchronized step length and finite limits (nmax 4,096), with DG-R2's band switching rule. Compared with D and DG-R2. Stage 1: the 39 EXP-040 point-mass failures as regression cases (independent Kepler-split checks), fallback-only and matched-decision reversibility, and cost; early termination if reversibility is lost or a 4,096-encounter step or any single step exceeds 16.7 ms. Stage 2: EXP-037's unchanged eligibility gates, seams, and unseen confirmation fixtures (U-S seed 20261218, U-D designed periapses 1e-2 to 1e-7 r_H). Stage 3: batched 1080p frame budget only if DS is eligible and confirmed.
+
+**Why** EXP-040 showed the symmetric GL fallback reversible but failing S8 on 39 point-mass near-collisions beyond its uniform-subdivision cap, at about 1e4 times D's deep-pass cost. Equal steps in Sundman time concentrate substeps at periapse, which should remove both while keeping the symmetric map.
+
+**Alternatives** A logged BS step beyond the cap (irreversible; excluded by Zach); Levi-Civita/KS regularization (coordinate transform, not just time); a smooth changeover with a symmetric inner integrator; accepting D's rare reversibility breaks.
+
+**Limits** CPU f64 prototype. Pilot synchronization fails on designed passes whose true periapse is near 1e-12 r_H (round-off floor of T_N on near-radial paths). Prototype and σ were chosen on exploratory pilots disjoint from the regression and confirmation sets.
+
+**Revisit** After this experiment, at architectural review of ADR-029. No automatic follow-up.
+
+**Design** preregistered. encounter-proto pilot-ds and pilot-ds-deep (exploratory); ds-stage1, ds-stage2 and cosmos-viewer --encounter-bench per the protocol.
+
+**Depends on** [EXP-037](#exp-037) · [EXP-040](#exp-040) · [ADR-029](#adr-029)
+
+**Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [](../research/archive/EXP-042/)
 
 ## Architecture decisions
 
@@ -1649,6 +1670,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** When review answers the three questions, or a Sundman-time symmetric-subdivision experiment under a new ID reports.
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
+
+**Used by** [EXP-042](#exp-042)
 
 **Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
 

@@ -53,6 +53,12 @@ pub struct ProtoOut {
     /// Gauss–Legendre fallback: solves, sweeps, non-converged solves, most
     /// sweeps in one solve, substeps, largest N, rejected fallback runs.
     pub gl: [u64; 7],
+    /// Sundman-time fallback (EXP-042): failures by reason (not converged,
+    /// synchronization, cap, non-finite), synchronization iterations, most
+    /// in one solve, σ halvings, most collocation solves in one flagged
+    /// step; and the largest synchronization residual |t_N − t1|/|h|.
+    pub ds: [u64; 8],
+    pub ds_resid: f64,
     pub wall_s: f64,
 }
 
@@ -177,6 +183,17 @@ pub fn run_proto_r(
             log.gl_max_n as u64,
             log.gl_rejected,
         ],
+        ds: [
+            log.ds_fail[0],
+            log.ds_fail[1],
+            log.ds_fail[2],
+            log.ds_fail[3],
+            log.ds_sync_iters,
+            log.ds_max_sync as u64,
+            log.ds_halved,
+            log.ds_max_step_solves,
+        ],
+        ds_resid: log.ds_max_resid,
         wall_s: t0.elapsed().as_secs_f64(),
     }
 }
@@ -262,6 +279,13 @@ struct PilotRow {
     /// Against D with BS 1e-13 on the same bulk (encounter-isolated):
     /// S1, S2 and S11 passes over their populations.
     layer_b: [(usize, usize); 3],
+    /// Collocation solves per flagged step; Sundman-time fallback
+    /// diagnostics summed (failure reasons, sync iterations, σ halvings) or
+    /// maximal (most sync iterations, most solves in one step), and the
+    /// largest synchronization residual.
+    solves_per_flagged: f64,
+    ds: [u64; 8],
+    ds_resid: f64,
     wall_s: f64,
 }
 
@@ -362,6 +386,48 @@ pub fn pilot_dg(out: PathBuf) -> ExitCode {
     pilot_with(out, schemes, "pilot-dg")
 }
 
+/// Exploratory pilot for EXP-042 on EXP-037's disjoint pilot fixtures:
+/// D, DG-R2 and the Sundman-time fallback at several σ.
+pub fn pilot_ds(out: PathBuf) -> ExitCode {
+    use cosmos_reference::hybrid::{Rule, Sub};
+    let band = Rule::Band { u: 1e-3 };
+    let mut schemes: Vec<(Scheme, f64)> = vec![
+        (Scheme::D { tol: 1e-11 }, 5.0),
+        (
+            Scheme::Dg {
+                stages: 4,
+                sub: Sub::Sym {
+                    eta: 0.25,
+                    nmax: 1 << 14,
+                },
+                rule: band,
+            },
+            5.0,
+        ),
+    ];
+    for sigma in [0.4, 0.2, 0.1, 0.05] {
+        schemes.push((
+            Scheme::Ds {
+                stages: 4,
+                sigma,
+                nmax: 1 << 12,
+                rule: band,
+            },
+            5.0,
+        ));
+    }
+    schemes.push((
+        Scheme::Ds {
+            stages: 4,
+            sigma: 0.1,
+            nmax: 1 << 12,
+            rule: Rule::Trial,
+        },
+        5.0,
+    ));
+    pilot_with(out, schemes, "pilot-ds")
+}
+
 fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode {
     let started = Instant::now();
     let rh = hill();
@@ -432,6 +498,17 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
             }
             a
         });
+        let ds = outs.iter().fold([0u64; 8], |mut a, o| {
+            for k in 0..8 {
+                a[k] = if k == 5 || k == 7 {
+                    a[k].max(o.ds[k])
+                } else {
+                    a[k] + o.ds[k]
+                };
+            }
+            a
+        });
+        let ds_resid = outs.iter().map(|o| o.ds_resid).fold(0.0, f64::max);
         let (mut s1, mut s1n, mut s2, mut s2n, mut ab, mut abn, mut tm, mut tmn, mut fails) =
             (0, 0, 0, 0, 0, 0, 0, 0, 0);
         let mut jac = Vec::new();
@@ -530,8 +607,24 @@ fn pilot_with(out: PathBuf, schemes: Vec<(Scheme, f64)>, name: &str) -> ExitCode
             rv2,
             gl: (gl[1] as f64 / gl[0].max(1) as f64, gl[2], gl[5]),
             layer_b: lb,
+            solves_per_flagged: gl[0] as f64 / fl.max(1) as f64,
+            ds,
+            ds_resid,
             wall_s: t0.elapsed().as_secs_f64(),
         };
+        if matches!(scheme, Scheme::Ds { .. }) {
+            eprintln!(
+                "    layer B {:?} solves/flagged {:.0} fail {:?} sync iters {} (max {}) halved {} max solves/step {} resid {:.1e}",
+                row.layer_b,
+                row.solves_per_flagged,
+                &row.ds[..4],
+                row.ds[4],
+                row.ds[5],
+                row.ds[6],
+                row.ds[7],
+                row.ds_resid
+            );
+        }
         eprintln!(
             "  {:24} S1 {}/{} S2 {}/{} J {:.1e}/{:.1e} abs {}/{} timing {}/{} fail {} work {:.0} trip {:.1e}/{:.1e} rv2 {}/{} gl {:.1} {} {} ({:.1} s)",
             row.config,
@@ -639,6 +732,8 @@ pub fn run(args: &[String]) -> ExitCode {
         Some("pilot") => pilot(out),
         Some("pilot-c") => pilot_c(out),
         Some("pilot-dg") => pilot_dg(out),
+        Some("pilot-ds") => pilot_ds(out),
+        Some("pilot-ds-deep") => crate::encounter_sundman::pilot_deep(out),
         Some("run") => crate::encounter_options::run(out),
         Some("run-c") => crate::encounter_options::run_c(out),
         Some("run-sym") => crate::encounter_sym::run_sym(out),

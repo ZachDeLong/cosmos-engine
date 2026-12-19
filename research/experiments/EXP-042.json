@@ -1,0 +1,23 @@
+{
+  "id": "EXP-042",
+  "title": "Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Pre-registered. DS, a Sundman-time Gauss–Legendre (order 8) fallback with dt/ds = local passage time, σ = 0.4, power-of-two step count chosen from each step's own start, endpoint-synchronized step length and finite limits (nmax 4,096), with DG-R2's band switching rule. Compared with D and DG-R2. Stage 1: the 39 EXP-040 point-mass failures as regression cases (independent Kepler-split checks), fallback-only and matched-decision reversibility, and cost; early termination if reversibility is lost or a 4,096-encounter step or any single step exceeds 16.7 ms. Stage 2: EXP-037's unchanged eligibility gates, seams, and unseen confirmation fixtures (U-S seed 20261218, U-D designed periapses 1e-2 to 1e-7 r_H). Stage 3: batched 1080p frame budget only if DS is eligible and confirmed.",
+  "rationale": "EXP-040 showed the symmetric GL fallback reversible but failing S8 on 39 point-mass near-collisions beyond its uniform-subdivision cap, at about 1e4 times D's deep-pass cost. Equal steps in Sundman time concentrate substeps at periapse, which should remove both while keeping the symmetric map.",
+  "alternatives": "A logged BS step beyond the cap (irreversible; excluded by Zach); Levi-Civita/KS regularization (coordinate transform, not just time); a smooth changeover with a symmetric inner integrator; accepting D's rare reversibility breaks.",
+  "limits": "CPU f64 prototype. Pilot synchronization fails on designed passes whose true periapse is near 1e-12 r_H (round-off floor of T_N on near-radial paths). Prototype and σ were chosen on exploratory pilots disjoint from the regression and confirmation sets.",
+  "revisit": "After this experiment, at architectural review of ADR-029. No automatic follow-up.",
+  "depends_on": [
+    "EXP-037",
+    "EXP-040",
+    "ADR-029"
+  ],
+  "evidence": [
+    "docs/validation/encounter-sundman-protocol.md",
+    "research/archive/EXP-042/"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "encounter-proto pilot-ds and pilot-ds-deep (exploratory); ds-stage1, ds-stage2 and cosmos-viewer --encounter-bench per the protocol."
+}
