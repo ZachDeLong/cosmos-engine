@@ -7,6 +7,7 @@
 //! cosmos-bench replay check  --file PATH [--case NAME] [--samples PATH] [--backend gpu|cpu]
 //!                            [--control] [--report PATH]
 //! cosmos-bench replay dump   --file PATH
+//! cosmos-bench replay pair   (--file PATH | --case NAME) [--backend gpu|cpu] [--at T,...] [--report PATH]
 //! ```
 //!
 //! `record` plays a scripted user through the same [`Session`] the viewer
@@ -49,16 +50,16 @@ use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const TRACERS: u64 = 512;
+pub(crate) const TRACERS: u64 = 512;
 const MOON: f64 = 1e-5;
 /// Existing GPU-vs-CPU bound after the seed-12 edit (tests/ring.rs).
 const EDIT_REL_BOUND: f64 = 5e-6;
 /// Existing seed-11 split bound, absolute position (tests/ring.rs).
 const SPLIT_ABS_BOUND: f64 = 1e-6;
-const DEFAULT_DIR: &str = "target/replay-verify";
+pub(crate) const DEFAULT_DIR: &str = "target/replay-verify";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Case {
+pub(crate) enum Case {
     Edit12,
     Split11,
     Pause12,
@@ -67,7 +68,7 @@ enum Case {
 const SPLIT: [u64; 9] = [1, 7, 13, 50, 3, 99, 1, 26, 200];
 
 impl Case {
-    fn parse(s: &str) -> Option<Self> {
+    pub(crate) fn parse(s: &str) -> Option<Self> {
         match s {
             "edit12" => Some(Case::Edit12),
             "split11" => Some(Case::Split11),
@@ -76,7 +77,7 @@ impl Case {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Case::Edit12 => "edit12",
             Case::Split11 => "split11",
@@ -84,7 +85,7 @@ impl Case {
         }
     }
 
-    fn seed(self) -> u64 {
+    pub(crate) fn seed(self) -> u64 {
         match self {
             Case::Edit12 | Case::Pause12 => 12,
             Case::Split11 => 11,
@@ -93,7 +94,7 @@ impl Case {
 
     /// Hand-written from the shared acceptance cases in docs/OPUS-REPLAY.md,
     /// not derived from the recorder.
-    fn expected(self) -> (Vec<Event>, u64) {
+    pub(crate) fn expected(self) -> (Vec<Event>, u64) {
         let edit = |tick, before, after| {
             Event::Edit(MassEdit {
                 tick,
@@ -166,13 +167,13 @@ enum Step {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Backend {
+pub(crate) enum Backend {
     Gpu,
     Cpu,
 }
 
 impl Backend {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Backend::Gpu => "gpu",
             Backend::Cpu => "cpu",
@@ -182,11 +183,11 @@ impl Backend {
 
 /// Planar tracer state at a step boundary, planet-centred.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Boundary {
-    label: String,
-    tick: u64,
-    pos: Vec<[f64; 2]>,
-    vel: Vec<[f64; 2]>,
+pub(crate) struct Boundary {
+    pub(crate) label: String,
+    pub(crate) tick: u64,
+    pub(crate) pos: Vec<[f64; 2]>,
+    pub(crate) vel: Vec<[f64; 2]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -220,7 +221,7 @@ struct Report {
 }
 
 /// Read tracer state for validation.
-trait Probe: RingBackend {
+pub(crate) trait Probe: RingBackend {
     fn probe(&self) -> (Vec<[f64; 2]>, Vec<[f64; 2]>);
 }
 
@@ -243,7 +244,7 @@ impl Probe for CpuRing {
     }
 }
 
-fn sample<B: Probe>(s: &Session<B>, label: &str) -> Boundary {
+pub(crate) fn sample<B: Probe>(s: &Session<B>, label: &str) -> Boundary {
     let (pos, vel) = s.backend().probe();
     Boundary {
         label: label.into(),
@@ -254,12 +255,12 @@ fn sample<B: Probe>(s: &Session<B>, label: &str) -> Boundary {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct Diff {
-    max_abs_pos: f64,
-    max_abs_vel: f64,
-    max_rel_pos: f64,
-    bitwise: bool,
-    non_finite: bool,
+pub(crate) struct Diff {
+    pub(crate) max_abs_pos: f64,
+    pub(crate) max_abs_vel: f64,
+    pub(crate) max_rel_pos: f64,
+    pub(crate) bitwise: bool,
+    pub(crate) non_finite: bool,
 }
 
 impl std::fmt::Display for Diff {
@@ -276,7 +277,7 @@ impl std::fmt::Display for Diff {
     }
 }
 
-fn diff(a: &Boundary, b: &Boundary, r0: &[f64]) -> Diff {
+pub(crate) fn diff(a: &Boundary, b: &Boundary, r0: &[f64]) -> Diff {
     let mut d = Diff {
         bitwise: a.pos.len() == b.pos.len(),
         ..Default::default()
@@ -306,7 +307,7 @@ fn diff(a: &Boundary, b: &Boundary, r0: &[f64]) -> Diff {
 }
 
 /// Initial planet-centred radius of each tracer.
-fn radii(sc: &Scenario) -> Vec<f64> {
+pub(crate) fn radii(sc: &Scenario) -> Vec<f64> {
     let p = sc.state.massive.pos[0];
     sc.state
         .tracers
@@ -331,7 +332,8 @@ fn usage() -> ExitCode {
         "usage: cosmos-bench replay record --case edit12|split11|pause12 [--backend gpu|cpu] [--out-dir DIR]\n\
          \x20      cosmos-bench replay check (--case NAME [--dir DIR] | --file PATH [--case NAME] [--samples PATH] [--control])\n\
          \x20                                [--backend gpu|cpu] [--report PATH]\n\
-         \x20      cosmos-bench replay dump --file PATH"
+         \x20      cosmos-bench replay dump --file PATH\n\
+         \x20      cosmos-bench replay pair (--file PATH | --case NAME) [--backend gpu|cpu] [--at T,...] [--report PATH]"
     );
     ExitCode::from(2)
 }
@@ -380,6 +382,9 @@ pub fn run(args: &[String]) -> ExitCode {
     let Some(cmd) = args.first() else {
         return usage();
     };
+    if cmd == "pair" {
+        return crate::pair::run(&args[1..]);
+    }
     let opts = match parse(&args[1..]) {
         Ok(o) => o,
         Err(e) => {
@@ -395,7 +400,7 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
-fn read_run_file(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_run_file(path: &Path) -> Result<Vec<u8>, String> {
     let len = std::fs::metadata(path)
         .map_err(|e| format!("cannot open {}: {e}", path.display()))?
         .len();
@@ -409,7 +414,7 @@ fn read_run_file(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Write the whole file or nothing.
-fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -441,7 +446,7 @@ fn dump(o: &Opts) -> ExitCode {
     }
 }
 
-fn gpu() -> Result<GpuContext, String> {
+pub(crate) fn gpu() -> Result<GpuContext, String> {
     GpuContext::new().map_err(|e| format!("no Vulkan GPU: {e}"))
 }
 
@@ -643,7 +648,8 @@ fn check(o: &Opts) -> ExitCode {
     }
 }
 
-type Build<'a, B> = dyn Fn(&Replay, Scenario) -> Result<B, <B as RingBackend>::Error> + 'a;
+pub(crate) type Build<'a, B> =
+    dyn Fn(&Replay, Scenario) -> Result<B, <B as RingBackend>::Error> + 'a;
 
 fn run_checks<B: Probe>(
     o: &Opts,

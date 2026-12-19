@@ -30,6 +30,7 @@ mod integrators;
 mod lanes;
 mod m2cost;
 mod metadata;
+mod pair;
 mod precision;
 mod replay;
 mod report;
