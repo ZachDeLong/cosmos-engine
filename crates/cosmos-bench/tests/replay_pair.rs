@@ -186,3 +186,34 @@ fn pair_reads_a_run_file_and_refuses_bad_input() {
         2
     );
 }
+
+#[test]
+fn primary_starting_massless_still_passes() {
+    use cosmos_core::replay::{Event, Header, MassEdit, Receipt, Replay};
+    let edit = |tick, before, after| {
+        Event::Edit(MassEdit {
+            tick,
+            before,
+            after,
+        })
+    };
+    // Massless from tick 0, a moon from tick 5: the control first differs
+    // at 5, the unedited twin at 0.
+    let r = Replay::new(
+        Header::ring(4, 64).unwrap(),
+        vec![
+            edit(0, 1e-5, 0.0),
+            Event::Advance(5),
+            edit(5, 0.0, 6e-5),
+            Event::Advance(7),
+        ],
+        Receipt::default(),
+    )
+    .unwrap();
+    let dir = work_dir("pair-massless-start");
+    let file = dir.join("massless.cosmosrp");
+    std::fs::write(&file, r.encode()).unwrap();
+    let r = pair("cpu", &["--file", file.to_str().unwrap()], &dir, "massless");
+    assert_eq!(twin(&r, "no-moon control")["first_input_difference"], 5);
+    assert_eq!(twin(&r, "unedited twin")["first_input_difference"], 0);
+}

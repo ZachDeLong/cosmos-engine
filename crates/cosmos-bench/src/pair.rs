@@ -33,7 +33,7 @@ use crate::replay::{
     sample, write_file,
 };
 use cosmos_core::pair::{InputDifference, Pair, Twin, first_input_difference, same_boundaries};
-use cosmos_core::replay::{Header, Receipt, Replay};
+use cosmos_core::replay::{Event, Header, Receipt, Replay};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::Session;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
@@ -56,6 +56,10 @@ trait Profile: Probe {
     /// Histogram and a description of how it was measured. `r0` holds the
     /// kernel's per-tracer f32 radius parameter (GPU only).
     fn radial(&self, r0: &[f32]) -> (RadialHistogram, &'static str);
+    /// Every bit of the stepped tracer state (CPU: f64 positions and
+    /// velocities; GPU: the raw polar state, not the drawable outputs, which
+    /// only a dispatch rewrites).
+    fn raw_bits(&self) -> Vec<u64>;
 }
 
 impl Profile for CpuRing {
@@ -76,6 +80,14 @@ impl Profile for CpuRing {
         }
         (h, "cpu f64 state, lanes::bin_of of sqrt(x² + y²)")
     }
+
+    fn raw_bits(&self) -> Vec<u64> {
+        let wh = &self.wh;
+        wh.r.iter()
+            .zip(&wh.v)
+            .flat_map(|(r, v)| [r.x, r.y, r.z, v.x, v.y, v.z].map(f64::to_bits))
+            .collect()
+    }
 }
 
 impl Profile for GpuRing {
@@ -90,6 +102,15 @@ impl Profile for GpuRing {
             profile::histogram_polar(r0, &dr),
             "gpu f32 polar radius, binned by the CPU twin (profile.rs) from a validation readback",
         )
+    }
+
+    fn raw_bits(&self) -> Vec<u64> {
+        self.sim
+            .read_state(self.client())
+            .iter()
+            .flatten()
+            .map(|x| x.to_bits() as u64)
+            .collect()
     }
 }
 
@@ -420,10 +441,6 @@ fn load(o: &Opts) -> Result<(Replay, String), String> {
 
 type Outcome = (Vec<TwinOut>, Vec<ProfileOut>);
 
-fn same_state(a: &Boundary, b: &Boundary) -> bool {
-    a.pos.len() == b.pos.len() && diff(a, b, &vec![1.0; a.pos.len()]).bitwise
-}
-
 fn run_pair<B: Profile>(
     pair: &Pair,
     build: &Build<'_, B>,
@@ -446,13 +463,14 @@ where
 
     // Tick 0, before any edit: three identical states.
     let s0: Vec<Boundary> = sessions.iter().map(|s| sample(s, "t0")).collect();
+    let raw0: Vec<Vec<u64>> = sessions.iter().map(|s| s.backend().raw_bits()).collect();
     let masses_equal = sessions
         .iter()
         .all(|s| s.moon_mass().to_bits() == sessions[0].moon_mass().to_bits());
     checks.add(
         "tick 0 before edits: primary, control and unedited states equal",
         "exact",
-        masses_equal && same_state(&s0[0], &s0[1]) && same_state(&s0[0], &s0[2]),
+        masses_equal && raw0[0] == raw0[1] && raw0[0] == raw0[2],
         format!("{n} tracers, moon mass {:e}", sessions[0].moon_mass()),
     );
 
@@ -477,17 +495,25 @@ where
             ),
         },
     );
+    // The control's definition, from its events (its first differing tick
+    // need not be 0: a primary may itself start with an edit to 0).
+    let control = pair.control.events();
+    let massless_from_zero = matches!(
+        control.first(),
+        Some(Event::Edit(e)) if e.tick == 0 && e.after.to_bits() == 0.0f64.to_bits()
+    ) && control[1..].iter().all(|e| matches!(e, Event::Advance(_)));
     checks.add(
-        "no-moon control: first differing tick is 0",
+        "no-moon control: one tick-0 edit to mass 0, then the primary's advances",
         "exact",
-        diffs[0].as_ref().map(|d| d.tick) == Some(0)
-            || (diffs[0].is_none()
-                && pair
-                    .primary
-                    .edits()
-                    .next()
-                    .is_some_and(|e| e.tick == 0 && e.after == 0.0)),
-        format!("{:?}", diffs[0].as_ref().map(|d| d.tick)),
+        massless_from_zero,
+        format!(
+            "first differing input at tick {}",
+            diffs[0]
+                .as_ref()
+                .map_or("none (the primary is its own control)".into(), |d| d
+                    .tick
+                    .to_string())
+        ),
     );
 
     // Lockstep: one recorded batch (plus the edits at its end) per frame.
@@ -500,6 +526,15 @@ where
             s.frame(budget).map_err(|e| e.to_string())?;
         }
         let tick = sessions[0].tick();
+        if budget == 0 {
+            let m = sessions[1].moon_mass();
+            checks.add(
+                "no-moon control: moon massless after the tick-0 boundary",
+                "exact",
+                tick == 0 && m.to_bits() == 0.0f64.to_bits(),
+                format!("tick {tick}, control moon mass {m:e}"),
+            );
+        }
         if sessions.iter().any(|s| s.tick() != tick) {
             return Err(format!(
                 "lockstep broke at tick {tick}: {:?}",
@@ -527,12 +562,13 @@ where
                 .iter()
                 .map(|s| sample(s, &format!("t{tick}")))
                 .collect();
+            let raw: Vec<Vec<u64>> = sessions.iter().map(|s| s.backend().raw_bits()).collect();
             for j in 0..2 {
                 if !probe_twin[j] {
                     continue;
                 }
                 let twin = &now[j + 1];
-                let equal = same_state(&now[0], twin);
+                let equal = raw[0] == raw[j + 1];
                 if !equal && tracer_diff[j].is_none() {
                     tracer_diff[j] = Some(tick);
                 }
