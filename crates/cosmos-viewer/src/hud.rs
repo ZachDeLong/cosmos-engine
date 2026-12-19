@@ -17,6 +17,9 @@ pub struct Display {
     pub sprite_px: f32,
     pub exposure: f32,
     pub show_orbit: bool,
+    /// Resonance guides (2:1, 3:2, 4:3) and, separately, timestep aliases.
+    pub show_guides: bool,
+    pub show_aliases: bool,
     pub show_hud: bool,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
@@ -41,6 +44,8 @@ impl Default for Display {
             sprite_px: 1.25,
             exposure: 1.3,
             show_orbit: true,
+            show_guides: true,
+            show_aliases: false,
             show_hud: true,
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             run_path: "ring-run.cosmosrp".into(),
@@ -594,6 +599,11 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add(egui::Slider::new(&mut d.sprite_px, 0.75..=4.0).text("sprite px"));
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbit");
+            ui.checkbox(&mut d.show_guides, "Resonance guides");
+            ui.add_enabled(
+                d.show_guides,
+                egui::Checkbox::new(&mut d.show_aliases, "Timestep aliases (integrator artefacts)"),
+            );
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
