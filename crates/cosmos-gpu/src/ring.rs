@@ -603,6 +603,20 @@ impl RingSim {
         d.chunks(DIAG_U).map(|c| c[6] as u64).sum()
     }
 
+    pub(crate) fn state_handle(&self) -> &Handle {
+        &self.state
+    }
+
+    pub(crate) fn params_handle(&self) -> &Handle {
+        &self.params
+    }
+
+    /// Per-tracer parameters (r₀, v_c, h, 0) (validation only).
+    pub fn read_params(&self, client: &Client) -> Vec<[f32; 4]> {
+        let s = read_f32(client, &self.params, self.n * 4);
+        s.as_chunks::<4>().0.to_vec()
+    }
+
     /// Raw polar state (δr, u, w, φ) per tracer (validation only).
     pub fn read_state(&self, client: &Client) -> Vec<[f32; 4]> {
         let s = read_f32(client, &self.state, self.n * 4);

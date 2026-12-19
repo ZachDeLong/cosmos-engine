@@ -17,6 +17,7 @@ pub mod context;
 pub mod kernels;
 pub mod lab;
 pub mod math64;
+pub mod profile;
 pub mod render;
 pub mod ring;
 pub mod ring_session;

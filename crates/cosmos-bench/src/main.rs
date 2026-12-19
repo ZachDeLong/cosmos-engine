@@ -28,6 +28,7 @@ mod gpu;
 mod gpu_wh;
 mod integrators;
 mod lanes;
+mod m2cost;
 mod metadata;
 mod precision;
 mod replay;
@@ -93,6 +94,7 @@ fn main() -> ExitCode {
         }
         Some("precision") => precision::run(&args[1..]),
         Some("replay") => replay::run(&args[1..]),
+        Some("m2-cost") => m2cost::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
         Some("encounter-proto") => encounter_proto::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
