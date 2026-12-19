@@ -38,3 +38,10 @@ These fill in details the protocol leaves to the producer. They are fixed here, 
 13. **The reference state at a step's end**, for the step-level checks on mixed and non-encounter steps, comes from a BS 10⁻¹⁴ moon-relative integration carried from grid time to grid time. It is compared only for steps that end before the reference's own hit time.
 14. **P2 rows other than K1** (k ≠ 4,096, or 1 thread) use 5 untimed warm-ups and 30 timed repetitions, and report the median. K1 uses the frozen estimator.
 15. **P1 classes** come from the candidate run's own estimated closest approach for the fixture (< 0.2, 0.2–1, 1–5 r_H, no event), plus "HD deep" for the deep class. Rejected attempts form their own class as well.
+
+## Producer smoke runs (before Stage 0)
+
+16. **What the smoke runs covered.** Before any registered stage, the producer was exercised on 2 fixtures per population (`COSMOS_EXP043_SMOKE=2`, output in a temporary directory, not evidence) through `abs-stage0`, `abs-stage1` and `abs-time`. The frame harness ran for one 2 s trial per configuration at R = 0.5 r_H.
+    - **The confirmation set's candidate path was not run.** Stage 2 was not run. The smoke run of Stage 0 computed reference qualification for two confirmation fixtures per radius, and its output was discarded.
+    - **What the development smoke showed.** Layer A A4t (hit time against the reference) fails for every candidate, D included, on the R39-R and HD-deep fixtures checked. Errors were about 2.6×10⁻⁴ in t_hit against bounds of 3–5×10⁻⁶. The same fixtures pass Layer B (against D_ref). This is the bulk-limited timing floor EXP-037 documented for S11 at 16 steps.
+    - **Nothing was changed after these runs.** No parameter, threshold, population or criterion changed. The protocol's qualification rule (every row passes in Layers A and B) is applied as registered, and the result is reported as bulk-limited where Layer B passes.
