@@ -13,9 +13,9 @@
 //! f32 Cartesian outputs, slots run 0..N and epoch 0 is included. The kernel
 //! is the default `wh_polar` (`RingSim::new`) at 16 steps per inner orbit;
 //! an edit is applied at step16(1000.37), at the same step boundary as the
-//! CPU runs. The run steps from epoch to epoch in one `advance` each
-//! (`RingSim` splits dispatches internally by the step count only), so a
-//! smaller population runs bitwise the same per tracer (V-G1). Runs are
+//! CPU runs. The run steps in advances of at most [`MAX_ADVANCE`] steps,
+//! cut at epochs and at the edit; the schedule depends on the step counts
+//! only, so a smaller population runs bitwise the same per tracer (V-G1). Runs are
 //! named `gpu-<CPU run name>` and are resumable: a run whose `run.json`
 //! says `complete` is skipped. No timing claim is made; wall time is kept
 //! only as run metadata.
@@ -65,6 +65,13 @@ struct EpochRecord {
     file: String,
     non_finite: usize,
 }
+
+/// Most steps per `advance`. A single dispatch of 29,408 steps at 2M
+/// tracers (about 2 s) tripped the Windows GPU timeout (TDR, nvlddmkm event
+/// 153) on 19 December 2026; 1,024 steps is about 72 ms at 2M. The cap is
+/// independent of the population, so a prefix population still runs
+/// bitwise the same per tracer (V-G1).
+pub const MAX_ADVANCE: u64 = 1024;
 
 pub fn gpu_name(spec: &Spec) -> String {
     format!("gpu-{}", spec.name())
@@ -151,7 +158,7 @@ pub fn integrate(ctx: &GpuContext, spec: &Spec, out: &Path) -> Result<PathBuf, S
                 Some((es, _)) if !edited && es > sim.step && es < s16 => es,
                 _ => s16,
             };
-            sim.advance(&ctx.client, stop - sim.step);
+            sim.advance(&ctx.client, (stop - sim.step).min(MAX_ADVANCE));
         }
         let t = s16 as f64 * dt16;
         let (snap, bad) = snapshot(ctx, &sim, s16, t);
@@ -178,7 +185,9 @@ pub fn integrate(ctx: &GpuContext, spec: &Spec, out: &Path) -> Result<PathBuf, S
         spec: spec.clone(),
         name: name.clone(),
         complete,
-        producer: "cosmos-bench lane-depth-gpu (RingSim, frozen wh_polar, f32)".into(),
+        producer: format!(
+            "cosmos-bench lane-depth-gpu (RingSim, frozen wh_polar, f32, advances of at most {MAX_ADVANCE} steps)"
+        ),
         kernel: "wh_polar (default), 16 steps per inner orbit".into(),
         adapter: ctx.adapter_summary(),
         dt16,
