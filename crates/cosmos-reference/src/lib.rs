@@ -15,6 +15,7 @@ pub mod guides;
 pub mod hybrid;
 pub mod integrate;
 pub mod kepler;
+pub mod lane_depth;
 pub mod lanes;
 pub mod profile;
 pub mod replay;

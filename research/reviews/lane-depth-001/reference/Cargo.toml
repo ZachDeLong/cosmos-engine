@@ -1,0 +1,23 @@
+[package]
+name = "lane-depth-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "EXP-046 independent reference: the EXP-035 Gauss-Radau integrator, unchanged, on the lane-window tracers of the lane-depth protocol, plus a three-body system for mass edits."
+
+# Own workspace root, so the main workspace is neither changed nor required.
+[workspace]
+
+[dependencies]
+# Shared problem definition only: the seeded ring fixture, the protocol's
+# epochs and resonance radii, and the snapshot format the evaluator reads.
+# Integration, forces, frames and elements come from the frozen EXP-035
+# reference modules (src/main.rs) and this crate's three-body system.
+cosmos-core = { path = "../../../../crates/cosmos-core" }
+cosmos-reference = { path = "../../../../crates/cosmos-reference" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug = false
