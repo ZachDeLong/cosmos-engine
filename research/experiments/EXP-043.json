@@ -1,0 +1,24 @@
+{
+  "id": "EXP-043",
+  "title": "Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost",
+  "date": "2026-12-19",
+  "status": "planned",
+  "summary": "Pre-registered; nothing run. Tests DG-R1 and DG-R2 (EXP-040) against D with absorption enabled (ADR-026) at R ∈ {0.05, 0.2, 0.5, 1.0} r_H, each radius qualified independently (no inference to untested radii; R_min is descriptive only). A separate absorbing-surface qualification: point-mass S8 and every EXP-037 gate unchanged; no irreversible numerical fallback. Every step that leaves WH records separate facts (invalid trial, unbound start, unbound trial, close passage, surface) and one class (genuine, mixed, non-encounter); nothing is excluded and empty populations are not evaluable. Seams are measured with descriptive exact binomial intervals and tracer-clustered bootstrap intervals; million-tracer counts are labelled modelled scenarios; zero observations are not zero risk. DG-R1's rejected fallback work is counted: attempted, accepted, rejected and failed separately, and P1, P2 and the frame benchmark select attempted steps (EXP-040's DG-R1 costs omitted rejected work). Frozen estimators: K1 p95 of 200 timed repetitions after 20 warm-ups; K2 maximum over steps of the median of 5; K3 all five 30 s trials with p95 ≤ 16.7 ms. Development set: HS-R, HR-R, R39-R, designed absorbing passes; confirmation set: seed 20261219 and held-out designed speeds and phases, blinded until a committed freeze of candidates and scorer. EXP-042's confirmation population is not touched. Amended after Codex's architectural review (five required amendments).",
+  "rationale": "Codex's review of ADR-029: EXP-040's remaining S8 failures are point-mass passes below 1e-3 r_H that a physical moon absorbs, and EXP-040's cost was dominated by those passes. Absorption is a separate physical scenario under ADR-026, so it needs its own qualification rather than a waiver of the point-mass gate.",
+  "alternatives": "Waive point-mass S8 when a radius is configured (rejected by review); a logged BS step beyond the cap (rejected: irreversible); DS (EXP-042, terminated by T1 and T2); a general unbound-capable router (later, per architecture-review-001).",
+  "limits": "CPU f64 prototypes of the fallback; the frame benchmark cycles the CPU prototype's flagged workload and parks absorbed tracers because production has no removed state. Massless tracers only. Heavy runs wait for coordination with EXP-046.",
+  "revisit": "After the run, at architectural review of ADR-029. No automatic follow-up.",
+  "depends_on": [
+    "ADR-026",
+    "ADR-029",
+    "EXP-037",
+    "EXP-040",
+    "EXP-042"
+  ],
+  "evidence": [
+    "docs/validation/encounter-absorbing-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "After registration and producer commit: cosmos-bench encounter-proto abs-stage0|abs-stage1|abs-stage2 --out-dir research/archive/EXP-043/<stage>; cosmos-viewer --encounter-bench --radius R --trials 5."
+}

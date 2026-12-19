@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 44 records
+### [Experiments](#experiments), 45 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -46,6 +46,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 - [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
+- [EXP-043](#exp-043) · **planned** · Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost
 - [EXP-044](#exp-044) · **passed** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 
@@ -991,7 +992,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-036](#exp-036) · [ADR-026](#adr-026) · [ADR-025](#adr-025)
 
-**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039) · [EXP-040](#exp-040) · [EXP-042](#exp-042)
+**Used by** [ADR-027](#adr-027) · [ADR-028](#adr-028) · [EXP-039](#exp-039) · [EXP-040](#exp-040) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-options-protocol.md](../docs/validation/encounter-options-protocol.md) · [encounter-options.md](../docs/validation/encounter-options.md) · [](../research/archive/EXP-037/)
 
@@ -1063,7 +1064,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
 
-**Used by** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [EXP-042](#exp-042)
+**Used by** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
 
@@ -1111,11 +1112,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-037](#exp-037) · [EXP-040](#exp-040) · [ADR-029](#adr-029)
 
-**Used by** [ADR-031](#adr-031)
+**Used by** [ADR-031](#adr-031) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [encounter-sundman.md](../docs/validation/encounter-sundman.md) · [encounter-sundman-clarification.md](../docs/validation/encounter-sundman-clarification.md) · [](../research/archive/EXP-042/)
 
 **Git** `8d684916a0` → `9a10d2afcd`
+
+### EXP-043
+
+**Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost** · 2026-12-19 · planned · [record](../research/experiments/EXP-043.json)
+
+**Result** Pre-registered; nothing run. Tests DG-R1 and DG-R2 (EXP-040) against D with absorption enabled (ADR-026) at R ∈ {0.05, 0.2, 0.5, 1.0} r_H, each radius qualified independently (no inference to untested radii; R_min is descriptive only). A separate absorbing-surface qualification: point-mass S8 and every EXP-037 gate unchanged; no irreversible numerical fallback. Every step that leaves WH records separate facts (invalid trial, unbound start, unbound trial, close passage, surface) and one class (genuine, mixed, non-encounter); nothing is excluded and empty populations are not evaluable. Seams are measured with descriptive exact binomial intervals and tracer-clustered bootstrap intervals; million-tracer counts are labelled modelled scenarios; zero observations are not zero risk. DG-R1's rejected fallback work is counted: attempted, accepted, rejected and failed separately, and P1, P2 and the frame benchmark select attempted steps (EXP-040's DG-R1 costs omitted rejected work). Frozen estimators: K1 p95 of 200 timed repetitions after 20 warm-ups; K2 maximum over steps of the median of 5; K3 all five 30 s trials with p95 ≤ 16.7 ms. Development set: HS-R, HR-R, R39-R, designed absorbing passes; confirmation set: seed 20261219 and held-out designed speeds and phases, blinded until a committed freeze of candidates and scorer. EXP-042's confirmation population is not touched. Amended after Codex's architectural review (five required amendments).
+
+**Why** Codex's review of ADR-029: EXP-040's remaining S8 failures are point-mass passes below 1e-3 r_H that a physical moon absorbs, and EXP-040's cost was dominated by those passes. Absorption is a separate physical scenario under ADR-026, so it needs its own qualification rather than a waiver of the point-mass gate.
+
+**Alternatives** Waive point-mass S8 when a radius is configured (rejected by review); a logged BS step beyond the cap (rejected: irreversible); DS (EXP-042, terminated by T1 and T2); a general unbound-capable router (later, per architecture-review-001).
+
+**Limits** CPU f64 prototypes of the fallback; the frame benchmark cycles the CPU prototype's flagged workload and parks absorbed tracers because production has no removed state. Massless tracers only. Heavy runs wait for coordination with EXP-046.
+
+**Revisit** After the run, at architectural review of ADR-029. No automatic follow-up.
+
+**Design** preregistered. After registration and producer commit: cosmos-bench encounter-proto abs-stage0|abs-stage1|abs-stage2 --out-dir research/archive/EXP-043/<stage>; cosmos-viewer --encounter-bench --radius R --trials 5.
+
+**Depends on** [ADR-026](#adr-026) · [ADR-029](#adr-029) · [EXP-037](#exp-037) · [EXP-040](#exp-040) · [EXP-042](#exp-042)
+
+**Evidence** [encounter-absorbing-protocol.md](../docs/validation/encounter-absorbing-protocol.md)
 
 ### EXP-044
 
@@ -1671,7 +1692,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-025](#adr-025) · [ASM-012](#asm-012) · [EXP-034](#exp-034)
 
-**Used by** [ADR-027](#adr-027) · [ADR-031](#adr-031) · [EXP-036](#exp-036) · [EXP-037](#exp-037)
+**Used by** [ADR-027](#adr-027) · [ADR-031](#adr-031) · [EXP-036](#exp-036) · [EXP-037](#exp-037) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-architectures.md](../docs/encounter-architectures.md) · [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
 
@@ -1737,7 +1758,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
-**Used by** [ADR-031](#adr-031) · [EXP-042](#exp-042)
+**Used by** [ADR-031](#adr-031) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-sundman.md](../docs/validation/encounter-sundman.md)
 
