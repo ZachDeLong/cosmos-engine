@@ -62,9 +62,12 @@ cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
 cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
+cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a saved run
 ```
 
 The controls are: drag to orbit, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Moon dragging is disabled until an encounter fallback is validated.
+
+Each live run records its moon edits and step batches. The HUD's run-file box saves the run, opens a saved run for faithful replay and restarts a replay. A file that fails validation leaves the running experiment untouched. `cosmos-bench replay` checks a saved run headlessly in a fresh process. See [replay verification](docs/REPLAY-VERIFY.md).
 
 ## Validation
 

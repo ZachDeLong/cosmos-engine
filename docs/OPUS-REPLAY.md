@@ -84,4 +84,8 @@ Review the combined Run 1 diff against docs/OPUS-REPLAY.md. Verify the tests ind
 Integrate the reviewed cosmos-core replay library into the existing viewer Clock and a headless comparison path. Follow docs/RING-MILESTONES.md milestone 1. Capture actual successful mass edits and nonzero advances at physics boundaries. Save and reload from explicit paths, reject bad input without replacing the active run, and reproduce the seed-12 tick-150 case after a process restart. Compare exact events and numerical positions separately. Keep the kernel, timestep, hashes and existing GPU bounds unchanged. Preserve the seed-11 split regression. Cover a flagged run followed by changing and removing the moon while paused. Show the cumulative minimum in simulation length units unless its epoch and normalization are known. Do not add full-state per-frame readbacks. Run cargo research validate and cargo research validate gpu on the Windows target when idle. Report actual checks and limitations. Stop before new performance or scientific claims.
 ```
 
+### Run 2 status
+
+Run 2 was implemented on the Mac by one Opus session, without DeLM. Its CPU paths are tested there; the GPU and viewer paths still need the Windows run. Code, cases, exact commands and limits are in [replay verification](REPLAY-VERIFY.md). The unattended Windows check is `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\replay-verify.ps1`, run from `$HOME\cosmos-engine`.
+
 Treat new accuracy or performance comparisons as separate pre-registered work. The original A6 and A8 failures, encounter gates and production defaults remain in force.

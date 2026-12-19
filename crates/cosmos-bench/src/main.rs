@@ -10,6 +10,7 @@
 //! cargo run --release -p cosmos-bench -- lanes  [--out baselines/phase2b-lanes.json]
 //! cargo run --release -p cosmos-bench -- precision probe|lab|screen|time|report --out-dir DIR
 //! cargo run --release -p cosmos-bench -- encounter [--revision 1|2|3] --out-dir DIR [--no-gpu]
+//! cargo run --release -p cosmos-bench -- replay record|check|dump ...   (docs/REPLAY-VERIFY.md)
 //! ```
 //!
 //! `run` measures everything and writes JSON plus a Markdown summary on stdout.
@@ -29,6 +30,7 @@ mod integrators;
 mod lanes;
 mod metadata;
 mod precision;
+mod replay;
 mod report;
 mod svg;
 
@@ -90,6 +92,7 @@ fn main() -> ExitCode {
             gpu::run(out)
         }
         Some("precision") => precision::run(&args[1..]),
+        Some("replay") => replay::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
         Some("encounter-proto") => encounter_proto::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),

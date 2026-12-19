@@ -2,7 +2,9 @@
 //! numbers in monospace; colour only where something needs attention.
 
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius};
-use cosmos_core::scenario::{RING_MOON_MASS, RING_PLANET_MASS};
+use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
+use cosmos_core::session::Mode;
+use cosmos_gpu::ring::Summary;
 use cosmos_reference::comparison::moon_period;
 use egui::{Color32, RichText};
 
@@ -16,6 +18,10 @@ pub struct Display {
     pub show_hud: bool,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
+    /// Run file path for Save and Open.
+    pub run_path: String,
+    /// Result of the last file action: (ok, message).
+    pub file_status: Option<(bool, String)>,
 }
 
 impl Default for Display {
@@ -29,6 +35,8 @@ impl Default for Display {
             show_orbit: true,
             show_hud: true,
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
+            run_path: "ring-run.cosmosrp".into(),
+            file_status: None,
         }
     }
 }
@@ -51,6 +59,95 @@ pub struct Stats {
 pub struct Actions {
     pub reset_sim: bool,
     pub reset_camera: bool,
+    pub save_run: bool,
+    pub open_run: bool,
+    pub restart_replay: bool,
+}
+
+/// Closest approach of any tracer to the moon, cumulative since reset.
+///
+/// Always given in simulation length units (the moon's initial orbital
+/// radius is 1). Hill radii are added only when every step since reset used
+/// the fixture moon (no edits) and it has mass, so the minimum's epoch and
+/// normalization are known; after an edit or with a massless moon there is
+/// no Hill conversion, no division by zero and no infinity. Returns the text
+/// and whether any tracer was flagged.
+pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize) -> (String, bool) {
+    let flagged = sum.encounter_tracers > 0;
+    let d = sum.min_moon_distance;
+    let lead = if flagged {
+        format!("{} tracers flagged", grouped(sum.encounter_tracers))
+    } else {
+        "none".to_string()
+    };
+    if !d.is_finite() {
+        return (lead, flagged);
+    }
+    let mut text = format!("{lead}  (closest {d:.3e} length units since reset");
+    let rh = hill_radius(gm_moon, RING_MOON_A);
+    if edits == 0 && rh > 0.0 {
+        let h = d / rh;
+        if h.is_finite() {
+            text.push_str(&format!(", {h:.2} R_Hill"));
+        }
+    }
+    text.push(')');
+    (text, flagged)
+}
+
+/// One line describing the run: recording, replay progress or why not.
+fn run_line(clock: &Clock) -> (String, Color32) {
+    let run = &clock.run;
+    if let Some(why) = run.halted() {
+        return (format!("stopped: {why}"), BAD);
+    }
+    let edits = clock.sim().edits.len();
+    match run.mode() {
+        Mode::Recording => (
+            format!(
+                "recording  ·  tick {}  ·  {} edits",
+                grouped(run.tick()),
+                edits
+            ),
+            ACCENT,
+        ),
+        Mode::Unrecorded(why) => (format!("not recorded: {why}"), DIM),
+        Mode::Playback => {
+            let p = run.player().expect("playback");
+            let end = p.replay().final_tick();
+            let file = clock
+                .source
+                .as_ref()
+                .and_then(|s| s.file_name())
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "file".into());
+            if p.is_finished() {
+                (
+                    format!("replay of {file} finished at tick {}", grouped(end)),
+                    ACCENT,
+                )
+            } else {
+                let next = p
+                    .next_batch()
+                    .map(|n| {
+                        format!(
+                            "  ·  next batch {} (credit {})",
+                            grouped(n),
+                            grouped(p.credit())
+                        )
+                    })
+                    .unwrap_or_default();
+                (
+                    format!(
+                        "replaying {file}  ·  tick {} of {}{next}",
+                        grouped(run.tick()),
+                        grouped(end)
+                    ),
+                    WARN,
+                )
+            }
+        }
+    }
 }
 
 const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
@@ -104,7 +201,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     if !d.show_hud {
         return act;
     }
-    let sim = &clock.sim;
+    let sim = clock.sim();
     let sum = &clock.summary;
 
     egui::Window::new(
@@ -206,21 +303,11 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 );
                 ui.separator();
                 ui.end_row();
-                let rh = hill_radius(sim.moon_gm(), 1.0);
-                let enc = if sum.encounter_tracers > 0 {
-                    mono(format!(
-                        "{} tracers flagged  (closest {:.2} R_Hill)",
-                        grouped(sum.encounter_tracers),
-                        sum.min_moon_distance / rh
-                    ))
-                    .color(WARN)
-                } else if rh > 0.0 && sum.min_moon_distance.is_finite() {
-                    mono(format!(
-                        "none  (closest {:.1} R_Hill)",
-                        sum.min_moon_distance / rh
-                    ))
+                let (enc, flagged) = closest_approach(sum, sim.moon_gm(), sim.edits.len());
+                let enc = if flagged {
+                    mono(enc).color(WARN)
                 } else {
-                    mono("none")
+                    mono(enc)
                 };
                 row(ui, "Encounters", enc);
                 let bad = sum.newton_failures + sum.non_finite_tracers;
@@ -229,6 +316,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     sum.newton_failures, sum.non_finite_tracers, sum.newton_max
                 ));
                 row(ui, "Numerics", if bad > 0 { num.color(BAD) } else { num });
+                ui.separator();
+                ui.end_row();
+                let (line, color) = run_line(clock);
+                row(ui, "Run", mono(line).color(color));
+                if let Some(e) = &clock.error {
+                    row(ui, "", mono(e.clone()).color(BAD));
+                }
             });
     });
 
@@ -264,20 +358,60 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     .logarithmic(true)
                     .custom_formatter(|v, _| format!("{v:.2e}")),
             );
+            let live = !clock.is_playback();
             ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
-                    clock.pending_gm = Some(d.moon_ratio * RING_PLANET_MASS);
-                }
-                if ui.button("Massless").clicked() {
-                    clock.pending_gm = Some(0.0);
-                }
-                if ui.button("Fixture").clicked() {
-                    d.moon_ratio = RING_MOON_MASS / RING_PLANET_MASS;
-                    clock.pending_gm = Some(RING_MOON_MASS);
-                }
+                ui.add_enabled_ui(live, |ui| {
+                    if ui.button("Apply").clicked() {
+                        clock.pending_gm = Some(d.moon_ratio * RING_PLANET_MASS);
+                    }
+                    if ui.button("Massless").clicked() {
+                        clock.pending_gm = Some(0.0);
+                    }
+                    if ui.button("Fixture").clicked() {
+                        d.moon_ratio = RING_MOON_MASS / RING_PLANET_MASS;
+                        clock.pending_gm = Some(RING_MOON_MASS);
+                    }
+                });
             });
+            if !live {
+                ui.label(
+                    RichText::new("Edits come from the run file during a replay.")
+                        .color(DIM)
+                        .small(),
+                );
+            }
             ui.label(
                 RichText::new("Moon dragging stays disabled until the encounter fallback is validated.")
+                    .color(DIM)
+                    .small(),
+            );
+            ui.add_space(6.0);
+            ui.label(RichText::new("Run file (record and replay)").color(DIM));
+            ui.add(egui::TextEdit::singleline(&mut d.run_path).desired_width(250.0));
+            ui.horizontal(|ui| {
+                let can_save = !matches!(clock.run.mode(), Mode::Unrecorded(_));
+                if ui.add_enabled(can_save, egui::Button::new("Save")).clicked() {
+                    act.save_run = true;
+                }
+                if ui.button("Open and replay").clicked() {
+                    act.open_run = true;
+                }
+                if ui
+                    .add_enabled(clock.is_playback(), egui::Button::new("Restart replay"))
+                    .clicked()
+                {
+                    act.restart_replay = true;
+                }
+            });
+            if let Some((ok, msg)) = &d.file_status {
+                ui.label(
+                    RichText::new(msg.as_str())
+                        .color(if *ok { ACCENT } else { BAD })
+                        .small(),
+                );
+            }
+            ui.label(
+                RichText::new("Reset starts a new recorded run. A bad file leaves the running one untouched.")
                     .color(DIM)
                     .small(),
             );
@@ -314,4 +448,60 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             );
         });
     act
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flagged() -> Summary {
+        Summary {
+            encounter_tracers: 3,
+            encounter_steps: 40,
+            min_moon_distance: 0.004,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn unedited_run_shows_length_and_hill_units() {
+        let (text, warn) = closest_approach(&flagged(), RING_MOON_MASS, 0);
+        assert!(warn);
+        let rh = hill_radius(RING_MOON_MASS, 1.0);
+        assert!(text.contains("4.000e-3 length units since reset"), "{text}");
+        assert!(
+            text.contains(&format!("{:.2} R_Hill", 0.004 / rh)),
+            "{text}"
+        );
+    }
+
+    /// Review 001 risk 2: a flagged run, then the moon's mass is changed and
+    /// the moon removed while paused. The minimum stays in length units with
+    /// no Hill conversion, infinity or NaN.
+    #[test]
+    fn flagged_run_then_mass_change_and_removal_drop_hill_units() {
+        let sum = flagged();
+        for (gm, edits) in [(6e-5, 1), (0.0, 2), (RING_MOON_MASS, 3)] {
+            let (text, warn) = closest_approach(&sum, gm, edits);
+            assert!(warn);
+            assert!(text.contains("4.000e-3 length units since reset"), "{text}");
+            assert!(!text.contains("R_Hill"), "{text}");
+            assert!(!text.contains("inf") && !text.contains("NaN"), "{text}");
+        }
+        // Massless fixture moon without edits: no normalization either.
+        let (text, _) = closest_approach(&sum, 0.0, 0);
+        assert!(!text.contains("R_Hill") && !text.contains("inf"), "{text}");
+    }
+
+    #[test]
+    fn no_minimum_yet_says_none() {
+        let sum = Summary {
+            min_moon_distance: f64::INFINITY,
+            ..Default::default()
+        };
+        assert_eq!(
+            closest_approach(&sum, RING_MOON_MASS, 0),
+            ("none".into(), false)
+        );
+    }
 }

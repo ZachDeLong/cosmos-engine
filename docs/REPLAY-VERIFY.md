@@ -1,0 +1,119 @@
+# Replay verification · Run 2
+
+[Opus prompts](OPUS-REPLAY.md) · [Milestones](RING-MILESTONES.md) · [Replay contract](validation/architecture-review-001.md#minimum-replay-contract-to-implement) · [ADR-031](../decisions/ADR-031.json)
+
+Run 2 connects the `cosmos-core` replay library to the viewer clock and to a headless check that runs in a fresh process. No physics, kernel, timestep, hash, GPU default or existing bound changed. The checks below reuse the existing seed-12 and seed-11 bounds as stated; they certify no new duration, population or accuracy claim.
+
+## What was built
+
+| Layer | Code | Role |
+|---|---|---|
+| Session | `crates/cosmos-core/src/session.rs` | The only path that steps or edits a run. A live run records every successful mass edit and nonzero batch it executed. `Session::open` decodes, validates, regenerates the fixture, checks hash, timestep and moon mass, then builds a backend. A refused edit or file leaves the running session and its record unchanged. A backend failure mid-step halts the session visibly. |
+| GPU backend | `crates/cosmos-gpu/src/ring_session.rs` | `GpuRing` wraps the unchanged `RingSim`. On an edit it resizes the diagnostic encounter radius, as the viewer already did. That radius feeds diagnostics only. |
+| CPU backend | `crates/cosmos-reference/src/replay.rs` | `CpuRing` runs the f64 Wisdom–Holman reference through the same session, as the numerical control. `preflight` walks the moon's two-body solution through every recorded edit and refuses a file whose masses could not be applied, before playback. |
+| Viewer | `crates/cosmos-viewer/src/{sim,hud,main}.rs` | `Clock` turns wall time into a step budget and hands it to the session. The HUD has a run-file path, **Save**, **Open and replay** and **Restart replay**, plus a run line showing recording, replay progress (tick, next batch, carried credit), finish, or the reason a run is unrecorded. Errors appear in red. Mass edits are disabled during a replay. The closest approach is shown in simulation length units since reset. It is given in Hill radii only before any edit and with a massive moon. |
+| Headless | `crates/cosmos-bench/src/replay.rs` | `cosmos-bench replay record \| check \| dump`. |
+| Fresh-process test | `crates/cosmos-bench/tests/replay_fresh.rs` | Spawns separate `record` and `check` processes for every case. CPU always runs; GPU runs when present and is required with `COSMOS_REQUIRE_GPU=1`. |
+| Golden file | `crates/cosmos-core/tests/fixtures/replay/seed12-edit150.cosmosrp` | The seed-12 test card written on the Mac. Decoding it elsewhere checks the byte format and the regenerated fixture hash on that platform. |
+
+The record still stores no machine state, so a candidate `--kernel`, an over-limit tracer count and the encounter benchmark run **unrecorded**. The HUD says why, and Save is disabled.
+
+## Cases
+
+The expected events are written by hand in `replay.rs` (`Case::expected`) from the shared acceptance cases, not derived from the recorder.
+
+| Case | Script (a user at the session) | Expected record |
+|---|---|---|
+| `edit12` | seed 12, 512 tracers: frame 150, edit 6e-5, frame 250 | advance 150, edit at 150 (1e-5 → 6e-5), advance 250, final tick 400 |
+| `split11` | seed 11, 512 tracers: frames 1, 7, 13, 50, 3, 99, 1, 26, 200 | those nine advances, final tick 400 |
+| `pause12` | seed 12, paused: mass 0, mass 0 (no-op), mass 1e-5, zero-step frame, frame 1, mass 0 | edits 0 and 0 at tick 0, advance 1, edit at tick 1, final tick 1 |
+
+## What `check` verifies
+
+The fresh process reads only the run file and the recording process's boundary samples.
+
+**Exact**
+- Decode, validation, fixture regeneration and initial hash.
+- Events and final tick against the hand-written table.
+- Planner actions under three presentation schedules, against the recorded events: all at once, one step per frame, and irregular budgets 0–120 including pauses.
+- Seven corrupted copies refused before any backend is built: truncation, bad magic, unknown version, wrong initial hash, trailing byte, wrong final tick, and a zero advance or negative mass. A running session's record and tracer state stay unchanged, and it keeps running.
+- Tracer positions and velocities bit-identical across each recorded edit boundary.
+
+**Numerical**
+- Faithful replay against the recording at every sampled boundary. CPU must match bit for bit. GPU must stay within 1e-6 absolute in position, the existing split bound used as a ceiling, and bitwise equality is reported.
+- One-step frames against the boundary schedule at the final tick.
+- GPU replay against the CPU f64 control at the final tick. The bound is the existing 5e-6 relative for `edit12`, used as a sanity ceiling for `pause12`, and reported only for `split11` and for `--file` runs.
+- For `split11`, the regrouped single-batch control within the existing 1e-6 absolute bound.
+
+Each run writes a JSON report with machine metadata and per-check results. The exit status is 0 if everything passes, 1 if any check fails or no GPU is available, and 2 for usage or I/O errors. Output defaults to `target/replay-verify/`, away from tracked baselines and sealed evidence.
+
+## Windows · unattended
+
+From the canonical checkout `$HOME\cosmos-engine`, in a desktop session (the viewer leg opens a window), when the GPU is otherwise idle:
+
+```powershell
+cd $HOME\cosmos-engine
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\replay-verify.ps1
+```
+
+The script runs every step even if an earlier one fails. It writes `target\replay-verify\replay-verify.log`, the run files and the JSON reports, then exits 0 only if all steps pass. Use `-SkipViewer` with no desktop session (for example over SSH) and `-SkipResearch` to omit the long `cargo research validate` pair. The steps, in order:
+
+```powershell
+git rev-parse HEAD; git status --short
+cargo build --release --locked -p cosmos-bench -p cosmos-viewer
+$env:COSMOS_REQUIRE_GPU = '1'
+cargo test --release --locked -p cosmos-core
+cargo test --release --locked -p cosmos-reference --lib replay
+cargo test --release --locked -p cosmos-gpu --test ring --test session -- --test-threads=1
+cargo test --release --locked -p cosmos-viewer
+cargo test --release --locked -p cosmos-bench --test replay_fresh -- --test-threads=1
+
+# one process records, a new process checks
+target\release\cosmos-bench.exe replay record --case edit12  --backend gpu --out-dir target\replay-verify
+target\release\cosmos-bench.exe replay check  --case edit12  --backend gpu --dir     target\replay-verify
+target\release\cosmos-bench.exe replay record --case split11 --backend gpu --out-dir target\replay-verify
+target\release\cosmos-bench.exe replay check  --case split11 --backend gpu --dir     target\replay-verify
+target\release\cosmos-bench.exe replay record --case pause12 --backend gpu --out-dir target\replay-verify
+target\release\cosmos-bench.exe replay check  --case pause12 --backend gpu --dir     target\replay-verify
+target\release\cosmos-bench.exe replay check  --file crates\cosmos-core\tests\fixtures\replay\seed12-edit150.cosmosrp --case edit12 --backend gpu --report target\replay-verify\golden.gpu.check.json
+
+# the viewer's own clock: save on exit, check, replay in a fresh viewer, re-save, refuse a bad file
+target\release\cosmos-viewer.exe --tracers 100000 --frames 300 --script-edit 60:6e-5 --script-edit 120:0 --script-edit 180:1e-5 --save-on-exit target\replay-verify\viewer-live.cosmosrp
+target\release\cosmos-bench.exe replay check --file target\replay-verify\viewer-live.cosmosrp --backend gpu --control --report target\replay-verify\viewer-live.gpu.check.json
+target\release\cosmos-viewer.exe --replay target\replay-verify\viewer-live.cosmosrp --speed 8 --frames 900 --save-on-exit target\replay-verify\viewer-resaved.cosmosrp
+#   then: the SHA-256 of viewer-live and viewer-resaved must be equal (load -> write keeps every byte)
+#   and:  viewer --replay on a copy with byte 67 flipped must exit with status 2
+
+cargo research validate
+cargo research validate gpu
+cargo research check
+```
+
+`cosmos-viewer --replay` exits with status 1 if the replay has not finished when `--frames` runs out, if a run error occurred, or if the save failed. It exits with status 2 if the file is refused at startup.
+
+## Mac · CPU path
+
+The Mac has no Vulkan adapter. GPU tests skip there (`SKIP: no Vulkan GPU`), and the viewer cannot open its window. The same fresh-process check runs on the CPU backend, where replay must match bit for bit:
+
+```sh
+cd ~/cosmos-engine
+cargo test --locked -p cosmos-core -p cosmos-viewer
+cargo test --locked -p cosmos-reference --lib replay
+cargo test --locked -p cosmos-bench --test replay_fresh
+for c in edit12 split11 pause12; do
+  cargo run --release --locked -p cosmos-bench -- replay record --case $c --backend cpu --out-dir target/replay-verify
+  cargo run --release --locked -p cosmos-bench -- replay check  --case $c --backend cpu --dir     target/replay-verify
+done
+cargo run --release --locked -p cosmos-bench -- replay dump --file crates/cosmos-core/tests/fixtures/replay/seed12-edit150.cosmosrp
+```
+
+## Limits
+
+- **Scope.** Nothing here measures accuracy beyond the two existing fixtures, performance, or cross-device determinism. The GPU numbers come only from the Windows run.
+- **Fixtures.** Records describe only the standard ring with a moon (`ring_fixture`, generator version 1) and the frozen `wh_polar` kernel.
+- **No checksum.** Format version 1 has none. A corrupted receipt byte, or a corrupted mass in the last edit, decodes as a different valid record. Seed and count corruption is caught by the hash check. A later format version could add a checksum.
+- **Large batches.** Faithful playback never splits a recorded batch. A record made headlessly with very large batches can stall a viewer frame while one batch runs.
+- **Event limit.** A live viewer run records one event per stepping frame, and recording stops at 16,777,216 events: about 4.8 hours at 960 fps. The run then stops stepping and edits are refused, with a visible message; save it and reset.
+- **Replay ends at the record.** A finished replay stays at its final tick. Reset starts a new recorded run; continuing a loaded run is not implemented.
+- **Closest-approach minimum.** The GPU kernel updates the minimum only while the moon has mass (encounter radius > 0), so the "since reset" minimum covers massive-moon steps only.
+- **Script.** `scripts/replay-verify.ps1` was written on the Mac without PowerShell and has not been run. Treat its first Windows run as its test.

@@ -5,7 +5,23 @@
 //! cargo run --release -p cosmos-viewer -- --tracers 200000
 //! cargo run --release -p cosmos-viewer -- --bench [--out baselines/phase2a-viewer.json]
 //! cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240]
+//! cargo run --release -p cosmos-viewer -- --run-file runs/a.cosmosrp     # path for Save/Open
+//! cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp       # replay a saved run
+//! cargo run --release -p cosmos-viewer -- --tracers 100000 --frames 300 \
+//!     --script-edit 100:6e-5 --script-edit 200:0 --save-on-exit runs/a.cosmosrp
 //! ```
+//!
+//! `--frames N` exits after N frames; `--script-edit FRAME:MASS` requests a
+//! moon-mass edit at that frame as the HUD's Apply button would;
+//! `--save-on-exit PATH` saves the run when the viewer exits; `--speed X`
+//! sets the initial speed in moon periods per second. The process exits
+//! with status 1 if a run error occurred, the save failed, or a replay had
+//! not finished.
+//!
+//! A live run records its moon edits and step batches; the HUD's run-file
+//! controls save it, open a saved run for faithful replay, and restart a
+//! replay. Replays are checked headlessly with `cosmos-bench replay`
+//! (docs/REPLAY-VERIFY.md).
 //!
 //! The tracer population never leaves the GPU during normal rendering: the
 //! ring pass binds the simulation's output buffers directly. The only
@@ -39,6 +55,8 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
+/// The encounter benchmark steps the simulation itself, outside the record.
+const UNRECORDED_ENCOUNTER_BENCH: &str = "the encounter benchmark steps the simulation directly";
 
 #[derive(Clone, Debug)]
 pub struct Args {
@@ -52,6 +70,18 @@ pub struct Args {
     pub radial: bool,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
+    /// Run file to replay at startup.
+    pub replay: Option<PathBuf>,
+    /// Initial path in the HUD's run-file box.
+    pub run_file: Option<PathBuf>,
+    /// Exit after this many frames.
+    pub frames: Option<u64>,
+    /// Scripted moon-mass edits: (frame, G·m).
+    pub script_edits: Vec<(u64, f64)>,
+    /// Save the run here when the viewer exits.
+    pub save_on_exit: Option<PathBuf>,
+    /// Initial speed in moon periods per second.
+    pub speed: Option<f64>,
 }
 
 fn parse_args() -> Args {
@@ -64,6 +94,12 @@ fn parse_args() -> Args {
         screenshot_after: 240,
         radial: false,
         kernel: None,
+        replay: None,
+        run_file: None,
+        frames: None,
+        script_edits: Vec::new(),
+        save_on_exit: None,
+        speed: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -94,6 +130,35 @@ fn parse_args() -> Args {
             }
             "--color" => {
                 a.radial = next(i) == "radial";
+                i += 1;
+            }
+            "--replay" => {
+                a.replay = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
+            "--frames" => {
+                a.frames = Some(next(i).parse().expect("--frames N"));
+                i += 1;
+            }
+            "--script-edit" => {
+                let v = next(i);
+                let (f, m) = v.split_once(':').expect("--script-edit FRAME:MASS");
+                a.script_edits.push((
+                    f.parse().expect("--script-edit FRAME:MASS"),
+                    m.parse().expect("--script-edit FRAME:MASS"),
+                ));
+                i += 1;
+            }
+            "--save-on-exit" => {
+                a.save_on_exit = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
+            "--speed" => {
+                a.speed = Some(next(i).parse().expect("--speed PERIODS_PER_S"));
+                i += 1;
+            }
+            "--run-file" => {
+                a.run_file = Some(PathBuf::from(next(i)));
                 i += 1;
             }
             "--after" => {
@@ -133,6 +198,9 @@ struct Gfx {
     buttons: (bool, bool),
     bench: Option<bench::Recorder>,
     enc: Option<encbench::EncBench>,
+    /// Process exit status (scripted runs).
+    exit_code: i32,
+    finished: bool,
 }
 
 struct App {
@@ -210,8 +278,34 @@ impl App {
             Some(ctx.device.limits().max_texture_dimension_2d as usize),
         );
         let egui_renderer = egui_wgpu::Renderer::new(&ctx.device, format, Default::default());
-        eprintln!("building {} tracers…", self.args.tracers);
-        let clock = Clock::new(&ctx, self.args.tracers, SEED, self.args.kernel);
+        let clock = match &self.args.replay {
+            Some(path) => {
+                eprintln!("opening run file {}…", path.display());
+                match Clock::open(&ctx, path) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("cannot replay: {e}");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            None => {
+                eprintln!("building {} tracers…", self.args.tracers);
+                Clock::new(
+                    &ctx,
+                    self.args.tracers,
+                    SEED,
+                    self.args.kernel,
+                    self.args
+                        .encounter_bench
+                        .then_some(UNRECORDED_ENCOUNTER_BENCH),
+                )
+            }
+        };
+        let mut clock = clock;
+        if let Some(v) = self.args.speed {
+            clock.speed = v;
+        }
         let bench = self.args.bench.then(bench::Recorder::new);
         let enc = self
             .args
@@ -235,6 +329,13 @@ impl App {
             camera: Camera::new(),
             display: hud::Display {
                 color_mode: self.args.radial as u32,
+                run_path: self
+                    .args
+                    .run_file
+                    .as_ref()
+                    .or(self.args.replay.as_ref())
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| hud::Display::default().run_path),
                 ..Default::default()
             },
             stats,
@@ -249,6 +350,8 @@ impl App {
             buttons: (false, false),
             bench,
             enc,
+            exit_code: 0,
+            finished: false,
         });
     }
 }
@@ -265,11 +368,11 @@ impl Gfx {
     }
 
     fn update_orbit(&mut self) {
-        if self.orbit_edits == self.clock.sim.edits.len() {
+        if self.orbit_edits == self.clock.sim().edits.len() {
             return;
         }
-        self.orbit_edits = self.clock.sim.edits.len();
-        let tb = self.clock.sim.two_body;
+        self.orbit_edits = self.clock.sim().edits.len();
+        let tb = self.clock.sim().two_body;
         let period = tb.orbit.period();
         let pts: Vec<[f32; 3]> = (0..ORBIT_POINTS)
             .map(|i| {
@@ -304,13 +407,19 @@ impl Gfx {
         if self.frames > 2 {
             self.frame_stats(real_dt);
         }
+        // Scripted edits enter exactly like the HUD's Apply button.
+        for &(f, gm) in &args.script_edits {
+            if f == self.frames {
+                self.clock.pending_gm = Some(gm);
+            }
+        }
 
         // Benchmark script drives speed and camera; otherwise the user does.
         if let Some(b) = self.bench.as_mut() {
             match b.tick(real_dt, &mut self.clock, &mut self.camera) {
                 bench::Tick::Continue => {}
                 bench::Tick::Finished => {
-                    let summary = self.clock.sim.summary(&self.ctx.client);
+                    let summary = self.clock.sim().summary(&self.ctx.client);
                     b.write(
                         args,
                         &self.stats,
@@ -328,32 +437,38 @@ impl Gfx {
         self.camera.update(real_dt as f32);
 
         // Physics: whole steps only, fixed dt; timing sampled without blocking.
+        // Every step and edit goes through the clock's run, which records it
+        // (or replays a saved run in whole recorded batches).
         let steps = if let Some(e) = self.enc.as_mut() {
             self.camera.goal.yaw += (0.15 * real_dt) as f32;
-            e.physics(&self.ctx, &mut self.clock.sim)
+            let ring = self
+                .clock
+                .run
+                .unrecorded_backend_mut()
+                .expect("the encounter benchmark runs unrecorded");
+            e.physics(&self.ctx, &mut ring.sim)
         } else {
-            self.clock.plan(real_dt)
-        };
-        self.clock.steps_last_frame = steps;
-        if steps > 0 && self.enc.is_none() {
-            if self.pending_physics.is_none() {
-                let client = self.ctx.client.clone();
-                let sim = &mut self.clock.sim;
-                let (_, prof) = self
+            let budget = self.clock.plan(real_dt);
+            let due = self.clock.due(budget);
+            if due > 0 && self.pending_physics.is_none() {
+                let clock = &mut self.clock;
+                let (done, prof) = self
                     .ctx
                     .client
-                    .profile(|| sim.advance(&client, steps), "ring physics")
+                    .profile(|| clock.step(budget), "ring physics")
                     .expect("profile");
                 let fut: PhysicsTiming = Box::pin(async move {
                     prof.resolve()
                         .await
                         .map(|t| t.duration().as_secs_f64() * 1e3)
                 });
-                self.pending_physics = Some((fut, steps));
+                self.pending_physics = Some((fut, done.max(1)));
+                done
             } else {
-                self.clock.sim.advance(&self.ctx.client, steps);
+                self.clock.step(budget)
             }
-        }
+        };
+        self.clock.steps_last_frame = steps;
         if let Some((fut, n)) = self.pending_physics.as_mut()
             && let Poll::Ready(ms) = poll_once(fut)
         {
@@ -367,7 +482,7 @@ impl Gfx {
             self.pending_physics = None;
         }
         if self.last_summary.elapsed().as_secs_f64() > 1.0 {
-            self.clock.summary = self.clock.sim.summary(&self.ctx.client);
+            self.clock.summary = self.clock.sim().summary(&self.ctx.client);
             self.last_summary = Instant::now();
             let (t0, p0) = self.speed_window;
             let p1 = self.clock.moon_periods_elapsed();
@@ -390,8 +505,8 @@ impl Gfx {
 
         // Scene uniforms; the moon marker sits at the displayed time.
         let tau = self.clock.tau();
-        let t_disp = self.clock.sim.time() + tau;
-        let moon = self.clock.sim.moon_relative(t_disp);
+        let t_disp = self.clock.sim().time() + tau;
+        let moon = self.clock.sim().moon_relative(t_disp);
         let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
         let d = &self.display;
         let frame = FrameUniform {
@@ -440,9 +555,9 @@ impl Gfx {
         };
 
         // Bind the simulation's own buffers; this also submits pending compute.
-        let n = self.clock.sim.n;
-        let pos = SharedAllocation::of_handle(&self.ctx, &self.clock.sim.out_pos);
-        let vel = SharedAllocation::of_handle(&self.ctx, &self.clock.sim.out_vel);
+        let n = self.clock.sim().n;
+        let pos = SharedAllocation::of_handle(&self.ctx, &self.clock.sim().out_pos);
+        let vel = SharedAllocation::of_handle(&self.ctx, &self.clock.sim().out_vel);
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
         self.renderer.encode(
             &self.ctx.device,
@@ -537,15 +652,109 @@ impl Gfx {
             el.exit();
         }
 
+        if args.frames.is_some_and(|n| self.frames >= n) {
+            self.finish(args);
+            el.exit();
+            return;
+        }
         if actions.reset_sim {
-            self.clock = Clock::new(&self.ctx, self.clock.n, self.clock.seed, self.clock.kernel);
-            self.orbit_edits = usize::MAX;
-            self.pending_physics = None;
-            self.speed_window = (Instant::now(), 0.0);
+            self.reset_run();
+        }
+        if actions.save_run {
+            let path = PathBuf::from(self.display.run_path.trim());
+            self.display.file_status = Some(match self.clock.save(&path) {
+                Ok(msg) => (true, msg),
+                Err(e) => (false, e),
+            });
+        }
+        if actions.open_run {
+            let path = PathBuf::from(self.display.run_path.trim());
+            match Clock::open(&self.ctx, &path) {
+                Ok(c) => {
+                    self.display.file_status =
+                        Some((true, format!("replaying {}", path.display())));
+                    self.replace_clock(c);
+                }
+                // The running experiment is untouched.
+                Err(e) => self.display.file_status = Some((false, e)),
+            }
+        }
+        if actions.restart_replay
+            && let Some(r) = self.clock.restart_replay(&self.ctx)
+        {
+            match r {
+                Ok(c) => self.replace_clock(c),
+                Err(e) => self.display.file_status = Some((false, e)),
+            }
         }
         if actions.reset_camera {
             self.camera.reset();
         }
+    }
+
+    /// Report the run's state, save it if asked, and set the exit status.
+    fn finish(&mut self, args: &Args) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        let run = &self.clock.run;
+        if let Some(e) = &self.clock.error {
+            eprintln!("run error: {e}");
+            self.exit_code = 1;
+        }
+        match run.player() {
+            Some(p) if p.is_finished() => {
+                eprintln!("replay finished at tick {}", run.tick());
+            }
+            Some(p) => {
+                eprintln!(
+                    "replay incomplete: tick {} of {}",
+                    run.tick(),
+                    p.replay().final_tick()
+                );
+                self.exit_code = 1;
+            }
+            None => eprintln!(
+                "run ended at tick {} with {} moon edits",
+                run.tick(),
+                self.clock.sim().edits.len()
+            ),
+        }
+        if let Some(path) = &args.save_on_exit {
+            match self.clock.save(path) {
+                Ok(msg) => eprintln!("{msg}"),
+                Err(e) => {
+                    eprintln!("save failed: {e}");
+                    self.exit_code = 1;
+                }
+            }
+        }
+    }
+
+    /// Reset: a new live run of the same fixture (a new record).
+    fn reset_run(&mut self) {
+        let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
+        self.clock = Clock::new(
+            &self.ctx,
+            self.clock.n,
+            self.clock.seed,
+            self.clock.kernel,
+            unrecorded,
+        );
+        self.orbit_edits = usize::MAX;
+        self.pending_physics = None;
+        self.speed_window = (Instant::now(), 0.0);
+    }
+
+    /// Swap in a new run, keeping the user's speed and pause state.
+    fn replace_clock(&mut self, mut c: Clock) {
+        c.speed = self.clock.speed;
+        c.paused = self.clock.paused;
+        self.clock = c;
+        self.orbit_edits = usize::MAX;
+        self.pending_physics = None;
+        self.speed_window = (Instant::now(), 0.0);
     }
 
     fn input(&mut self, event: &WindowEvent) {
@@ -584,16 +793,7 @@ impl Gfx {
                 match &event.logical_key {
                     Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
                     Key::Character(c) => match c.as_str() {
-                        "r" | "R" => {
-                            self.clock = Clock::new(
-                                &self.ctx,
-                                self.clock.n,
-                                self.clock.seed,
-                                self.clock.kernel,
-                            );
-                            self.orbit_edits = usize::MAX;
-                            self.pending_physics = None;
-                        }
+                        "r" | "R" => self.reset_run(),
                         "c" | "C" => self.camera.reset(),
                         "[" => self.clock.speed = (self.clock.speed / 2.0).max(0.01),
                         "]" => self.clock.speed = (self.clock.speed * 2.0).min(300.0),
@@ -621,7 +821,10 @@ impl ApplicationHandler for App {
         let Some(g) = self.gfx.as_mut() else { return };
         let consumed = g.egui_state.on_window_event(&g.window, &event).consumed;
         match &event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                g.finish(&self.args);
+                el.exit()
+            }
             WindowEvent::Resized(s) => g.resize(s.width, s.height),
             WindowEvent::RedrawRequested => g.redraw(el, &self.args),
             // Pointer moves and releases always reach the camera so drags end
@@ -653,4 +856,8 @@ fn main() {
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App { args, gfx: None };
     el.run_app(&mut app).expect("run");
+    let code = app.gfx.as_ref().map_or(0, |g| g.exit_code);
+    if code != 0 {
+        std::process::exit(code);
+    }
 }

@@ -195,7 +195,7 @@ fn play(replay: &Replay, budgets: &[u64]) -> Vec<Vec<Action>> {
 }
 
 /// A player for a record whose fixture verifies.
-fn player(replay: &Replay) -> Player<'_> {
+fn player(replay: &Replay) -> Player {
     Player::new(replay).expect("fixture verifies").0
 }
 

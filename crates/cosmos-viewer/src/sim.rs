@@ -4,20 +4,36 @@
 //! are dispatched, the remainder becomes the display-only sub-step `tau`.
 //! Under load the per-frame step budget caps the work and simulated time
 //! slows down; the physics step is never enlarged.
+//!
+//! Every step and moon-mass edit goes through a [`Session`]: a live run
+//! records the batches and edits it actually executed, and a loaded run file
+//! is replayed faithfully (whole recorded batches, carried frame credit).
+//! The wall clock only sets each frame's step budget; pausing, wall time and
+//! `tau` never enter the record.
 
-use cosmos_core::scenario::{self, RING_MOON_MASS, RING_PLANET_MASS};
+use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt};
+use cosmos_core::scenario;
+use cosmos_core::session::{Mode, Session};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
+use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub use cosmos_gpu::ring_session::hill_radius;
 
 /// Physics steps per orbit at the ring's inner edge (Phase 1 operating point).
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
 
+const _: () = assert!(STEPS_PER_INNER_ORBIT == cosmos_core::replay::STEPS_PER_INNER_ORBIT);
+
 pub struct Clock {
-    pub sim: RingSim,
+    /// The run: GPU ring plus its record (or the record being replayed).
+    pub run: Session<GpuRing>,
     pub n: usize,
     pub seed: u64,
     /// Candidate kernel (EXP-032); `None` = the frozen baseline.
@@ -32,27 +48,85 @@ pub struct Clock {
     pub pending_gm: Option<f64>,
     pub summary: Summary,
     pub steps_last_frame: u64,
+    /// Run file a replay was opened from.
+    pub source: Option<PathBuf>,
+    /// Last refused edit or failed step, for the HUD.
+    pub error: Option<String>,
 }
 
-pub fn hill_radius(gm_moon: f64, distance: f64) -> f64 {
-    if gm_moon <= 0.0 {
-        return 0.0;
+/// Where this build ran: revision, adapter and driver. Informational.
+fn receipt(ctx: &GpuContext) -> Receipt {
+    let clip = |mut s: String| {
+        let max = MAX_RECEIPT_FIELD as usize;
+        if s.len() > max {
+            let mut cut = max;
+            while !s.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            s.truncate(cut);
+        }
+        s
+    };
+    let revision = std::process::Command::new("git")
+        .args(["describe", "--always", "--dirty", "--abbrev=12"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".into());
+    let info = ctx.adapter.get_info();
+    Receipt {
+        revision: clip(format!("{revision} (cosmos-viewer)")),
+        backend: clip(format!("{} ({:?})", info.name, info.backend)),
+        driver: clip(format!("{} {}", info.driver, info.driver_info)),
     }
-    distance * (gm_moon / (3.0 * RING_PLANET_MASS)).cbrt()
 }
 
 impl Clock {
-    pub fn new(ctx: &GpuContext, n: usize, seed: u64, kernel: Option<XCfg>) -> Self {
-        let sc = scenario::ring_fixture(n, seed, true);
+    /// A fresh live run of the standard ring. It records unless `unrecorded`
+    /// gives a reason, a candidate kernel is selected, or the tracer count is
+    /// outside the record's limits.
+    pub fn new(
+        ctx: &GpuContext,
+        n: usize,
+        seed: u64,
+        kernel: Option<XCfg>,
+        unrecorded: Option<&'static str>,
+    ) -> Self {
+        let (header, sc) = match Header::ring_scenario(seed, n as u64) {
+            Ok((h, sc)) => (Some(h), sc),
+            Err(_) => (None, scenario::ring_fixture(n, seed, true)),
+        };
         let dt = sc.period / STEPS_PER_INNER_ORBIT;
-        let radius = 3.0 * hill_radius(RING_MOON_MASS, 1.0);
-        let sim = match kernel {
-            Some(k) => RingSim::new_x(ctx, &sc, dt, radius, k),
-            None => RingSim::new(ctx, &sc, dt, radius),
-        }
-        .expect("ring setup");
+        let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
+        let ring = GpuRing::new(ctx, &sc, dt, factor, kernel).expect("ring setup");
+        let reason = unrecorded
+            .or(kernel.map(|_| "candidate kernels are not part of the run record"))
+            .or(header
+                .is_none()
+                .then_some("tracer count outside the run record's limits"));
+        let run = match (reason, header) {
+            (None, Some(h)) => Session::record(ring, h, receipt(ctx)).expect("standard header"),
+            (reason, _) => Session::unrecorded(
+                ring,
+                sc.state.massive.mass[1],
+                reason.unwrap_or("unrecorded"),
+            ),
+        };
+        Self::with_run(run, n, seed, kernel, None)
+    }
+
+    fn with_run(
+        run: Session<GpuRing>,
+        n: usize,
+        seed: u64,
+        kernel: Option<XCfg>,
+        source: Option<PathBuf>,
+    ) -> Self {
         Self {
-            sim,
+            run,
             n,
             seed,
             kernel,
@@ -66,20 +140,94 @@ impl Clock {
                 ..Default::default()
             },
             steps_last_frame: 0,
+            source,
+            error: None,
         }
     }
 
-    pub fn dt(&self) -> f64 {
-        self.sim.dt
+    /// Open a run file for faithful playback from tick zero. The file is
+    /// size-checked, decoded, validated, its fixture regenerated and hash
+    /// checked, and its edits preflighted before any GPU state is built.
+    /// Returns a new clock; on error nothing is changed.
+    pub fn open(ctx: &GpuContext, path: &Path) -> Result<Self, String> {
+        let shown = path.display();
+        let len = std::fs::metadata(path)
+            .map_err(|e| format!("cannot open {shown}: {e}"))?
+            .len();
+        if len > MAX_ENCODED_BYTES {
+            return Err(format!(
+                "{shown} is {len} bytes, larger than any valid run file ({MAX_ENCODED_BYTES})"
+            ));
+        }
+        let bytes = std::fs::read(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
+        let run = Session::open(&bytes, |r, sc| build_for_record(ctx, r, sc))
+            .map_err(|e| format!("{shown}: {e}"))?;
+        Ok(Self::from_playback(run, Some(path.to_path_buf())))
     }
 
-    /// Steps to run this frame for `real_dt` seconds of wall time. Applies a
-    /// pending moon-mass edit first, at the current step boundary.
+    /// Start the current replay again from tick zero (a seek is a replay
+    /// from the fixture). `None` when this is not a playback.
+    pub fn restart_replay(&self, ctx: &GpuContext) -> Option<Result<Self, String>> {
+        let replay = Arc::clone(self.run.player()?.replay());
+        Some(
+            Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
+                .map(|run| Self::from_playback(run, self.source.clone()))
+                .map_err(|e| e.to_string()),
+        )
+    }
+
+    fn from_playback(run: Session<GpuRing>, source: Option<PathBuf>) -> Self {
+        let h = *run.player().expect("playback").replay().header();
+        Self::with_run(run, h.tracers as usize, h.seed, None, source)
+    }
+
+    /// Write the record to `path` (whole file or nothing: written beside
+    /// it, then renamed). Returns a confirmation for the HUD.
+    pub fn save(&self, path: &Path) -> Result<String, String> {
+        let shown = path.display();
+        let replay = self.run.replay().map_err(|e| e.to_string())?;
+        let bytes = replay.encode();
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".partial");
+        let tmp = PathBuf::from(tmp);
+        std::fs::write(&tmp, &bytes).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("cannot replace {shown}: {e}")
+        })?;
+        Ok(format!(
+            "saved {} events to tick {} in {shown}",
+            replay.events().len(),
+            replay.final_tick()
+        ))
+    }
+
+    pub fn sim(&self) -> &RingSim {
+        &self.run.backend().sim
+    }
+
+    pub fn dt(&self) -> f64 {
+        self.sim().dt
+    }
+
+    pub fn is_playback(&self) -> bool {
+        self.run.mode() == Mode::Playback
+    }
+
+    /// Step budget for `real_dt` seconds of wall time. Applies a pending
+    /// moon-mass edit first, at the current step boundary, through the run
+    /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
         if let Some(gm) = self.pending_gm.take() {
-            let r = self.sim.moon_relative(self.sim.time()).norm();
-            self.sim.set_moon_gm(gm).expect("moon edit");
-            self.sim.encounter_radius = 3.0 * hill_radius(gm, r);
+            // G = 1 in the ring's N-body units: G·m and m are the same bits.
+            match self.run.edit_moon_mass(gm) {
+                Ok(_) => self.error = None,
+                Err(e) => self.error = Some(format!("moon edit refused: {e}")),
+            }
         }
         if self.paused {
             self.limited = false;
@@ -98,12 +246,43 @@ impl Clock {
         steps
     }
 
+    /// Steps [`Clock::step`] would complete with this budget.
+    pub fn due(&self, budget: u64) -> u64 {
+        self.run.steps_due(budget)
+    }
+
+    /// Run this frame's physics with `budget` steps: one recorded batch in a
+    /// live run, or the edits and whole recorded batches a replay can
+    /// afford. Returns the steps completed.
+    pub fn step(&mut self, budget: u64) -> u64 {
+        match self.run.frame(budget) {
+            Ok(f) => f.steps,
+            Err(e) => {
+                self.error = Some(e.to_string());
+                0
+            }
+        }
+    }
+
     /// Display-only sub-step in [0, dt).
     pub fn tau(&self) -> f64 {
+        if self.is_playback() {
+            // A replay waits for whole recorded batches; do not extrapolate.
+            return 0.0;
+        }
         self.owed.clamp(0.0, self.dt() * 0.999)
     }
 
     pub fn moon_periods_elapsed(&self) -> f64 {
-        self.sim.time() / moon_period()
+        self.sim().time() / moon_period()
     }
+}
+
+fn build_for_record(
+    ctx: &GpuContext,
+    r: &cosmos_core::replay::Replay,
+    sc: cosmos_core::scenario::Scenario,
+) -> Result<GpuRing, GpuRingError> {
+    cosmos_reference::replay::preflight(r, &sc).map_err(GpuRingError)?;
+    GpuRing::for_record(ctx, r.header(), &sc)
 }

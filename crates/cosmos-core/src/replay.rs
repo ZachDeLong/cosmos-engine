@@ -62,6 +62,7 @@ use crate::scenario::{RING_MOON_MASS, Scenario, ring_fixture};
 use crate::state::{ForceModel, Softening};
 use crate::units::Units;
 use std::fmt;
+use std::sync::Arc;
 
 /// Leading bytes of every encoded record.
 pub const MAGIC: [u8; 8] = *b"COSMOSRP";
@@ -87,6 +88,14 @@ pub const MAX_DISPATCH_STEPS: u64 = u32::MAX as u64 / 2;
 
 /// Smallest encoded event (seq + tag + advance length).
 const MIN_EVENT_BYTES: u64 = 8 + 1 + 8;
+/// Largest encoded event (seq + tag + tick + before + after).
+const MAX_EVENT_BYTES: u64 = 8 + 1 + 8 + 8 + 8;
+/// Fixed header bytes before the receipt (see the layout above).
+const HEADER_BYTES: u64 = 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 1 + 8 + 8 + 8 + 8;
+/// Largest valid encoded record. Readers can refuse a longer file before
+/// reading it into memory.
+pub const MAX_ENCODED_BYTES: u64 =
+    HEADER_BYTES + 3 * (4 + MAX_RECEIPT_FIELD as u64) + 8 + MAX_EVENTS * MAX_EVENT_BYTES + 8;
 
 /// The integrator a record was made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,9 +125,15 @@ impl Header {
     /// `dt = period / 16`, `wh_polar`. Generates the fixture once to record
     /// its initial hash.
     pub fn ring(seed: u64, tracers: u64) -> Result<Header, ReplayError> {
+        Self::ring_scenario(seed, tracers).map(|(h, _)| h)
+    }
+
+    /// Like [`Header::ring`], and also return the generated fixture so a
+    /// caller that simulates it does not generate it twice.
+    pub fn ring_scenario(seed: u64, tracers: u64) -> Result<(Header, Scenario), ReplayError> {
         check_tracers(tracers)?;
         let sc = ring_fixture(tracers as usize, seed, true);
-        Ok(Header {
+        let header = Header {
             generator_version: GENERATOR_VERSION,
             seed,
             tracers,
@@ -128,7 +143,8 @@ impl Header {
             dt: sc.period / STEPS_PER_INNER_ORBIT,
             moon_mass: sc.state.massive.mass[1],
             initial_hash: state_hash(&sc.state),
-        })
+        };
+        Ok((header, sc))
     }
 
     /// Cheap checks that need no fixture generation.
@@ -377,7 +393,8 @@ impl fmt::Display for ReplayError {
 
 impl std::error::Error for ReplayError {}
 
-fn valid_mass(m: f64) -> bool {
+/// A mass the record accepts: finite and non-negative, excluding −0.
+pub fn is_valid_mass(m: f64) -> bool {
     m.is_finite() && !m.is_sign_negative()
 }
 
@@ -409,7 +426,7 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
                     });
                 }
                 for m in [e.before, e.after] {
-                    if !valid_mass(m) {
+                    if !is_valid_mass(m) {
                         return Err(ReplayError::InvalidMass {
                             seq,
                             bits: m.to_bits(),
@@ -693,6 +710,64 @@ impl Replay {
     }
 }
 
+/// Human-readable listing: every exact field with its IEEE-754 bit pattern,
+/// then one line per event with the ticks it spans. For inspection only;
+/// the byte encoding is the record.
+impl fmt::Display for Replay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let h = &self.header;
+        let bits = |v: f64| format!("{v:e} ({:#018x})", v.to_bits());
+        writeln!(f, "Cosmos replay, format {FORMAT_VERSION}")?;
+        writeln!(
+            f,
+            "fixture     ring generator {}, seed {}, {} tracers, with moon",
+            h.generator_version, h.seed, h.tracers
+        )?;
+        let soft = match h.force.softening {
+            Softening::None => "unsoftened".to_string(),
+            Softening::Plummer { eps } => format!("Plummer eps {}", bits(eps)),
+        };
+        writeln!(f, "force       N-body units (G = 1), {soft}")?;
+        writeln!(
+            f,
+            "kernel      wh_polar, dt {}, encounter radius {} R_Hill",
+            bits(h.dt),
+            bits(h.encounter_hill_factor)
+        )?;
+        writeln!(f, "moon mass   {}", bits(h.moon_mass))?;
+        writeln!(f, "state hash  {:#018x}", h.initial_hash)?;
+        writeln!(
+            f,
+            "receipt     revision {:?}, backend {:?}, driver {:?}",
+            self.receipt.revision, self.receipt.backend, self.receipt.driver
+        )?;
+        writeln!(
+            f,
+            "events      {}, final tick {}",
+            self.events.len(),
+            self.final_tick
+        )?;
+        let mut tick = 0u64;
+        for (i, ev) in self.events.iter().enumerate() {
+            match *ev {
+                Event::Advance(n) => {
+                    let end = tick.saturating_add(n);
+                    writeln!(f, "  #{i:<6} advance {n:>12}   ticks {tick} -> {end}")?;
+                    tick = end;
+                }
+                Event::Edit(e) => writeln!(
+                    f,
+                    "  #{i:<6} edit at tick {}: moon mass {} -> {}",
+                    e.tick,
+                    bits(e.before),
+                    bits(e.after)
+                )?,
+            }
+        }
+        Ok(())
+    }
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     pos: usize,
@@ -798,27 +873,35 @@ impl Recorder {
         Ok(seq)
     }
 
+    /// Check, without recording, that [`Recorder::advance`] would accept
+    /// `steps`; returns the tick it would reach. Lets a caller validate
+    /// before it touches the simulation.
+    pub fn check_advance(&self, steps: u64) -> Result<u64, ReplayError> {
+        if steps == 0 {
+            return Ok(self.tick);
+        }
+        let seq = self.room()?;
+        self.tick
+            .checked_add(steps)
+            .ok_or(ReplayError::Overflow { seq })
+    }
+
     /// Record `steps` completed steps. Zero records nothing. On error the
     /// recorder is unchanged.
     pub fn advance(&mut self, steps: u64) -> Result<(), ReplayError> {
-        if steps == 0 {
-            return Ok(());
+        let tick = self.check_advance(steps)?;
+        if steps > 0 {
+            self.tick = tick;
+            self.events.push(Event::Advance(steps));
         }
-        let seq = self.room()?;
-        self.tick = self
-            .tick
-            .checked_add(steps)
-            .ok_or(ReplayError::Overflow { seq })?;
-        self.events.push(Event::Advance(steps));
         Ok(())
     }
 
-    /// Record a moon-mass edit at the current tick. Returns `Ok(false)` for
-    /// a no-op (same bits) and records nothing. On error the recorder is
-    /// unchanged.
-    pub fn set_moon_mass(&mut self, mass: f64) -> Result<bool, ReplayError> {
+    /// Check, without recording, whether [`Recorder::set_moon_mass`] would
+    /// accept `mass`: `Ok(true)` for an edit, `Ok(false)` for a no-op.
+    pub fn check_moon_mass(&self, mass: f64) -> Result<bool, ReplayError> {
         let seq = self.events.len() as u64;
-        if !valid_mass(mass) {
+        if !is_valid_mass(mass) {
             return Err(ReplayError::InvalidMass {
                 seq,
                 bits: mass.to_bits(),
@@ -828,6 +911,16 @@ impl Recorder {
             return Ok(false);
         }
         self.room()?;
+        Ok(true)
+    }
+
+    /// Record a moon-mass edit at the current tick. Returns `Ok(false)` for
+    /// a no-op (same bits) and records nothing. On error the recorder is
+    /// unchanged.
+    pub fn set_moon_mass(&mut self, mass: f64) -> Result<bool, ReplayError> {
+        if !self.check_moon_mass(mass)? {
+            return Ok(false);
+        }
         self.events.push(Event::Edit(MassEdit {
             tick: self.tick,
             before: self.moon_mass,
@@ -860,27 +953,37 @@ pub enum Action {
 /// Faithful playback: hands out recorded events in order, one frame at a
 /// time, never splitting or merging recorded batches.
 #[derive(Clone, Debug)]
-pub struct Player<'a> {
-    events: &'a [Event],
+pub struct Player {
+    replay: Arc<Replay>,
     next: usize,
     tick: u64,
     credit: u64,
 }
 
-impl<'a> Player<'a> {
+impl Player {
     /// Regenerate and verify the initial fixture (see [`Header::scenario`]),
     /// then start from tick zero with no credit. Returns the verified
     /// scenario to simulate from; a mismatched hash or timestep is an error
     /// before any action exists. Seeking means starting a new player.
-    pub fn new(replay: &'a Replay) -> Result<(Self, Scenario), ReplayError> {
+    pub fn new(replay: &Replay) -> Result<(Self, Scenario), ReplayError> {
+        Self::shared(Arc::new(replay.clone()))
+    }
+
+    /// [`Player::new`] without copying the record.
+    pub fn shared(replay: Arc<Replay>) -> Result<(Self, Scenario), ReplayError> {
         let scenario = replay.scenario()?;
         let player = Self {
-            events: &replay.events,
+            replay,
             next: 0,
             tick: 0,
             credit: 0,
         };
         Ok((player, scenario))
+    }
+
+    /// The record being played.
+    pub fn replay(&self) -> &Arc<Replay> {
+        &self.replay
     }
 
     /// Ticks completed by the actions handed out so far.
@@ -894,15 +997,34 @@ impl<'a> Player<'a> {
     }
 
     pub fn is_finished(&self) -> bool {
-        self.next == self.events.len()
+        self.next == self.replay.events.len()
     }
 
     /// Length of the next recorded batch, if any remains.
     pub fn next_batch(&self) -> Option<u64> {
-        self.events[self.next..].iter().find_map(|e| match e {
-            Event::Advance(n) => Some(*n),
-            Event::Edit(_) => None,
-        })
+        self.replay.events[self.next..]
+            .iter()
+            .find_map(|e| match e {
+                Event::Advance(n) => Some(*n),
+                Event::Edit(_) => None,
+            })
+    }
+
+    /// Steps that [`Player::frame`] would hand out for `budget`, without
+    /// changing anything.
+    pub fn steps_due(&self, budget: u64) -> u64 {
+        let mut credit = self.credit.saturating_add(budget);
+        let mut due = 0u64;
+        for ev in &self.replay.events[self.next..] {
+            if let Event::Advance(n) = *ev {
+                if n > credit {
+                    break;
+                }
+                credit -= n;
+                due = due.saturating_add(n);
+            }
+        }
+        due
     }
 
     /// Actions for one frame that adds `budget` steps of credit. Unspent
@@ -916,7 +1038,7 @@ impl<'a> Player<'a> {
     pub fn frame(&mut self, budget: u64) -> Vec<Action> {
         self.credit = self.credit.saturating_add(budget);
         let mut out = Vec::new();
-        while let Some(ev) = self.events.get(self.next) {
+        while let Some(ev) = self.replay.events.get(self.next) {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
                 Event::Advance(n) => {
