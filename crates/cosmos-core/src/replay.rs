@@ -1073,6 +1073,19 @@ impl Player {
     /// repeatedly until [`Player::seek_done`]; nothing here depends on how
     /// the calls are spread over frames.
     pub fn seek_frame(&mut self, target: u64, max_steps: u64) -> Vec<Action> {
+        self.seek_frame_weighted(target, max_steps, 0)
+    }
+
+    /// [`Player::seek_frame`] where each batch also costs `batch_cost` steps
+    /// of the `max_work` budget (a dispatch's fixed cost), so many small
+    /// recorded batches do not overrun a frame.
+    pub fn seek_frame_weighted(
+        &mut self,
+        target: u64,
+        max_work: u64,
+        batch_cost: u64,
+    ) -> Vec<Action> {
+        let max_steps = max_work;
         self.credit = 0;
         let mut out = Vec::new();
         let mut spent = 0u64;
@@ -1083,14 +1096,15 @@ impl Player {
                     let Some(end) = self.tick.checked_add(n) else {
                         break;
                     };
-                    if end > target || (spent > 0 && spent.saturating_add(n) > max_steps) {
+                    let cost = n.saturating_add(batch_cost);
+                    if end > target || (spent > 0 && spent.saturating_add(cost) > max_steps) {
                         break;
                     }
                     out.push(Action::Advance {
                         start: self.tick,
                         steps: n,
                     });
-                    spent += n;
+                    spent = spent.saturating_add(cost);
                     self.tick = end;
                 }
             }

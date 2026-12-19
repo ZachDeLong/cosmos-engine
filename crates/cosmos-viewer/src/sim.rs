@@ -34,6 +34,10 @@ pub const STEP_BUDGET: u64 = 1024;
 /// 0.035 ns per tracer-step): 400 steps a frame at 1M tracers. A recorded
 /// batch is never split, so one longer batch can still take longer.
 pub const SEEK_TRACER_STEPS_PER_FRAME: u64 = 400_000_000;
+/// A dispatch's fixed cost in step-equivalents: one step of 1M tracers took
+/// 0.40 ms of device time against 0.035 ms of stepping (m2-cost), so each
+/// batch is charged 11 extra steps of the seek budget.
+pub const SEEK_BATCH_COST_STEPS: u64 = 11;
 
 /// A seek in progress (package B): whole recorded batches toward `target`,
 /// spread over frames. Edits are refused until it lands.
@@ -300,8 +304,13 @@ impl Clock {
     }
 
     /// Seek steps per frame for this population.
+    /// Every ring stepped in lockstep (primary and twins) shares the budget.
     pub fn seek_steps_per_frame(&self) -> u64 {
-        (SEEK_TRACER_STEPS_PER_FRAME / self.n.max(1) as u64).max(1)
+        let rings = 1 + self
+            .compare
+            .as_ref()
+            .map_or(0, |c| 1 + c.unedited.is_some() as u64);
+        (SEEK_TRACER_STEPS_PER_FRAME / (self.n.max(1) as u64 * rings)).max(1)
     }
 
     /// Start a seek to tick `k` of the replayed record: it lands on the last
@@ -472,9 +481,11 @@ impl Clock {
             let s = *s;
             let target = s.landing.tick;
             let max = self.seek_steps_per_frame();
-            let result = self.run.seek_toward(target, max);
+            let result = self
+                .run
+                .seek_toward_weighted(target, max, SEEK_BATCH_COST_STEPS);
             if let Some(c) = self.compare.as_mut() {
-                c.seek_toward(target, max);
+                c.seek_toward(target, max, SEEK_BATCH_COST_STEPS);
                 c.check_lockstep(self.run.tick());
             }
             let steps = match result {

@@ -179,7 +179,7 @@ const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 
 pub fn style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
-    v.window_fill = Color32::from_rgba_unmultiplied(10, 12, 16, 228);
+    v.window_fill = Color32::from_rgba_unmultiplied(10, 12, 16, 246);
     v.panel_fill = v.window_fill;
     v.window_stroke = egui::Stroke::new(1.0, Color32::from_rgb(34, 38, 46));
     v.override_text_color = Some(Color32::from_rgb(208, 212, 220));
@@ -676,7 +676,7 @@ fn inspection(
                             .map(|t| {
                                 t.markers
                                     .iter()
-                                    .map(|m| format!("E{} @ {}: {:.2e} → {:.2e}", m.epoch, grouped(m.tick), m.before, m.after))
+                                    .map(|m| format!("E{} @ {}: {:.2e} -> {:.2e}", m.epoch, grouped(m.tick), m.before, m.after))
                                     .collect::<Vec<_>>()
                                     .join("; ")
                             })
@@ -1128,7 +1128,7 @@ fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut 
                     .filter(|m| (tick_x(track, m.tick, end) - pos.x).abs() < 8.0);
                 let text = match near {
                     Some(m) => format!(
-                        "edit E{} at tick {}: m/M {:.2e} → {:.2e}",
+                        "edit E{} at tick {}: m/M {:.2e} -> {:.2e}",
                         m.epoch,
                         grouped(m.tick),
                         m.before / RING_PLANET_MASS,

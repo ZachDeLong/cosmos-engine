@@ -82,7 +82,9 @@ pub enum Value {
 impl Value {
     pub fn show(&self) -> String {
         match self {
-            Value::Number(v) => format!("{v:.4e}"),
+            Value::Number(v) if *v == 0.0 => "0".into(),
+            Value::Number(v) if (1e-2..1e5).contains(&v.abs()) => format!("{v:.4}"),
+            Value::Number(v) => format!("{v:.3e}"),
             Value::Count(v) => v.to_string(),
             Value::Text(s) => s.clone(),
         }

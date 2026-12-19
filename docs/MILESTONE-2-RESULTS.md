@@ -101,3 +101,24 @@ Mean / p95 / p99. A seek with both twins at 1M took 1.14 s to tick 7,991 (0.40 s
 | Viewer export at tick 2,697 (100k, both twins) against `replay report` on the same file | the 8 shared numbers, their labels, the run block and the profile counters, deficits and label are identical; the viewer adds 3 timing numbers |
 | Unit tests (`cosmos-gpu` lib `report`) | Hill radii shown only before edits with a massive moon; "none recorded" without a minimum; edited epochs exploratory; every number has non-empty label fields; lane-bin count |
 | Headless report on the 100k file | profiles at the three edit ticks and the end; deepest deficit near r 0.825 (by the 4:3 resonance) from tick 1,710, z −21.8 to −26.6, labelled exploratory |
+
+## Integration and verification (Windows, 19 December 2026)
+
+Merged the Mac branch `codex/m2-mac` (A 29dd577, C 80ec8dd, D twin e5e4f97 and follow-ups 5d286e1, b2592f0) into `main`. As the Mac handoff asked, `replay pair` on the GPU now measures with `cosmos_gpu::profile` and checks each histogram against the CPU twin on a readback (exact; 3 of 3 runs equal at every measured tick of edit12 and of the 100k viewer file).
+
+**Driver finding.** A hand-written exponent bit test on the computed radius was folded away on the RTX 5060 Ti (driver 621.47): a NaN radius landed in bin 0 although the emitted WGSL was correct and the NaN bits reached memory. cubecl's `is_nan`/`is_inf` lowering worked. The kernel tests the loaded `r0` and `dr` bits plus `is_nan`/`is_inf` of the product, and the GPU edge test places NaN and ±∞ in each input. Noted in [M2-INTERFACES](M2-INTERFACES.md) rule 3.
+
+**Checks run.**
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | pass |
+| `cargo test --release --workspace`, `COSMOS_REQUIRE_GPU=1` | 170 passed, 0 failed |
+| `scripts/replay-verify.ps1` (extended: reference profile/guides/pair tests, GPU profile and seek tests, report model, `replay_pair` fresh-process test, `replay pair edit12` on the GPU, seek legs, lockstep control against the control replayed alone, viewer against headless report) | 36 of 36 steps pass at a9e00d1 |
+| `cargo research validate`, `validate gpu`, `check` | pass (run at 456a13e; nothing they cover changed afterwards) |
+
+**Interactive viewer (1M tracers, 1,502 events; then the 100k file), by hand with mouse input.** Previous-edit seek backward from the end landed exactly at E2 (tick 10,040) after replaying from the fixture; a click on the track landed at 1,170 for 1,173 and said why; next-edit seek landed exactly at E1 (3,501) with the twins in lockstep; play at speed 10 with both twins held 360 fps (p99 3.4 ms); End seek showed the running seek and "edits disabled"; drag-scrub landed at 906 for 908. Resonance guides (package C, first seen on a GPU here) show on the nominal ring at epoch 0, are relabelled "nominal mass, prediction from tick 0" after the edit and are hidden while the moon is massless. A missing run file was refused in red with the replay untouched; opening another file kept the comparison open with both twins; the inspection panel's hover labels and Export report worked.
+
+**Fixed after the interactive pass.** Seek work with twins counted only the primary, and each recorded batch has a fixed dispatch cost (≈ 0.4 ms at 1M, about 11 steps' worth): seeking 16,588 ticks with both twins at 1M ran at p95 40 ms per frame. The seek budget now divides by the rings stepped and charges 11 steps per batch (`Session::seek_toward_weighted`; landings do not depend on the weights, tested): the same seek runs at p95 21.8 ms, p99 24.6 ms over 2.75 s with identical digests. Overlapping panels are now nearly opaque; the edit arrow glyph and number formatting in the inspection panel were fixed.
+
+**Known limits.** Guide labels are low-contrast over the bright ring. The comparison and inspection windows can cover the controls on a 1600×960 window; they collapse. A seek cannot be cancelled. Frame times are vsync-capped development numbers.

@@ -108,13 +108,13 @@ impl Comparison {
     }
 
     /// The same seek call the primary just made.
-    pub fn seek_toward(&mut self, target: u64, max_steps: u64) {
+    pub fn seek_toward(&mut self, target: u64, max_steps: u64, batch_cost: u64) {
         if self.error.is_some() {
             return;
         }
         let mut err = None;
         for s in self.runs_mut() {
-            if let Err(e) = s.seek_toward(target, max_steps) {
+            if let Err(e) = s.seek_toward_weighted(target, max_steps, batch_cost) {
                 err = Some(format!("twin seek failed: {e}"));
             }
         }
@@ -127,7 +127,7 @@ impl Comparison {
     /// comparison is opened mid-run).
     pub fn catch_up(&mut self, target: u64) {
         while !self.seek_done(target) && self.error.is_none() {
-            self.seek_toward(target, u64::MAX);
+            self.seek_toward(target, u64::MAX, 0);
         }
     }
 

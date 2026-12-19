@@ -384,6 +384,18 @@ impl<B: RingBackend> Session<B> {
         target: u64,
         max_steps: u64,
     ) -> Result<Frame, SessionError<B::Error>> {
+        self.seek_toward_weighted(target, max_steps, 0)
+    }
+
+    /// [`Session::seek_toward`] where each batch also costs `batch_cost`
+    /// steps of the `max_work` budget ([`Player::seek_frame_weighted`]).
+    /// Where the batches land does not depend on the weights.
+    pub fn seek_toward_weighted(
+        &mut self,
+        target: u64,
+        max_work: u64,
+        batch_cost: u64,
+    ) -> Result<Frame, SessionError<B::Error>> {
         self.check_running()?;
         let mut done = Frame::default();
         match &mut self.state {
@@ -392,7 +404,7 @@ impl<B: RingBackend> Session<B> {
                 tick,
                 moon_mass,
             } => {
-                let actions = player.seek_frame(target, max_steps);
+                let actions = player.seek_frame_weighted(target, max_work, batch_cost);
                 apply(
                     &mut self.backend,
                     &mut self.halted,
@@ -760,11 +772,11 @@ mod tests {
                 t.mass_at(land.tick).to_bits(),
                 "k={k}"
             );
-            for max in [1, 7, u64::MAX] {
+            for (max, cost) in [(1, 0), (7, 0), (u64::MAX, 0), (30, 11)] {
                 let mut s = open(&bytes).unwrap();
                 let mut calls = 0;
                 while !s.seek_done(k) {
-                    s.seek_toward(k, max).unwrap();
+                    s.seek_toward_weighted(k, max, cost).unwrap();
                     calls += 1;
                     assert!(calls <= 20, "seek must make progress");
                 }
