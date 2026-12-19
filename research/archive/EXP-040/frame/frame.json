@@ -1,0 +1,652 @@
+{
+  "schema": "cosmos-viewer/exp-040-frame/v1",
+  "git_commit": "691199d206a53818c3e75e5810b08a0be46dacf5",
+  "git_dirty": true,
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "surface": [
+    1920,
+    1080
+  ],
+  "present_mode": "AutoNoVsync",
+  "ring_tracers": 1000000,
+  "encounter_slots": 4096,
+  "threads": 16,
+  "segments": [
+    {
+      "mode": "None",
+      "k": 1,
+      "scheme": "-",
+      "frames": 1250,
+      "frame_ms_p50": 1.2548,
+      "frame_ms_p99": 1.8402,
+      "frame_ms_max": 34.0033,
+      "step_sync_ms": [
+        0.0,
+        0.0
+      ],
+      "gather_ms": [
+        0.0,
+        0.0
+      ],
+      "cpu_ms": [
+        0.0,
+        0.0
+      ],
+      "writeback_ms": [
+        0.0,
+        0.0
+      ],
+      "render_gpu_ms_p50": 0.833376,
+      "flagged_per_frame": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 1,
+      "scheme": "D",
+      "frames": 1250,
+      "frame_ms_p50": 2.0475,
+      "frame_ms_p99": 4.9859,
+      "frame_ms_max": 34.0085,
+      "step_sync_ms": [
+        1.1965000000000001,
+        1.3655
+      ],
+      "gather_ms": [
+        0.1639,
+        16.1643
+      ],
+      "cpu_ms": [
+        0.1015,
+        5.6698
+      ],
+      "writeback_ms": [
+        0.1042,
+        14.3912
+      ],
+      "render_gpu_ms_p50": 0.832608,
+      "flagged_per_frame": [
+        111.1744,
+        3165
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 1,
+      "scheme": "D",
+      "frames": 1250,
+      "frame_ms_p50": 2.0568,
+      "frame_ms_p99": 5.018800000000001,
+      "frame_ms_max": 8.336,
+      "step_sync_ms": [
+        1.1965000000000001,
+        1.4527999999999999
+      ],
+      "gather_ms": [
+        0.1653,
+        0.5871000000000001
+      ],
+      "cpu_ms": [
+        0.10289999999999999,
+        5.9028
+      ],
+      "writeback_ms": [
+        0.10840000000000001,
+        0.4281
+      ],
+      "render_gpu_ms_p50": 0.832576,
+      "flagged_per_frame": [
+        111.1744,
+        3165
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 1,
+      "scheme": "DG",
+      "frames": 1250,
+      "frame_ms_p50": 1.6612,
+      "frame_ms_p99": 59.803599999999996,
+      "frame_ms_max": 297.4224,
+      "step_sync_ms": [
+        1.2007,
+        1.4523
+      ],
+      "gather_ms": [
+        0.00019999999999999998,
+        0.4859
+      ],
+      "cpu_ms": [
+        0.0,
+        294.62899999999996
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.5728000000000001
+      ],
+      "render_gpu_ms_p50": 0.8325119999999999,
+      "flagged_per_frame": [
+        109.4608,
+        3158
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 1,
+      "scheme": "DG",
+      "frames": 1250,
+      "frame_ms_p50": 1.653,
+      "frame_ms_p99": 58.5122,
+      "frame_ms_max": 310.58910000000003,
+      "step_sync_ms": [
+        1.2030999999999998,
+        1.8514
+      ],
+      "gather_ms": [
+        0.00019999999999999998,
+        0.5580999999999999
+      ],
+      "cpu_ms": [
+        0.0,
+        307.1672
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.5528
+      ],
+      "render_gpu_ms_p50": 0.832768,
+      "flagged_per_frame": [
+        109.4608,
+        3158
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 1,
+      "scheme": "DG-R1",
+      "frames": 1250,
+      "frame_ms_p50": 1.656,
+      "frame_ms_p99": 70.62060000000001,
+      "frame_ms_max": 252.0985,
+      "step_sync_ms": [
+        1.2037,
+        1.4603000000000002
+      ],
+      "gather_ms": [
+        0.00019999999999999998,
+        0.5046
+      ],
+      "cpu_ms": [
+        0.0,
+        249.3928
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.5349
+      ],
+      "render_gpu_ms_p50": 0.8328,
+      "flagged_per_frame": [
+        109.3984,
+        3149
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 1,
+      "scheme": "DG-R1",
+      "frames": 1250,
+      "frame_ms_p50": 1.656,
+      "frame_ms_p99": 61.6045,
+      "frame_ms_max": 257.70779999999996,
+      "step_sync_ms": [
+        1.2032,
+        1.4755
+      ],
+      "gather_ms": [
+        0.00019999999999999998,
+        0.5146000000000001
+      ],
+      "cpu_ms": [
+        0.0,
+        255.08219999999997
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.5397000000000001
+      ],
+      "render_gpu_ms_p50": 0.8330879999999999,
+      "flagged_per_frame": [
+        109.3984,
+        3149
+      ]
+    },
+    {
+      "mode": "None",
+      "k": 8,
+      "scheme": "-",
+      "frames": 157,
+      "frame_ms_p50": 1.2696,
+      "frame_ms_p99": 1.6321,
+      "frame_ms_max": 1.7046,
+      "step_sync_ms": [
+        0.0,
+        0.0
+      ],
+      "gather_ms": [
+        0.0,
+        0.0
+      ],
+      "cpu_ms": [
+        0.0,
+        0.0
+      ],
+      "writeback_ms": [
+        0.0,
+        0.0
+      ],
+      "render_gpu_ms_p50": 0.833984,
+      "flagged_per_frame": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 8,
+      "scheme": "D",
+      "frames": 157,
+      "frame_ms_p50": 8.8379,
+      "frame_ms_p99": 40.2333,
+      "frame_ms_max": 42.6377,
+      "step_sync_ms": [
+        5.0586,
+        5.658399999999999
+      ],
+      "gather_ms": [
+        1.4397,
+        2.2849999999999997
+      ],
+      "cpu_ms": [
+        0.8099999999999999,
+        31.990700000000004
+      ],
+      "writeback_ms": [
+        0.9532999999999999,
+        3.0534999999999997
+      ],
+      "render_gpu_ms_p50": 0.8326399999999999,
+      "flagged_per_frame": [
+        885.1464968152866,
+        23606
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 8,
+      "scheme": "D",
+      "frames": 157,
+      "frame_ms_p50": 2.4662,
+      "frame_ms_p99": 31.3412,
+      "frame_ms_max": 31.544299999999996,
+      "step_sync_ms": [
+        1.2179,
+        1.3184
+      ],
+      "gather_ms": [
+        0.17579999999999998,
+        0.8008
+      ],
+      "cpu_ms": [
+        0.376,
+        28.6542
+      ],
+      "writeback_ms": [
+        0.1444,
+        0.333
+      ],
+      "render_gpu_ms_p50": 0.83248,
+      "flagged_per_frame": [
+        885.1464968152866,
+        23606
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 8,
+      "scheme": "DG",
+      "frames": 157,
+      "frame_ms_p50": 5.681,
+      "frame_ms_p99": 931.0311,
+      "frame_ms_max": 932.9912,
+      "step_sync_ms": [
+        5.098999999999999,
+        8.740300000000001
+      ],
+      "gather_ms": [
+        0.001,
+        2.2046
+      ],
+      "cpu_ms": [
+        0.0003,
+        921.0905
+      ],
+      "writeback_ms": [
+        0.0003,
+        3.0835
+      ],
+      "render_gpu_ms_p50": 0.832544,
+      "flagged_per_frame": [
+        871.5031847133758,
+        23542
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 8,
+      "scheme": "DG",
+      "frames": 157,
+      "frame_ms_p50": 2.0737,
+      "frame_ms_p99": 1121.92,
+      "frame_ms_max": 1156.5339999999999,
+      "step_sync_ms": [
+        1.6052,
+        1.9033
+      ],
+      "gather_ms": [
+        0.00019999999999999998,
+        1.0742
+      ],
+      "cpu_ms": [
+        0.00009999999999999999,
+        1151.9752999999998
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.6238
+      ],
+      "render_gpu_ms_p50": 0.8472,
+      "flagged_per_frame": [
+        871.5031847133758,
+        23542
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 8,
+      "scheme": "DG-R1",
+      "frames": 157,
+      "frame_ms_p50": 5.657500000000001,
+      "frame_ms_p99": 842.7253000000001,
+      "frame_ms_max": 847.6072999999999,
+      "step_sync_ms": [
+        5.083500000000001,
+        5.568899999999999
+      ],
+      "gather_ms": [
+        0.001,
+        2.1662999999999997
+      ],
+      "cpu_ms": [
+        0.0003,
+        836.2052
+      ],
+      "writeback_ms": [
+        0.00039999999999999996,
+        3.0942
+      ],
+      "render_gpu_ms_p50": 0.83232,
+      "flagged_per_frame": [
+        871.0063694267516,
+        23516
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 8,
+      "scheme": "DG-R1",
+      "frames": 157,
+      "frame_ms_p50": 1.9722,
+      "frame_ms_p99": 948.1645,
+      "frame_ms_max": 1013.0907,
+      "step_sync_ms": [
+        1.2359,
+        1.7425
+      ],
+      "gather_ms": [
+        0.0003,
+        0.8848
+      ],
+      "cpu_ms": [
+        0.0,
+        1008.8666
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        0.6038
+      ],
+      "render_gpu_ms_p50": 0.8343039999999999,
+      "flagged_per_frame": [
+        871.0063694267516,
+        23516
+      ]
+    },
+    {
+      "mode": "None",
+      "k": 64,
+      "scheme": "-",
+      "frames": 120,
+      "frame_ms_p50": 3.5518,
+      "frame_ms_p99": 4.2325,
+      "frame_ms_max": 9.654,
+      "step_sync_ms": [
+        0.0,
+        0.0
+      ],
+      "gather_ms": [
+        0.0,
+        0.0
+      ],
+      "cpu_ms": [
+        0.0,
+        0.0
+      ],
+      "writeback_ms": [
+        0.0,
+        0.0
+      ],
+      "render_gpu_ms_p50": 0.842112,
+      "flagged_per_frame": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 64,
+      "scheme": "D",
+      "frames": 120,
+      "frame_ms_p50": 64.95009999999999,
+      "frame_ms_p99": 160.80829999999997,
+      "frame_ms_max": 162.8545,
+      "step_sync_ms": [
+        36.203900000000004,
+        37.235800000000005
+      ],
+      "gather_ms": [
+        6.816000000000001,
+        15.336199999999998
+      ],
+      "cpu_ms": [
+        7.006799999999998,
+        95.56269999999998
+      ],
+      "writeback_ms": [
+        5.415599999999995,
+        13.601499999999993
+      ],
+      "render_gpu_ms_p50": 0.8326399999999999,
+      "flagged_per_frame": [
+        6948.4,
+        68571
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 64,
+      "scheme": "D",
+      "frames": 120,
+      "frame_ms_p50": 5.4584,
+      "frame_ms_p99": 72.7747,
+      "frame_ms_max": 72.9786,
+      "step_sync_ms": [
+        3.2950000000000004,
+        3.5159000000000002
+      ],
+      "gather_ms": [
+        0.23550000000000001,
+        2.4818000000000002
+      ],
+      "cpu_ms": [
+        1.1319,
+        65.89299999999999
+      ],
+      "writeback_ms": [
+        0.1775,
+        0.4849
+      ],
+      "render_gpu_ms_p50": 0.830912,
+      "flagged_per_frame": [
+        6948.4,
+        68571
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 64,
+      "scheme": "DG",
+      "frames": 120,
+      "frame_ms_p50": 42.4167,
+      "frame_ms_p99": 1679.7895999999998,
+      "frame_ms_max": 1685.4933999999998,
+      "step_sync_ms": [
+        36.71619999999999,
+        64.72300000000001
+      ],
+      "gather_ms": [
+        0.007500000000000001,
+        15.181199999999995
+      ],
+      "cpu_ms": [
+        0.0021000000000000003,
+        1614.6471999999999
+      ],
+      "writeback_ms": [
+        0.0024999999999999996,
+        16.609699999999997
+      ],
+      "render_gpu_ms_p50": 0.832768,
+      "flagged_per_frame": [
+        6841.3,
+        67928
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 64,
+      "scheme": "DG",
+      "frames": 120,
+      "frame_ms_p50": 10.9221,
+      "frame_ms_p99": 2268.1167,
+      "frame_ms_max": 2366.1567,
+      "step_sync_ms": [
+        7.4928,
+        23.4175
+      ],
+      "gather_ms": [
+        0.0007999999999999999,
+        2.5
+      ],
+      "cpu_ms": [
+        0.00009999999999999999,
+        2349.8874
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        1.0123
+      ],
+      "render_gpu_ms_p50": 1.7509439999999998,
+      "flagged_per_frame": [
+        6841.3,
+        67928
+      ]
+    },
+    {
+      "mode": "PerStep",
+      "k": 64,
+      "scheme": "DG-R1",
+      "frames": 120,
+      "frame_ms_p50": 37.9872,
+      "frame_ms_p99": 1561.5877999999998,
+      "frame_ms_max": 1567.0746,
+      "step_sync_ms": [
+        36.282700000000006,
+        64.56469999999999
+      ],
+      "gather_ms": [
+        0.008100000000000001,
+        14.864100000000002
+      ],
+      "cpu_ms": [
+        0.0021000000000000003,
+        1496.8610000000003
+      ],
+      "writeback_ms": [
+        0.0025999999999999994,
+        16.3259
+      ],
+      "render_gpu_ms_p50": 0.832544,
+      "flagged_per_frame": [
+        6837.4,
+        67889
+      ]
+    },
+    {
+      "mode": "PerFrame",
+      "k": 64,
+      "scheme": "DG-R1",
+      "frames": 120,
+      "frame_ms_p50": 10.6638,
+      "frame_ms_p99": 2092.0673,
+      "frame_ms_max": 2110.974,
+      "step_sync_ms": [
+        3.386,
+        23.9965
+      ],
+      "gather_ms": [
+        0.0007,
+        2.7131
+      ],
+      "cpu_ms": [
+        0.00009999999999999999,
+        2092.1627
+      ],
+      "writeback_ms": [
+        0.00009999999999999999,
+        1.211
+      ],
+      "render_gpu_ms_p50": 0.843872,
+      "flagged_per_frame": [
+        6837.4,
+        67889
+      ]
+    }
+  ],
+  "notes": [
+    "Frame time is host wall time between successive redraws: physics, synchronization, CPU fallback, rendering, HUD and present.",
+    "Present mode AutoNoVsync, so frame time measures capacity, not the display refresh.",
+    "The S window's 625 base steps of flagged work cycle through the physics steps; records written back are the gathered ones.",
+    "Mode None dispatches physics without waiting; the other modes wait for the GPU at every synchronization."
+  ]
+}

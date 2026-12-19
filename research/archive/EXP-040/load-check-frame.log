@@ -1,0 +1,7 @@
+﻿EXP-040 frame-benchmark runner started 2026-12-18T17:15:57; criterion: no other process > 5% of total CPU and GPU < 10%, twice in a row
+2026-12-18T17:16:08  max other CPU 0.76%  GPU 1%  [Discord 0.8%, claude 0.5%, Discord 0.3%]  clean
+2026-12-18T17:17:09  max other CPU 0.64%  GPU 1%  [Discord 0.6%, Discord 0.2%, FanControl 0%]  clean
+clean window reached; running the viewer frame benchmark
+viewer exit code 0
+after the frame benchmark: 2026-12-18T17:20:26  max other CPU 0.62%  GPU 1%  [Discord 0.6%, claude 0.4%, Discord 0.3%]
+done 2026-12-18T17:20:26

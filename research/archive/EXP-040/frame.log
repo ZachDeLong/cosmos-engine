@@ -1,0 +1,23 @@
+building 1004096 tracers…
+building the S-window encounter workloads…
+None K=1 -: p50 1.25 ms, p99 1.84 ms, max 34.00 ms
+PerStep K=1 D: p50 2.05 ms, p99 4.99 ms, max 34.01 ms
+PerFrame K=1 D: p50 2.06 ms, p99 5.02 ms, max 8.34 ms
+PerStep K=1 DG: p50 1.66 ms, p99 59.80 ms, max 297.42 ms
+PerFrame K=1 DG: p50 1.65 ms, p99 58.51 ms, max 310.59 ms
+PerStep K=1 DG-R1: p50 1.66 ms, p99 70.62 ms, max 252.10 ms
+PerFrame K=1 DG-R1: p50 1.66 ms, p99 61.60 ms, max 257.71 ms
+None K=8 -: p50 1.27 ms, p99 1.63 ms, max 1.70 ms
+PerStep K=8 D: p50 8.84 ms, p99 40.23 ms, max 42.64 ms
+PerFrame K=8 D: p50 2.47 ms, p99 31.34 ms, max 31.54 ms
+PerStep K=8 DG: p50 5.68 ms, p99 931.03 ms, max 932.99 ms
+PerFrame K=8 DG: p50 2.07 ms, p99 1121.92 ms, max 1156.53 ms
+PerStep K=8 DG-R1: p50 5.66 ms, p99 842.73 ms, max 847.61 ms
+PerFrame K=8 DG-R1: p50 1.97 ms, p99 948.16 ms, max 1013.09 ms
+None K=64 -: p50 3.55 ms, p99 4.23 ms, max 9.65 ms
+PerStep K=64 D: p50 64.95 ms, p99 160.81 ms, max 162.85 ms
+PerFrame K=64 D: p50 5.46 ms, p99 72.77 ms, max 72.98 ms
+PerStep K=64 DG: p50 42.42 ms, p99 1679.79 ms, max 1685.49 ms
+PerFrame K=64 DG: p50 10.92 ms, p99 2268.12 ms, max 2366.16 ms
+PerStep K=64 DG-R1: p50 37.99 ms, p99 1561.59 ms, max 1567.07 ms
+PerFrame K=64 DG-R1: p50 10.66 ms, p99 2092.07 ms, max 2110.97 ms
