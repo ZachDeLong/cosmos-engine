@@ -44,7 +44,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-038](#exp-038) · **mixed** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **in-progress** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
-- [EXP-041](#exp-041) · **in-progress** · GPU X-D+X-E with the production-grid input corrector (G-B)
+- [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 
 ### [Architecture decisions](#architecture-decisions), 29 records
 
@@ -1065,17 +1065,17 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-041
 
-**GPU X-D+X-E with the production-grid input corrector (G-B)** · 2026-12-18 · in-progress · [record](../research/experiments/EXP-041.json)
+**GPU X-D+X-E with the production-grid input corrector (G-B)** · 2026-12-18 · mixed · [record](../research/experiments/EXP-041.json)
 
-**Result** Pre-registered GPU test of EXP-038's G-B input corrector (one-time f64 CPU transform before x_init; kernel, grid, ephemeris and outputs unchanged) with the X-D+X-E candidate kernel at 10⁶ tracers on five seeds through 8000.29 periods. The comparison is against Gauss–Radau on identical R tracers and the original A6/A8, with WP16, XDE16, WP16-GB and an experimental XDE12-GB. Predictions G1–G6 (unchanged from the proposal) and G7–G9 cover x_init survival, initialisation latency at 10⁶ and separate cost reporting.
+**Result** The G-B input corrector (one-time f64 CPU transform; kernel, grid and outputs unchanged) with X-D+X-E on 10⁶ GPU tracers, five seeds, against Gauss–Radau on identical tracers. It cuts p99 phase error 10–38× at 500 periods, but the f32 error grows to dominate by 4000–8000 periods, giving ratios of 0.61–0.86 at 8000.29. G1 (≤ 0.5) and G2 (median ≤ 0.2; measured 0.81–0.94) fail. Passed: G3 (A6 against CPU WH16 and FULL16, A8 GPU clauses, all seeds), G4 (CPU FULL16 subset Jacobi about 2e-12), G5 (per-step time ratio 1.0003), G7 (survives x_init: Δn_rep/Δn_corr 0.0046; zero-step 6e-7 r₀) and G8 (0.33 s transform, 0.36 s added at 10⁶). Experimental G6 passed (12 spp: 0.49–0.69 × XDE16 p99 at 0.75 device time; no alias-band excess on the GPU). By the pre-registered rule, G-B is recommended only for CPU references. Deviations: D1 (GPU lost; four seeds rerun after reboot), D2 (post-freeze evaluator), D3 (GPU state notes).
 
 **Why** EXP-038 met its decision rule: 156–385× lower phase error in CPU f64. The GPU gain is expected to be capped by the f32 floor.
 
 **Alternatives** Shifted-grid G-A (needs output synchronisation); CPU-only corrected references; a modified-kernel WH for the remaining O(Δt²) term.
 
-**Limits** One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run. Interrupted: the GPU was lost during seed 83001737 (deviation D1); seed 20261217 is complete, and the rest awaits a reboot.
+**Limits** One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run. Seed 20261217 ran before a GPU loss under possible contention; the other seeds ran after a reboot.
 
-**Revisit** Architectural review before any integration; repeat per backend (ADR-022) and after kernel or driver changes.
+**Revisit** Revisit if the f32 per-step error is reduced further (G-B would then pay at long horizons), or for short-horizon or 12-spp modes under a new ID; architectural review before any integration.
 
 **Design** preregistered. See docs/validation/gpu-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/gpu-corrector at the protocol commit.
 
