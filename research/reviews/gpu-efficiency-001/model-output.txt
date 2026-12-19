@@ -1,0 +1,85 @@
+== Fixture
+dt = 0.1601783885  steps per moon period = 39.226
+steps to 8000.29 periods = 313819
+
+== Hardware ceilings (per second)
+boost 2.572 GHz: FP32 lane-ops 1.185e13 (23.7 TFLOPS FMA), MUFU 1.481e12, FP64 1.852e11, F2I 1.852e11, ROP fill 123.5 Gpx
+max 3.09 GHz: FP32 lane-ops 1.424e13 (28.5 TFLOPS FMA), MUFU 1.780e12, FP64 2.225e11, F2I 2.225e11, ROP fill 148.3 Gpx
+DRAM 448 GB/s, L2 32 MB, VRAM 16 GB
+
+== Measured device cost per tracer-step (MEASURED wall, lanes suite)
+moon s1 16: 46.7 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+ctrl s1 16: 38.4 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon s2 16: 44.3 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+ctrl s2 16: 38.4 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon s3 16: 44.2 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+ctrl s3 16: 38.4 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon s1 32: 43.3 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+ctrl s1 32: 38.1 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon s1 64: 42.8 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+ctrl s1 64: 37.8 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon a0.95: 44.4 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+moon a1.08: 44.3 ps per tracer-step (wall incl. 6 snapshot readbacks and CPU binning)
+phase1 device timestamp: 37.8 ps per tracer-step (MEASURED, phase1-gpu-wh)
+moon-dependent share (kick force + encounter test), seeds 2-3: 13.2% of a moon step
+
+== Issue budget per tracer-step at the measured rate (ESTIMATE of utilisation)
+2.572 GHz: 455 thread-instruction slots, 57 MUFU slots per tracer-step; source estimate ~300 instr / ~24 MUFU -> issue 66%, MUFU 42%
+3.09 GHz: 547 thread-instruction slots, 68 MUFU slots per tracer-step; source estimate ~300 instr / ~24 MUFU -> issue 55%, MUFU 35%
+
+== Per-dispatch memory traffic (bytes per tracer) and DRAM-bound time
+current wh_polar (R 76 + W 84)                    160 B -> 0.357 ms per dispatch at 1M; crossover 9.3 steps/dispatch
+L1 diag kept in registers, written on change       88 B -> 0.196 ms per dispatch at 1M; crossover 5.1 steps/dispatch
+L2 + no out_vel (vr packed in pos.zw)              72 B -> 0.161 ms per dispatch at 1M; crossover 4.2 steps/dispatch
+L3 + 8 B planar drawable                           64 B -> 0.143 ms per dispatch at 1M; crossover 3.7 steps/dispatch
+L4 histogram epilogue, no drawable                 56 B -> 0.125 ms per dispatch at 1M; crossover 3.3 steps/dispatch
+MEASURED single-step dispatch at 1M: 0.396-0.400 ms (phase2a interactive)
+stress: 5.68 steps/frame -> model 0.575 ms/frame physics = 0.1012 ms/step; MEASURED 0.134-0.136 ms/step
+stress with L4: 0.343 ms/frame physics
+
+== Scaling (compute regime, current kernel, 38.4 ps per tracer-step)
+N=1e6: 1.51 ms device per moon period, 664 periods/s max, 8000-period run 12 s, 1D dispatch needs 7813 workgroups of 128 (ok), single-step dispatch 0.36 ms (160 B) / 0.12 ms (56 B)
+N=1e7: 15.06 ms device per moon period, 66 periods/s max, 8000-period run 121 s, 1D dispatch needs 78125 workgroups of 128 (EXCEEDS 65535), single-step dispatch 3.57 ms (160 B) / 1.25 ms (56 B)
+N=1e8: 150.63 ms device per moon period, 7 periods/s max, 8000-period run 1205 s, 1D dispatch needs 781250 workgroups of 128 (EXCEEDS 65535), single-step dispatch 35.71 ms (160 B) / 12.50 ms (56 B)
+largest N with 1D dispatch: 128 x 65535 = 8388480; with 256-wide cubes 16776960
+
+== Resident memory per tracer and totals
+current (state16 params16 clock8 diag32 emin4 pos16 vel16)   108 B:  N=1e6 0.11 GB  N=1e7 1.08 GB  N=1e8 10.80 GB  | largest buffer at 1e8: 3.20 GB > 2 GiB binding limit
+lean (state16 params16 clock8 pos8)                           48 B:  N=1e6 0.05 GB  N=1e7 0.48 GB  N=1e8 4.80 GB  | largest buffer at 1e8: 1.60 GB ok
+minimal (state16 params16 clock8, histogram display)          40 B:  N=1e6 0.04 GB  N=1e7 0.40 GB  N=1e8 4.00 GB  | largest buffer at 1e8: 1.60 GB ok
+summary() transient record buffer: 32 B per tracer -> 3.2 GB at 1e8 (> 2 GiB binding limit)
+full readback (pos+vel 32 B) at 1e8: 3.2 GB; at PCIe 4.0 x8 (~13 GB/s practical) ~0.25 s per snapshot
+
+== Sprite render scaling (MEASURED 0.83 ms at 1M, phase2a; linear extrapolation)
+N=1e6: ~0.8 ms per frame
+N=1e7: ~8.3 ms per frame
+N=1e8: ~83.0 ms per frame
+pixels at 1080p: 2.07e6; tracers per pixel at 1e8 if the ring fills half the screen: 96
+
+== Frame pacing (MEASURED 961-996 fps interactive, GPU render 0.83 ms)
+  60 Hz: render busy 5.0% of GPU time
+ 144 Hz: render busy 12.0% of GPU time
+ 960 Hz: render busy 79.7% of GPU time
+
+== Monte Carlo noise in the radial profile (uniform in area, 300 bins)
+N=1e6 r=0.6305: 3002 per bin, Poisson sigma 1.83%
+N=1e6 r=0.7635: 3636 per bin, Poisson sigma 1.66%
+N=1e7 r=0.7635: 36357 per bin, Poisson sigma 0.52%
+N=1e8 r=0.7635: 363571 per bin, Poisson sigma 0.17%
+
+== Individual timesteps dt(r) = P(r)/16, area-uniform ring
+work relative to one global dt: 0.7005 (upper bound on saving 29.9%)
+period ratio outer/inner: 1.921 (power-of-two block steps give no saving)
+
+== Step-count levers at fixed accuracy (ESTIMATE)
+MEASURED moon-effect error vs RK4: 2.77% at 8, 0.671% at 16, 0.171% at 32 (EXP-007/010) -> ~dt^2
+spp   16: 1.00x fewer steps than 16; plain WH extrapolated moon error 0.67%
+spp   12: 1.33x fewer steps than 16; plain WH extrapolated moon error 1.19%
+spp    8: 2.00x fewer steps than 16; plain WH extrapolated moon error 2.68%
+spp    6: 2.67x fewer steps than 16; plain WH extrapolated moon error 4.77%
+spp    4: 4.00x fewer steps than 16; plain WH extrapolated moon error 10.74%
+
+== All-pairs force kernel (MEASURED 3.79e11 pairs/s, EXP-006)
+at 20 flop/pair: 7.6 TFLOPS = 32% of 23.7 TFLOPS; rsqrt 26% of MUFU
+direct N=1e5: 0.026 s per force evaluation
+direct N=1e6: 2.639 s per force evaluation

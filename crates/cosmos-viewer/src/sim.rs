@@ -34,10 +34,12 @@ pub const STEP_BUDGET: u64 = 1024;
 /// 0.035 ns per tracer-step): 400 steps a frame at 1M tracers. A recorded
 /// batch is never split, so one longer batch can still take longer.
 pub const SEEK_TRACER_STEPS_PER_FRAME: u64 = 400_000_000;
-/// A dispatch's fixed cost in step-equivalents: one step of 1M tracers took
-/// 0.40 ms of device time against 0.035 ms of stepping (m2-cost), so each
-/// batch is charged 11 extra steps of the seek budget.
-pub const SEEK_BATCH_COST_STEPS: u64 = 11;
+/// A dispatch's fixed cost in step-equivalents. Each batch rewrites the
+/// whole tracer state, so its cost scales with the tracer count like a step:
+/// replaying one-step recorded batches at 1M tracers took about 1.1 ms of
+/// wall time per batch against 0.035 ms per step (milestone 3 exploratory
+/// smoke, 18 December 2026; the earlier 11 came from device time only).
+pub const SEEK_BATCH_COST_STEPS: u64 = 31;
 
 /// A seek in progress (package B): whole recorded batches toward `target`,
 /// spread over frames. Edits are refused until it lands.
@@ -91,6 +93,16 @@ pub struct Clock {
     pub compare: Option<Comparison>,
     /// A seek landed this frame (take a profile sample now).
     pub landed: bool,
+    /// Synchronous GPU→CPU waits and readbacks since this clock was built.
+    pub sync: SyncStats,
+}
+
+/// Blocking readbacks: count, wall time and bytes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SyncStats {
+    pub calls: u64,
+    pub ms: f64,
+    pub readback_bytes: u64,
 }
 
 /// Where this build ran: revision, adapter and driver. Informational.
@@ -188,6 +200,7 @@ impl Clock {
             seek_report: None,
             compare: None,
             landed: false,
+            sync: SyncStats::default(),
             run,
         }
     }
@@ -403,8 +416,20 @@ impl Clock {
         if let Some(c) = self.compare.as_mut()
             && self.seek.is_none()
         {
-            c.maybe_sample(ctx, self.run.backend(), tick, force);
+            let t = std::time::Instant::now();
+            let n = c.maybe_sample(ctx, self.run.backend(), tick, force);
+            if n > 0 {
+                self.sync.calls += n;
+                self.sync.ms += t.elapsed().as_secs_f64() * 1e3;
+                self.sync.readback_bytes += n * cosmos_reference::profile::COUNTERS as u64 * 4;
+            }
         }
+    }
+
+    /// Bytes uploaded to every ring (primary and twins) since they were
+    /// built: initial state and ephemeris windows.
+    pub fn upload_bytes(&self) -> u64 {
+        self.sim().upload_bytes + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
     }
 
     /// The labelled report of this run (package F): `numbers` as the HUD

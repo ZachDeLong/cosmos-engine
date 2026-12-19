@@ -153,16 +153,23 @@ impl Comparison {
 
     /// Measure all runs if due: always when `force`, otherwise when the tick
     /// changed and the last sample is older than [`SAMPLE_INTERVAL`].
-    pub fn maybe_sample(&mut self, ctx: &GpuContext, primary: &GpuRing, tick: u64, force: bool) {
+    /// Returns the number of histograms read back (0 if none was due).
+    pub fn maybe_sample(
+        &mut self,
+        ctx: &GpuContext,
+        primary: &GpuRing,
+        tick: u64,
+        force: bool,
+    ) -> u64 {
         if self.error.is_some() {
-            return;
+            return 0;
         }
         let fresh = self.samples.as_ref().is_some_and(|s| s.tick == tick);
         let recent = self
             .last_sample
             .is_some_and(|t| t.elapsed() < SAMPLE_INTERVAL);
         if fresh || (!force && recent) {
-            return;
+            return 0;
         }
         let c = &ctx.client;
         let take = |s: &GpuRing| self.profiler.histogram(c, &s.sim);
@@ -177,10 +184,20 @@ impl Comparison {
                 },
             })
         })();
+        let n = 2 + self.unedited.is_some() as u64;
         match result {
             Ok(s) => self.samples = Some(s),
             Err(e) => self.error = Some(format!("profile failed: {e}")),
         }
         self.last_sample = Some(Instant::now());
+        n
+    }
+
+    /// Bytes uploaded to the twins' rings since they were built.
+    pub fn upload_bytes(&self) -> u64 {
+        std::iter::once(&self.control)
+            .chain(self.unedited.as_ref())
+            .map(|s| s.backend().sim.upload_bytes)
+            .sum()
     }
 }

@@ -1,0 +1,23 @@
+{
+  "id": "EXP-045",
+  "title": "Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti",
+  "date": "2026-12-19",
+  "status": "planned",
+  "summary": "Pre-registered. Five 30 s trials after a 10 s warm-up per workload and scale (10k, 100k, 1M), each in a fresh 1920×1080 viewer process with AutoVsync, HUD, diagnostics and recording: live, playback, comparison with one and both twins, edited, timeline seeking and stress at 100 and 300 periods/s. Normal floors p95 ≤ 16.7 ms and ≥ 0.1 periods/s in every trial; separate pre-justified criteria for seeking (K1–K6) and stress (T1–T4). The largest scale passing EXP-044 and the normal floors is the limited release; adding seek and stress gives the full release.",
+  "rationale": "Milestone 3 releases only the largest configuration that passes both accuracy and delivered performance with every advertised workload measured separately.",
+  "alternatives": "Reuse EXP-011's three 20 s AutoNoVsync runs; device-only timing; a single combined workload.",
+  "limits": "One machine, one 360 Hz display; vsync paces frames. Board power includes everything on the GPU. Other hardware must be qualified separately.",
+  "revisit": "On any change to the viewer, kernel, renderer, driver or target hardware.",
+  "depends_on": [
+    "EXP-011",
+    "EXP-044",
+    "ADR-031"
+  ],
+  "evidence": [
+    "docs/validation/release-qualification-protocol.md",
+    "research/archive/EXP-045/"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\qualify.ps1 on the release candidate with a clean tree."
+}

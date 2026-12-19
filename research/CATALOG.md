@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 42 records
+### [Experiments](#experiments), 44 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -46,6 +46,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 - [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
+- [EXP-044](#exp-044) · **planned** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
+- [EXP-045](#exp-045) · **planned** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 
 ### [Architecture decisions](#architecture-decisions), 31 records
 
@@ -272,7 +274,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-004](#exp-004) · [ASM-004](#asm-004)
 
-**Used by** [ADR-007](#adr-007) · [EXP-008](#exp-008) · [EXP-029](#exp-029)
+**Used by** [ADR-007](#adr-007) · [EXP-008](#exp-008) · [EXP-029](#exp-029) · [EXP-044](#exp-044)
 
 **Evidence** [phase1-integrators.md](../baselines/phase1-integrators.md) · [phase1-integrators.json](../baselines/phase1-integrators.json)
 
@@ -348,7 +350,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-009](#exp-009) · [ASM-005](#asm-005)
 
-**Used by** [ADR-009](#adr-009) · [EXP-011](#exp-011) · [EXP-028](#exp-028) · [EXP-029](#exp-029)
+**Used by** [ADR-009](#adr-009) · [EXP-011](#exp-011) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-044](#exp-044)
 
 **Evidence** [phase1-gpu-wh.md](../baselines/phase1-gpu-wh.md) · [phase1-gpu-wh.json](../baselines/phase1-gpu-wh.json)
 
@@ -374,7 +376,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-010](#exp-010) · [EXP-005](#exp-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-022](#adr-022) · [EXP-012](#exp-012)
+**Used by** [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-022](#adr-022) · [EXP-012](#exp-012) · [EXP-045](#exp-045)
 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png)
 
@@ -450,7 +452,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-044](#exp-044)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -1114,6 +1116,48 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Git** `8d684916a0` → `9a10d2afcd`
 
+### EXP-044
+
+**Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M** · 2026-12-19 · planned · [record](../research/experiments/EXP-044.json)
+
+**Result** Pre-registered. The shipped RingSim path (frozen wh_polar, release Δt = inner period / 16) on ring_fixture seed 20261217 at 10k, 100k and 1M tracers, ten outputs one moon period apart, two batch schedules, against RK4 at 128× the release resolution on a fixed 1,024-tracer sample with a no-moon control. Historical gates: p99 |Δr|/r₀ < 1e-3, moon-effect RMS < 1e-2, reference refinement < 1e-4, no non-finite values. A scale passes only if both schedules pass.
+
+**Why** Milestone 3 requires each advertised scale to pass the ten-period smooth case on the path users run before any performance claim. EXP-010 passed at 1M through the Phase 1 harness with a different step rounding, which cannot be inherited.
+
+**Alternatives** Inherit EXP-010; measure only 1M; compare against CPU f64 WH only.
+
+**Limits** Ten moon periods only. The A6/A8 long-horizon failures stand. Edited epochs carry no accuracy claim. One seed (the viewer's).
+
+**Revisit** On any kernel, timestep, fixture or batching change, or before claiming a longer duration.
+
+**Design** preregistered. cosmos-bench qualify accuracy --out DIR, run by scripts/qualify.ps1 on the release candidate.
+
+**Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010) · [EXP-014](#exp-014) · [ASM-005](#asm-005)
+
+**Used by** [EXP-045](#exp-045)
+
+**Evidence** [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md) · [](../research/archive/EXP-044/)
+
+### EXP-045
+
+**Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti** · 2026-12-19 · planned · [record](../research/experiments/EXP-045.json)
+
+**Result** Pre-registered. Five 30 s trials after a 10 s warm-up per workload and scale (10k, 100k, 1M), each in a fresh 1920×1080 viewer process with AutoVsync, HUD, diagnostics and recording: live, playback, comparison with one and both twins, edited, timeline seeking and stress at 100 and 300 periods/s. Normal floors p95 ≤ 16.7 ms and ≥ 0.1 periods/s in every trial; separate pre-justified criteria for seeking (K1–K6) and stress (T1–T4). The largest scale passing EXP-044 and the normal floors is the limited release; adding seek and stress gives the full release.
+
+**Why** Milestone 3 releases only the largest configuration that passes both accuracy and delivered performance with every advertised workload measured separately.
+
+**Alternatives** Reuse EXP-011's three 20 s AutoNoVsync runs; device-only timing; a single combined workload.
+
+**Limits** One machine, one 360 Hz display; vsync paces frames. Board power includes everything on the GPU. Other hardware must be qualified separately.
+
+**Revisit** On any change to the viewer, kernel, renderer, driver or target hardware.
+
+**Design** preregistered. powershell -NoProfile -ExecutionPolicy Bypass -File scripts\qualify.ps1 on the release candidate with a clean tree.
+
+**Depends on** [EXP-011](#exp-011) · [EXP-044](#exp-044) · [ADR-031](#adr-031)
+
+**Evidence** [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md) · [](../research/archive/EXP-045/)
+
 ## Architecture decisions
 
 ### ADR-001
@@ -1730,6 +1774,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
+**Used by** [EXP-045](#exp-045)
+
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
 **Git** `e6f0413673`
@@ -1830,7 +1876,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** Retest over long windows, translations and interventions.
 
-**Used by** [ADR-009](#adr-009) · [EXP-008](#exp-008) · [EXP-010](#exp-010)
+**Used by** [ADR-009](#adr-009) · [EXP-008](#exp-008) · [EXP-010](#exp-010) · [EXP-044](#exp-044)
 
 **Evidence** [phase1-gpu-wh.md](../baselines/phase1-gpu-wh.md) · [phase1-gpu-wh.json](../baselines/phase1-gpu-wh.json)
 

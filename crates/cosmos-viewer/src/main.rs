@@ -40,6 +40,7 @@ mod compare;
 mod encbench;
 mod guides;
 mod hud;
+mod qualify;
 mod render;
 mod sim;
 
@@ -62,6 +63,15 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
+
+static PROCESS_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Milliseconds since `main` started.
+pub fn process_ms() -> f64 {
+    PROCESS_START
+        .get()
+        .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3)
+}
 /// The encounter benchmark steps the simulation itself, outside the record.
 const UNRECORDED_ENCOUNTER_BENCH: &str = "the encounter benchmark steps the simulation directly";
 
@@ -105,6 +115,10 @@ pub struct Args {
     pub window: Option<(u32, u32)>,
     /// Open the inspection panel at startup.
     pub inspect: bool,
+    /// Release qualification trial (EXP-045).
+    pub qualify: Option<qualify::Plan>,
+    /// End a `--frames` replay as soon as it finishes.
+    pub until_finished: bool,
 }
 
 fn parse_args() -> Args {
@@ -132,7 +146,14 @@ fn parse_args() -> Args {
         script_cancels: Vec::new(),
         window: None,
         inspect: false,
+        qualify: None,
+        until_finished: false,
     };
+    let mut q_warm = 10.0;
+    let mut q_trial = 30.0;
+    let mut q_n = 1;
+    let mut q_out = PathBuf::from("target/qualify/trial.json");
+    let mut q_workload = None;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -193,6 +214,30 @@ fn parse_args() -> Args {
             "--paused" => a.paused = true,
             "--compare" => a.compare = Some(false),
             "--inspect" => a.inspect = true,
+            "--until-finished" => a.until_finished = true,
+            "--qualify" => {
+                let w = next(i);
+                q_workload = Some(qualify::Workload::parse(&w).expect(
+                    "--qualify live|playback|compare1|compare2|edited|seek|stress100|stress300",
+                ));
+                i += 1;
+            }
+            "--warmup-seconds" => {
+                q_warm = next(i).parse().expect("--warmup-seconds S");
+                i += 1;
+            }
+            "--trial-seconds" => {
+                q_trial = next(i).parse().expect("--trial-seconds S");
+                i += 1;
+            }
+            "--trial" => {
+                q_n = next(i).parse().expect("--trial N");
+                i += 1;
+            }
+            "--qualify-out" => {
+                q_out = PathBuf::from(next(i));
+                i += 1;
+            }
             "--compare-unedited" => a.compare = Some(true),
             "--script-cancel" => {
                 a.script_cancels
@@ -240,6 +285,20 @@ fn parse_args() -> Args {
         }
         i += 1;
     }
+    if let Some(workload) = q_workload {
+        assert!(
+            !workload.needs_record() || a.replay.is_some(),
+            "--qualify {workload:?} needs --replay FILE"
+        );
+        a.compare = workload.compare().or(a.compare);
+        a.qualify = Some(qualify::Plan {
+            workload,
+            warmup_s: q_warm,
+            trial_s: q_trial,
+            trial: q_n,
+            out: q_out,
+        });
+    }
     a
 }
 
@@ -270,6 +329,13 @@ struct Gfx {
     buttons: (bool, bool),
     bench: Option<bench::Recorder>,
     enc: Option<encbench::EncBench>,
+    qualify: Option<qualify::Driver>,
+    /// GPU physics frame timestamps (ms) sampled in the measured window.
+    qualify_physics: Vec<f64>,
+    qualify_render: Vec<f64>,
+    /// Fixture generation, preflight and GPU upload at startup, ms.
+    clock_build_ms: f64,
+    refresh_mhz: Option<u32>,
     /// Process exit status (scripted runs).
     exit_code: i32,
     finished: bool,
@@ -287,7 +353,8 @@ fn poll_once(f: &mut PhysicsTiming) -> Poll<Option<f64>> {
 
 impl App {
     fn init(&mut self, el: &ActiveEventLoop) {
-        let size = if self.args.bench || self.args.encounter_bench {
+        let fixed = self.args.bench || self.args.encounter_bench || self.args.qualify.is_some();
+        let size = if fixed {
             PhysicalSize::new(1920, 1080)
         } else {
             let (w, h) = self.args.window.unwrap_or((1600, 960));
@@ -298,7 +365,7 @@ impl App {
                 Window::default_attributes()
                     .with_title("Cosmos Engine · ring")
                     .with_inner_size(size)
-                    .with_resizable(!(self.args.bench || self.args.encounter_bench)),
+                    .with_resizable(!fixed),
             )
             .expect("window"),
         );
@@ -351,6 +418,7 @@ impl App {
             Some(ctx.device.limits().max_texture_dimension_2d as usize),
         );
         let egui_renderer = egui_wgpu::Renderer::new(&ctx.device, format, Default::default());
+        let built = Instant::now();
         let clock = match &self.args.replay {
             Some(path) => {
                 eprintln!("opening run file {}…", path.display());
@@ -376,6 +444,7 @@ impl App {
             }
         };
         let mut clock = clock;
+        let clock_build_ms = built.elapsed().as_secs_f64() * 1e3;
         if let Some(v) = self.args.speed {
             clock.speed = v;
         }
@@ -397,6 +466,9 @@ impl App {
             ..Default::default()
         };
         stats.surface = (config.width, config.height);
+        let refresh_mhz = window
+            .current_monitor()
+            .and_then(|m| m.refresh_rate_millihertz());
         self.gfx = Some(Gfx {
             window,
             surface,
@@ -434,6 +506,11 @@ impl App {
             buttons: (false, false),
             bench,
             enc,
+            qualify: self.args.qualify.clone().map(qualify::Driver::new),
+            qualify_physics: Vec::new(),
+            qualify_render: Vec::new(),
+            clock_build_ms,
+            refresh_mhz,
             exit_code: 0,
             finished: false,
         });
@@ -507,6 +584,30 @@ impl Gfx {
         if args.script_cancels.contains(&self.frames) {
             self.clock.cancel_seek();
         }
+        let sync0 = self.clock.sync.ms;
+        if let Some(q) = self.qualify.as_mut() {
+            let counters = qualify::Counters {
+                sync_calls: self.clock.sync.calls,
+                sync_ms: self.clock.sync.ms,
+                readback_bytes: self.clock.sync.readback_bytes,
+                upload_bytes: self.clock.upload_bytes(),
+                steps: 0,
+                moon_periods: 0.0,
+            };
+            let req = q.tick(real_dt, &mut self.clock, &mut self.camera, counters);
+            let done = q.done;
+            match req {
+                qualify::Request::None => {}
+                qualify::Request::Seek(k) => self.seek(k),
+                qualify::Request::Cancel => {
+                    self.clock.cancel_seek();
+                }
+            }
+            if done {
+                self.finish_qualify(el);
+                return;
+            }
+        }
 
         // Benchmark script drives speed and camera; otherwise the user does.
         if let Some(b) = self.bench.as_mut() {
@@ -533,6 +634,7 @@ impl Gfx {
         // Physics: whole steps only, fixed dt; timing sampled without blocking.
         // Every step and edit goes through the clock's run, which records it
         // (or replays a saved run in whole recorded batches).
+        let seeking_before = self.clock.seeking();
         let steps = if let Some(e) = self.enc.as_mut() {
             self.camera.goal.yaw += (0.15 * real_dt) as f32;
             let ring = self
@@ -577,6 +679,11 @@ impl Gfx {
                 if let Some(b) = self.bench.as_mut() {
                     b.physics_sample(per_step);
                 }
+                if let Some(q) = self.qualify.as_mut()
+                    && q.measuring()
+                {
+                    self.qualify_physics.push(ms);
+                }
             }
             self.pending_physics = None;
         }
@@ -586,7 +693,11 @@ impl Gfx {
             && (self.clock.paused || self.clock.landed_this_frame())
             && !self.clock.seeking();
         if stale || self.last_summary.elapsed().as_secs_f64() > 1.0 {
+            let t = Instant::now();
             self.clock.summary = self.clock.sim().summary(&self.ctx.client);
+            self.clock.sync.calls += 1;
+            self.clock.sync.ms += t.elapsed().as_secs_f64() * 1e3;
+            self.clock.sync.readback_bytes += 32;
             self.clock.summary_tick = self.clock.run.tick();
             self.last_summary = Instant::now();
             let (t0, p0) = self.speed_window;
@@ -596,6 +707,7 @@ impl Gfx {
         }
         self.update_orbit();
 
+        let acquire = Instant::now();
         let tex = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
@@ -605,6 +717,7 @@ impl Gfx {
                 return;
             }
         };
+        let acquire_ms = acquire.elapsed().as_secs_f64() * 1e3;
         let view = tex.texture.create_view(&Default::default());
         let size = (self.config.width, self.config.height);
 
@@ -731,6 +844,9 @@ impl Gfx {
         self.renderer.after_submit();
         if let Some(ms) = self.renderer.gpu_render_ms {
             self.stats.render_ms = Some(ms);
+            if self.qualify.as_ref().is_some_and(|q| q.measuring()) {
+                self.qualify_render.push(ms);
+            }
         }
         if let Some(b) = self.bench.as_mut() {
             b.frame(
@@ -769,7 +885,19 @@ impl Gfx {
             el.exit();
         }
 
-        if args.frames.is_some_and(|n| self.frames >= n) {
+        if let Some(q) = self.qualify.as_mut() {
+            q.frame(qualify::FrameRec {
+                ms: real_dt * 1e3,
+                steps,
+                sync_ms: self.clock.sync.ms - sync0,
+                acquire_ms,
+                seeking: seeking_before || self.clock.seeking(),
+                limited: self.clock.limited,
+            });
+        }
+        let finished_replay =
+            args.until_finished && self.clock.run.player().is_some_and(|p| p.is_finished());
+        if finished_replay || args.frames.is_some_and(|n| self.frames >= n) {
             self.finish(args);
             el.exit();
             return;
@@ -825,6 +953,164 @@ impl Gfx {
             let path = PathBuf::from(format!("{}.report.json", self.display.run_path.trim()));
             self.export_report(&path);
         }
+    }
+
+    /// End a qualification trial: save a live record, take the end-state
+    /// digests and diagnostics (after the measured window), write the trial
+    /// file and exit.
+    fn finish_qualify(&mut self, el: &ActiveEventLoop) {
+        #[derive(serde::Serialize)]
+        struct Digest {
+            run: &'static str,
+            digest: String,
+            tick: u64,
+        }
+        #[derive(serde::Serialize)]
+        struct Out<'a> {
+            schema: &'a str,
+            workload: qualify::Workload,
+            trial: u32,
+            tracers: usize,
+            seed: u64,
+            speed_requested: f64,
+            warmup_s: f64,
+            trial_s: f64,
+            measured_s: f64,
+            window_unix_ms: (u128, u128),
+            git_commit: String,
+            git_dirty: bool,
+            adapter: String,
+            present_mode: String,
+            surface: (u32, u32),
+            refresh_hz: Option<f64>,
+            dt: f64,
+            moon_period: f64,
+            hud_visible: bool,
+            compare: Option<bool>,
+            source: Option<String>,
+            init_clock_build_ms: f64,
+            init_first_frame_ms: Option<f64>,
+            frames: &'a [qualify::FrameRec],
+            physics_frame_ms: &'a [f64],
+            render_ms: &'a [f64],
+            seeks: &'a [qualify::SeekRec],
+            counters: qualify::Counters,
+            end_tick: u64,
+            end_digests: Vec<Digest>,
+            run_error: Option<String>,
+            halted: Option<String>,
+            compare_error: Option<String>,
+            newton_failures: u64,
+            non_finite_tracers: u64,
+            encounter_tracers: u64,
+            saved_record: Option<String>,
+            save_ms: Option<f64>,
+            save_bytes: Option<u64>,
+            replay_finished: Option<bool>,
+        }
+        let q = self.qualify.take().expect("qualify");
+        let git = |a: &[&str]| {
+            std::process::Command::new("git")
+                .args(a)
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default()
+        };
+        let client = self.ctx.client.clone();
+        let summary = self.clock.sim().summary(&client);
+        let mut digests = vec![Digest {
+            run: "primary",
+            digest: format!(
+                "{:#018x}",
+                state_digest(
+                    &self.clock.sim().read_state(&client),
+                    self.clock.sim().moon_gm()
+                )
+            ),
+            tick: self.clock.run.tick(),
+        }];
+        if let Some(c) = &self.clock.compare {
+            let runs = std::iter::once(("control", &c.control))
+                .chain(c.unedited.as_ref().map(|u| ("unedited", u)));
+            for (name, s) in runs {
+                let st = s.backend().sim.read_state(&client);
+                digests.push(Digest {
+                    run: name,
+                    digest: format!("{:#018x}", state_digest(&st, s.backend().sim.moon_gm())),
+                    tick: s.tick(),
+                });
+            }
+        }
+        let (mut saved, mut save_ms, mut save_bytes) = (None, None, None);
+        if q.is_live() {
+            let path = q.plan.out.with_extension("cosmosrp");
+            let t = Instant::now();
+            match self.clock.save(&path) {
+                Ok(_) => {
+                    save_ms = Some(t.elapsed().as_secs_f64() * 1e3);
+                    save_bytes = std::fs::metadata(&path).ok().map(|m| m.len());
+                    saved = Some(path.display().to_string());
+                }
+                Err(e) => self.clock.error = Some(format!("save failed: {e}")),
+            }
+        }
+        let out = Out {
+            schema: "cosmos-viewer/qualify-trial/v1",
+            workload: q.plan.workload,
+            trial: q.plan.trial,
+            tracers: self.clock.n,
+            seed: self.clock.seed,
+            speed_requested: q.plan.workload.speed(),
+            warmup_s: q.plan.warmup_s,
+            trial_s: q.plan.trial_s,
+            measured_s: q.measured_s(),
+            window_unix_ms: q.window_unix_ms(),
+            git_commit: git(&["rev-parse", "HEAD"]),
+            git_dirty: !git(&["status", "--porcelain", "--untracked-files=no"]).is_empty(),
+            adapter: self.ctx.adapter_summary(),
+            present_mode: self.stats.present_mode.clone(),
+            surface: self.stats.surface,
+            refresh_hz: self.refresh_mhz.map(|m| m as f64 / 1000.0),
+            dt: self.clock.dt(),
+            moon_period: cosmos_reference::comparison::moon_period(),
+            hud_visible: self.display.show_hud,
+            compare: self.clock.compare.as_ref().map(|c| c.unedited.is_some()),
+            source: self.clock.source.as_ref().map(|p| p.display().to_string()),
+            init_clock_build_ms: self.clock_build_ms,
+            init_first_frame_ms: q.first_frame_ms,
+            frames: &q.frames,
+            physics_frame_ms: &self.qualify_physics,
+            render_ms: &self.qualify_render,
+            seeks: &q.seeks,
+            counters: q.counters_delta(),
+            end_tick: self.clock.run.tick(),
+            end_digests: digests,
+            run_error: self.clock.error.clone(),
+            halted: self.clock.run.halted().map(str::to_string),
+            compare_error: self.clock.compare.as_ref().and_then(|c| c.error.clone()),
+            newton_failures: summary.newton_failures,
+            non_finite_tracers: summary.non_finite_tracers,
+            encounter_tracers: summary.encounter_tracers,
+            saved_record: saved,
+            save_ms,
+            save_bytes,
+            replay_finished: self.clock.run.player().map(|p| p.is_finished()),
+        };
+        if let Some(dir) = q.plan.out.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        match std::fs::write(&q.plan.out, serde_json::to_string(&out).expect("json")) {
+            Ok(()) => eprintln!("qualify: wrote {}", q.plan.out.display()),
+            Err(e) => {
+                eprintln!("qualify: cannot write {}: {e}", q.plan.out.display());
+                self.exit_code = 2;
+            }
+        }
+        if out.run_error.is_some() || out.halted.is_some() || out.compare_error.is_some() {
+            self.exit_code = 1;
+        }
+        el.exit();
     }
 
     /// Refresh the diagnostics and write the labelled report.
@@ -1136,6 +1422,7 @@ fn state_digest(state: &[[f32; 4]], moon_gm: f64) -> u64 {
 }
 
 fn main() {
+    PROCESS_START.get_or_init(Instant::now);
     let args = parse_args();
     let el = EventLoop::new().expect("event loop");
     el.set_control_flow(ControlFlow::Poll);
