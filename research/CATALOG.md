@@ -44,7 +44,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-038](#exp-038) · **mixed** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **planned** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
-- [EXP-041](#exp-041) · **planned** · GPU X-D+X-E with the production-grid input corrector (G-B)
+- [EXP-041](#exp-041) · **in-progress** · GPU X-D+X-E with the production-grid input corrector (G-B)
 
 ### [Architecture decisions](#architecture-decisions), 28 records
 
@@ -1060,7 +1060,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-041
 
-**GPU X-D+X-E with the production-grid input corrector (G-B)** · 2026-12-18 · planned · [record](../research/experiments/EXP-041.json)
+**GPU X-D+X-E with the production-grid input corrector (G-B)** · 2026-12-18 · in-progress · [record](../research/experiments/EXP-041.json)
 
 **Result** Pre-registered GPU test of EXP-038's G-B input corrector (one-time f64 CPU transform before x_init; kernel, grid, ephemeris and outputs unchanged) with the X-D+X-E candidate kernel at 10⁶ tracers on five seeds through 8000.29 periods. The comparison is against Gauss–Radau on identical R tracers and the original A6/A8, with WP16, XDE16, WP16-GB and an experimental XDE12-GB. Predictions G1–G6 (unchanged from the proposal) and G7–G9 cover x_init survival, initialisation latency at 10⁶ and separate cost reporting.
 
@@ -1068,7 +1068,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Shifted-grid G-A (needs output synchronisation); CPU-only corrected references; a modified-kernel WH for the remaining O(Δt²) term.
 
-**Limits** One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run.
+**Limits** One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run. Interrupted: the GPU was lost during seed 83001737 (deviation D1); seed 20261217 is complete, and the rest awaits a reboot.
 
 **Revisit** Architectural review before any integration; repeat per backend (ADR-022) and after kernel or driver changes.
 
@@ -1076,7 +1076,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
-**Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md)
+**Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md) · [EXP-041](../research/archive/EXP-041)
+
+**Git** `3bec05b1a1`
 
 ## Architecture decisions
 

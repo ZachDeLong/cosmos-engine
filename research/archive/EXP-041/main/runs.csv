@@ -1,0 +1,6 @@
+seed,series,init_s,run_s,summary
+20261217,WP16,0.175,59.190,"Summary { newton_failures: 0, failed_tracers: 0, non_finite_tracers: 0, encounter_steps: 0, encounter_tracers: 0, newton_max: 3, min_moon_distance: 0.1494533121585846 }"
+20261217,XDE16,0.220,69.800,"Summary { newton_failures: 0, failed_tracers: 0, non_finite_tracers: 0, encounter_steps: 0, encounter_tracers: 0, newton_max: 3, min_moon_distance: 0.14945068955421448 }"
+20261217,XDE16-GB,0.190,73.175,"Summary { newton_failures: 0, failed_tracers: 0, non_finite_tracers: 0, encounter_steps: 0, encounter_tracers: 0, newton_max: 3, min_moon_distance: 0.14945116639137268 }"
+20261217,WP16-GB,0.142,42.601,"Summary { newton_failures: 0, failed_tracers: 0, non_finite_tracers: 0, encounter_steps: 0, encounter_tracers: 0, newton_max: 3, min_moon_distance: 0.14945344626903534 }"
+20261217,XDE12-GB,0.235,14.835,"Summary { newton_failures: 0, failed_tracers: 0, non_finite_tracers: 0, encounter_steps: 0, encounter_tracers: 0, newton_max: 3, min_moon_distance: 0.14945143461227417 }"
