@@ -2,11 +2,11 @@
   "id": "ADR-018",
   "title": "Test early synthesis without replay",
   "date": "2026-12-18",
-  "status": "provisional",
+  "status": "superseded",
   "summary": "Compare wider insertion and readout with early activation and an optional conserved-speed correction only for compatible circular epochs.",
   "rationale": "The old schedule failed. The tuned policy reduced modeled work and p99 at matched checkpoints.",
   "alternatives": "Budgeted replay and direct integration remain controls.",
-  "limits": "Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain.",
+  "limits": "Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain. Superseded on 2026-12-18 by ADR-030, which closes adaptive reconstruction for the first production milestone; status was provisional until then and the other fields are unchanged. Hand-over without replay was tested further in independent review 001: it needs an exact invariant, an integrator that conserves it and an early trigger, and edit invalidation was confirmed on unseen schedules. The end-to-end GPU comparison asked for under revisit was never made and is now one of ADR-030's reopening conditions.",
   "revisit": "Require independent, end-to-end GPU comparisons and a fallback for unreliable labels.",
   "depends_on": [
     "ADR-017",

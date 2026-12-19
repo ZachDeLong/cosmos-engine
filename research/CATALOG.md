@@ -46,7 +46,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 
-### [Architecture decisions](#architecture-decisions), 29 records
+### [Architecture decisions](#architecture-decisions), 30 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -63,9 +63,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-013](#adr-013) · **provisional** · Limit quantitative claims by observable and duration
 - [ADR-014](#adr-014) · **deferred** · Detect close approaches before automating fallback
 - [ADR-015](#adr-015) · **deferred** · Defer independent clocks and block stepping
-- [ADR-016](#adr-016) · **provisional** · Evaluate adaptive reconstruction off the production path
+- [ADR-016](#adr-016) · **superseded** · Evaluate adaptive reconstruction off the production path
 - [ADR-017](#adr-017) · **superseded** · Bound historical replay as a reference policy
-- [ADR-018](#adr-018) · **provisional** · Test early synthesis without replay
+- [ADR-018](#adr-018) · **superseded** · Test early synthesis without replay
 - [ADR-019](#adr-019) · **deferred** · Separate collisions and collective gravity
 - [ADR-020](#adr-020) · **deferred** · Gate fragmentation, hydrodynamics and changing resolution
 - [ADR-021](#adr-021) · **deferred** · Preserve a path to persistent worlds and a game
@@ -77,6 +77,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-027](#adr-027) · **superseded** · Encounter handling: D and E prototypes not adopted; prototype option C next
 - [ADR-028](#adr-028) · **deferred** · Encounter handling after D, E and C prototypes: tradeoff for review
 - [ADR-029](#adr-029) · **deferred** · Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review
+- [ADR-030](#adr-030) · **accepted** · Close adaptive reconstruction for the first production milestone
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -87,7 +88,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ASM-005](#asm-005) · **limited** · A bounded residual frame retains the short lunar signal
 - [ASM-006](#asm-006) · **refuted** · Short passes imply trusted amplitudes through 8000 periods
 - [ASM-007](#asm-007) · **limited** · A Jacobi invariant is available
-- [ASM-008](#asm-008) · **open** · Smooth residual fields can save GPU time
+- [ASM-008](#asm-008) · **limited** · Smooth residual fields can save GPU time
 - [ASM-009](#asm-009) · **limited** · Probe errors predict unresolved detail
 - [ASM-010](#asm-010) · **open** · The interactive result generalizes to sustained play
 - [ASM-011](#asm-011) · **refuted** · GPU f32 arithmetic behaves as written
@@ -1387,7 +1388,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-016
 
-**Evaluate adaptive reconstruction off the production path** · 2026-12-17 · provisional · [record](../decisions/ADR-016.json)
+**Evaluate adaptive reconstruction off the production path** · 2026-12-17 · superseded · [record](../decisions/ADR-016.json)
 
 **Decision** Use a rotating residual field with independent audit labels, two-dimensional refinement and a direct fallback for experiments.
 
@@ -1395,13 +1396,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Direct WH is the production control. Frequency spacing and sparse warnings alone are insufficient.
 
-**Limits** Model savings omit GPU readout and density error.
+**Limits** Model savings omit GPU readout and density error. Superseded on 2026-12-18 by ADR-030, which closes adaptive reconstruction for the first production milestone after the off-path evaluation this record called for; status was provisional until then and the other fields are unchanged. No production rollout occurred. The matched device timing asked for under revisit was never made and is now one of ADR-030's reopening conditions.
 
 **Revisit** Require matched device timing, density, phase, velocity and worst-case error.
 
 **Depends on** [EXP-018](#exp-018) · [EXP-019](#exp-019) · [EXP-020](#exp-020) · [EXP-021](#exp-021) · [ASM-008](#asm-008)
 
-**Used by** [ADR-017](#adr-017)
+**Used by** [ADR-017](#adr-017) · [ADR-030](#adr-030)
 
 ### ADR-017
 
@@ -1423,7 +1424,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-018
 
-**Test early synthesis without replay** · 2026-12-18 · provisional · [record](../decisions/ADR-018.json)
+**Test early synthesis without replay** · 2026-12-18 · superseded · [record](../decisions/ADR-018.json)
 
 **Decision** Compare wider insertion and readout with early activation and an optional conserved-speed correction only for compatible circular epochs.
 
@@ -1431,11 +1432,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Budgeted replay and direct integration remain controls.
 
-**Limits** Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain.
+**Limits** Exclude projection from the direct integrator drift test. Fresh-seed outliers and edit invalidation remain. Superseded on 2026-12-18 by ADR-030, which closes adaptive reconstruction for the first production milestone; status was provisional until then and the other fields are unchanged. Hand-over without replay was tested further in independent review 001: it needs an exact invariant, an integrator that conserves it and an early trigger, and edit invalidation was confirmed on unseen schedules. The end-to-end GPU comparison asked for under revisit was never made and is now one of ADR-030's reopening conditions.
 
 **Revisit** Require independent, end-to-end GPU comparisons and a fallback for unreliable labels.
 
 **Depends on** [ADR-017](#adr-017) · [EXP-025](#exp-025) · [EXP-026](#exp-026) · [EXP-027](#exp-027) · [ASM-007](#asm-007)
+
+**Used by** [ADR-030](#adr-030)
 
 ### ADR-019
 
@@ -1651,6 +1654,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Git** `36116f73e3`
 
+### ADR-030
+
+**Close adaptive reconstruction for the first production milestone** · 2026-12-18 · accepted · [record](../decisions/ADR-030.json)
+
+**Decision** The first production milestone integrates every tracer directly. Adaptive reconstruction (ADR-016, ADR-018) is closed for that milestone and no reconstruction path is to be built into the engine. Periodic-orbit reconstruction with Floquet neighbourhoods is kept as a research candidate for three uses: high-speed time acceleration, sparse scientific outputs, and dissipative rings. MEASURED (CPU f64 prototypes, independent review 001, pre-registered, sealed unseen seeds): the first-order forced/free method keeps every reconstructed tracer within 2.5e-4 to 8000 periods for a static cold ring but still integrates 30% of tracers at moon mass 1e-5, 53% at 3e-5 and 99% at 3e-4. The periodic-orbit method integrates 12.3% at 1e-5 (30.4% for the first-order method on the same labels) with no reconstructed tracer over tolerance to 4,500 periods and one tracer in 200,000 in a different density bin, but it failed its own pre-registered decision rule on all three counts: at 3e-5 three reconstructed tracers exceed tolerance; a live mass edit puts 19 reconstructed tracers over tolerance within 130 periods and 46% of the ring on direct integration by 700; and a warm ring breaks down between eccentricity dispersions of 1e-4 and 3e-4. One reconstruction costs 1.75 microseconds on one CPU thread, 31 second-order integrator steps (first-order method: 1.28 microseconds, 23 steps). Tables are 98 MB per moon mass and take 1.39 s to rebuild on 16 threads. MODELLED, NOT MEASURED (the project's 0.037 ns per GPU tracer-step, the CPU cost ratios above, every reconstructed tracer rebuilt every frame at 60 fps, one million tracers, moon mass 1e-5): the periodic-orbit method costs 409 times direct integration at 0.1 periods per second, 8.4 times at 5, 0.60 at 100 and 0.29 at 417; the first-order method 239 times, 5.1 times, 0.57 and 0.39. No reconstruction code has run on a GPU.
+
+**Why** Reconstruction pays per tracer per frame and stepping pays per tracer per step, so at the rates the first milestone runs at there is nothing to save: direct stepping of a million tracers is modelled at 0.0025 ms per frame at the release minimum. Fewer integrated trajectories (5 to 8 times fewer at 1e-5) did not become less work. The band law is physical: the nonlinear resonance core scales as moon mass to the two-thirds power, and the better model lowered only its coefficient, from 0.0125 to 0.005. Mass edits are a first-challenge requirement and neither method survives one. Two studies with frozen protocols and sealed cases reached the same conclusion, and the second was authorised as the final bounded attempt with closure as the stated consequence of failure.
+
+**Alternatives** Keep ADR-016 and ADR-018 provisional and continue optimising reconstruction (rejected: no further optimisation cycle is authorised and the cost gap is a factor of ten). Adopt region-split or periodic-orbit reconstruction for static cold rings only (rejected: the first challenge includes live mass edits and the release time scale). Budgeted historical replay (ADR-017) remains a superseded reference policy. A second-order normal form or nodes over an eccentricity label could address warm and edited rings; neither was built.
+
+**Limits** CPU f64 only. Planar circular restricted three-body problem, one moon, ring 0.55 to 0.85 of the moon's orbit. Accuracy is against the same fourth-order Wisdom-Holman integrator at checkpoints, not between them. Band constants were tuned on two seeds at moon mass 1e-5 and did not transfer to 3e-5 or 1e-4 through the two-thirds rule. Every GPU figure is a model with one measured input; it omits node refits, probe checks, upsampling of the correction field and table regeneration. The studies are recorded as review evidence under research/reviews/independent-001 with their own frozen protocols and hashes; they were not assigned experiment IDs. The author of the methods wrote the tests. Dissipative rings and sparse outputs were not tested at all.
+
+**Revisit** Reopen only under a new experiment ID whose protocol is committed before any confirmatory run, and only when all three conditions are met on seeds not used for tuning. (1) Measured cost: a reconstruction timed on the target GPU, not modelled, with nodes, probes, correction-field refresh and table lookups included in a matched end-to-end device timing against direct Wisdom-Holman at equal accuracy. At one million tracers and 60 reconstructions per second it must cost at most 3.1 integrator-step equivalents per tracer (0.113 ns at 0.037 ns per step) to match direct integration at 5 periods per second, and at most 10.6 (0.39 ns) to reach one third of direct at 100 periods per second; the CPU prototype measured 31. Table regeneration must be under one second per moon mass or shown to be unnecessary. A use that reconstructs less often than every frame scales these limits by 60 divided by its reconstructions per second and must show how frames between reconstructions are produced. (2) Accuracy across unseen populations: no reconstructed tracer over 2.5e-4 and at most 2% handed over late, at moon masses 1e-5 and 3e-5, over the horizon the use claims (the periodic-orbit method held 4,500 periods at 1e-5), and for the eccentricity dispersion the use needs (the method holds per-tracer phase only below about 1e-4 and the 1%-of-signal gate up to 3e-3). (3) Edit survivability: an unseen live moon-mass edit schedule with no reconstructed tracer over tolerance and a directly integrated fraction that stays within its declared bound, or a use that excludes edits by construction. Candidate uses that may meet these without the interactive clause: time acceleration at or above about 100 periods per second, sparse scientific outputs where only sampled tracers or epochs are reconstructed, and dissipative rings, where damping drives particles onto the tabulated periodic orbits.
+
+**Depends on** [ADR-016](#adr-016) · [ADR-018](#adr-018) · [ASM-008](#asm-008)
+
+**Evidence** [PROTOCOL.md](../research/reviews/independent-001/region-split/PROTOCOL.md) · [FREEZE.txt](../research/reviews/independent-001/region-split/FREEZE.txt) · [DESIGN.md](../research/reviews/independent-001/region-split/DESIGN.md) · [RESULTS.md](../research/reviews/independent-001/region-split/RESULTS.md) · [PROTOCOL.md](../research/reviews/independent-001/periodic-orbit/PROTOCOL.md) · [FREEZE.txt](../research/reviews/independent-001/periodic-orbit/FREEZE.txt) · [POSTRUN.txt](../research/reviews/independent-001/periodic-orbit/POSTRUN.txt) · [DESIGN.md](../research/reviews/independent-001/periodic-orbit/DESIGN.md) · [RESULTS.md](../research/reviews/independent-001/periodic-orbit/RESULTS.md) · [bench-mu1e-5.txt](../research/reviews/independent-001/periodic-orbit/runs/bench-mu1e-5.txt) · [cost-single-thread.txt](../research/reviews/independent-001/periodic-orbit/runs/cost-single-thread.txt) · [econ-60hz.txt](../research/reviews/independent-001/periodic-orbit/runs/econ-60hz.txt) · [econ-10hz.txt](../research/reviews/independent-001/periodic-orbit/runs/econ-10hz.txt)
+
+**Git** `be2861735d` → `48540410af` → `3cb282f7b3` → `50db68e650` → `691199d206`
+
 ## Assumptions
 
 ### ASM-001
@@ -1795,7 +1818,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ASM-008
 
-**Smooth residual fields can save GPU time** · 2026-12-17 · open · [record](../research/assumptions/ASM-008.json)
+**Smooth residual fields can save GPU time** · 2026-12-17 · limited · [record](../research/assumptions/ASM-008.json)
 
 **Assumption** Some orbit-label regions may be reconstructed more cheaply than directly integrated at equal physical accuracy.
 
@@ -1803,13 +1826,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Direct integration may win once interpolation and display traffic are counted.
 
-**Limits** An orbit count cannot establish a hardware speedup.
+**Limits** An orbit count cannot establish a hardware speedup. Status changed from open to limited on 2026-12-18; the text before this sentence and the summary, rationale and alternatives are as first recorded. Two pre-registered CPU f64 studies in independent review 001 bound the claim. Measured: for a static cold ring under one light moon, reconstruction replaces 70% of trajectories (first-order forced/free model) or 88% (periodic orbits with Floquet neighbourhoods) at moon mass 1e-5 within 2.5e-4 per tracer, falling to nothing by 3e-4 for the first-order model and to about half at 1e-4 for the periodic-orbit model; it does not survive a live mass edit, a warm ring above an eccentricity dispersion of about 1e-4, or hand-back from direct integration; one reconstruction costs 23 to 31 integrator steps on a CPU. Modelled, not measured: with the project's GPU step cost and those CPU ratios, per-frame reconstruction costs more than direct stepping below roughly 35 to 50 simulated periods per second and 0.57 to 0.60 of it at 100. No GPU timing of reconstruction exists, so the alternative recorded above (direct integration may win once interpolation is counted) is supported at interactive rates and untested at high time acceleration.
 
-**Revisit** Time insertion, readout, fallback and drawing with density, velocity and tail checks.
+**Revisit** Time insertion, readout, fallback and drawing with density, velocity and tail checks. ADR-030 closes reconstruction for the first production milestone and lists the measured-cost, accuracy and edit conditions for reopening.
 
-**Used by** [ADR-016](#adr-016) · [EXP-018](#exp-018) · [EXP-021](#exp-021) · [EXP-026](#exp-026)
+**Used by** [ADR-016](#adr-016) · [ADR-030](#adr-030) · [EXP-018](#exp-018) · [EXP-021](#exp-021) · [EXP-026](#exp-026)
 
-**Evidence** [Cosmos-GPU-research.md](../research/archive/ring/Cosmos-GPU-research.md) · [ring](../research/archive/ring)
+**Evidence** [Cosmos-GPU-research.md](../research/archive/ring/Cosmos-GPU-research.md) · [ring](../research/archive/ring) · [RESULTS.md](../research/reviews/independent-001/region-split/RESULTS.md) · [RESULTS.md](../research/reviews/independent-001/periodic-orbit/RESULTS.md)
 
 ### ASM-009
 

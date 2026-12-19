@@ -2,11 +2,11 @@
   "id": "ADR-016",
   "title": "Evaluate adaptive reconstruction off the production path",
   "date": "2026-12-17",
-  "status": "provisional",
+  "status": "superseded",
   "summary": "Use a rotating residual field with independent audit labels, two-dimensional refinement and a direct fallback for experiments.",
   "rationale": "Raw interpolation, static grids and radial refinement failed on longer windows.",
   "alternatives": "Direct WH is the production control. Frequency spacing and sparse warnings alone are insufficient.",
-  "limits": "Model savings omit GPU readout and density error.",
+  "limits": "Model savings omit GPU readout and density error. Superseded on 2026-12-18 by ADR-030, which closes adaptive reconstruction for the first production milestone after the off-path evaluation this record called for; status was provisional until then and the other fields are unchanged. No production rollout occurred. The matched device timing asked for under revisit was never made and is now one of ADR-030's reopening conditions.",
   "revisit": "Require matched device timing, density, phase, velocity and worst-case error.",
   "depends_on": [
     "EXP-018",

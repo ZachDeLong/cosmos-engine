@@ -2,16 +2,18 @@
   "id": "ASM-008",
   "title": "Smooth residual fields can save GPU time",
   "date": "2026-12-17",
-  "status": "open",
+  "status": "limited",
   "summary": "Some orbit-label regions may be reconstructed more cheaply than directly integrated at equal physical accuracy.",
   "rationale": "CPU holdouts and modeled work justify a comparison.",
   "alternatives": "Direct integration may win once interpolation and display traffic are counted.",
-  "limits": "An orbit count cannot establish a hardware speedup.",
-  "revisit": "Time insertion, readout, fallback and drawing with density, velocity and tail checks.",
+  "limits": "An orbit count cannot establish a hardware speedup. Status changed from open to limited on 2026-12-18; the text before this sentence and the summary, rationale and alternatives are as first recorded. Two pre-registered CPU f64 studies in independent review 001 bound the claim. Measured: for a static cold ring under one light moon, reconstruction replaces 70% of trajectories (first-order forced/free model) or 88% (periodic orbits with Floquet neighbourhoods) at moon mass 1e-5 within 2.5e-4 per tracer, falling to nothing by 3e-4 for the first-order model and to about half at 1e-4 for the periodic-orbit model; it does not survive a live mass edit, a warm ring above an eccentricity dispersion of about 1e-4, or hand-back from direct integration; one reconstruction costs 23 to 31 integrator steps on a CPU. Modelled, not measured: with the project's GPU step cost and those CPU ratios, per-frame reconstruction costs more than direct stepping below roughly 35 to 50 simulated periods per second and 0.57 to 0.60 of it at 100. No GPU timing of reconstruction exists, so the alternative recorded above (direct integration may win once interpolation is counted) is supported at interactive rates and untested at high time acceleration.",
+  "revisit": "Time insertion, readout, fallback and drawing with density, velocity and tail checks. ADR-030 closes reconstruction for the first production milestone and lists the measured-cost, accuracy and edit conditions for reopening.",
   "depends_on": [],
   "evidence": [
     "research/archive/ring/Cosmos-GPU-research.md",
-    "research/archive/ring"
+    "research/archive/ring",
+    "research/reviews/independent-001/region-split/RESULTS.md",
+    "research/reviews/independent-001/periodic-orbit/RESULTS.md"
   ],
   "commits": []
 }

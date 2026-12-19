@@ -1,0 +1,38 @@
+{
+  "id": "ADR-030",
+  "title": "Close adaptive reconstruction for the first production milestone",
+  "date": "2026-12-18",
+  "status": "accepted",
+  "summary": "The first production milestone integrates every tracer directly. Adaptive reconstruction (ADR-016, ADR-018) is closed for that milestone and no reconstruction path is to be built into the engine. Periodic-orbit reconstruction with Floquet neighbourhoods is kept as a research candidate for three uses: high-speed time acceleration, sparse scientific outputs, and dissipative rings. MEASURED (CPU f64 prototypes, independent review 001, pre-registered, sealed unseen seeds): the first-order forced/free method keeps every reconstructed tracer within 2.5e-4 to 8000 periods for a static cold ring but still integrates 30% of tracers at moon mass 1e-5, 53% at 3e-5 and 99% at 3e-4. The periodic-orbit method integrates 12.3% at 1e-5 (30.4% for the first-order method on the same labels) with no reconstructed tracer over tolerance to 4,500 periods and one tracer in 200,000 in a different density bin, but it failed its own pre-registered decision rule on all three counts: at 3e-5 three reconstructed tracers exceed tolerance; a live mass edit puts 19 reconstructed tracers over tolerance within 130 periods and 46% of the ring on direct integration by 700; and a warm ring breaks down between eccentricity dispersions of 1e-4 and 3e-4. One reconstruction costs 1.75 microseconds on one CPU thread, 31 second-order integrator steps (first-order method: 1.28 microseconds, 23 steps). Tables are 98 MB per moon mass and take 1.39 s to rebuild on 16 threads. MODELLED, NOT MEASURED (the project's 0.037 ns per GPU tracer-step, the CPU cost ratios above, every reconstructed tracer rebuilt every frame at 60 fps, one million tracers, moon mass 1e-5): the periodic-orbit method costs 409 times direct integration at 0.1 periods per second, 8.4 times at 5, 0.60 at 100 and 0.29 at 417; the first-order method 239 times, 5.1 times, 0.57 and 0.39. No reconstruction code has run on a GPU.",
+  "rationale": "Reconstruction pays per tracer per frame and stepping pays per tracer per step, so at the rates the first milestone runs at there is nothing to save: direct stepping of a million tracers is modelled at 0.0025 ms per frame at the release minimum. Fewer integrated trajectories (5 to 8 times fewer at 1e-5) did not become less work. The band law is physical: the nonlinear resonance core scales as moon mass to the two-thirds power, and the better model lowered only its coefficient, from 0.0125 to 0.005. Mass edits are a first-challenge requirement and neither method survives one. Two studies with frozen protocols and sealed cases reached the same conclusion, and the second was authorised as the final bounded attempt with closure as the stated consequence of failure.",
+  "alternatives": "Keep ADR-016 and ADR-018 provisional and continue optimising reconstruction (rejected: no further optimisation cycle is authorised and the cost gap is a factor of ten). Adopt region-split or periodic-orbit reconstruction for static cold rings only (rejected: the first challenge includes live mass edits and the release time scale). Budgeted historical replay (ADR-017) remains a superseded reference policy. A second-order normal form or nodes over an eccentricity label could address warm and edited rings; neither was built.",
+  "limits": "CPU f64 only. Planar circular restricted three-body problem, one moon, ring 0.55 to 0.85 of the moon's orbit. Accuracy is against the same fourth-order Wisdom-Holman integrator at checkpoints, not between them. Band constants were tuned on two seeds at moon mass 1e-5 and did not transfer to 3e-5 or 1e-4 through the two-thirds rule. Every GPU figure is a model with one measured input; it omits node refits, probe checks, upsampling of the correction field and table regeneration. The studies are recorded as review evidence under research/reviews/independent-001 with their own frozen protocols and hashes; they were not assigned experiment IDs. The author of the methods wrote the tests. Dissipative rings and sparse outputs were not tested at all.",
+  "revisit": "Reopen only under a new experiment ID whose protocol is committed before any confirmatory run, and only when all three conditions are met on seeds not used for tuning. (1) Measured cost: a reconstruction timed on the target GPU, not modelled, with nodes, probes, correction-field refresh and table lookups included in a matched end-to-end device timing against direct Wisdom-Holman at equal accuracy. At one million tracers and 60 reconstructions per second it must cost at most 3.1 integrator-step equivalents per tracer (0.113 ns at 0.037 ns per step) to match direct integration at 5 periods per second, and at most 10.6 (0.39 ns) to reach one third of direct at 100 periods per second; the CPU prototype measured 31. Table regeneration must be under one second per moon mass or shown to be unnecessary. A use that reconstructs less often than every frame scales these limits by 60 divided by its reconstructions per second and must show how frames between reconstructions are produced. (2) Accuracy across unseen populations: no reconstructed tracer over 2.5e-4 and at most 2% handed over late, at moon masses 1e-5 and 3e-5, over the horizon the use claims (the periodic-orbit method held 4,500 periods at 1e-5), and for the eccentricity dispersion the use needs (the method holds per-tracer phase only below about 1e-4 and the 1%-of-signal gate up to 3e-3). (3) Edit survivability: an unseen live moon-mass edit schedule with no reconstructed tracer over tolerance and a directly integrated fraction that stays within its declared bound, or a use that excludes edits by construction. Candidate uses that may meet these without the interactive clause: time acceleration at or above about 100 periods per second, sparse scientific outputs where only sampled tracers or epochs are reconstructed, and dissipative rings, where damping drives particles onto the tabulated periodic orbits.",
+  "depends_on": [
+    "ADR-016",
+    "ADR-018",
+    "ASM-008"
+  ],
+  "evidence": [
+    "research/reviews/independent-001/region-split/PROTOCOL.md",
+    "research/reviews/independent-001/region-split/FREEZE.txt",
+    "research/reviews/independent-001/region-split/DESIGN.md",
+    "research/reviews/independent-001/region-split/RESULTS.md",
+    "research/reviews/independent-001/periodic-orbit/PROTOCOL.md",
+    "research/reviews/independent-001/periodic-orbit/FREEZE.txt",
+    "research/reviews/independent-001/periodic-orbit/POSTRUN.txt",
+    "research/reviews/independent-001/periodic-orbit/DESIGN.md",
+    "research/reviews/independent-001/periodic-orbit/RESULTS.md",
+    "research/reviews/independent-001/periodic-orbit/runs/bench-mu1e-5.txt",
+    "research/reviews/independent-001/periodic-orbit/runs/cost-single-thread.txt",
+    "research/reviews/independent-001/periodic-orbit/runs/econ-60hz.txt",
+    "research/reviews/independent-001/periodic-orbit/runs/econ-10hz.txt"
+  ],
+  "commits": [
+    "be2861735d2a2df33be560a9f690f007dcf66fb7",
+    "48540410afef94fc065a95669fd08482bd6b0e16",
+    "3cb282f7b36b51991579f34283abef06d96c9b2a",
+    "50db68e65067ef9769836bd014c7dcdec21c18a0",
+    "691199d206a53818c3e75e5810b08a0be46dacf5"
+  ]
+}
