@@ -1,5 +1,5 @@
 # EXP-043 under controlled machine load (protocol: no other process above 5%
-# of total CPU over a 10 s sample, and no GPU compute clients), twice in a
+# of total CPU over a 10 s sample, and GPU utilization below a threshold), twice in a
 # row; then runs one command. Native stderr goes to a log and is never fatal.
 # Adapted from EXP-042's script; adds the compute-client check and runs
 # either cosmos-bench or cosmos-viewer.
@@ -10,9 +10,13 @@ param(
     [string]$Exe = 'bench',
     [string[]]$Arguments = @('encounter-proto', 'abs-time', '--out-dir', 'research/archive/EXP-043/time'),
     [double]$MaxHours = 3,
-    # GPU utilization threshold (%). CPU-only timing may pass 101 to ignore
-    # desktop graphics clients; compute clients always block.
-    [double]$GpuMax = 101
+    # GPU utilization threshold (%), the compute-load signal. Under WDDM,
+    # nvidia-smi lists every process holding a GPU context (explorer, the
+    # desktop apps) as a "compute app" with N/A memory, so that list cannot
+    # tell desktop clients from compute jobs: it is logged, not gated on
+    # (amended 2026-12-19 after the first abs-time wait never passed; no
+    # timing had been taken). Default 15: the idle desktop measured 0-9%.
+    [double]$GpuMax = 15
 )
 $ErrorActionPreference = 'Continue'
 $out = Join-Path $Repo "research/archive/EXP-043/$Dir"
@@ -44,11 +48,11 @@ function Get-LoadSample {
     }
 }
 
-"EXP-043 $Exe $($Arguments -join ' ') started $((Get-Date).ToString('s')); criterion: no other process > 5% of total CPU, no GPU compute clients, GPU < $GpuMax%, twice in a row" | Out-File -Encoding utf8 $log
+"EXP-043 $Exe $($Arguments -join ' ') started $((Get-Date).ToString('s')); criterion: no other process > 5% of total CPU, GPU < $GpuMax% (GPU-context process list logged only), twice in a row" | Out-File -Encoding utf8 $log
 $clean = 0
 while ((Get-Date) -lt $deadline) {
     $s = Get-LoadSample
-    $ok = ($s.MaxPct -le 5) -and ($s.Gpu -lt $GpuMax) -and (-not $s.Compute)
+    $ok = ($s.MaxPct -le 5) -and ($s.Gpu -lt $GpuMax)
     "$($s.Time)  max other CPU $($s.MaxPct)%  GPU $($s.Gpu)%  compute [$($s.Compute)]  [$($s.Top)]  $(if ($ok) {'clean'} else {'busy'})" | Out-File -Append -Encoding utf8 $log
     if ($ok) { $clean++ } else { $clean = 0 }
     if ($clean -ge 2) { break }

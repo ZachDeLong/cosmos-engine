@@ -45,3 +45,9 @@ These fill in details the protocol leaves to the producer. They are fixed here, 
     - **The confirmation set's candidate path was not run.** Stage 2 was not run. The smoke run of Stage 0 computed reference qualification for two confirmation fixtures per radius, and its output was discarded.
     - **What the development smoke showed.** Layer A A4t (hit time against the reference) fails for every candidate, D included, on the R39-R and HD-deep fixtures checked. Errors were about 2.6×10⁻⁴ in t_hit against bounds of 3–5×10⁻⁶. The same fixtures pass Layer B (against D_ref). This is the bulk-limited timing floor EXP-037 documented for S11 at 16 steps.
     - **Nothing was changed after these runs.** No parameter, threshold, population or criterion changed. The protocol's qualification rule (every row passes in Layers A and B) is applied as registered, and the result is reported as bulk-limited where Layer B passes.
+
+17. **Controlled-load gate amended before any timing (2026-12-19).** The first `abs-time` wait (02:24–04:25) never ran the bench. On Windows (WDDM), `nvidia-smi --query-compute-apps` lists every process that holds a GPU context, including explorer, the shell hosts, Claude, Discord and PowerToys, each with memory reported as N/A. So the "no GPU compute clients" clause could never pass.
+    - **The machine was idle throughout.** The busiest other process stayed below 1% of total CPU, and GPU utilization was 0–9%.
+    - **That log is kept as `time/load-check-attempt1.log`.**
+    - **What changed.** The gate now uses GPU utilization below 15% as the compute-load signal; the idle desktop measured 0–9%. The CPU rule is unchanged: no other process above 5% of total CPU, two consecutive 10 s samples. A compute job's host process also counts against the CPU rule. The GPU-context process list is still logged for audit.
+    - **No timing estimator, repetition count, threshold or workload changed.**
