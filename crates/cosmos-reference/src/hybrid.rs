@@ -172,7 +172,7 @@ pub mod fact {
     pub const UNB_START: u8 = 2;
     /// The trial is unbound about the planet: the drift refused the kicked
     /// state as unbound, or the trial endpoint is unbound (and INV does not
-    /// hold).
+    /// hold). [`REFUSED`] tells the two apart.
     pub const UNB_TRIAL: u8 = 4;
     /// The trigger's closest-approach estimate is inside r_f.
     pub const CLOSE: u8 = 8;
@@ -181,6 +181,11 @@ pub mod fact {
     pub const BAND: u8 = 16;
     /// The accepted fallback path reached the moon surface.
     pub const SURF: u8 = 32;
+    /// Diagnostic qualifier of UNB_TRIAL: the elliptic drift refused the
+    /// kicked state (`KeplerError::Unbound`), so the trial has no endpoint.
+    /// Without it, an UNB_TRIAL trial was computed and its endpoint is
+    /// unbound.
+    pub const REFUSED: u8 = 64;
 }
 
 /// What happened to a step that left WH.
@@ -217,6 +222,22 @@ pub struct StepFacts {
 }
 
 impl StepFacts {
+    /// Protocol-defined class (EXP-043 as registered): closeness is F-close
+    /// only (estimate inside r_f). A step sent to the fallback by a rule's
+    /// widened threshold alone (BAND, no other fact) has no protocol class
+    /// and returns `None`.
+    pub fn class_protocol(&self) -> Option<StepClass> {
+        let close = self.facts & fact::CLOSE != 0;
+        let odd = self.facts & (fact::INV | fact::UNB_START | fact::UNB_TRIAL) != 0;
+        match (close, odd) {
+            (true, false) => Some(StepClass::Genuine),
+            (true, true) => Some(StepClass::Mixed),
+            (false, true) => Some(StepClass::NonEncounter),
+            (false, false) => None,
+        }
+    }
+
+    /// Extended class (producer note 3): closeness is F-close or BAND.
     pub fn class(&self) -> StepClass {
         let close = self.facts & (fact::CLOSE | fact::BAND) != 0;
         let odd = self.facts & (fact::INV | fact::UNB_START | fact::UNB_TRIAL) != 0;
@@ -422,7 +443,7 @@ impl Hybrid {
     ) -> u8 {
         let mut f = 0;
         match trial {
-            Err(TrialFail::Unbound) => f |= fact::UNB_TRIAL,
+            Err(TrialFail::Unbound) => f |= fact::UNB_TRIAL | fact::REFUSED,
             Err(_) => f |= fact::INV,
             Ok((r, v)) if self.planet_energy(*r, *v) >= 0.0 => f |= fact::UNB_TRIAL,
             Ok(_) => {}
@@ -2741,6 +2762,19 @@ mod tests {
             c(fact::UNB_START | fact::UNB_TRIAL),
             StepClass::NonEncounter
         );
+        let p = |facts| {
+            StepFacts {
+                t: 0.0,
+                facts,
+                d_start: 1.0,
+                outcome: Outcome::Accepted,
+            }
+            .class_protocol()
+        };
+        assert_eq!(p(fact::CLOSE), Some(StepClass::Genuine));
+        assert_eq!(p(fact::BAND), None);
+        assert_eq!(p(fact::BAND | fact::INV), Some(StepClass::NonEncounter));
+        assert_eq!(p(fact::CLOSE | fact::UNB_TRIAL), Some(StepClass::Mixed));
     }
 
     #[test]
@@ -2781,7 +2815,7 @@ mod tests {
         );
         assert_eq!(
             hy.pre_facts(&free, &Err(TrialFail::Unbound), None, rf),
-            fact::UNB_START | fact::UNB_TRIAL
+            fact::UNB_START | fact::UNB_TRIAL | fact::REFUSED
         );
         assert_eq!(
             hy.pre_facts(&bound, &unb, Some(0.5 * rf), rf),

@@ -8,3 +8,33 @@ The protocol [encounter-absorbing-protocol.md](../../../docs/validation/encounte
 4. **Disjointness from EXP-042's confirmation population is checked on generator parameters.** The protocol forbids regenerating that population. The Stage 0 integrity check therefore compares seeds and the U-D parameter grid (copied as constants into `absorbing::exp042`). It does not compare generated states. US-R and HS-R initial states are compared directly.
 5. **Re-encoding.** `cosmos_gpu::wh::polar_encode` is a new function that copies `polar_init`'s per-tracer arithmetic. `polar_init` is unchanged. A test checks bitwise equality with `polar_init` on the 512-tracer seed-12 ring, and an f64 → polar → f64 round trip within 3×10⁻⁷ relative.
 6. **"Unresolved" outcome.** None of D, DG-R1 or DG-R2 has an unresolved outcome distinct from failure: a fallback either returns a result (accepted, or rejected under DG-R1) or fails. A5's "zero unresolved steps" is therefore met by its "zero fallback failures" clause. If a candidate gains an unresolved outcome, a new ID is needed.
+
+## Clarifications after Codex's review of these notes (2026-12-19, before any run)
+
+Codex accepted notes 1–6 with three clarifications. They are implemented as follows:
+
+7. **F-close and BAND are kept apart.** `StepFacts::class_protocol()` gives the protocol-defined class: closeness is F-close only, and a step sent to the fallback by BAND alone has no protocol class. `StepFacts::class()` gives the extended class of note 3. Every table reports both. Scored populations are the protocol's: A1–A7 are fixture-level and do not depend on step classes, so no scored population changes.
+8. **Drift refusal is told apart from an unbound endpoint.** A new fact bit, REFUSED, marks UNB_TRIAL steps where the drift refused the kicked state. UNB_TRIAL without REFUSED is a computed trial whose endpoint is unbound. Diagnostic outputs list the two separately.
+9. **EXP-040's rejected-work defect** is documented in `docs/validation/encounter-symmetric-d-rejected-work.md`, which is retrospective and gives no magnitude estimate.
+
+## Operational definitions fixed before any run
+
+These fill in details the protocol leaves to the producer. They are fixed here, before Stage 0, and are not tuned on any output.
+
+10. **A population fails Stage 0** (HS-R, or US-R, which drops the radius) when either of these holds:
+    - more than 10% of its reference subsample fails per-fixture qualification;
+    - the two-sided Fisher exact test on absorbed counts gives p < 0.01, for BS 10⁻¹² against BS 10⁻¹⁴ or for W1 10⁻¹³ against BS 10⁻¹⁴, over its sensitive fixtures (applied when there are at least 8).
+
+    **HR-R** is chaotic and is qualified only as a distribution: the same Fisher tests on all 32. If they fail, HR-R is excluded at that radius and the radius is not dropped.
+
+    **Per-fixture qualification** is EXP-036's comparison (R1″ and R2″ bounds: classification, event count and d_min within 10⁻⁴, t_hit within 10⁻⁴·R/v_hit, ψ within 10⁻⁴ rad, Δa and Δe within 10⁻³ relative plus 10⁻⁹ and 10⁻⁸ absolute; sensitive fixtures on the first event only), plus these checks:
+    - no reference failure;
+    - for survivors, R3″ (Jacobi drift ≤ 10⁻⁸, pair separation error ≤ 10⁻¹⁰);
+    - for HD, R5‴ and the analytic checks.
+
+    Sensitivity is EXP-036's shadow rule (10⁻¹⁰ perturbation, amplification over 10³).
+11. **Released Stage 0 output for the confirmation set.** Per fixture it gives qualified or not, failure categories without values (for example "Δa", "classification", "R5"), the sensitivity flag and the population counts. Values go only to `stage0/blinded/`.
+12. **A3 in Layer B** is per tracer: |ΔC/C (candidate) − ΔC/C (D_ref)|, with A3's bounds on its median and maximum. Layer A is the candidate's own drift, as in S3.
+13. **The reference state at a step's end**, for the step-level checks on mixed and non-encounter steps, comes from a BS 10⁻¹⁴ moon-relative integration carried from grid time to grid time. It is compared only for steps that end before the reference's own hit time.
+14. **P2 rows other than K1** (k ≠ 4,096, or 1 thread) use 5 untimed warm-ups and 30 timed repetitions, and report the median. K1 uses the frozen estimator.
+15. **P1 classes** come from the candidate run's own estimated closest approach for the fixture (< 0.2, 0.2–1, 1–5 r_H, no event), plus "HD deep" for the deep class. Rejected attempts form their own class as well.

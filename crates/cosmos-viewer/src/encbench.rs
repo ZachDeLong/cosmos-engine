@@ -360,3 +360,40 @@ impl EncBench {
         std::fs::write(path.with_extension("md"), md).expect("write");
     }
 }
+
+/// The encounter benchmark: EXP-040 Part E, or EXP-043 Stage 3 when a
+/// moon radius is given.
+pub enum Enc {
+    E40(EncBench),
+    E43(crate::encbench43::EncBench43),
+}
+
+impl Enc {
+    pub fn physics(&mut self, ctx: &GpuContext, sim: &mut RingSim) -> u64 {
+        match self {
+            Enc::E40(e) => e.physics(ctx, sim),
+            Enc::E43(e) => e.physics(ctx, sim),
+        }
+    }
+
+    pub fn record(&mut self, frame_s: f64, render_ms: Option<f64>) {
+        match self {
+            Enc::E40(e) => e.record(frame_s, render_ms),
+            Enc::E43(e) => e.record(frame_s, render_ms),
+        }
+    }
+
+    pub fn finished(&self) -> bool {
+        match self {
+            Enc::E40(e) => e.finished,
+            Enc::E43(e) => e.finished,
+        }
+    }
+
+    pub fn write(&self, path: &Path, adapter: &str, surface: (u32, u32), present: &str) {
+        match self {
+            Enc::E40(e) => e.write(path, adapter, surface, present),
+            Enc::E43(e) => e.write(path, adapter, surface, present),
+        }
+    }
+}

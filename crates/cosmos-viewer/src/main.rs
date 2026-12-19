@@ -38,6 +38,7 @@ mod bench;
 mod camera;
 mod compare;
 mod encbench;
+mod encbench43;
 mod guides;
 mod hud;
 mod qualify;
@@ -81,6 +82,10 @@ pub struct Args {
     pub bench: bool,
     /// EXP-040 Part E: frame budget with a CPU encounter fallback.
     pub encounter_bench: bool,
+    /// EXP-043 Stage 3: moon radius (r_H), trials and trial length (s).
+    pub enc_radius: Option<f64>,
+    pub enc_trials: usize,
+    pub enc_trial_s: f64,
     pub bench_out: PathBuf,
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
@@ -126,6 +131,9 @@ fn parse_args() -> Args {
         tracers: 1_000_000,
         bench: false,
         encounter_bench: false,
+        enc_radius: None,
+        enc_trials: 5,
+        enc_trial_s: 30.0,
         bench_out: PathBuf::from("baselines/phase2a-viewer.json"),
         screenshot: None,
         screenshot_after: 240,
@@ -170,6 +178,18 @@ fn parse_args() -> Args {
             }
             "--out" => {
                 a.bench_out = PathBuf::from(next(i));
+                i += 1;
+            }
+            "--radius" => {
+                a.enc_radius = Some(next(i).parse().expect("--radius R (Hill radii)"));
+                i += 1;
+            }
+            "--trials" => {
+                a.enc_trials = next(i).parse().expect("--trials N");
+                i += 1;
+            }
+            "--trial-secs" => {
+                a.enc_trial_s = next(i).parse().expect("--trial-secs S");
                 i += 1;
             }
             "--screenshot" => {
@@ -328,7 +348,7 @@ struct Gfx {
     mouse: (f64, f64),
     buttons: (bool, bool),
     bench: Option<bench::Recorder>,
-    enc: Option<encbench::EncBench>,
+    enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
@@ -460,7 +480,15 @@ impl App {
         let enc = self
             .args
             .encounter_bench
-            .then(|| encbench::EncBench::new(self.args.tracers - 4096));
+            .then(|| match self.args.enc_radius {
+                None => encbench::Enc::E40(encbench::EncBench::new(self.args.tracers - 4096)),
+                Some(r) => encbench::Enc::E43(encbench43::EncBench43::new(
+                    self.args.tracers - 4096,
+                    r,
+                    self.args.enc_trials,
+                    self.args.enc_trial_s,
+                )),
+            });
         let mut stats = hud::Stats {
             present_mode: format!("{present_mode:?}"),
             ..Default::default()
@@ -868,7 +896,7 @@ impl Gfx {
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
 
         if let Some(e) = self.enc.as_ref()
-            && e.finished
+            && e.finished()
         {
             e.write(
                 &args.bench_out,

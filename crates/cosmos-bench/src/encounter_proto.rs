@@ -730,6 +730,10 @@ pub fn run(args: &[String]) -> ExitCode {
     };
     match args.first().map(|s| s.as_str()) {
         Some("pilot") => pilot(out),
+        Some("abs-stage0") => crate::encounter_abs::stage0(out),
+        Some("abs-stage1") => crate::encounter_abs::stage1(out),
+        Some("abs-time") => crate::encounter_abs::time(out),
+        Some("abs-stage2") => crate::encounter_abs::stage2(out),
         Some("pilot-c") => pilot_c(out),
         Some("pilot-dg") => pilot_dg(out),
         Some("pilot-ds") => pilot_ds(out),

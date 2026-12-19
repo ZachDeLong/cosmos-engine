@@ -1056,7 +1056,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Sundman-time Gauss–Legendre; a smooth changeover with a symmetric inner integrator (C-GL); accepting D's rare breaks (ADR-028 option 1); repairing E (option 3).
 
-**Limits** CPU f64 prototypes. The accuracy run's first attempt crashed in Part D before writing output (unbound-orbit bulks non-finite), fixed in bd7cd7a and rerun. The physical-bridge certificate bound diverges far from the moon (73% refines). Seam statistics in the confirmatory table include failure-induced mismatches; the clean split is post hoc. The pre-registered timing script stopped after Part P (PowerShell turned a stderr status line into an error); the frame benchmark ran from a second script with the same load check.
+**Limits** CPU f64 prototypes. The accuracy run's first attempt crashed in Part D before writing output (unbound-orbit bulks non-finite), fixed in bd7cd7a and rerun. The physical-bridge certificate bound diverges far from the moon (73% refines). Seam statistics in the confirmatory table include failure-induced mismatches; the clean split is post hoc. The pre-registered timing script stopped after Part P (PowerShell turned a stderr status line into an error); the frame benchmark ran from a second script with the same load check. Retrospective clarification (2026-12-19, encounter-symmetric-d-rejected-work.md): DG-R1's cost harnesses (P1, P2 population, P4, Part E) selected work by flagged_steps, which omits fallbacks computed and then rejected; accuracy, gates, seams and every other scheme's costs are unaffected; no magnitude is estimated.
 
 **Revisit** After review of ADR-029: a new ID for DG-R1 with Sundman-time symmetric subdivision (removes the cap and the uniform-substep cost), with batched or parked fallbacks.
 
@@ -1066,7 +1066,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Used by** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
-**Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
+**Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-symmetric-d-rejected-work.md](../docs/validation/encounter-symmetric-d-rejected-work.md)
 
 **Git** `1f1ef9b327` → `30a38e4f0c` → `377e09d686` → `3a8dd244cc` → `bd7cd7a525` → `36116f73e3`
 
