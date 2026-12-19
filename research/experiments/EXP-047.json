@@ -1,0 +1,23 @@
+{
+  "id": "EXP-047",
+  "title": "Milestone 4A · Timeline seeking performance and million-tracer release qualification",
+  "date": "2026-12-19",
+  "status": "planned",
+  "summary": "Pre-registered (amended after Zach's review); nothing run. The question is whether the frozen ring build reaches full release at 10k, 100k and 1M by changing only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold stay unchanged. Stage 0: instrumentation and an independent CPU f64 verification (W1–W4) of the incumbent 2^32 wrap, which a code reading suggests is defective. Stage 0 also adds an aligned frame-time estimator G next to the historical H, which attributes each interval to the following frame. Stage 1: candidates A (dispatch cap), A′ (lean host dispatch, ordering-safe), B (GPU tick-0 restore), C (verified keyframes), D (no drawable writes) and F (fused replay, approved; every boundary's half kicks and diagnostics preserved) are each bitwise-verified alone (V1–V8, zero mismatches) and selected by fixed margins. Failing combinations shed candidates in the fixed order C, D, A, A′, B, F. Freeze: candidate, scorer and selection are committed and pinned first, then blind 10-minute confirmation records and their receipt; a mechanical check enforces this. Stage 2 re-runs every Milestone 3 workload and criterion on the archived records (K1 must pass under both H and G), adds seek-long, seek-cold, seek-compare2 and seek-evict, runs a same-day e10a02c control and requires an exact A0 accuracy reproduction. Objectives O1–O6. Predictions: A fixes 10k K1, B removes the 1M stall, and only F clears 1M K2, if it is bitwise identical.",
+  "rationale": "ADR-032 deferred items 1, 2, 4 and 5. Seek re-qualification is required before the release configuration can change.",
+  "alternatives": "Larger recorded batches (ADR-032 item 3; excluded because regrouping changes bits and records); re-running Milestone 3 seek trials (rejected: no rescue by re-running); accepting the 1M limit.",
+  "limits": "One machine and display (RTX 5060 Ti, driver 621.47, 360 Hz, 1080p); ten-period smooth case; edited epochs exploratory; A6/A8 failures stand. EXP-044 accuracy is not re-measured but transfers through the bitwise gates and an exact A0 reproduction. If the incumbent wrap is defective, it is reported separately and not fixed here; no workload reaches it. Timed stages coordinate with EXP-046's Windows evaluation. Independent of codex/research-infrastructure-v2.",
+  "revisit": "After Stage 0 findings (reported to Zach before candidate code) and after Stage 2, at ADR-033.",
+  "depends_on": [
+    "ADR-031",
+    "ADR-032",
+    "EXP-044",
+    "EXP-045"
+  ],
+  "evidence": [
+    "docs/validation/seek-performance-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "cosmos-bench seek-stage0 wrap (Stage 0); cosmos-bench seek-verify (Stage 1); scripts\\qualify-4a.ps1 -Step confirm -Pin <F1> (Stage 2)."
+}

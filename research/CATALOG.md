@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 45 records
+### [Experiments](#experiments), 46 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -49,6 +49,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-043](#exp-043) · **failed** · Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost
 - [EXP-044](#exp-044) · **passed** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
+- [EXP-047](#exp-047) · **planned** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 
 ### [Architecture decisions](#architecture-decisions), 32 records
 
@@ -1158,7 +1159,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010) · [EXP-014](#exp-014) · [ASM-005](#asm-005)
 
-**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045)
+**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045) · [EXP-047](#exp-047)
 
 **Evidence** [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md) · [release-qualification.md](../docs/validation/release-qualification.md) · [](../research/archive/EXP-044/)
 
@@ -1182,11 +1183,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-011](#exp-011) · [EXP-044](#exp-044) · [ADR-031](#adr-031)
 
-**Used by** [ADR-032](#adr-032)
+**Used by** [ADR-032](#adr-032) · [EXP-047](#exp-047)
 
 **Evidence** [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md) · [release-qualification.md](../docs/validation/release-qualification.md) · [](../research/archive/EXP-045/)
 
 **Git** `e10a02c9cf` → `e10a02c9cf`
+
+### EXP-047
+
+**Milestone 4A · Timeline seeking performance and million-tracer release qualification** · 2026-12-19 · planned · [record](../research/experiments/EXP-047.json)
+
+**Result** Pre-registered (amended after Zach's review); nothing run. The question is whether the frozen ring build reaches full release at 10k, 100k and 1M by changing only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold stay unchanged. Stage 0: instrumentation and an independent CPU f64 verification (W1–W4) of the incumbent 2^32 wrap, which a code reading suggests is defective. Stage 0 also adds an aligned frame-time estimator G next to the historical H, which attributes each interval to the following frame. Stage 1: candidates A (dispatch cap), A′ (lean host dispatch, ordering-safe), B (GPU tick-0 restore), C (verified keyframes), D (no drawable writes) and F (fused replay, approved; every boundary's half kicks and diagnostics preserved) are each bitwise-verified alone (V1–V8, zero mismatches) and selected by fixed margins. Failing combinations shed candidates in the fixed order C, D, A, A′, B, F. Freeze: candidate, scorer and selection are committed and pinned first, then blind 10-minute confirmation records and their receipt; a mechanical check enforces this. Stage 2 re-runs every Milestone 3 workload and criterion on the archived records (K1 must pass under both H and G), adds seek-long, seek-cold, seek-compare2 and seek-evict, runs a same-day e10a02c control and requires an exact A0 accuracy reproduction. Objectives O1–O6. Predictions: A fixes 10k K1, B removes the 1M stall, and only F clears 1M K2, if it is bitwise identical.
+
+**Why** ADR-032 deferred items 1, 2, 4 and 5. Seek re-qualification is required before the release configuration can change.
+
+**Alternatives** Larger recorded batches (ADR-032 item 3; excluded because regrouping changes bits and records); re-running Milestone 3 seek trials (rejected: no rescue by re-running); accepting the 1M limit.
+
+**Limits** One machine and display (RTX 5060 Ti, driver 621.47, 360 Hz, 1080p); ten-period smooth case; edited epochs exploratory; A6/A8 failures stand. EXP-044 accuracy is not re-measured but transfers through the bitwise gates and an exact A0 reproduction. If the incumbent wrap is defective, it is reported separately and not fixed here; no workload reaches it. Timed stages coordinate with EXP-046's Windows evaluation. Independent of codex/research-infrastructure-v2.
+
+**Revisit** After Stage 0 findings (reported to Zach before candidate code) and after Stage 2, at ADR-033.
+
+**Design** preregistered. cosmos-bench seek-stage0 wrap (Stage 0); cosmos-bench seek-verify (Stage 1); scripts\qualify-4a.ps1 -Step confirm -Pin <F1> (Stage 2).
+
+**Depends on** [ADR-031](#adr-031) · [ADR-032](#adr-032) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
+
+**Evidence** [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md)
 
 ## Architecture decisions
 
@@ -1804,7 +1825,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045)
+**Used by** [ADR-032](#adr-032) · [EXP-045](#exp-045) · [EXP-047](#exp-047)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
@@ -1825,6 +1846,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** Deferred engineering work, recorded at acceptance and not started: (1) a fixed per-batch overhead in the seek scheduler; (2) GPU-resident restoration of the starting state for backward seeks; (3) larger replay batches, subject to numerical validation because regrouping changes the last bits; (4) the upload-counter overflow in the qualification harness; (5) reliable per-process GPU memory instrumentation. Any of (1)–(3) changes seek behaviour and needs a new pre-registered protocol and a re-qualification of the seek workload before this decision changes. Also revisit on any kernel, viewer or driver change, or before any longer-duration or cross-hardware claim.
 
 **Depends on** [ADR-031](#adr-031) · [EXP-044](#exp-044) · [EXP-045](#exp-045) · [EXP-014](#exp-014) · [EXP-035](#exp-035)
+
+**Used by** [EXP-047](#exp-047)
 
 **Evidence** [release-qualification.md](../docs/validation/release-qualification.md) · [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md)
 
