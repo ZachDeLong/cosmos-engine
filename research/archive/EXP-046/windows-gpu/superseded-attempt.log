@@ -1,0 +1,42 @@
+lane-depth-gpu: gpu-static-q2.5e-6-s4600000011-n2000000-spp16 (2000000 tracers, to step 78463)
+  t = 0 periods, step 0 (0 s)
+  t = 500 periods, step 19613 (2 s)
+  t = 1000.37 periods, step 39240 (4 s)
+  t = 1250.29 periods, step 49044 (5 s)
+  t = 2000 periods, step 78452 (8 s)
+  t = 2000.29 periods, step 78463 (8 s)
+lane-depth-gpu: gpu-static-q1e-5-s4600000011-n2000000-spp16 (2000000 tracers, to step 156928)
+  t = 0 periods, step 0 (0 s)
+  t = 500 periods, step 19613 (2 s)
+  t = 1000.37 periods, step 39240 (4 s)
+  t = 1250.29 periods, step 49044 (5 s)
+  t = 2000 periods, step 78452 (8 s)
+  t = 2000.29 periods, step 78463 (8 s)
+  t = 4000.61 periods, step 156928 (16 s)
+lane-depth-gpu: gpu-static-q4e-5-s4600000011-n2000000-spp16 (2000000 tracers, to step 78463)
+  t = 0 periods, step 0 (0 s)
+  t = 500 periods, step 19613 (2 s)
+  t = 1000.37 periods, step 39240 (4 s)
+  t = 1250.29 periods, step 49044 (5 s)
+  t = 2000 periods, step 78452 (8 s)
+  t = 2000.29 periods, step 78463 (8 s)
+lane-depth-gpu: gpu-edit-q1e-5-to-q4e-5-at1000.37-s4600000011-n2000000-spp16 (2000000 tracers, to step 78463)
+  t = 0 periods, step 0 (0 s)
+  t = 500 periods, step 19613 (2 s)
+  t = 1000.37 periods, step 39240 (4 s)
+  t = 1250.29 periods, step 49044 (5 s)
+  t = 2000 periods, step 78452 (7 s)
+  t = 2000.29 periods, step 78463 (7 s)
+lane-depth-gpu: gpu-edit-q1e-5-to-q2.5e-6-at1000.37-s4600000011-n2000000-spp16 (2000000 tracers, to step 78463)
+  t = 0 periods, step 0 (0 s)
+  t = 500 periods, step 19613 (2 s)
+  t = 1000.37 periods, step 39240 (4 s)
+  t = 1250.29 periods, step 49044 (5 s)
+
+thread '<unnamed>' (29256) panicked at C:\Users\zachd\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-30.0.2\src\backend\wgpu_core.rs:1924:30:
+Error in Device::poll: Validation Error
+
+Caused by:
+  Parent device is lost
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

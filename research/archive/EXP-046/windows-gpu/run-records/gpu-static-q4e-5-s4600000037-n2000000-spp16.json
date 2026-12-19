@@ -1,0 +1,86 @@
+{
+  "spec": {
+    "seed": 4600000037,
+    "n": 2000000,
+    "q": 0.00004,
+    "edit": null,
+    "control": false,
+    "spp": 16,
+    "epochs": [
+      500.0,
+      1000.37,
+      1250.29,
+      2000.0,
+      2000.29
+    ]
+  },
+  "name": "gpu-static-q4e-5-s4600000037-n2000000-spp16",
+  "complete": true,
+  "producer": "cosmos-bench lane-depth-gpu (RingSim, frozen wh_polar, f32, advances of at most 1024 steps)",
+  "kernel": "wh_polar (default), 16 steps per inner orbit",
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "dt16": 0.1601783884567864,
+  "edit_step16": null,
+  "epochs": [
+    {
+      "periods": 0.0,
+      "step16": 0,
+      "t": 0.0,
+      "file": "t0.lds",
+      "non_finite": 0
+    },
+    {
+      "periods": 500.0,
+      "step16": 19613,
+      "t": 3141.5787328029514,
+      "file": "t500.lds",
+      "non_finite": 0
+    },
+    {
+      "periods": 1000.37,
+      "step16": 39240,
+      "t": 6285.399963044298,
+      "file": "t1000.37.lds",
+      "non_finite": 0
+    },
+    {
+      "periods": 1250.29,
+      "step16": 49044,
+      "t": 7855.788883474632,
+      "file": "t1250.29.lds",
+      "non_finite": 0
+    },
+    {
+      "periods": 2000.0,
+      "step16": 78452,
+      "t": 12566.314931211806,
+      "file": "t2000.lds",
+      "non_finite": 0
+    },
+    {
+      "periods": 2000.29,
+      "step16": 78463,
+      "t": 12568.076893484831,
+      "file": "t2000.29.lds",
+      "non_finite": 0
+    }
+  ],
+  "newton_failures": 0,
+  "non_finite_tracers": 0,
+  "encounter_tracers": 0,
+  "dispatches": 81,
+  "wall_s": 7.3674405,
+  "metadata": {
+    "git_commit": "5d5be2b61044316e25c2b0b7c34e263d01d202c6",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797674025
+  }
+}
