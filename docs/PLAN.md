@@ -6,6 +6,8 @@ Working name · 17 December 2026 · Design proposal for Zach and Opus
 
 **First decision.** At equal orbital accuracy, how much simulated time can we advance per wall second with a million visible tracers on Zach’s RTX 5060 Ti? A fast but inaccurate run fails. A beautiful frame with frozen physics also fails. The million is a stretch target. No benchmark has run yet.
 
+For the current Stage 2 priorities see the [architecture review](validation/architecture-review-001.md) and [90-day delivery plan](RING-90-DAYS.md). The numbered stages below preserve the original proposal.
+
 ## 1. First handoff to Opus
 
 Keep the first implementation small enough to review as a single experiment. Use the existing ~/cosmos-engine directory and preserve docs/PLAN.md. At planning time it contains documentation only. Once setup is approved, install Rust through WinGet (Rustlang.Rustup), verify the stable x86_64-pc-windows-msvc host and compile a smoke test. Initialize local Git if absent. No publishing is needed.

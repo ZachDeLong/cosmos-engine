@@ -47,7 +47,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 - [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
 
-### [Architecture decisions](#architecture-decisions), 30 records
+### [Architecture decisions](#architecture-decisions), 31 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -79,6 +79,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-028](#adr-028) · **deferred** · Encounter handling after D, E and C prototypes: tradeoff for review
 - [ADR-029](#adr-029) · **deferred** · Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review
 - [ADR-030](#adr-030) · **accepted** · Close adaptive reconstruction for the first production milestone
+- [ADR-031](#adr-031) · **provisional** · Prioritize reproducible ring playback before expanding the solver
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -771,7 +772,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-010](#exp-010)
 
-**Used by** [ADR-010](#adr-010)
+**Used by** [ADR-010](#adr-010) · [ADR-031](#adr-031)
 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [verification.md](../research/archive/import/verification.md)
 
@@ -795,7 +796,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010)
 
-**Used by** [ADR-014](#adr-014) · [EXP-033](#exp-033)
+**Used by** [ADR-014](#adr-014) · [ADR-031](#adr-031) · [EXP-033](#exp-033)
 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [verification.md](../research/archive/import/verification.md)
 
@@ -939,7 +940,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032)
 
-**Used by** [EXP-038](#exp-038) · [EXP-041](#exp-041)
+**Used by** [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
 
@@ -1011,7 +1012,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
-**Used by** [EXP-041](#exp-041)
+**Used by** [ADR-031](#adr-031) · [EXP-041](#exp-041)
 
 **Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md) · [EXP-038](../research/archive/EXP-038)
 
@@ -1059,7 +1060,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
 
-**Used by** [ADR-029](#adr-029) · [EXP-042](#exp-042)
+**Used by** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [EXP-042](#exp-042)
 
 **Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
 
@@ -1083,6 +1084,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
+**Used by** [ADR-031](#adr-031)
+
 **Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md) · [EXP-041](../research/archive/EXP-041)
 
 **Git** `3bec05b1a1`
@@ -1104,6 +1107,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Design** preregistered. cosmos-bench encounter-proto ds-stage1 --out-dir <dir> on an idle machine (research/archive/EXP-042/controlled-load.ps1 -Stage ds-stage1 -Dir stage1 -GpuMax 101), about 2.5 min on 16 threads; post hoc: encounter-proto ds-posthoc; pilots: pilot-ds, pilot-ds-deep.
 
 **Depends on** [EXP-037](#exp-037) · [EXP-040](#exp-040) · [ADR-029](#adr-029)
+
+**Used by** [ADR-031](#adr-031)
 
 **Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [encounter-sundman.md](../docs/validation/encounter-sundman.md) · [encounter-sundman-clarification.md](../docs/validation/encounter-sundman-clarification.md) · [](../research/archive/EXP-042/)
 
@@ -1127,7 +1132,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-001](#exp-001)
 
-**Used by** [ADR-021](#adr-021) · [ADR-023](#adr-023)
+**Used by** [ADR-021](#adr-021) · [ADR-023](#adr-023) · [ADR-031](#adr-031)
 
 **Git** `1754b4c291`
 
@@ -1187,7 +1192,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-003](#adr-003) · [ASM-002](#asm-002)
 
-**Used by** [ADR-007](#adr-007)
+**Used by** [ADR-007](#adr-007) · [ADR-031](#adr-031)
 
 **Git** `1754b4c291`
 
@@ -1207,7 +1212,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-002](#adr-002) · [EXP-005](#exp-005)
 
-**Used by** [ADR-011](#adr-011)
+**Used by** [ADR-011](#adr-011) · [ADR-031](#adr-031)
 
 **Git** `54c115da4c` → `2ff3bbf6e9`
 
@@ -1247,7 +1252,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [ADR-004](#adr-004)
 
-**Used by** [ADR-009](#adr-009) · [ADR-014](#adr-014) · [EXP-038](#exp-038)
+**Used by** [ADR-009](#adr-009) · [ADR-014](#adr-014) · [ADR-031](#adr-031) · [EXP-038](#exp-038)
 
 **Git** `c3ed28573c` → `f1ec472716`
 
@@ -1287,7 +1292,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1307,7 +1312,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [EXP-011](#exp-011) · [EXP-028](#exp-028)
 
-**Used by** [ADR-021](#adr-021)
+**Used by** [ADR-021](#adr-021) · [ADR-031](#adr-031)
 
 **Git** `5c3b895435` → `ae2074f7b0`
 
@@ -1327,6 +1332,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-005](#adr-005) · [EXP-011](#exp-011) · [ASM-010](#asm-010)
 
+**Used by** [ADR-031](#adr-031)
+
 **Git** `5c3b895435` → `ae2074f7b0`
 
 ### ADR-012
@@ -1345,7 +1352,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
 
-**Used by** [ADR-013](#adr-013) · [ADR-023](#adr-023)
+**Used by** [ADR-013](#adr-013) · [ADR-023](#adr-023) · [ADR-031](#adr-031)
 
 **Git** `e3170ca643` → `b2e65e1d5f` → `4c9852413a` → `01ca0798cd`
 
@@ -1365,7 +1372,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-012](#adr-012) · [EXP-017](#exp-017) · [ASM-006](#asm-006)
 
-**Used by** [ADR-024](#adr-024) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
+**Used by** [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Git** `bb56d27ddc` → `01ca0798cd`
 
@@ -1517,6 +1524,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-010](#adr-010)
 
+**Used by** [ADR-031](#adr-031)
+
 **Git** `1754b4c291`
 
 ### ADR-022
@@ -1534,6 +1543,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** Re-run shared draw, force, accuracy and sustained interaction tests per target.
 
 **Depends on** [EXP-005](#exp-005) · [EXP-011](#exp-011) · [ASM-003](#asm-003)
+
+**Used by** [ADR-031](#adr-031)
 
 **Git** `1754b4c291`
 
@@ -1568,6 +1579,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** A new pre-registered record that settles whether A8's CPU-reference clause should gate GPU candidates and what cost is acceptable, or a cheaper candidate that passes as written.
 
 **Depends on** [ADR-009](#adr-009) · [ADR-013](#adr-013) · [EXP-032](#exp-032) · [ASM-011](#asm-011)
+
+**Used by** [ADR-031](#adr-031)
 
 **Git** `9b3eb9d0a2`
 
@@ -1607,7 +1620,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-025](#adr-025) · [ASM-012](#asm-012) · [EXP-034](#exp-034)
 
-**Used by** [ADR-027](#adr-027) · [EXP-036](#exp-036) · [EXP-037](#exp-037)
+**Used by** [ADR-027](#adr-027) · [ADR-031](#adr-031) · [EXP-036](#exp-036) · [EXP-037](#exp-037)
 
 **Evidence** [encounter-architectures.md](../docs/encounter-architectures.md) · [encounter-reference-v3-protocol.md](../docs/validation/encounter-reference-v3-protocol.md)
 
@@ -1673,7 +1686,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
-**Used by** [EXP-042](#exp-042)
+**Used by** [ADR-031](#adr-031) · [EXP-042](#exp-042)
 
 **Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-sundman.md](../docs/validation/encounter-sundman.md)
 
@@ -1695,9 +1708,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-016](#adr-016) · [ADR-018](#adr-018) · [ASM-008](#asm-008)
 
+**Used by** [ADR-031](#adr-031)
+
 **Evidence** [PROTOCOL.md](../research/reviews/independent-001/region-split/PROTOCOL.md) · [FREEZE.txt](../research/reviews/independent-001/region-split/FREEZE.txt) · [DESIGN.md](../research/reviews/independent-001/region-split/DESIGN.md) · [RESULTS.md](../research/reviews/independent-001/region-split/RESULTS.md) · [PROTOCOL.md](../research/reviews/independent-001/periodic-orbit/PROTOCOL.md) · [FREEZE.txt](../research/reviews/independent-001/periodic-orbit/FREEZE.txt) · [POSTRUN.txt](../research/reviews/independent-001/periodic-orbit/POSTRUN.txt) · [DESIGN.md](../research/reviews/independent-001/periodic-orbit/DESIGN.md) · [RESULTS.md](../research/reviews/independent-001/periodic-orbit/RESULTS.md) · [bench-mu1e-5.txt](../research/reviews/independent-001/periodic-orbit/runs/bench-mu1e-5.txt) · [cost-single-thread.txt](../research/reviews/independent-001/periodic-orbit/runs/cost-single-thread.txt) · [econ-60hz.txt](../research/reviews/independent-001/periodic-orbit/runs/econ-60hz.txt) · [econ-10hz.txt](../research/reviews/independent-001/periodic-orbit/runs/econ-10hz.txt)
 
 **Git** `be2861735d` → `48540410af` → `3cb282f7b3` → `50db68e650` → `691199d206`
+
+### ADR-031
+
+**Prioritize reproducible ring playback before expanding the solver** · 2026-12-18 · provisional · [record](../decisions/ADR-031.json)
+
+**Decision** Build a saved, replayable ring experiment around direct wh_polar at 16 steps per inner orbit. Preserve exact tick and command order and the original advance grouping. Test regrouped runs separately. Keep ADR-024 and ADR-030 in force, ADR-029 deferred and moon dragging disabled. This is a delivery recommendation, with no implementation or release approval.
+
+**Why** The viewer already supports live mass changes. Dispatch boundaries can affect floating-point rounding, the current HUD can reinterpret earlier minima after edits, and the short viewer benchmark does not qualify the longer release workload. Restoring a run and checking independent physical observables gives future numerical methods a common test.
+
+**Alternatives** Seed and commands alone may alter the batch schedule. A full GPU snapshot couples the file to a particular representation. Promoting the corrected 12-step kernel or a hybrid encounter solver first would rely on unqualified regimes.
+
+**Limits** Static review through e6f0413 and existing evidence on the Windows target. No new accuracy, timing, Mac support or cross-device determinism claim. A6 and A8 remain historical failures. The run record is proposed, and edited scenarios need their own validation.
+
+**Revisit** Review after a fresh-process replay and sustained release measurements. Reopen earlier if replay exceeds predeclared error, the demo regularly leaves the solver domain or a required observable fails. Require new evidence before any solver promotion.
+
+**Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
+
+**Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
+
+**Git** `e6f0413673`
 
 ## Assumptions
 
@@ -1891,7 +1926,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** Measure tails, throughput and energy on each target configuration.
 
-**Used by** [ADR-011](#adr-011)
+**Used by** [ADR-011](#adr-011) · [ADR-031](#adr-031)
 
 **Evidence** [phase2a-viewer.md](../baselines/phase2a-viewer.md) · [phase2a-viewer.json](../baselines/phase2a-viewer.json) · [phase2a-viewer.png](../baselines/phase2a-viewer.png)
 

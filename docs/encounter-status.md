@@ -38,14 +38,8 @@ which is sealed evidence for ADR-026 and stays as written for review.
   - its inner integrator's asymmetry (2.2×10⁻⁹) still breaks RV1;
   - it fails S3 on C;
   - it is less accurate than D between 0.5 and 5 r_H at the bulk step.
-- **No prototype meets every gate.** The tradeoff is with review
-  ([ADR-028](../decisions/ADR-028.json)). Options:
-  1. adopt D and document its rare reversibility breaks;
-  2. give D a time-symmetric fallback;
-  3. repair E for a GPU-resident path.
-- **Bulk limit.** End-to-end S1, S2 and S11 at the 16-step bulk cannot be
-  met by any option that keeps the default kernel. That also needs a
-  protocol decision.
+- **[EXP-040](validation/encounter-symmetric-d.md)** tested the symmetric fallback. DG-R1 and DG-R2 passed the registered reversibility fixtures and failed S8 on 39 point-mass tracers. [Frame timing](validation/encounter-symmetric-d-performance.md) ruled out uniform subdivision for interactive use. The [Part D clarification](../research/archive/EXP-040/posthoc/part-d-clarification.md) identifies an initially unbound orbit.
+- **[EXP-042](validation/encounter-sundman.md)** recovered those 39 cases but stopped at Stage 1. One unbound fixture failed far from the moon. One step with 4,096 simultaneous encounters took 24.6 ms. See the [clarification](validation/encounter-sundman-clarification.md) for the different timing populations and failed round trip.
+- **[Architecture review 001](validation/architecture-review-001.md)** recommends retaining [ADR-029](../decisions/ADR-029.json) as deferred. No candidate meets all criteria. Separate invalid WH trials from geometric close encounters before considering new fallback routing. Keep S8 and RV1 unchanged and the certificate observational. The end-to-end 16-step bulk limitations remain unresolved.
 
-Moon dragging stays disabled until a solver passes the applicable gates
-end to end.
+Moon dragging stays disabled until a solver passes the applicable gates end to end.

@@ -13,6 +13,7 @@
   "baselines/phase2b-lanes-e1.json": "356587e885f2043f56884ae3ca4e48b5e9b00d673956f55f946d500b9ef0e537",
   "baselines/phase2b-lanes.json": "f316d97073322a3bd8185f614ee65aff399b74a074a02960c605857202982d2d",
   "docs/encounter-architectures.md": "5f649ed9fed326787e60ef7f556be094beff83a56c2367fa679a0739e4794200",
+  "docs/validation/architecture-review-001.md": "b1337b9e486970e6d3584457275b9455f6df3af6937690839a4c4669cc4034fb",
   "docs/validation/encounter-option-c-protocol.md": "4b26e9aab69fcbe96b645d6b229e16304c143f5b4d0d581292e844317cdee050",
   "docs/validation/encounter-option-c.md": "177bf6dd356bf7e94eb73c5cf742fb1e7314fcf440a710b06e2c538d4bd818ac",
   "docs/validation/encounter-options-protocol.md": "342b9d3b30bf08c550ec2d41db989af190f6a635000fa49d790fed84ca5fd38a",

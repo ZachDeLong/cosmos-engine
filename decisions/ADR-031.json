@@ -1,0 +1,42 @@
+{
+  "id": "ADR-031",
+  "title": "Prioritize reproducible ring playback before expanding the solver",
+  "date": "2026-12-18",
+  "status": "provisional",
+  "summary": "Build a saved, replayable ring experiment around direct wh_polar at 16 steps per inner orbit. Preserve exact tick and command order and the original advance grouping. Test regrouped runs separately. Keep ADR-024 and ADR-030 in force, ADR-029 deferred and moon dragging disabled. This is a delivery recommendation, with no implementation or release approval.",
+  "rationale": "The viewer already supports live mass changes. Dispatch boundaries can affect floating-point rounding, the current HUD can reinterpret earlier minima after edits, and the short viewer benchmark does not qualify the longer release workload. Restoring a run and checking independent physical observables gives future numerical methods a common test.",
+  "alternatives": "Seed and commands alone may alter the batch schedule. A full GPU snapshot couples the file to a particular representation. Promoting the corrected 12-step kernel or a hybrid encounter solver first would rely on unqualified regimes.",
+  "limits": "Static review through e6f0413 and existing evidence on the Windows target. No new accuracy, timing, Mac support or cross-device determinism claim. A6 and A8 remain historical failures. The run record is proposed, and edited scenarios need their own validation.",
+  "revisit": "Review after a fresh-process replay and sustained release measurements. Reopen earlier if replay exceeds predeclared error, the demo regularly leaves the solver domain or a required observable fails. Require new evidence before any solver promotion.",
+  "depends_on": [
+    "ADR-001",
+    "ADR-004",
+    "ADR-005",
+    "ADR-007",
+    "ADR-009",
+    "ADR-010",
+    "ADR-011",
+    "ADR-012",
+    "ADR-013",
+    "ADR-021",
+    "ADR-022",
+    "ADR-024",
+    "ADR-026",
+    "ADR-029",
+    "ADR-030",
+    "ASM-010",
+    "EXP-028",
+    "EXP-029",
+    "EXP-035",
+    "EXP-038",
+    "EXP-040",
+    "EXP-041",
+    "EXP-042"
+  ],
+  "evidence": [
+    "docs/validation/architecture-review-001.md"
+  ],
+  "commits": [
+    "e6f0413673aeb2459aac2ea1cf2b2d1fd4abdf01"
+  ]
+}
