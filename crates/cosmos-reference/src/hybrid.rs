@@ -164,6 +164,80 @@ pub enum Event {
     },
 }
 
+/// Why a step left WH (EXP-043). Bit flags: several can apply to one step.
+pub mod fact {
+    /// The trial endpoint is non-finite, or the drift did not converge.
+    pub const INV: u8 = 1;
+    /// The step's start state is unbound about the planet.
+    pub const UNB_START: u8 = 2;
+    /// The trial is unbound about the planet: the drift refused the kicked
+    /// state as unbound, or the trial endpoint is unbound (and INV does not
+    /// hold).
+    pub const UNB_TRIAL: u8 = 4;
+    /// The trigger's closest-approach estimate is inside r_f.
+    pub const CLOSE: u8 = 8;
+    /// The estimate lies between r_f and the switching rule's widened
+    /// threshold (Band, or Consistent's prescreen); a closeness test fired.
+    pub const BAND: u8 = 16;
+    /// The accepted fallback path reached the moon surface.
+    pub const SURF: u8 = 32;
+}
+
+/// What happened to a step that left WH.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The fallback result was taken.
+    Accepted,
+    /// The fallback was computed and not taken (symmetric rejection); the
+    /// step took its WH trial.
+    Rejected,
+    /// The fallback failed (non-convergence, cap, non-finite).
+    Failed,
+}
+
+/// Class of a step that left WH, from its facts (EXP-043).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StepClass {
+    /// Closeness without invalid or unbound facts.
+    Genuine,
+    /// Closeness together with an invalid or unbound fact.
+    Mixed,
+    /// An invalid or unbound fact without closeness.
+    NonEncounter,
+}
+
+/// One step that left WH: start time, facts, moon distance at the start and
+/// outcome.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StepFacts {
+    pub t: f64,
+    pub facts: u8,
+    pub d_start: f64,
+    pub outcome: Outcome,
+}
+
+impl StepFacts {
+    pub fn class(&self) -> StepClass {
+        let close = self.facts & (fact::CLOSE | fact::BAND) != 0;
+        let odd = self.facts & (fact::INV | fact::UNB_START | fact::UNB_TRIAL) != 0;
+        match (close, odd) {
+            (true, false) => StepClass::Genuine,
+            (true, true) => StepClass::Mixed,
+            // A step leaves WH only through closeness or a failed trial, so
+            // (false, false) cannot be recorded; class it with the odd ones.
+            (false, _) => StepClass::NonEncounter,
+        }
+    }
+}
+
+/// Why a WH trial step was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrialFail {
+    Unbound,
+    NoConvergence,
+    NonFinite,
+}
+
 /// Per-tracer outcome log.
 #[derive(Clone, Debug, Default)]
 pub struct Log {
@@ -202,6 +276,38 @@ pub struct Log {
     pub ds_halved: u64,
     /// Synchronizations that stopped at the noise floor of T_N.
     pub ds_floor: u64,
+    /// EXP-043 accounting (D, E, Dg, Ds): steps whose fallback was computed,
+    /// split by outcome. attempted = accepted + rejected + failed.
+    /// `flagged_steps` keeps its meaning (steps whose fallback was taken,
+    /// plus D/E failures).
+    pub fallback_attempted: u64,
+    pub fallback_accepted: u64,
+    pub fallback_rejected: u64,
+    pub fallback_failed: u64,
+    /// Gauss–Legendre work spent on rejected attempts (included in the gl_*
+    /// totals above; accepted work is the difference).
+    pub rej_gl_solves: u64,
+    pub rej_gl_sweeps: u64,
+    pub rej_gl_substeps: u64,
+    /// Every step that left WH, with its facts and outcome.
+    pub steps: Vec<StepFacts>,
+}
+
+impl Log {
+    fn record(&mut self, t: f64, facts: u8, d_start: f64, outcome: Outcome) {
+        self.fallback_attempted += 1;
+        match outcome {
+            Outcome::Accepted => self.fallback_accepted += 1,
+            Outcome::Rejected => self.fallback_rejected += 1,
+            Outcome::Failed => self.fallback_failed += 1,
+        }
+        self.steps.push(StepFacts {
+            t,
+            facts,
+            d_start,
+            outcome,
+        });
+    }
 }
 
 /// A tracer in planet-centred coordinates.
@@ -269,13 +375,69 @@ impl Hybrid {
     /// times `WhTracers` uses), with the same arithmetic as
     /// `WhTracers::step`: bitwise identical results.
     pub fn wh_step(&self, t0: f64, t1: f64, h: f64, r: Vec3, v: Vec3) -> Option<(Vec3, Vec3)> {
+        self.wh_trial(t0, t1, h, r, v).ok()
+    }
+
+    /// [`Self::wh_step`] with the reason a trial is refused (EXP-043 facts).
+    /// The arithmetic is the same, so a successful trial is bitwise equal.
+    pub fn wh_trial(
+        &self,
+        t0: f64,
+        t1: f64,
+        h: f64,
+        r: Vec3,
+        v: Vec3,
+    ) -> Result<(Vec3, Vec3), TrialFail> {
         let rs0 = self.moon.relative(t0).expect("bound");
         let half = 0.5 * h;
         let v = v + self.pert(rs0, r) * half;
-        let (r1, v1, _) = kepler_drift(self.gm_p(), r, v, h).ok()?;
+        let (r1, v1, _) = kepler_drift(self.gm_p(), r, v, h).map_err(|e| match e {
+            crate::kepler::KeplerError::Unbound => TrialFail::Unbound,
+            crate::kepler::KeplerError::NoConvergence { .. } => TrialFail::NoConvergence,
+        })?;
         let rs1 = self.moon.relative(t1).expect("bound");
         let v1 = v1 + self.pert(rs1, r1) * half;
-        (r1.is_finite() && v1.is_finite()).then_some((r1, v1))
+        if r1.is_finite() && v1.is_finite() {
+            Ok((r1, v1))
+        } else {
+            Err(TrialFail::NonFinite)
+        }
+    }
+
+    /// Two-body energy about the planet in planet-centred coordinates (the
+    /// drift's bound test).
+    pub fn planet_energy(&self, r: Vec3, v: Vec3) -> f64 {
+        0.5 * v.norm2() - self.gm_p() / r.norm()
+    }
+
+    /// Facts known before the switching decision: invalid or unbound trial,
+    /// unbound start, and closeness against `r_f` and the rule's widened
+    /// threshold `r_wide` (≥ r_f).
+    fn pre_facts(
+        &self,
+        tr: &Tracer,
+        trial: &Result<(Vec3, Vec3), TrialFail>,
+        d_hat: Option<f64>,
+        r_wide: f64,
+    ) -> u8 {
+        let mut f = 0;
+        match trial {
+            Err(TrialFail::Unbound) => f |= fact::UNB_TRIAL,
+            Err(_) => f |= fact::INV,
+            Ok((r, v)) if self.planet_energy(*r, *v) >= 0.0 => f |= fact::UNB_TRIAL,
+            Ok(_) => {}
+        }
+        if self.planet_energy(tr.r, tr.v) >= 0.0 {
+            f |= fact::UNB_START;
+        }
+        if let Some(d) = d_hat {
+            if d < self.cfg.r_flag {
+                f |= fact::CLOSE;
+            } else if d < r_wide {
+                f |= fact::BAND;
+            }
+        }
+        f
     }
 
     /// Tidal acceleration of the planet on a tracer at moon-relative ρ,
@@ -1057,10 +1219,75 @@ impl Hybrid {
         out
     }
 
+    /// EXP-043 seam diagnostic, not a scored path: one step with the
+    /// switching decision forced. `fallback` true takes the scheme's
+    /// fallback result (D: BS; Dg/Ds: the symmetric segment), false takes
+    /// the WH trial. Returns false, leaving the tracer unchanged, when the
+    /// forced choice does not exist (no finite trial, or the fallback
+    /// failed). Absorption is applied as in a normal step.
+    pub fn step_forced(
+        &self,
+        t: f64,
+        t1: f64,
+        h: f64,
+        tr: &mut Tracer,
+        log: &mut Log,
+        fallback: bool,
+    ) -> bool {
+        if !tr.alive {
+            return false;
+        }
+        let trial = self.wh_step(t, t1, h, tr.r, tr.v);
+        if !fallback {
+            return match trial {
+                Some((r, v)) => {
+                    tr.r = r;
+                    tr.v = v;
+                    true
+                }
+                None => false,
+            };
+        }
+        let (rho0, w0) = self.rel_state(t, tr.r, tr.v);
+        let end = match self.cfg.scheme {
+            Scheme::D { tol } => match self.step_d(t, t1, rho0, w0, tol, log) {
+                Some(Ok((r, v))) => Ok((r, v)),
+                Some(Err(hit)) => Err(hit),
+                None => return false,
+            },
+            Scheme::Dg { .. } | Scheme::Ds { .. } => {
+                let dw = trial.map_or(0.0, |(r, v)| {
+                    let (a1, b1) = self.rel_state(t1, r, v);
+                    closest_estimate(rho0, w0, a1, b1, h)
+                });
+                match self.fallback_seg(t, t1, rho0, w0, dw, log) {
+                    Some(g) => g.end,
+                    None => return false,
+                }
+            }
+            _ => return false,
+        };
+        match end {
+            Ok((r, v)) => {
+                tr.r = r;
+                tr.v = v;
+            }
+            Err(hit) => {
+                tr.alive = false;
+                let (r, v) = self.abs_state(hit.t, hit.rho, hit.w);
+                tr.r = r;
+                tr.v = v;
+                log.hit = Some(hit);
+            }
+        }
+        true
+    }
+
     /// Option D with the Gauss–Legendre fallback and switching `rule`.
     #[allow(clippy::too_many_arguments)]
     fn step_dg(&self, t: f64, t1: f64, h: f64, tr: &mut Tracer, log: &mut Log, rule: Rule) {
-        let trial = self.wh_step(t, t1, h, tr.r, tr.v);
+        let tf = self.wh_trial(t, t1, h, tr.r, tr.v);
+        let trial = tf.ok();
         let (rho0, w0) = self.rel_state(t, tr.r, tr.v);
         let d_w = trial.map(|(r, v)| {
             let (a1, b1) = self.rel_state(t1, r, v);
@@ -1071,6 +1298,12 @@ impl Hybrid {
         }
         let dw = d_w.unwrap_or(0.0);
         let rf = self.cfg.r_flag;
+        let r_wide = match rule {
+            Rule::Trial => rf,
+            Rule::Band { u } => rf * (1.0 + u),
+            Rule::Consistent { prescreen } => rf * (1.0 + prescreen),
+        };
+        let d0 = rho0.norm();
         let mut pre: Option<GlSeg> = None;
         let use_b = match rule {
             Rule::Trial => dw < rf,
@@ -1079,8 +1312,11 @@ impl Hybrid {
                 if trial.is_some() && dw >= rf * (1.0 + prescreen) {
                     false
                 } else {
+                    let snap = (log.gl_solves, log.gl_sweeps, log.gl_substeps);
                     match self.fallback_seg(t, t1, rho0, w0, dw, log) {
                         None => {
+                            let f = self.pre_facts(tr, &tf, d_w, r_wide);
+                            log.record(t, f, d0, Outcome::Failed);
                             log.failed = true;
                             return;
                         }
@@ -1095,6 +1331,11 @@ impl Hybrid {
                             let take = inside || trial.is_none();
                             if !take {
                                 log.gl_rejected += 1;
+                                log.rej_gl_solves += log.gl_solves - snap.0;
+                                log.rej_gl_sweeps += log.gl_sweeps - snap.1;
+                                log.rej_gl_substeps += log.gl_substeps - snap.2;
+                                let f = self.pre_facts(tr, &tf, d_w, r_wide);
+                                log.record(t, f, d0, Outcome::Rejected);
                             }
                             pre = Some(g);
                             take
@@ -1110,15 +1351,21 @@ impl Hybrid {
             return;
         }
         log.flagged_steps += 1;
+        let facts = self.pre_facts(tr, &tf, d_w, r_wide);
         let seg = match pre {
             Some(g) => Some(g),
             None => self.fallback_seg(t, t1, rho0, w0, dw, log),
         };
         match seg {
-            None => log.failed = true,
+            None => {
+                log.record(t, facts, d0, Outcome::Failed);
+                log.failed = true;
+            }
             Some(g) => {
                 log.fallback_work += g.n as u64;
                 log.minima.extend(g.minima);
+                let surf = if g.end.is_err() { fact::SURF } else { 0 };
+                log.record(t, facts | surf, d0, Outcome::Accepted);
                 match g.end {
                     Ok((r, v)) => {
                         tr.r = r;
@@ -1852,7 +2099,8 @@ impl Hybrid {
             self.step_dg(t, t1, h, tr, log, rule);
             return;
         }
-        let trial = self.wh_step(t, t1, h, tr.r, tr.v);
+        let tf = self.wh_trial(t, t1, h, tr.r, tr.v);
+        let trial = tf.ok();
         if self.cfg.scheme == Scheme::Wh {
             match trial {
                 Some((r, v)) => {
@@ -1871,11 +2119,12 @@ impl Hybrid {
             return;
         }
         let (rho0, w0) = self.rel_state(t, tr.r, tr.v);
-        let d_hat = match trial {
-            Some((r, v)) => {
-                let (rho1, w1) = self.rel_state(t1, r, v);
-                closest_estimate(rho0, w0, rho1, w1, h)
-            }
+        let d_est = trial.map(|(r, v)| {
+            let (rho1, w1) = self.rel_state(t1, r, v);
+            closest_estimate(rho0, w0, rho1, w1, h)
+        });
+        let d_hat = match d_est {
+            Some(d) => d,
             None => {
                 log.invalid_trials += 1;
                 0.0
@@ -1888,6 +2137,8 @@ impl Hybrid {
             return;
         }
         log.flagged_steps += 1;
+        let facts = self.pre_facts(tr, &tf, d_est, self.cfg.r_flag);
+        let d0 = rho0.norm();
         let out = match self.cfg.scheme {
             Scheme::D { tol } => self.step_d(t, t1, rho0, w0, tol, log),
             Scheme::E { sub, r_switch } => {
@@ -1904,17 +2155,22 @@ impl Hybrid {
         };
         match out {
             Some(Ok((r, v))) => {
+                log.record(t, facts, d0, Outcome::Accepted);
                 tr.r = r;
                 tr.v = v;
             }
             Some(Err(hit)) => {
+                log.record(t, facts | fact::SURF, d0, Outcome::Accepted);
                 tr.alive = false;
                 let (r, v) = self.abs_state(hit.t, hit.rho, hit.w);
                 tr.r = r;
                 tr.v = v;
                 log.hit = Some(hit);
             }
-            None => log.failed = true,
+            None => {
+                log.record(t, facts, d0, Outcome::Failed);
+                log.failed = true;
+            }
         }
     }
 
@@ -2255,12 +2511,38 @@ impl Workload {
     }
 }
 
+/// Which steps a workload keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Select {
+    /// Steps whose fallback was taken (`flagged_steps`): EXP-037/040.
+    Flagged,
+    /// Steps whose fallback was computed, taken or not
+    /// (`fallback_attempted`): EXP-043, which counts DG-R1's rejected work.
+    Attempted,
+}
+
 pub fn s_window_workload(scheme: Scheme, r_flag: f64) -> Workload {
-    use crate::encounter::{Family, GM_PLANET, fixtures};
+    use crate::encounter::{Family, fixtures};
     let s: Vec<_> = fixtures()
         .into_iter()
         .filter(|f| f.family == Family::S)
         .collect();
+    window_workload(&s, scheme, r_flag, 0.0, Select::Flagged)
+}
+
+/// The encounter workload of a window shared by `fixtures` (one planet–moon
+/// pair and one duration, as the S and HS families): for each base step,
+/// the tracers `select` keeps and their pre-step states, with the moon
+/// surface at `radius`.
+pub fn window_workload(
+    fixtures: &[crate::encounter::Fixture],
+    scheme: Scheme,
+    r_flag: f64,
+    radius: f64,
+    select: Select,
+) -> Workload {
+    use crate::encounter::GM_PLANET;
+    let s = fixtures;
     let inner = std::f64::consts::TAU * (0.55f64.powi(3) / GM_PLANET).sqrt();
     let n = (s[0].duration / (inner / 16.0)).round() as u64;
     let dt = s[0].duration / n as f64;
@@ -2277,12 +2559,16 @@ pub fn s_window_workload(scheme: Scheme, r_flag: f64) -> Workload {
         Config {
             scheme,
             r_flag,
-            radius: 0.0,
+            radius,
         },
         tb,
     );
+    let count = |log: &Log| match select {
+        Select::Flagged => log.flagged_steps,
+        Select::Attempted => log.fallback_attempted,
+    };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = s.len().div_ceil(threads);
+    let chunk = s.len().div_ceil(threads).max(1);
     let per: Vec<Vec<(usize, usize, Tracer)>> = std::thread::scope(|sc| {
         let hs: Vec<_> = s
             .chunks(chunk)
@@ -2301,9 +2587,9 @@ pub fn s_window_workload(scheme: Scheme, r_flag: f64) -> Workload {
                         let mut log = Log::default();
                         for k in 0..n {
                             let pre = tr;
-                            let b = log.flagged_steps;
+                            let b = count(&log);
                             hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut tr, &mut log);
-                            if log.flagged_steps > b {
+                            if count(&log) > b {
                                 out.push((k as usize, ci * chunk + j, pre));
                             }
                         }
@@ -2407,6 +2693,224 @@ mod tests {
     }
 
     /// Unflagged steps are bitwise the production CPU WH step (D and C).
+    fn dg(rule: Rule) -> Scheme {
+        Scheme::Dg {
+            stages: 4,
+            sub: Sub::Sym {
+                eta: 0.25,
+                nmax: 16_384,
+            },
+            rule,
+        }
+    }
+
+    /// A straight moon-relative pass at offset `d` whose closest approach
+    /// falls mid-step: one base step of `h` from t = 0.
+    fn pass(hy: &Hybrid, d: f64, u: f64, h: f64) -> Tracer {
+        let (r, v) = hy.abs_state(0.0, Vec3::new(d, -0.5 * u * h, 0.0), Vec3::new(0.0, u, 0.0));
+        Tracer { r, v, alive: true }
+    }
+
+    fn identity(log: &Log) {
+        assert_eq!(
+            log.fallback_attempted,
+            log.fallback_accepted + log.fallback_rejected + log.fallback_failed
+        );
+        assert_eq!(log.fallback_attempted as usize, log.steps.len());
+    }
+
+    #[test]
+    fn step_classes_follow_facts() {
+        let c = |facts| {
+            StepFacts {
+                t: 0.0,
+                facts,
+                d_start: 1.0,
+                outcome: Outcome::Accepted,
+            }
+            .class()
+        };
+        assert_eq!(c(fact::CLOSE), StepClass::Genuine);
+        assert_eq!(c(fact::BAND), StepClass::Genuine);
+        assert_eq!(c(fact::CLOSE | fact::SURF), StepClass::Genuine);
+        assert_eq!(c(fact::CLOSE | fact::INV), StepClass::Mixed);
+        assert_eq!(c(fact::CLOSE | fact::UNB_START), StepClass::Mixed);
+        assert_eq!(c(fact::BAND | fact::UNB_TRIAL), StepClass::Mixed);
+        assert_eq!(c(fact::INV), StepClass::NonEncounter);
+        assert_eq!(
+            c(fact::UNB_START | fact::UNB_TRIAL),
+            StepClass::NonEncounter
+        );
+    }
+
+    #[test]
+    fn pre_facts_separate_invalid_unbound_and_close() {
+        let rf = 0.075;
+        let hy = Hybrid::new(
+            Config {
+                scheme: Scheme::D { tol: 1e-11 },
+                r_flag: rf,
+                radius: 0.0,
+            },
+            pair(),
+        );
+        let bound = Tracer {
+            r: Vec3::new(0.6, 0.0, 0.0),
+            v: Vec3::new(0.0, (1.0f64 / 0.6).sqrt(), 0.0),
+            alive: true,
+        };
+        let free = Tracer {
+            v: Vec3::new(0.0, 2.0, 0.0),
+            ..bound
+        };
+        let ok = Ok((bound.r, bound.v));
+        let unb = Ok((free.r, free.v));
+        assert_eq!(hy.pre_facts(&bound, &ok, Some(0.5 * rf), rf), fact::CLOSE);
+        assert_eq!(
+            hy.pre_facts(&bound, &ok, Some(1.0005 * rf), 1.001 * rf),
+            fact::BAND
+        );
+        assert_eq!(hy.pre_facts(&bound, &ok, Some(2.0 * rf), 1.001 * rf), 0);
+        assert_eq!(
+            hy.pre_facts(&bound, &Err(TrialFail::NonFinite), None, rf),
+            fact::INV
+        );
+        assert_eq!(
+            hy.pre_facts(&bound, &Err(TrialFail::NoConvergence), None, rf),
+            fact::INV
+        );
+        assert_eq!(
+            hy.pre_facts(&free, &Err(TrialFail::Unbound), None, rf),
+            fact::UNB_START | fact::UNB_TRIAL
+        );
+        assert_eq!(
+            hy.pre_facts(&bound, &unb, Some(0.5 * rf), rf),
+            fact::CLOSE | fact::UNB_TRIAL
+        );
+    }
+
+    #[test]
+    fn close_and_unbound_steps_are_recorded() {
+        let rf = 0.075;
+        let h = 0.05;
+        for scheme in [
+            Scheme::D { tol: 1e-11 },
+            dg(Rule::Band { u: 1e-3 }),
+            dg(Rule::Consistent { prescreen: 0.01 }),
+        ] {
+            let hy = Hybrid::new(
+                Config {
+                    scheme,
+                    r_flag: rf,
+                    radius: 0.0,
+                },
+                pair(),
+            );
+            // Genuine close pass.
+            let mut tr = pass(&hy, 0.3 * rf, 0.1, h);
+            let mut log = Log::default();
+            hy.step(0.0, h, h, &mut tr, &mut log);
+            identity(&log);
+            assert_eq!(log.fallback_accepted, 1, "{scheme:?}");
+            assert_eq!(log.steps[0].class(), StepClass::Genuine);
+            assert!(log.steps[0].facts & fact::CLOSE != 0);
+            assert!(
+                (log.steps[0].d_start - (0.3f64.powi(2) + 0.0025f64.powi(2)).sqrt() * rf).abs()
+                    < 1e-3
+            );
+            // Unbound far from the moon: the drift refuses the trial.
+            let mut tr = Tracer {
+                r: Vec3::new(-0.6, 0.0, 0.0),
+                v: Vec3::new(0.0, -2.0, 0.0),
+                alive: true,
+            };
+            let mut log = Log::default();
+            hy.step(0.0, h, h, &mut tr, &mut log);
+            identity(&log);
+            assert_eq!(log.fallback_attempted, 1, "{scheme:?}");
+            let s = log.steps[0];
+            assert_eq!(
+                s.facts & (fact::UNB_START | fact::UNB_TRIAL),
+                fact::UNB_START | fact::UNB_TRIAL
+            );
+            assert_eq!(s.facts & (fact::CLOSE | fact::BAND), 0);
+            assert_eq!(s.class(), StepClass::NonEncounter);
+            assert_eq!(log.invalid_trials, 1);
+        }
+    }
+
+    #[test]
+    fn forced_decisions_reproduce_each_branch() {
+        let rf = 0.075;
+        let h = 0.05;
+        for scheme in [Scheme::D { tol: 1e-11 }, dg(Rule::Band { u: 1e-3 })] {
+            let hy = Hybrid::new(
+                Config {
+                    scheme,
+                    r_flag: rf,
+                    radius: 0.0,
+                },
+                pair(),
+            );
+            // A close pass takes the fallback: forcing the fallback matches.
+            let start = pass(&hy, 0.3 * rf, 0.1, h);
+            let (mut a, mut b) = (start, start);
+            hy.step(0.0, h, h, &mut a, &mut Log::default());
+            assert!(hy.step_forced(0.0, h, h, &mut b, &mut Log::default(), true));
+            assert_eq!((a.r, a.v), (b.r, b.v), "{scheme:?}");
+            // Forcing WH there gives the trial.
+            let mut c = start;
+            assert!(hy.step_forced(0.0, h, h, &mut c, &mut Log::default(), false));
+            let t = hy.wh_step(0.0, h, h, start.r, start.v).unwrap();
+            assert_eq!((c.r, c.v), t);
+            // A far pass takes WH: forcing WH matches bitwise.
+            let far = pass(&hy, 3.0 * rf, 0.1, h);
+            let (mut a, mut b) = (far, far);
+            hy.step(0.0, h, h, &mut a, &mut Log::default());
+            assert!(hy.step_forced(0.0, h, h, &mut b, &mut Log::default(), false));
+            assert_eq!((a.r, a.v), (b.r, b.v));
+        }
+    }
+
+    #[test]
+    fn rejected_attempts_are_counted_and_selected() {
+        // DG-R1 computes the fallback inside 1.01 r_f and rejects it when
+        // its own pair stays outside r_f: that work must be counted
+        // (EXP-043), though `flagged_steps` does not see it.
+        let rf = 0.075;
+        let h = 0.05;
+        let hy = Hybrid::new(
+            Config {
+                scheme: dg(Rule::Consistent { prescreen: 0.01 }),
+                r_flag: rf,
+                radius: 0.0,
+            },
+            pair(),
+        );
+        let mut found = false;
+        for i in 0..=40 {
+            let d = rf * (1.0005 + 0.0002 * i as f64);
+            let mut tr = pass(&hy, d, 0.1, h);
+            let mut log = Log::default();
+            hy.step(0.0, h, h, &mut tr, &mut log);
+            identity(&log);
+            if log.fallback_rejected == 1 {
+                found = true;
+                assert_eq!(log.flagged_steps, 0);
+                assert_eq!(log.gl_rejected, 1);
+                assert!(log.rej_gl_solves > 0 && log.rej_gl_solves == log.gl_solves);
+                assert_eq!(log.steps[0].outcome, Outcome::Rejected);
+                assert!(log.steps[0].facts & fact::BAND != 0);
+                // The WH trial was taken.
+                let (r, v) = hy
+                    .wh_step(0.0, h, h, pass(&hy, d, 0.1, h).r, pass(&hy, d, 0.1, h).v)
+                    .unwrap();
+                assert_eq!((tr.r, tr.v), (r, v));
+            }
+        }
+        assert!(found, "no rejected attempt in the scan");
+    }
+
     #[test]
     fn unflagged_steps_match_wh() {
         use crate::wh::WhTracers;

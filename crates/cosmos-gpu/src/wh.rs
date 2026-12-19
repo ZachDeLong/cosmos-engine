@@ -544,6 +544,44 @@ pub fn polar_init(wh: &WhTracers, dt: f64) -> Result<(Vec<f32>, Vec<f32>, Vec<u3
     Ok((st, pa, cl))
 }
 
+/// EXP-043 re-encoding (harness use; `polar_init` itself is unchanged): one
+/// planar f64 state into the polar residual state, parameters and turn
+/// clock, with `polar_init`'s arithmetic for a tracer at the start of its own
+/// reference orbit. `None` if the state is not planar.
+pub fn polar_encode(
+    gm_c: f64,
+    dt: f64,
+    r: Vec3,
+    v: Vec3,
+) -> Option<([f32; 4], [f32; 4], [u32; 2])> {
+    if r.z.abs() > 1e-12 || v.z.abs() > 1e-12 {
+        return None;
+    }
+    let r0 = r.norm();
+    let vc = (gm_c / r0).sqrt();
+    let h = dt * vc / r0;
+    let ur = r.dot(v) / (r0 * vc);
+    let wt = (r.x * v.y - r.y * v.x) / (r0 * vc) - 1.0;
+    Some((
+        [0.0, ur as f32, wt as f32, 0.0],
+        [r0 as f32, vc as f32, h as f32, 0.0],
+        [turn(r.y.atan2(r.x)), turn(h)],
+    ))
+}
+
+/// Inverse of [`polar_encode`] for a freshly encoded state (δr = φ = 0),
+/// for validation: the planet-centred position and velocity it stands for.
+pub fn polar_decode_fresh(st: [f32; 4], pa: [f32; 4], cl: [u32; 2]) -> (Vec3, Vec3) {
+    let th = cl[0] as f64 / 4294967296.0 * std::f64::consts::TAU;
+    let (r0, vc) = (pa[0] as f64, pa[1] as f64);
+    let (c, s) = (th.cos(), th.sin());
+    let (vr, vt) = (st[1] as f64 * vc, (1.0 + st[2] as f64) * vc);
+    (
+        Vec3::new(r0 * c, r0 * s, 0.0),
+        Vec3::new(vr * c - vt * s, vr * s + vt * c, 0.0),
+    )
+}
+
 /// Angle as a u32 fraction of a turn (2³² per turn), rounded in f64.
 pub fn turn(angle: f64) -> u32 {
     let t = angle / std::f64::consts::TAU;

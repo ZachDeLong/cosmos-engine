@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod absorbing;
 pub mod comparison;
 pub mod diagnostics;
 pub mod encounter;

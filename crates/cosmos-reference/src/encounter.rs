@@ -758,15 +758,21 @@ fn with_circular_tracer(mut y: Y, a: f64, phi: f64) -> Y {
     y
 }
 
-fn n_kepler(a: f64) -> f64 {
+pub(crate) fn n_kepler(a: f64) -> f64 {
     (GM_PLANET / (a * a * a)).sqrt()
 }
 
-fn t_syn(a: f64) -> f64 {
+pub(crate) fn t_syn(a: f64) -> f64 {
     TAU / (n_kepler(a) - omega()).abs()
 }
 
-fn shear_fixture(id: String, family: Family, b: f64, phi: f64, duration: Option<f64>) -> Fixture {
+pub(crate) fn shear_fixture(
+    id: String,
+    family: Family,
+    b: f64,
+    phi: f64,
+    duration: Option<f64>,
+) -> Fixture {
     let a = 1.0 + b * hill();
     Fixture {
         id,
@@ -817,7 +823,14 @@ fn designed(id: String, family: Family, d: f64, v: f64, s: f64, back: f64) -> Fi
 /// Designed encounter built in moon-relative coordinates (EXP-036 W2): the
 /// state at t_c is exactly ρ = d·r̂, v_ρ = s·v·θ̂, and the backward
 /// integration uses the moon-relative BS 10⁻¹⁴ integrator.
-fn designed_rel(id: String, family: Family, d: f64, v: f64, s: f64, back: f64) -> Fixture {
+pub(crate) fn designed_rel(
+    id: String,
+    family: Family,
+    d: f64,
+    v: f64,
+    s: f64,
+    back: f64,
+) -> Fixture {
     let mut yr = circular_pair();
     yr[4] = d;
     yr[5] = 0.0;
