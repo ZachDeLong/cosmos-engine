@@ -1513,6 +1513,117 @@ fn extras_md(e: &Extras) -> String {
     md
 }
 
+/// Post-hoc (after EXP-040's confirmatory run): (1) the S tracers where a
+/// DG variant fails, with D's closest approach and the subdivision the
+/// symmetric rule would need; (2) seam statistics with failed tracers
+/// separated from genuine decision mismatches.
+pub fn posthoc_sym(out: PathBuf) -> ExitCode {
+    let all = enc::fixtures_v3();
+    let s_all: Vec<Fixture> = all
+        .iter()
+        .filter(|f| f.family == Family::S)
+        .cloned()
+        .collect();
+    let rh = hill();
+    let rf = FLAG * rh;
+    let mut md = String::from(
+        "# EXP-040 post-hoc: S8 failures and seam statistics (generated)\n\nPost-hoc analyses after the confirmatory run; not scored.\n\n## DG-R1 failures on the 4,096 point-mass S tracers\n\n| Tracer | D's closest approach / r_H | Failure time | Collisional (< 1e-3 r_H) |\n|---|---:|---:|---|\n",
+    );
+    let res = par_map(s_all.clone(), |fx| {
+        let a = crate::encounter_proto::run_proto_r(fx, sch_dg(R1), FLAG, SPP, None);
+        if !a.failed {
+            return None;
+        }
+        let d = crate::encounter_proto::run_proto_r(fx, sch_d(), FLAG, SPP, None);
+        let tfail = a.flag_spans.last().map(|s| s.0).unwrap_or(f64::NAN);
+        Some((fx.id.clone(), d.d_min_est, tfail))
+    });
+    let fails: Vec<_> = res.into_iter().flatten().collect();
+    let coll = fails
+        .iter()
+        .filter(|f| f.1.is_some_and(|d| d < 1e-3 * rh))
+        .count();
+    for (id, d, t) in &fails {
+        let _ = writeln!(
+            md,
+            "| {id} | {} | {t:.3} | {} |",
+            d.map(|x| format!("{:.3e}", x / rh)).unwrap_or("—".into()),
+            if d.is_some_and(|x| x < 1e-3 * rh) {
+                "yes"
+            } else {
+                "no"
+            }
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n{} failures; {coll} of them pass within 1e-3 r_H of the point-mass moon (EXP-034's collisional threshold).\n\n## Seams excluding failed tracers (4,096 S round trips)\n\n| Scheme | Tracers kept | Failed tracers | Crossings | Mismatches | Per crossing | Max error, mismatched | Max error, matched |\n|---|---:|---:|---:|---:|---:|---:|---:|",
+        fails.len()
+    );
+    for name in ["D", "DG", "DG-R1", "DG-R2"] {
+        let scheme = schemes_of(name);
+        let res = par_map(s_all.clone(), |fx| {
+            let (n, dt) = grid(fx.duration, SPP);
+            let (hy, start) = hybrid_for(fx, scheme, 0.0, dt);
+            let mut tr = start;
+            let mut log = Log::default();
+            let mut fwd = Vec::with_capacity(n as usize);
+            for k in 0..n {
+                let b = log.flagged_steps;
+                hy.step(k as f64 * dt, (k + 1) as f64 * dt, dt, &mut tr, &mut log);
+                fwd.push(log.flagged_steps > b);
+            }
+            let failed_fwd = log.failed;
+            let crossings = fwd.windows(2).filter(|w| w[0] != w[1]).count() as u64;
+            let mut mism = 0u64;
+            for k in (0..n).rev() {
+                let b = log.flagged_steps;
+                hy.step((k + 1) as f64 * dt, k as f64 * dt, -dt, &mut tr, &mut log);
+                mism += ((log.flagged_steps > b) != fwd[k as usize]) as u64;
+            }
+            let err = (tr.r - start.r).norm() / start.r.norm();
+            (failed_fwd || log.failed, crossings, mism, err)
+        });
+        let kept: Vec<_> = res.iter().filter(|r| !r.0).collect();
+        let cr: u64 = kept.iter().map(|r| r.1).sum();
+        let mm: u64 = kept.iter().map(|r| r.2).sum();
+        let mx_m = kept
+            .iter()
+            .filter(|r| r.2 > 0)
+            .map(|r| r.3)
+            .fold(0.0, f64::max);
+        let mx_k = kept
+            .iter()
+            .filter(|r| r.2 == 0)
+            .map(|r| r.3)
+            .fold(0.0, f64::max);
+        let _ = writeln!(
+            md,
+            "| {name} | {} | {} | {cr} | {mm} | {} | {} | {} |",
+            kept.len(),
+            res.len() - kept.len(),
+            sci(mm as f64 / cr.max(1) as f64),
+            sci(mx_m),
+            sci(mx_k)
+        );
+    }
+    let _ = rf;
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(out.join("posthoc.md"), &md).expect("write");
+    print!("{md}");
+    ExitCode::SUCCESS
+}
+
+fn schemes_of(name: &str) -> Scheme {
+    match name {
+        "D" => sch_d(),
+        "DG" => sch_dg(Rule::Trial),
+        "DG-R1" => sch_dg(R1),
+        "DG-R2" => sch_dg(R2),
+        _ => sch_dgf(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

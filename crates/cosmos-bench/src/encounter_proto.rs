@@ -643,6 +643,7 @@ pub fn run(args: &[String]) -> ExitCode {
         Some("run-c") => crate::encounter_options::run_c(out),
         Some("run-sym") => crate::encounter_sym::run_sym(out),
         Some("perf-sym") => crate::encounter_sym::perf_sym(out),
+        Some("posthoc-sym") => crate::encounter_sym::posthoc_sym(out),
         Some("posthoc") => crate::encounter_options::posthoc(out),
         Some("s3888") => crate::encounter_options::diag_s3888(out),
         other => {
