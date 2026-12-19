@@ -25,4 +25,4 @@ The [original long run](validation/ring-lanes.md) supports the locations of thre
 
 [ADR-030](../decisions/ADR-030.json) closes adaptive reconstruction for the first milestone. Every tracer advances directly. This is a one-way planet and moon model. Mutual gravity requires synchronized coupling, and collisions require explicit conservation accounting.
 
-[Review 001](validation/architecture-review-001.md) recommends a versioned run record and frame-independent replay as the next delivery. [ADR-031](../decisions/ADR-031.json) is provisional. Keep the current production solver and [encounter limits](encounter-status.md) in place while following the [delivery plan](RING-90-DAYS.md).
+[Review 001](validation/architecture-review-001.md) recommends a versioned run record and frame-independent replay as the next delivery. [ADR-031](../decisions/ADR-031.json) is provisional. Keep the current production solver and [encounter limits](encounter-status.md) in place while following the [delivery plan](RING-MILESTONES.md).

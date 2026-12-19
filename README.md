@@ -4,7 +4,7 @@ Working name. A Rust planetary physics engine aimed at the most measurable physi
 
 **Interactive ring viewer and long-run validation.** One million massless tracers run on the GPU. Three resonances passed the attribution tests. The original 8000-period run failed the A6 and A8 accuracy gates.
 
-[Architecture review](docs/validation/architecture-review-001.md) · [90-day delivery plan](docs/RING-90-DAYS.md) · [Research catalog](research/CATALOG.md) · [Run or record a study](research/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Scientific requirements](docs/SCIENTIFIC_REQUIREMENTS.md) · [Independent review](docs/FRONTIER_REVIEW.md)
+[Architecture review](docs/validation/architecture-review-001.md) · [ring milestones](docs/RING-MILESTONES.md) · [Opus handoff](docs/OPUS-REPLAY.md) · [Research catalog](research/CATALOG.md) · [Run or record a study](research/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Scientific requirements](docs/SCIENTIFIC_REQUIREMENTS.md) · [Independent review](docs/FRONTIER_REVIEW.md)
 
 ## Layout
 
