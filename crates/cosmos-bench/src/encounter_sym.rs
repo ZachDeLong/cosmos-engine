@@ -347,6 +347,11 @@ pub struct Seam {
 }
 
 fn seams(all: &[Fixture]) -> Vec<Seam> {
+    seams_for(all, &["D", "DG", "DG-R1", "DG-R2"])
+}
+
+/// B2's seam statistics for the named schemes of the current study.
+pub(crate) fn seams_for(all: &[Fixture], which: &[&str]) -> Vec<Seam> {
     let s_all: Vec<Fixture> = all
         .iter()
         .filter(|f| f.family == Family::S)
@@ -355,7 +360,7 @@ fn seams(all: &[Fixture]) -> Vec<Seam> {
     let rh = hill();
     let rf = FLAG * rh;
     let mut out = Vec::new();
-    for name in ["D", "DG", "DG-R1", "DG-R2"] {
+    for &name in which {
         let scheme = schemes()[idx(name)];
         let res = par_map(s_all.clone(), |fx| {
             let (n, dt) = grid(fx.duration, SPP);

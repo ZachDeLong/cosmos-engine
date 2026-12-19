@@ -1,0 +1,6 @@
+﻿EXP-042 ds-stage1 runner started 2026-12-18T18:27:46; criterion: no other process > 5% of total CPU and GPU < 101%, twice in a row
+2026-12-18T18:27:57  max other CPU 2.12%  GPU 1%  [claude 2.1%, claude 0.8%, Discord 0.8%]  clean
+2026-12-18T18:28:57  max other CPU 2.8%  GPU 100%  [chrome 2.8%, chrome 2%, Discord 0.5%]  clean
+clean window reached; running encounter-proto ds-stage1
+exit code 0 at 2026-12-18T18:31:13
+after: 2026-12-18T18:31:24  max other CPU 0.51%  GPU 0%  [Discord 0.5%, chrome 0.5%, chrome 0.2%]

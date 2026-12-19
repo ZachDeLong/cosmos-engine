@@ -958,6 +958,517 @@ fn stage1_md(s: &Stage1) -> String {
     md
 }
 
+// ================================================================ Stage 2
+
+use crate::encounter_options::{Criterion, Row, Rv, eligible};
+use crate::encounter_sym::{Seam, seams_for};
+
+pub fn stage2(out: PathBuf) -> ExitCode {
+    set_study();
+    crate::encounter_options::run_study(out)
+}
+
+/// One confirmation fixture: per scheme (WH, D, DG-R2, DS, D_ref) the run
+/// summary, plus DS's Kepler-split checks where required.
+#[derive(Serialize, Clone, Debug)]
+pub struct ConfirmRow {
+    pub id: String,
+    pub runs: Vec<RunSummary>,
+    /// Never flagged under DS and bitwise equal to CPU WH at the end.
+    pub never_flagged_bitwise: Option<bool>,
+    pub designed_q: Option<f64>,
+    pub checked: bool,
+    pub checks: Vec<StepCheck>,
+    pub checks_pass: bool,
+    pub ds_solver: (u64, u64, f64, u64),
+}
+
+fn confirm() -> Vec<ConfirmRow> {
+    let rh = hill();
+    par_map(enc::confirm_fixtures(), |fx| {
+        let outs: Vec<_> = (0..names().len())
+            .map(|k| (names()[k], run_proto_r(fx, schemes()[k], FLAG, SPP, None)))
+            .collect();
+        let get = |n: &str| &outs.iter().find(|x| x.0 == n).unwrap().1;
+        let (ds, dr, wh) = (get("DS"), get("D_ref"), get("WH"));
+        let is_d = fx.id.starts_with("U-D");
+        let collisional = dr.d_min_est.is_some_and(|d| d < 1e-3 * rh);
+        let checked = is_d || collisional;
+        let (checks, _) = if checked && !ds.failed {
+            split_checked(fx, sch_ds_cand())
+        } else {
+            (Vec::new(), Log::default())
+        };
+        ConfirmRow {
+            id: fx.id.clone(),
+            runs: outs
+                .iter()
+                .map(|(n, o)| {
+                    (
+                        n.to_string(),
+                        o.failed,
+                        reason(o),
+                        o.flagged_steps,
+                        o.d_min_est.map(|d| d / rh),
+                        o.da,
+                        o.de,
+                    )
+                })
+                .collect(),
+            never_flagged_bitwise: (ds.flagged_steps == 0)
+                .then(|| ds.r_end == wh.r_end && ds.v_end == wh.v_end),
+            designed_q: fx.designed_d.filter(|_| is_d).map(|d| d / rh),
+            checked,
+            checks_pass: !ds.failed && checks.iter().all(|c| c.pass),
+            checks,
+            ds_solver: (ds.gl[5], ds.gl[0], ds.ds_resid, ds.ds[6]),
+        }
+    })
+}
+
+/// (scheme, solves, sweeps per solve, max sweeps, non-converged, substeps
+/// per flagged step, max N, DS failures by reason, sync iterations, max
+/// sync residual, σ halvings).
+pub type SolverRow = (
+    String,
+    u64,
+    f64,
+    u64,
+    u64,
+    f64,
+    u64,
+    [u64; 4],
+    u64,
+    f64,
+    u64,
+);
+
+#[derive(Serialize)]
+pub struct Stage2 {
+    pub schema: String,
+    pub metadata: metadata::Metadata,
+    pub protocol: String,
+    pub criteria: Vec<Criterion>,
+    pub reversibility: Vec<Rv>,
+    /// (scheme, eligible, failing gates).
+    pub eligibility: Vec<(String, bool, Vec<String>)>,
+    pub seams: Vec<Seam>,
+    pub confirm: Vec<ConfirmRow>,
+    /// C1 (no DS failures on U-S and U-D), C2 (split checks pass).
+    pub c1: (bool, String),
+    pub c2: (bool, String),
+    /// A4-style solver statistics over the scored fixtures, per scheme:
+    /// (scheme, solves, sweeps per solve, max sweeps, non-converged,
+    /// substeps per flagged step, max N, failures by reason, sync
+    /// iterations, max sync residual, σ halvings).
+    pub solver: Vec<SolverRow>,
+    /// Stage 3 gate, with Stage 1's results read from its archive.
+    pub stage3: (bool, String),
+    pub wall_s: f64,
+}
+
+pub(crate) fn finish(
+    out: PathBuf,
+    started: Instant,
+    criteria: Vec<Criterion>,
+    rvs: Vec<Rv>,
+    rows: Vec<Row>,
+    all: &[Fixture],
+) -> ExitCode {
+    let elig: Vec<(String, bool, Vec<String>)> = ["D", "DG-R2", "DS"]
+        .iter()
+        .map(|n| {
+            let (ok, bad) = eligible(&criteria, n);
+            (n.to_string(), ok, bad)
+        })
+        .collect();
+    eprintln!("  2b seams on 4,096 S round trips…");
+    let seams = seams_for(all, &["D", "DG-R2", "DS"]);
+    eprintln!(
+        "  2c unseen confirmation ({:.0} s)…",
+        started.elapsed().as_secs_f64()
+    );
+    let confirm = confirm();
+    let ds_fail = |prefix: &str| {
+        confirm
+            .iter()
+            .filter(|c| c.id.starts_with(prefix))
+            .filter(|c| c.runs.iter().any(|x| x.0 == "DS" && x.1))
+            .count()
+    };
+    let (fu_s, fu_d) = (ds_fail("U-S"), ds_fail("U-D"));
+    let c1 = (
+        fu_s == 0 && fu_d == 0,
+        format!("DS failures: U-S {fu_s} of 4,096, U-D {fu_d} of 108"),
+    );
+    let checked: Vec<&ConfirmRow> = confirm.iter().filter(|c| c.checked).collect();
+    let bad = checked.iter().filter(|c| !c.checks_pass).count();
+    let c2 = (
+        bad == 0,
+        format!(
+            "{} of {} checked fixtures (U-D and collisional U-S) pass the Kepler-split check ({} flagged steps)",
+            checked.len() - bad,
+            checked.len(),
+            checked.iter().map(|c| c.checks.len()).sum::<usize>()
+        ),
+    );
+    let solver = (1..names().len() - 1)
+        .map(|k| {
+            let (mut g, mut d) = ([0u64; 7], [0u64; 8]);
+            let (mut flagged, mut resid) = (0u64, 0.0f64);
+            for r in &rows {
+                let o = &r.runs[k];
+                flagged += o.flagged_steps;
+                resid = resid.max(o.ds_resid);
+                for j in 0..7 {
+                    g[j] = if j == 3 || j == 5 {
+                        g[j].max(o.gl[j])
+                    } else {
+                        g[j] + o.gl[j]
+                    };
+                }
+                for j in 0..8 {
+                    d[j] = if j == 5 || j == 7 {
+                        d[j].max(o.ds[j])
+                    } else {
+                        d[j] + o.ds[j]
+                    };
+                }
+            }
+            (
+                names()[k].to_string(),
+                g[0],
+                g[1] as f64 / g[0].max(1) as f64,
+                g[3],
+                g[2],
+                g[4] as f64 / flagged.max(1) as f64,
+                g[5],
+                [d[0], d[1], d[2], d[3]],
+                d[4],
+                resid,
+                d[6],
+            )
+        })
+        .collect();
+    // Stage 3 gate.
+    let s1: Option<serde_json::Value> =
+        std::fs::read_to_string("research/archive/EXP-042/stage1/stage1.json")
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+    let ds_ok = elig.iter().any(|x| x.0 == "DS" && x.1);
+    let stage3 = match &s1 {
+        Some(v) => {
+            let r39 = v["r39_pass"].as_bool().unwrap_or(false);
+            let t1 = v["t1"][0].as_bool().unwrap_or(true);
+            let t2 = v["t2"][0].as_bool();
+            let go = ds_ok && r39 && !t1 && t2 == Some(false) && c1.0 && c2.0;
+            (
+                go,
+                format!(
+                    "DS eligible {ds_ok}; R39 {r39}; T1 {t1}; T2 {t2:?}; C1 {}; C2 {}",
+                    c1.0, c2.0
+                ),
+            )
+        }
+        None => (false, "Stage 1 results not found".into()),
+    };
+    let s = Stage2 {
+        schema: "cosmos-bench/exp-042-stage2/v1".into(),
+        metadata: metadata::collect(),
+        protocol: "docs/validation/encounter-sundman-protocol.md".into(),
+        criteria,
+        reversibility: rvs,
+        eligibility: elig,
+        seams,
+        confirm,
+        c1,
+        c2,
+        solver,
+        stage3,
+        wall_s: started.elapsed().as_secs_f64(),
+    };
+    std::fs::create_dir_all(&out).expect("mkdir");
+    std::fs::write(
+        out.join("stage2.json"),
+        serde_json::to_string(&s).expect("json") + "\n",
+    )
+    .expect("write");
+    let md = stage2_md(&s);
+    std::fs::write(out.join("stage2.md"), &md).expect("write");
+    print!("{md}");
+    eprintln!("wrote {} ({:.0} s)", out.display(), s.wall_s);
+    ExitCode::SUCCESS
+}
+
+fn stage2_md(s: &Stage2) -> String {
+    let mut md = String::new();
+    let _ = writeln!(
+        md,
+        "# EXP-042 Stage 2 (generated)\n\nProtocol: `{}`.\n",
+        s.protocol
+    );
+    let _ = writeln!(md, "## 2a · Eligibility (EXP-037's gates, unchanged)\n");
+    for (n, ok, bad) in &s.eligibility {
+        let _ = writeln!(
+            md,
+            "- **{n}**: {}{}",
+            if *ok { "eligible" } else { "not eligible" },
+            if bad.is_empty() {
+                String::new()
+            } else {
+                format!(" — fails {}", bad.join("; "))
+            }
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n| Criterion | Family | Scheme | Pass | Detail |\n|---|---|---|---|---|"
+    );
+    for c in &s.criteria {
+        if c.scheme == "WH" || c.scheme == "D_ref" {
+            continue;
+        }
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {} | {} |",
+            c.id,
+            c.family,
+            c.scheme,
+            if c.pass { "pass" } else { "**fail**" },
+            c.detail
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n**RV1:**\n\n| Scheme | Fixtures | Median | Max | Worst | Mismatched steps | Steps | Failures |\n|---|---:|---:|---:|---|---:|---:|---:|"
+    );
+    for r in &s.reversibility {
+        let _ = writeln!(
+            md,
+            "| {} | {} | {:.2e} | {:.2e} | {} | {} | {} | {} |",
+            r.scheme, r.n, r.median, r.max, r.worst, r.mismatched_steps, r.steps, r.failures
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n**Solver statistics (scored fixtures):**\n\n| Scheme | Solves | Sweeps/solve | Max sweeps | Non-converged | Substeps/flagged | Max N | DS failures (not conv., sync, cap, non-finite) | Sync iterations | Max sync residual | σ halvings |\n|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|"
+    );
+    for x in &s.solver {
+        let _ = writeln!(
+            md,
+            "| {} | {} | {:.2} | {} | {} | {:.1} | {} | {:?} | {} | {:.1e} | {} |",
+            x.0, x.1, x.2, x.3, x.4, x.5, x.6, x.7, x.8, x.9, x.10
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n## 2b · Seams (round trips of all 4,096 S tracers)\n\n| Scheme | Tracers | Steps | Crossings | Mismatches | Per crossing | Tracers with mismatch | Max err (mismatched) | Max err (matched) | Failures |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    );
+    for x in &s.seams {
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {} | {} | {:.2e} | {} | {:.2e} | {:.2e} | {} |",
+            x.scheme,
+            x.tracers,
+            x.steps,
+            x.crossings,
+            x.mismatches,
+            x.rate_per_crossing,
+            x.tracers_with_mismatch,
+            x.max_err_mismatched,
+            x.max_err_matched,
+            x.failures
+        );
+    }
+    let _ = writeln!(md, "\n## 2c · Unseen confirmation\n");
+    let _ = writeln!(
+        md,
+        "- **C1** {}: {}",
+        if s.c1.0 { "passes" } else { "**fails**" },
+        s.c1.1
+    );
+    let _ = writeln!(
+        md,
+        "- **C2** {}: {}",
+        if s.c2.0 { "passes" } else { "**fails**" },
+        s.c2.1
+    );
+    for fam in ["U-S", "U-D"] {
+        let rows: Vec<&ConfirmRow> = s.confirm.iter().filter(|c| c.id.starts_with(fam)).collect();
+        let f = |n: &str| {
+            rows.iter()
+                .filter(|c| c.runs.iter().any(|x| x.0 == n && x.1))
+                .count()
+        };
+        let _ = writeln!(
+            md,
+            "- {fam}: failures D {}, DG-R2 {}, DS {}, D_ref {} (of {})",
+            f("D"),
+            f("DG-R2"),
+            f("DS"),
+            f("D_ref"),
+            rows.len()
+        );
+    }
+    let nf: Vec<bool> = s
+        .confirm
+        .iter()
+        .filter_map(|c| c.never_flagged_bitwise)
+        .collect();
+    let _ = writeln!(
+        md,
+        "- Never-flagged U-S tracers bitwise equal to CPU WH under DS: {} of {}",
+        nf.iter().filter(|x| **x).count(),
+        nf.len()
+    );
+    let _ = writeln!(
+        md,
+        "\n**U-D, and U-S tracers checked against the Kepler split:**\n\n| Fixture | Designed q / r_H | DS d_min / r_H | D_ref d_min / r_H | DS | Reason | Flagged | Checked steps | Worst \\|DS − split\\| / r_H | Split's own (max) | Max N | Solves | Max sync residual | σ halvings |\n|---|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+    );
+    for c in s.confirm.iter().filter(|c| c.checked) {
+        let get = |n: &str| c.runs.iter().find(|x| x.0 == n).unwrap();
+        let (ds, dr) = (get("DS"), get("D_ref"));
+        let f = |x: Option<f64>| x.map_or("—".into(), |d| format!("{d:.3e}"));
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {:.1e} | {:.1e} | {} | {} | {:.1e} | {} |",
+            c.id,
+            f(c.designed_q),
+            f(ds.4),
+            f(dr.4),
+            if ds.1 {
+                "FAIL"
+            } else if c.checks_pass {
+                "pass"
+            } else {
+                "check fails"
+            },
+            if ds.2.is_empty() { "—" } else { &ds.2 },
+            ds.3,
+            c.checks.len(),
+            c.checks.iter().map(|x| x.err_rh).fold(0.0, f64::max),
+            c.checks.iter().map(|x| x.split_rh).fold(0.0, f64::max),
+            c.ds_solver.0,
+            c.ds_solver.1,
+            c.ds_solver.2,
+            c.ds_solver.3
+        );
+    }
+    let _ = writeln!(
+        md,
+        "\n## Stage 3 gate\n\n{} — {}\n\nWall time {:.0} s.",
+        if s.stage3.0 {
+            "**Run Stage 3**"
+        } else {
+            "**Stage 3 not run**"
+        },
+        s.stage3.1,
+        s.wall_s
+    );
+    md
+}
+
+// ================================================================ post hoc
+
+/// Post hoc (EXP-042, after Stage 1 terminated): what made DS's A3 round
+/// trip infinite and A2 fail on the RV1 population. Forward and backward
+/// runs of every RV1 fixture under DS; for each failure, the step, time,
+/// direction, moon distance, speed, failure reason and solver log.
+pub fn posthoc(out: PathBuf) -> ExitCode {
+    set_study();
+    let rh = hill();
+    let all = enc::fixtures_v3();
+    let refs = load_refs();
+    let rv = rv_set(&all, &refs);
+    let res = par_map(rv, |fx| {
+        let (n, dt) = grid(fx.duration, SPP);
+        let (hy, start) = hybrid_for(fx, sch_ds_cand(), 0.0, dt);
+        let mut tr = start;
+        let mut log = Log::default();
+        let mut lines = Vec::new();
+        let mut a2_fail = Vec::new();
+        let mut dir_fail = None;
+        for k in 0..n {
+            let (t0, t1) = (k as f64 * dt, (k + 1) as f64 * dt);
+            let pre = tr;
+            let b = log.flagged_steps;
+            let before = log.ds_fail;
+            hy.step(t0, t1, dt, &mut tr, &mut log);
+            if log.flagged_steps > b
+                && let Err(l) = hy.fallback_round_trip_steps(t0, t1, pre.r, pre.v)
+            {
+                let (rho, w) = hy.rel_state(t0, pre.r, pre.v);
+                a2_fail.push(format!(
+                    "A2 step {k} t={t0:.4}: |ρ|={:.4e} r_H |w|={:.4e}; reasons {:?}, halvings {}, max N {}",
+                    rho.norm() / rh,
+                    w.norm(),
+                    l.ds_fail,
+                    l.ds_halved,
+                    l.gl_max_n
+                ));
+            }
+            if log.failed {
+                let (rho, w) = hy.rel_state(t0, pre.r, pre.v);
+                let r: Vec<u64> = (0..4).map(|j| log.ds_fail[j] - before[j]).collect();
+                dir_fail = Some(format!(
+                    "forward fails at step {k} t={t0:.4}: |ρ|={:.4e} r_H |w|={:.4e} |r|={:.4e}; reasons {r:?}; σ halvings {}; max sweeps {}",
+                    rho.norm() / rh,
+                    w.norm(),
+                    pre.r.norm(),
+                    log.ds_halved,
+                    log.gl_max_sweeps
+                ));
+                break;
+            }
+        }
+        if let Some(d) = dir_fail {
+            lines.push(d);
+        }
+        lines.extend(a2_fail);
+        (fx.id.clone(), lines)
+    });
+    let mut md = String::from(
+        "# EXP-042 post hoc: DS failures on RV1's population (exploratory, generated)\n\nRun after Stage 1 terminated; scores nothing.\n\n",
+    );
+    for (id, lines) in res.iter().filter(|x| !x.1.is_empty()) {
+        let _ = writeln!(md, "- **{id}**");
+        for l in lines {
+            let _ = writeln!(md, "  - {l}");
+        }
+    }
+    // A3 for D, DG-R2 and DS without the fixtures where DS failed.
+    let failed: Vec<String> = res
+        .iter()
+        .filter(|x| x.1.iter().any(|l| l.starts_with("forward fails")))
+        .map(|x| x.0.clone())
+        .collect();
+    let rv2: Vec<Fixture> = rv_set(&all, &refs)
+        .into_iter()
+        .filter(|f| !failed.contains(&f.id))
+        .collect();
+    let _ = writeln!(
+        md,
+        "\n## A3 without DS's failing fixtures ({}), post hoc\n\n| Scheme | Fixtures | With mismatch | Matched median | Matched max | Worst matched | RV1 on matched |\n|---|---:|---:|---:|---:|---|---|",
+        failed.join(", ")
+    );
+    for r in a3(&rv2) {
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {:.2e} | {:.2e} | {} | {} |",
+            r.0,
+            r.1,
+            r.2,
+            r.3,
+            r.4,
+            r.5,
+            if r.7 { "pass" } else { "fail" }
+        );
+    }
+    write_md(&out, "posthoc.md", &md);
+    print!("{md}");
+    ExitCode::SUCCESS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

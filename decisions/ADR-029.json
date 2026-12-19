@@ -3,11 +3,11 @@
   "title": "Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review",
   "date": "2026-12-18",
   "status": "deferred",
-  "summary": "ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Cost rules it out as built: uniform symmetric subdivision costs about 10⁴ times D on deep passes (278 ms against 5.5 ms for 4,096 simultaneous encounters), and its 1080p frames reach seconds at p99 with 8 or more steps per frame, while D with one batched fallback per frame stays at 2.5 ms p50 and 31 ms p99. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible.",
+  "summary": "ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Cost rules it out as built: uniform symmetric subdivision costs about 10⁴ times D on deep passes (278 ms against 5.5 ms for 4,096 simultaneous encounters), and its 1080p frames reach seconds at p99 with 8 or more steps per frame, while D with one batched fallback per frame stays at 2.5 ms p50 and 31 ms p99. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible. EXP-042 (question 2, Sundman-time option, approved by Zach) terminated at Stage 1: DS recovered all 39 point-mass failures (independently checked against a Kepler split), stayed symmetric (same N and end time both ways in every step) and cut deep-pass cost about 1,000-fold against DG-R2, but failed to converge on one flagged step far from the moon (invalid WH trial on an orbit unbound from the planet, where the moon's passage time is unbounded; T1) and cost 24.6 ms for 4,096 simultaneous encounters against D's 6.3 ms (T2). Both causes are outside the symmetric map itself.",
   "rationale": "Supersedes ADR-028's open options with measurements: the fallback asymmetry (D: 1.6e-8) is solved; the switching seam is reduced but not provably removed; the remaining gate failure is a robustness cap on unphysical point-mass passes.",
   "alternatives": "Accept D as is (ADR-028 option 1); repair E (option 3); a smooth changeover with a symmetric inner integrator.",
   "limits": "CPU f64 prototypes; post-hoc seam split. The frame budget used a synthetic write-back (records moved, not re-encoded).",
-  "revisit": "When review answers the three questions, or a Sundman-time symmetric-subdivision experiment under a new ID reports.",
+  "revisit": "At architectural review, with EXP-040 and EXP-042's results.",
   "depends_on": [
     "ADR-028",
     "EXP-040"
@@ -15,7 +15,8 @@
   "evidence": [
     "docs/validation/encounter-symmetric-d.md",
     "docs/validation/encounter-symmetric-d-performance.md",
-    "research/archive/EXP-040/"
+    "research/archive/EXP-040/",
+    "docs/validation/encounter-sundman.md"
   ],
   "commits": [
     "36116f73e3df65b880d3898b2492da7e5467a3c1"

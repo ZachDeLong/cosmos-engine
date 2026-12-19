@@ -1310,6 +1310,9 @@ pub(crate) fn run_study(out: PathBuf) -> ExitCode {
     if study().id == "EXP-039" {
         return finish_c(out, started, criteria, rvs, horse, perf, info_h, rows);
     }
+    if study().id == "EXP-042" {
+        return crate::encounter_sundman::finish(out, started, criteria, rvs, rows, &all);
+    }
     if study().id == "EXP-040" {
         return crate::encounter_sym::finish(
             out, started, criteria, rvs, horse, perf, info_h, rows, &all, &refs,

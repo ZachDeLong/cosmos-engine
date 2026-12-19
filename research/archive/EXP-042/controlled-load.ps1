@@ -6,7 +6,10 @@ param(
     [string]$Repo = "$HOME/cosmos-engine",
     [string]$Stage = 'ds-stage1',
     [string]$Dir = 'stage1',
-    [double]$MaxHours = 3
+    [double]$MaxHours = 3,
+    # GPU utilization threshold (%). Stage 1 times CPU only; desktop
+    # graphics clients (no compute clients) may then be ignored with 101.
+    [double]$GpuMax = 10
 )
 $ErrorActionPreference = 'Continue'
 $out = Join-Path $Repo "research/archive/EXP-042/$Dir"
@@ -36,11 +39,11 @@ function Get-LoadSample {
     }
 }
 
-"EXP-042 $Stage runner started $((Get-Date).ToString('s')); criterion: no other process > 5% of total CPU and GPU < 10%, twice in a row" | Out-File -Encoding utf8 $log
+"EXP-042 $Stage runner started $((Get-Date).ToString('s')); criterion: no other process > 5% of total CPU and GPU < $GpuMax%, twice in a row" | Out-File -Encoding utf8 $log
 $clean = 0
 while ((Get-Date) -lt $deadline) {
     $s = Get-LoadSample
-    $ok = ($s.MaxPct -le 5) -and ($s.Gpu -lt 10)
+    $ok = ($s.MaxPct -le 5) -and ($s.Gpu -lt $GpuMax)
     "$($s.Time)  max other CPU $($s.MaxPct)%  GPU $($s.Gpu)%  [$($s.Top)]  $(if ($ok) {'clean'} else {'busy'})" | Out-File -Append -Encoding utf8 $log
     if ($ok) { $clean++ } else { $clean = 0 }
     if ($clean -ge 2) { break }

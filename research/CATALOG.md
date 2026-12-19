@@ -45,7 +45,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
-- [EXP-042](#exp-042) · **planned** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
+- [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
 
 ### [Architecture decisions](#architecture-decisions), 30 records
 
@@ -1089,23 +1089,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-042
 
-**Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation** · 2026-12-18 · planned · [record](../research/experiments/EXP-042.json)
+**Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation** · 2026-12-18 · failed · [record](../research/experiments/EXP-042.json)
 
-**Result** Pre-registered. DS, a Sundman-time Gauss–Legendre (order 8) fallback with dt/ds = local passage time, σ = 0.4, power-of-two step count chosen from each step's own start, endpoint-synchronized step length and finite limits (nmax 4,096), with DG-R2's band switching rule. Compared with D and DG-R2. Stage 1: the 39 EXP-040 point-mass failures as regression cases (independent Kepler-split checks), fallback-only and matched-decision reversibility, and cost; early termination if reversibility is lost or a 4,096-encounter step or any single step exceeds 16.7 ms. Stage 2: EXP-037's unchanged eligibility gates, seams, and unseen confirmation fixtures (U-S seed 20261218, U-D designed periapses 1e-2 to 1e-7 r_H). Stage 3: batched 1080p frame budget only if DS is eligible and confirmed.
+**Result** Terminated at Stage 1 by both pre-registered conditions; Stages 2–3 not run and the confirmation fixtures stay unseen. What worked: DS (Sundman-time GL8, σ = 0.4) recovered all 39 of EXP-040's point-mass S8 failures, every flagged step within 2.3e-9 r_H of an independent Kepler split (median 5.9e-12), with N ≤ 128 against DG-R2's > 16,384; fallback-only round trips median 0, max 4.8e-12, the same N forward and backward in 4,214 of 4,214 steps; deep-pass cost about 1/1,000 of DG-R2's (worst step 4.8 ms against 43 ms). T1: DS fails to converge on RV1 fixture C d=0.05 κ=3 s=+1 (hyperbolic about the planet), at a step flagged by an invalid WH trial 1,071 r_H from the moon, where the moon's passage time (~20) makes σ-steps span several time units; A3 is therefore infinite. Post hoc, without that fixture DS passes matched-decision RV1 (max 3.3e-12, no mismatches). T2: one step of 4,096 simultaneous encounters takes 24.6 ms on 16 threads (D 6.3, DG-R2 306): shallow flagged steps cost ~15 µs against D's 3.4 (counting plus two synchronization runs, ~10 sweeps per solve).
 
 **Why** EXP-040 showed the symmetric GL fallback reversible but failing S8 on 39 point-mass near-collisions beyond its uniform-subdivision cap, at about 1e4 times D's deep-pass cost. Equal steps in Sundman time concentrate substeps at periapse, which should remove both while keeping the symmetric map.
 
 **Alternatives** A logged BS step beyond the cap (irreversible; excluded by Zach); Levi-Civita/KS regularization (coordinate transform, not just time); a smooth changeover with a symmetric inner integrator; accepting D's rare reversibility breaks.
 
-**Limits** CPU f64 prototype. Pilot synchronization fails on designed passes whose true periapse is near 1e-12 r_H (round-off floor of T_N on near-radial paths). Prototype and σ were chosen on exploratory pilots disjoint from the regression and confirmation sets.
+**Limits** CPU f64 prototype. The load check's first attempt ran nothing (GPU utilization from a desktop graphics client); Stage 1 was restarted with the GPU-utilization threshold disabled, CPU criterion kept. The diagnosis of T1 and T2 and the A3 recomputation without the failing fixture are post hoc. The generated A3 'worst matched' label shows the worst finite fixture, not the failed one.
 
-**Revisit** After this experiment, at architectural review of ADR-029. No automatic follow-up.
+**Revisit** At architectural review of ADR-029. No automatic follow-up.
 
-**Design** preregistered. encounter-proto pilot-ds and pilot-ds-deep (exploratory); ds-stage1, ds-stage2 and cosmos-viewer --encounter-bench per the protocol.
+**Design** preregistered. cosmos-bench encounter-proto ds-stage1 --out-dir <dir> on an idle machine (research/archive/EXP-042/controlled-load.ps1 -Stage ds-stage1 -Dir stage1 -GpuMax 101), about 2.5 min on 16 threads; post hoc: encounter-proto ds-posthoc; pilots: pilot-ds, pilot-ds-deep.
 
 **Depends on** [EXP-037](#exp-037) · [EXP-040](#exp-040) · [ADR-029](#adr-029)
 
-**Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [](../research/archive/EXP-042/)
+**Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [encounter-sundman.md](../docs/validation/encounter-sundman.md) · [](../research/archive/EXP-042/)
+
+**Git** `8d684916a0` → `9a10d2afcd`
 
 ## Architecture decisions
 
@@ -1659,7 +1661,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review** · 2026-12-18 · deferred · [record](../decisions/ADR-029.json)
 
-**Decision** ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Cost rules it out as built: uniform symmetric subdivision costs about 10⁴ times D on deep passes (278 ms against 5.5 ms for 4,096 simultaneous encounters), and its 1080p frames reach seconds at p99 with 8 or more steps per frame, while D with one batched fallback per frame stays at 2.5 ms p50 and 31 ms p99. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible.
+**Decision** ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Cost rules it out as built: uniform symmetric subdivision costs about 10⁴ times D on deep passes (278 ms against 5.5 ms for 4,096 simultaneous encounters), and its 1080p frames reach seconds at p99 with 8 or more steps per frame, while D with one batched fallback per frame stays at 2.5 ms p50 and 31 ms p99. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible. EXP-042 (question 2, Sundman-time option, approved by Zach) terminated at Stage 1: DS recovered all 39 point-mass failures (independently checked against a Kepler split), stayed symmetric (same N and end time both ways in every step) and cut deep-pass cost about 1,000-fold against DG-R2, but failed to converge on one flagged step far from the moon (invalid WH trial on an orbit unbound from the planet, where the moon's passage time is unbounded; T1) and cost 24.6 ms for 4,096 simultaneous encounters against D's 6.3 ms (T2). Both causes are outside the symmetric map itself.
 
 **Why** Supersedes ADR-028's open options with measurements: the fallback asymmetry (D: 1.6e-8) is solved; the switching seam is reduced but not provably removed; the remaining gate failure is a robustness cap on unphysical point-mass passes.
 
@@ -1667,13 +1669,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Limits** CPU f64 prototypes; post-hoc seam split. The frame budget used a synthetic write-back (records moved, not re-encoded).
 
-**Revisit** When review answers the three questions, or a Sundman-time symmetric-subdivision experiment under a new ID reports.
+**Revisit** At architectural review, with EXP-040 and EXP-042's results.
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
 **Used by** [EXP-042](#exp-042)
 
-**Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/)
+**Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-sundman.md](../docs/validation/encounter-sundman.md)
 
 **Git** `36116f73e3`
 

@@ -735,6 +735,8 @@ pub fn run(args: &[String]) -> ExitCode {
         Some("pilot-ds") => pilot_ds(out),
         Some("pilot-ds-deep") => crate::encounter_sundman::pilot_deep(out),
         Some("ds-stage1") => crate::encounter_sundman::stage1(out),
+        Some("ds-stage2") => crate::encounter_sundman::stage2(out),
+        Some("ds-posthoc") => crate::encounter_sundman::posthoc(out),
         Some("run") => crate::encounter_options::run(out),
         Some("run-c") => crate::encounter_options::run_c(out),
         Some("run-sym") => crate::encounter_sym::run_sym(out),
