@@ -887,6 +887,7 @@ dependencies = [
  "cubecl",
  "cubecl-runtime",
  "cubecl-wgpu",
+ "serde",
  "wgpu",
 ]
 

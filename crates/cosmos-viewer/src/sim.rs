@@ -67,6 +67,8 @@ pub struct Clock {
     pub limited: bool,
     pub pending_gm: Option<f64>,
     pub summary: Summary,
+    /// Tick at which `summary` was reduced.
+    pub summary_tick: u64,
     pub steps_last_frame: u64,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
@@ -169,6 +171,7 @@ impl Clock {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             },
+            summary_tick: 0,
             steps_last_frame: 0,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
@@ -327,6 +330,7 @@ impl Clock {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             };
+            self.summary_tick = 0;
             if let Some(c) = self.compare.as_mut()
                 && let Err(e) = c.restart(ctx)
             {
@@ -383,6 +387,74 @@ impl Clock {
         {
             c.maybe_sample(ctx, self.run.backend(), tick, force);
         }
+    }
+
+    /// The labelled report of this run (package F): `numbers` as the HUD
+    /// shows them, the comparison's latest profiles, run identity and the
+    /// model's limits. Needs a recorded or replayed run.
+    pub fn report(
+        &self,
+        numbers: Vec<cosmos_gpu::report::Number>,
+        machine: String,
+    ) -> Result<cosmos_gpu::report::Report, String> {
+        use cosmos_gpu::report::{Report, profile_out};
+        let replay = match self.run.player() {
+            Some(p) => (**p.replay()).clone(),
+            None => self.run.replay().map_err(|e| e.to_string())?,
+        };
+        let tl = Timeline::new(&replay);
+        let profiles = self
+            .compare
+            .as_ref()
+            .and_then(|c| c.samples.as_ref())
+            .map(|s| {
+                vec![profile_out(
+                    replay.header(),
+                    tl.epoch_at(s.tick),
+                    s.tick,
+                    &s.primary.hist,
+                    &s.control.hist,
+                    s.unedited.as_ref().map(|u| &u.hist),
+                )]
+            })
+            .unwrap_or_default();
+        let source = self
+            .source
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "live run in cosmos-viewer".into());
+        Ok(Report::new(
+            "cosmos-viewer",
+            &replay,
+            &source,
+            machine,
+            self.run.tick(),
+            numbers,
+            profiles,
+        ))
+    }
+
+    /// Write [`Clock::report`] as JSON to `path`.
+    pub fn export_report(
+        &self,
+        path: &Path,
+        numbers: Vec<cosmos_gpu::report::Number>,
+        machine: String,
+    ) -> Result<String, String> {
+        let r = self.report(numbers, machine)?;
+        let json = serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?;
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
+        std::fs::write(path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        Ok(format!(
+            "report: {} numbers, {} profile(s) at tick {} in {}",
+            r.numbers.len(),
+            r.profiles.len(),
+            r.tick,
+            path.display()
+        ))
     }
 
     /// True while a seek runs. A seek is not cancellable: it always lands

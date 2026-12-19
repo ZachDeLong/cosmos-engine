@@ -4,6 +4,7 @@
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
+use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
 use cosmos_gpu::ring::Summary;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::lanes;
@@ -27,6 +28,8 @@ pub struct Display {
     pub goto_tick: u64,
     /// Tick under a drag on the timeline (seek on release).
     pub scrub: Option<u64>,
+    /// This machine's adapter, for the inspection panel.
+    pub adapter: String,
 }
 
 impl Default for Display {
@@ -44,6 +47,7 @@ impl Default for Display {
             file_status: None,
             goto_tick: 0,
             scrub: None,
+            adapter: String::new(),
         }
     }
 }
@@ -74,6 +78,7 @@ pub struct Actions {
     /// Open the comparison view (with the unedited twin when true).
     pub open_compare: Option<bool>,
     pub close_compare: bool,
+    pub export_report: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -186,10 +191,135 @@ pub fn style(ctx: &egui::Context) {
     });
 }
 
-fn row(ui: &mut egui::Ui, label: &str, value: RichText) {
+/// Hover labels for the telemetry rows, by row name.
+type Hovers = std::collections::HashMap<&'static str, String>;
+
+fn row(hv: &Hovers, ui: &mut egui::Ui, label: &str, value: RichText) {
     ui.label(RichText::new(label).color(DIM));
-    ui.label(value.monospace());
+    let r = ui.label(value.monospace());
+    if let Some(h) = hv.get(label) {
+        r.on_hover_text(h.as_str());
+    }
     ui.end_row();
+}
+
+/// Every number the viewer shows about the run, labelled (package F): the
+/// ring's state and diagnostics from the shared report model plus this
+/// session's development timings.
+pub fn viewer_numbers(clock: &Clock, st: &Stats) -> Vec<Number> {
+    let sim = clock.sim();
+    let id = RunId {
+        seed: clock.seed,
+        tracers: clock.n as u64,
+        encounter_hill_factor: cosmos_core::replay::ENCOUNTER_HILL_FACTOR,
+    };
+    let edits = sim.edits.len();
+    let mut out = report::ring_numbers(
+        id,
+        clock.summary_tick,
+        edits as u32,
+        sim.moon_gm() / RING_PLANET_MASS,
+        &clock.summary,
+        edits,
+    );
+    let timing = |observable: &str| Label {
+        observable: observable.into(),
+        sample: "this session on this machine".into(),
+        duration_ticks: clock.run.tick(),
+        control: "none".into(),
+        comparator: "none (development measurement; release floors are milestone 3)".into(),
+        status: Status::Unknown,
+    };
+    out.push(Number {
+        key: "frame_ms_mean",
+        name: "Frame time, mean",
+        value: Value::Number(st.frame_ms_mean),
+        unit: "ms",
+        label: timing(
+            "wall time between presented frames over the last 240 frames (vsync-limited)",
+        ),
+    });
+    out.push(Number {
+        key: "frame_ms_p99",
+        name: "Frame time, p99",
+        value: Value::Number(st.frame_ms_p99),
+        unit: "ms",
+        label: timing("99th percentile of the last 240 frame times"),
+    });
+    if let Some(m) = st.physics_ms_per_step {
+        out.push(Number {
+            key: "physics_ns_per_tracer_step",
+            name: "GPU physics",
+            value: Value::Number(m * 1e6 / sim.n as f64),
+            unit: "ns per tracer-step",
+            label: timing("GPU timestamp of the last profiled physics frame divided by its steps and tracers (twins included when comparing)"),
+        });
+    }
+    out
+}
+
+fn hovers(numbers: &[Number]) -> Hovers {
+    let get = |k: &str| {
+        numbers
+            .iter()
+            .filter(|n| n.key == k || n.key.starts_with(k))
+            .map(|n| {
+                format!(
+                    "{}: {} {}\n{}",
+                    n.name,
+                    n.value.show(),
+                    n.unit,
+                    n.label.text()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    let conf = "configuration, not a measurement".to_string();
+    let mut h = Hovers::new();
+    h.insert("Frame rate", get("frame_ms"));
+    h.insert("Frame time", get("frame_ms"));
+    h.insert("GPU physics", get("physics_ns"));
+    h.insert(
+        "GPU render",
+        "GPU timestamp of the last profiled render pass; development measurement, status unknown"
+            .into(),
+    );
+    h.insert("Surface", conf.clone());
+    h.insert("Tracers", conf.clone());
+    h.insert("Integrator", conf);
+    h.insert("Step", get("tick"));
+    h.insert(
+        "Simulated",
+        "tick × Δt / T_moon: state, not a measurement".into(),
+    );
+    h.insert(
+        "Speed",
+        "presentation rate; it sets frame budgets and never enters the record".into(),
+    );
+    h.insert("Moon", format!("{}\n\n{}", get("moon_mass"), get("epoch")));
+    h.insert(
+        "Encounters",
+        format!(
+            "{}\n\n{}",
+            get("closest_approach"),
+            get("encounter_tracers")
+        ),
+    );
+    h.insert(
+        "Numerics",
+        format!(
+            "{}\n\n{}\n\n{}",
+            get("unresolved"),
+            get("newton"),
+            get("non_finite")
+        ),
+    );
+    h.insert(
+        "Run",
+        "run state: recording, replay progress or why not recorded".into(),
+    );
+    h
 }
 
 fn mono(s: impl Into<String>) -> RichText {
@@ -213,6 +343,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     if !d.show_hud {
         return act;
     }
+    let numbers = viewer_numbers(clock, st);
+    let hv = hovers(&numbers);
     let sim = clock.sim();
     let sum = &clock.summary;
 
@@ -230,8 +362,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             .num_columns(2)
             .spacing([18.0, 4.0])
             .show(ui, |ui| {
-                row(ui, "Frame rate", mono(format!("{:>6.1} fps", st.fps)));
+                row(&hv, ui, "Frame rate", mono(format!("{:>6.1} fps", st.fps)));
                 row(
+                    &hv,
                     ui,
                     "Frame time",
                     mono(format!(
@@ -250,8 +383,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                         )
                     })
                     .unwrap_or_else(|| "–".into());
-                row(ui, "GPU physics", mono(phys));
+                row(&hv, ui, "GPU physics", mono(phys));
                 row(
+                    &hv,
                     ui,
                     "GPU render",
                     mono(
@@ -261,6 +395,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     ),
                 );
                 row(
+                    &hv,
                     ui,
                     "Surface",
                     mono(format!(
@@ -271,11 +406,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 ui.separator();
                 ui.end_row();
                 row(
+                    &hv,
                     ui,
                     "Tracers",
                     mono(format!("{}  GPU-resident", grouped(sim.n as u64))),
                 );
                 row(
+                    &hv,
                     ui,
                     "Integrator",
                     mono(format!(
@@ -283,11 +420,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     )),
                 );
                 row(
+                    &hv,
                     ui,
                     "Step",
                     mono(format!("{}  (Δt {:.5})", grouped(sim.step), sim.dt)),
                 );
                 row(
+                    &hv,
                     ui,
                     "Simulated",
                     mono(format!("{:.3} moon periods", clock.moon_periods_elapsed())),
@@ -303,8 +442,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 } else {
                     mono(format!("{:.2} periods/s", st.actual_speed))
                 };
-                row(ui, "Speed", speed);
+                row(&hv, ui, "Speed", speed);
                 row(
+                    &hv,
                     ui,
                     "Moon",
                     mono(format!(
@@ -321,19 +461,24 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 } else {
                     mono(enc)
                 };
-                row(ui, "Encounters", enc);
+                row(&hv, ui, "Encounters", enc);
                 let bad = sum.newton_failures + sum.non_finite_tracers;
                 let num = mono(format!(
                     "{} Newton failures, {} non-finite  (max {} iter)",
                     sum.newton_failures, sum.non_finite_tracers, sum.newton_max
                 ));
-                row(ui, "Numerics", if bad > 0 { num.color(BAD) } else { num });
+                row(
+                    &hv,
+                    ui,
+                    "Numerics",
+                    if bad > 0 { num.color(BAD) } else { num },
+                );
                 ui.separator();
                 ui.end_row();
                 let (line, color) = run_line(clock);
-                row(ui, "Run", mono(line).color(color));
+                row(&hv, ui, "Run", mono(line).color(color));
                 if let Some(e) = &clock.error {
-                    row(ui, "", mono(e.clone()).color(BAD));
+                    row(&hv, ui, "", mono(e.clone()).color(BAD));
                 }
             });
     });
@@ -461,7 +606,116 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         });
     transport(ctx, clock, d, &mut act);
     comparison(ctx, clock, &mut act);
+    inspection(ctx, clock, d, &numbers, &mut act);
     act
+}
+
+fn status_color(s: Status) -> Color32 {
+    match s {
+        Status::Pass => Color32::from_rgb(120, 200, 140),
+        Status::Fail => BAD,
+        Status::Unknown => DIM,
+        Status::Exploratory => WARN,
+    }
+}
+
+/// The measurement panel (package F): run identity, hardware, every
+/// labelled number with its status, the model's limits, and JSON export.
+fn inspection(
+    ctx: &egui::Context,
+    clock: &Clock,
+    d: &mut Display,
+    numbers: &[Number],
+    act: &mut Actions,
+) {
+    egui::Window::new(RichText::new("INSPECTION").color(ACCENT).strong())
+        .anchor(egui::Align2::LEFT_BOTTOM, [14.0, -262.0])
+        .resizable(false)
+        .collapsible(true)
+        .default_open(false)
+        .min_width(520.0)
+        .show(ctx, |ui| {
+            let replay = clock.run.player().map(|p| p.replay());
+            egui::Grid::new("inspection-run")
+                .num_columns(2)
+                .spacing([14.0, 3.0])
+                .show(ui, |ui| {
+                    let kv = |ui: &mut egui::Ui, k: &str, v: String| {
+                        ui.label(RichText::new(k).color(DIM));
+                        ui.label(mono(v).small());
+                        ui.end_row();
+                    };
+                    kv(ui, "Seed", clock.seed.to_string());
+                    kv(ui, "Tracers", grouped(clock.n as u64));
+                    kv(
+                        ui,
+                        "Kernel",
+                        match clock.kernel {
+                            None => format!("wh_polar (frozen), Δt {:.6e}, 16 steps per inner orbit", clock.dt()),
+                            Some(k) => format!("candidate {k:?} (unrecorded)"),
+                        },
+                    );
+                    kv(ui, "This machine", d.adapter.clone());
+                    if let Some(r) = replay {
+                        let h = r.header();
+                        kv(ui, "Run file", clock.source.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
+                        kv(ui, "Fixture", format!("ring generator {}, hash {:#018x}", h.generator_version, h.initial_hash));
+                        kv(ui, "Recorded by", format!("{} · {} · {}", r.receipt().revision, r.receipt().backend, r.receipt().driver));
+                        let tl = clock.timeline.as_ref();
+                        let edits = tl
+                            .map(|t| {
+                                t.markers
+                                    .iter()
+                                    .map(|m| format!("E{} @ {}: {:.2e} → {:.2e}", m.epoch, grouped(m.tick), m.before, m.after))
+                                    .collect::<Vec<_>>()
+                                    .join("; ")
+                            })
+                            .unwrap_or_default();
+                        kv(ui, "Edits", if edits.is_empty() { "none".into() } else { edits });
+                    } else {
+                        kv(ui, "Run", "live run (open a saved file for the full report)".into());
+                    }
+                });
+            ui.separator();
+            egui::Grid::new("inspection-numbers")
+                .num_columns(3)
+                .spacing([14.0, 3.0])
+                .show(ui, |ui| {
+                    for n in numbers {
+                        ui.label(RichText::new(n.name).color(DIM));
+                        ui.label(mono(format!("{} {}", n.value.show(), n.unit)).small())
+                            .on_hover_text(n.label.text());
+                        ui.label(
+                            RichText::new(n.label.status.word())
+                                .color(status_color(n.label.status))
+                                .small(),
+                        )
+                        .on_hover_text(n.label.text());
+                        ui.end_row();
+                    }
+                });
+            ui.label(
+                RichText::new("Hover a value for its observable, sample, duration, control and comparator. Diagnostics cover this GPU ring since tick 0.")
+                    .color(DIM)
+                    .small(),
+            );
+            ui.collapsing("Model limits", |ui| {
+                for l in report::MODEL_LIMITS {
+                    ui.label(RichText::new(format!("• {l}")).color(DIM).small());
+                }
+            });
+            ui.horizontal(|ui| {
+                let can = clock.run.player().is_some() || matches!(clock.run.mode(), Mode::Recording);
+                if ui
+                    .add_enabled(can, egui::Button::new("Export report"))
+                    .on_hover_text("Write every number above, the comparison profiles (if open) and the model limits as JSON beside the run file")
+                    .clicked()
+                {
+                    act.export_report = true;
+                }
+                ui.label(RichText::new(format!("{}.report.json", d.run_path.trim())).color(DIM).small());
+            });
+        });
 }
 
 const CONTROL: Color32 = Color32::from_rgb(225, 225, 225);

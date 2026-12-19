@@ -29,6 +29,7 @@ mod gpu_wh;
 mod integrators;
 mod lanes;
 mod m2cost;
+mod m2report;
 mod metadata;
 mod pair;
 mod precision;

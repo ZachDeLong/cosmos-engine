@@ -85,3 +85,19 @@ At 1M tracers the control doubles device time per frame and stays near 1.3 ms at
 | 100k | 300 | 2.78 / 3.12 / 3.27 | 2.77 / 3.09 / 3.24 | 2.78 / 3.11 / 3.25 |
 
 Mean / p95 / p99. A seek with both twins at 1M took 1.14 s to tick 7,991 (0.40 s without twins). Lockstep stays the design.
+
+## F · Measurement panel and report
+
+**Shared model.** `cosmos_gpu::report` builds every reported number with a `Label` (observable, sample, duration in ticks, control, comparator, status). Status is `pass` or `fail` only where a criterion exists (none of these numbers has one), `unknown` otherwise, and `exploratory` for every diagnostic in an edited epoch and every deficit against the control. Numbers: tick, epoch, moon mass, unresolved events (encounter-flagged + failed-solve + non-finite tracers, an upper bound), each of those counts, closest approach since reset in length units, and in Hill radii only before any edit with a massive moon (the existing rule). Profiles carry all three runs' 303 counters, the deficit and z per bin, the deepest bin and the count of bins below z = −5. The report also lists run identity (seed, fixture hash, kernel, Δt, edits with epochs, recording receipt), this machine's adapter and eight model limits.
+
+**Viewer.** An INSPECTION window lists seed, tracers, kernel, this machine, run file, fixture hash, the recording receipt and the edits, then every number with its unit and a coloured status; hovering a value shows its full label. The telemetry rows in the main HUD carry the same labels on hover (configuration rows say they are configuration). Development timings (frame time mean and p99, GPU ns per tracer-step) are labelled with no comparator. **Export report** writes `<run file>.report.json`; `--export-report PATH` does it at exit.
+
+**Headless.** `cosmos-bench replay report --file PATH [--at T,...] [--unedited] [--out PATH]` replays the file with its twins in lockstep on the GPU, measures profiles at each edit tick and the final tick (or at the given ticks, landing as a seek does) and writes the same schema (`cosmos-m2-report/1`).
+
+**Checks.**
+
+| Check | Result |
+|---|---|
+| Viewer export at tick 2,697 (100k, both twins) against `replay report` on the same file | the 8 shared numbers, their labels, the run block and the profile counters, deficits and label are identical; the viewer adds 3 timing numbers |
+| Unit tests (`cosmos-gpu` lib `report`) | Hill radii shown only before edits with a massive moon; "none recorded" without a minimum; edited epochs exploratory; every number has non-empty label fields; lane-bin count |
+| Headless report on the 100k file | profiles at the three edit ticks and the end; deepest deficit near r 0.825 (by the 4:3 resonance) from tick 1,710, z −21.8 to −26.6, labelled exploratory |

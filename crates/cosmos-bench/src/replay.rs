@@ -333,7 +333,8 @@ fn usage() -> ExitCode {
          \x20      cosmos-bench replay check (--case NAME [--dir DIR] | --file PATH [--case NAME] [--samples PATH] [--control])\n\
          \x20                                [--backend gpu|cpu] [--report PATH]\n\
          \x20      cosmos-bench replay dump --file PATH\n\
-         \x20      cosmos-bench replay pair (--file PATH | --case NAME) [--backend gpu|cpu] [--at T,...] [--report PATH]"
+         \x20      cosmos-bench replay pair (--file PATH | --case NAME) [--backend gpu|cpu] [--at T,...] [--report PATH]\n\
+         \x20      cosmos-bench replay report --file PATH [--at T,...] [--unedited] [--out PATH]"
     );
     ExitCode::from(2)
 }
@@ -384,6 +385,9 @@ pub fn run(args: &[String]) -> ExitCode {
     };
     if cmd == "pair" {
         return crate::pair::run(&args[1..]);
+    }
+    if cmd == "report" {
+        return crate::m2report::run(&args[1..]);
     }
     let opts = match parse(&args[1..]) {
         Ok(o) => o,

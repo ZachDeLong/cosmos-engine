@@ -15,7 +15,7 @@
 //! moon-mass edit at that frame as the HUD's Apply button would;
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
 //! would; `--compare` (or `--compare-unedited`) opens the comparison view
-//! at startup; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
+//! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
 //! succeed only if it ends at tick T (an unfinished replay is then not an
 //! error);
 //! `--save-on-exit PATH` saves the run when the viewer exits; `--speed X`
@@ -96,6 +96,8 @@ pub struct Args {
     pub compare: Option<bool>,
     /// Write the derived control record here (validation).
     pub save_control: Option<PathBuf>,
+    /// Write the labelled report here when the viewer exits.
+    pub export_report: Option<PathBuf>,
 }
 
 fn parse_args() -> Args {
@@ -119,6 +121,7 @@ fn parse_args() -> Args {
         expect_tick: None,
         compare: None,
         save_control: None,
+        export_report: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -180,6 +183,10 @@ fn parse_args() -> Args {
             "--paused" => a.paused = true,
             "--compare" => a.compare = Some(false),
             "--compare-unedited" => a.compare = Some(true),
+            "--export-report" => {
+                a.export_report = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
             "--save-control" => {
                 a.save_control = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -352,6 +359,7 @@ impl App {
             eprintln!("cannot compare: {e}");
             std::process::exit(2);
         }
+        let adapter = ctx.adapter_summary();
         let bench = self.args.bench.then(bench::Recorder::new);
         let enc = self
             .args
@@ -382,6 +390,7 @@ impl App {
                     .or(self.args.replay.as_ref())
                     .map(|p| p.display().to_string())
                     .unwrap_or_else(|| hud::Display::default().run_path),
+                adapter: adapter.clone(),
                 ..Default::default()
             },
             stats,
@@ -541,6 +550,7 @@ impl Gfx {
         }
         if self.last_summary.elapsed().as_secs_f64() > 1.0 {
             self.clock.summary = self.clock.sim().summary(&self.ctx.client);
+            self.clock.summary_tick = self.clock.run.tick();
             self.last_summary = Instant::now();
             let (t0, p0) = self.speed_window;
             let p1 = self.clock.moon_periods_elapsed();
@@ -759,6 +769,27 @@ impl Gfx {
         if actions.close_compare {
             self.clock.compare = None;
         }
+        if actions.export_report {
+            let path = PathBuf::from(format!("{}.report.json", self.display.run_path.trim()));
+            self.export_report(&path);
+        }
+    }
+
+    /// Refresh the diagnostics and write the labelled report.
+    fn export_report(&mut self, path: &std::path::Path) -> bool {
+        self.clock.summary = self.clock.sim().summary(&self.ctx.client);
+        self.clock.summary_tick = self.clock.run.tick();
+        let numbers = hud::viewer_numbers(&self.clock, &self.stats);
+        let r = self
+            .clock
+            .export_report(path, numbers, self.ctx.adapter_summary());
+        let ok = r.is_ok();
+        eprintln!("{}", r.as_ref().unwrap_or_else(|e| e));
+        self.display.file_status = Some(match r {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("report failed: {e}")),
+        });
+        ok
     }
 
     /// Seek the replay to tick `k` (lands on the last recorded boundary at
@@ -882,6 +913,11 @@ impl Gfx {
                     );
                 }
             }
+        }
+        if let Some(path) = &args.export_report
+            && !self.export_report(path)
+        {
+            self.exit_code = 1;
         }
         if let (Some(path), Some(c)) = (&args.save_control, &self.clock.compare)
             && let Err(e) = std::fs::write(path, c.pair.control.encode())
