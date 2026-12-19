@@ -246,3 +246,69 @@ fn cpu_control_session_agrees_with_gpu_playback() {
         .fold(0.0, f64::max);
     assert!(e < 5e-6, "GPU vs CPU control session: {e:e}");
 }
+
+/// Package B exit check on the GPU: a seek to K (replay from the fixture
+/// in whole recorded batches) leaves the raw tracer state and moon mass bit
+/// for bit where linear playback to K leaves them under three presentation
+/// schedules, and lands on the last recorded boundary at or before K.
+#[test]
+fn seek_matches_linear_playback_bit_for_bit() {
+    use cosmos_core::replay::Replay;
+    use cosmos_core::timeline::Timeline;
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let mut rec = record(ctx, 11);
+    for n in [1, 7, 13, 50] {
+        rec.frame(n).unwrap();
+    }
+    assert!(rec.edit_moon_mass(6e-5).unwrap());
+    for n in [3, 99, 1, 26, 200] {
+        rec.frame(n).unwrap();
+    }
+    assert!(rec.edit_moon_mass(0.0).unwrap());
+    let bytes = rec.encode().unwrap();
+    let t = Timeline::new(&Replay::decode(&bytes).unwrap());
+    let snap = |s: &Session<GpuRing>| {
+        let st = s.backend().sim.read_state(s.backend().client());
+        (bits(&st), s.backend().sim.moon_gm().to_bits(), s.tick())
+    };
+    for k in [0u64, 70, 71, 74, 173, 300, 400, 1000] {
+        let land = t.landing(k);
+        let mut a = open(ctx, &bytes);
+        a.frame(k).unwrap();
+        let want = snap(&a);
+        assert_eq!(want.2, land.tick, "k={k}");
+        let mut b = open(ctx, &bytes);
+        for _ in 0..k.min(400) {
+            b.frame(1).unwrap();
+        }
+        assert_eq!(snap(&b), want, "k={k} one-step frames");
+        let mut c = open(ctx, &bytes);
+        let mut left = k;
+        for n in [0u64, 17, 120, 0, 3, 64].iter().cycle() {
+            if left == 0 {
+                break;
+            }
+            let n = (*n).min(left);
+            c.frame(n).unwrap();
+            left -= n;
+        }
+        assert_eq!(snap(&c), want, "k={k} irregular frames");
+        // Seek: fresh playback, then whole batches at most 64 steps a call.
+        let mut s = open(ctx, &bytes);
+        while !s.seek_done(k) {
+            s.seek_toward(k, 64).unwrap();
+        }
+        assert_eq!(snap(&s), want, "k={k} seek");
+        // Backward seek from the end: a new playback from the fixture.
+        let mut e = open(ctx, &bytes);
+        e.frame(u64::MAX).unwrap();
+        let replay = std::sync::Arc::clone(e.player().unwrap().replay());
+        let mut back =
+            Session::play(replay, |r, sc| GpuRing::for_record(ctx, r.header(), &sc)).unwrap();
+        while !back.seek_done(k) {
+            back.seek_toward(k, u64::MAX).unwrap();
+        }
+        assert_eq!(snap(&back), want, "k={k} backward seek");
+    }
+}

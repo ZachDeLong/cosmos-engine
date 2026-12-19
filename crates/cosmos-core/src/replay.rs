@@ -1063,6 +1063,53 @@ impl Player {
     }
 }
 
+impl Player {
+    /// Seek actions toward `target`: carried frame credit is dropped, then
+    /// edits due at the current boundary and whole recorded batches that end
+    /// at or before `target` are handed out, at most `max_steps` steps per
+    /// call except that one batch always runs if it fits `target` (a
+    /// recorded batch is never split). Edits recorded at the boundary where
+    /// this stops are included, as linear playback includes them. Call
+    /// repeatedly until [`Player::seek_done`]; nothing here depends on how
+    /// the calls are spread over frames.
+    pub fn seek_frame(&mut self, target: u64, max_steps: u64) -> Vec<Action> {
+        self.credit = 0;
+        let mut out = Vec::new();
+        let mut spent = 0u64;
+        while let Some(ev) = self.replay.events.get(self.next) {
+            match *ev {
+                Event::Edit(e) => out.push(Action::Edit(e)),
+                Event::Advance(n) => {
+                    let Some(end) = self.tick.checked_add(n) else {
+                        break;
+                    };
+                    if end > target || (spent > 0 && spent.saturating_add(n) > max_steps) {
+                        break;
+                    }
+                    out.push(Action::Advance {
+                        start: self.tick,
+                        steps: n,
+                    });
+                    spent += n;
+                    self.tick = end;
+                }
+            }
+            self.next += 1;
+        }
+        out
+    }
+
+    /// True once no further recorded batch ends at or before `target` and
+    /// no edit is due at the current boundary.
+    pub fn seek_done(&self, target: u64) -> bool {
+        match self.replay.events.get(self.next) {
+            None => true,
+            Some(Event::Edit(_)) => false,
+            Some(Event::Advance(n)) => self.tick.checked_add(*n).is_none_or(|end| end > target),
+        }
+    }
+}
+
 /// GPU dispatches for one batch of `steps` from tick `start`: split where the
 /// 2³² phase clock wraps and at [`MAX_DISPATCH_STEPS`], as `RingSim::advance`
 /// does. Yields `(start, steps)` pairs lazily. The absolute tick never wraps:

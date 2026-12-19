@@ -16,6 +16,7 @@ pub mod rng;
 pub mod scenario;
 pub mod session;
 pub mod state;
+pub mod timeline;
 pub mod units;
 pub mod vec3;
 

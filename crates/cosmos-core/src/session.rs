@@ -56,6 +56,8 @@ pub enum SessionError<E> {
     NotRecorded(&'static str),
     /// An earlier backend failure stopped the session.
     Halted(String),
+    /// Seeking needs a replayed run.
+    NotPlayback,
 }
 
 impl<E: fmt::Display> fmt::Display for SessionError<E> {
@@ -68,6 +70,7 @@ impl<E: fmt::Display> fmt::Display for SessionError<E> {
             }
             SessionError::NotRecorded(why) => write!(f, "this run is not recorded: {why}"),
             SessionError::Halted(why) => write!(f, "run stopped after an error: {why}"),
+            SessionError::NotPlayback => write!(f, "only a replayed run can seek"),
         }
     }
 }
@@ -355,37 +358,102 @@ impl<B: RingBackend> Session<B> {
                 tick,
                 moon_mass,
             } => {
-                for action in player.frame(budget) {
-                    match action {
-                        Action::Edit(e) => {
-                            if let Err(err) = self.backend.set_moon_mass(e.after) {
-                                self.halted = Some(format!(
-                                    "replayed edit at tick {} to mass {:e} failed: {err}",
-                                    e.tick, e.after
-                                ));
-                                return Err(SessionError::Backend(err));
-                            }
-                            *moon_mass = e.after;
-                            done.edits += 1;
-                        }
-                        Action::Advance { start, steps } => {
-                            debug_assert_eq!(start, *tick);
-                            if let Err(err) = self.backend.advance(steps) {
-                                self.halted = Some(format!(
-                                    "replayed batch of {steps} steps from tick {start} failed: {err}"
-                                ));
-                                return Err(SessionError::Backend(err));
-                            }
-                            *tick = start + steps;
-                            done.steps += steps;
-                            done.batches += 1;
-                        }
-                    }
-                }
+                let actions = player.frame(budget);
+                apply(
+                    &mut self.backend,
+                    &mut self.halted,
+                    tick,
+                    moon_mass,
+                    actions,
+                    &mut done,
+                )?;
             }
         }
         Ok(done)
     }
+
+    /// Playback only: move toward tick `target` in whole recorded batches,
+    /// at most `max_steps` steps this call (one batch always runs if it fits
+    /// `target`), dropping carried frame credit ([`Player::seek_frame`]).
+    /// Edits recorded at the boundary reached are applied. A target behind
+    /// the current tick needs a fresh playback from the fixture first
+    /// ([`Session::play`]); here it does nothing. Call until
+    /// [`Session::seek_done`].
+    pub fn seek_toward(
+        &mut self,
+        target: u64,
+        max_steps: u64,
+    ) -> Result<Frame, SessionError<B::Error>> {
+        self.check_running()?;
+        let mut done = Frame::default();
+        match &mut self.state {
+            State::Playback {
+                player,
+                tick,
+                moon_mass,
+            } => {
+                let actions = player.seek_frame(target, max_steps);
+                apply(
+                    &mut self.backend,
+                    &mut self.halted,
+                    tick,
+                    moon_mass,
+                    actions,
+                    &mut done,
+                )?;
+                Ok(done)
+            }
+            _ => Err(SessionError::NotPlayback),
+        }
+    }
+
+    /// True when a playback has reached the last boundary at or before
+    /// `target` with its edits applied (always true for a live run).
+    pub fn seek_done(&self, target: u64) -> bool {
+        match &self.state {
+            State::Playback { player, .. } => player.seek_done(target),
+            _ => true,
+        }
+    }
+}
+
+/// Execute playback actions on the backend, halting the session on failure.
+fn apply<B: RingBackend>(
+    backend: &mut B,
+    halted: &mut Option<String>,
+    tick: &mut u64,
+    moon_mass: &mut f64,
+    actions: Vec<Action>,
+    done: &mut Frame,
+) -> Result<(), SessionError<B::Error>> {
+    for action in actions {
+        match action {
+            Action::Edit(e) => {
+                if let Err(err) = backend.set_moon_mass(e.after) {
+                    *halted = Some(format!(
+                        "replayed edit at tick {} to mass {:e} failed: {err}",
+                        e.tick, e.after
+                    ));
+                    return Err(SessionError::Backend(err));
+                }
+                *moon_mass = e.after;
+                done.edits += 1;
+            }
+            Action::Advance { start, steps } => {
+                debug_assert_eq!(start, *tick);
+                if let Err(err) = backend.advance(steps) {
+                    *halted = Some(format!(
+                        "replayed batch of {steps} steps from tick {start} failed: {err}"
+                    ));
+                    return Err(SessionError::Backend(err));
+                }
+                *tick = start + steps;
+                done.steps += steps;
+                done.batches += 1;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -623,5 +691,121 @@ mod tests {
         );
         assert!(s.unrecorded_backend_mut().is_some());
         assert!(live(1).unrecorded_backend_mut().is_none());
+    }
+
+    /// A record with split batches and edits at 0, mid-run and the end.
+    fn seek_record() -> Vec<u8> {
+        let mut s = live(11);
+        assert!(s.edit_moon_mass(0.0).unwrap());
+        for n in [1, 7, 13, 50] {
+            s.frame(n).unwrap();
+        }
+        assert!(s.edit_moon_mass(6e-5).unwrap());
+        assert!(s.edit_moon_mass(3e-5).unwrap());
+        for n in [3, 99, 1, 26, 200] {
+            s.frame(n).unwrap();
+        }
+        assert!(s.edit_moon_mass(1e-5).unwrap());
+        s.encode().unwrap()
+    }
+
+    fn state(s: &Session<Log>) -> (Vec<Event>, u64, u64, u64) {
+        (
+            s.backend().calls.clone(),
+            s.backend().tick,
+            s.backend().mass.to_bits(),
+            s.tick(),
+        )
+    }
+
+    /// Package B exit check on the session: a seek to K lands on the last
+    /// boundary at or before K with the same backend calls as linear
+    /// playback to K under three presentation schedules, for every K.
+    #[test]
+    fn seek_equals_linear_playback_under_three_schedules() {
+        let bytes = seek_record();
+        let r = Replay::decode(&bytes).unwrap();
+        let t = crate::timeline::Timeline::new(&r);
+        assert_eq!(t.final_tick, 400);
+        for k in 0..=405u64 {
+            let land = t.landing(k);
+            // All at once.
+            let mut a = open(&bytes).unwrap();
+            a.frame(k).unwrap();
+            // One step per frame (a zero frame first, as a paused viewer).
+            let mut b = open(&bytes).unwrap();
+            b.frame(0).unwrap();
+            for _ in 0..k {
+                b.frame(1).unwrap();
+            }
+            // Irregular budgets 0..=120 with pauses, summing to k.
+            let mut c = open(&bytes).unwrap();
+            let mut left = k;
+            let mut x = k.wrapping_mul(2654435761) | 1;
+            while left > 0 {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                let n = (x % 121).min(left);
+                c.frame(n).unwrap();
+                left -= n;
+            }
+            c.frame(0).unwrap();
+            let want = state(&a);
+            assert_eq!(state(&b), want, "k={k} one-step");
+            assert_eq!(state(&c), want, "k={k} irregular");
+            assert_eq!(a.tick(), land.tick, "k={k}");
+            assert_eq!(
+                a.moon_mass().to_bits(),
+                t.mass_at(land.tick).to_bits(),
+                "k={k}"
+            );
+            for max in [1, 7, u64::MAX] {
+                let mut s = open(&bytes).unwrap();
+                let mut calls = 0;
+                while !s.seek_done(k) {
+                    s.seek_toward(k, max).unwrap();
+                    calls += 1;
+                    assert!(calls <= 20, "seek must make progress");
+                }
+                assert_eq!(state(&s), want, "k={k} seek max {max}");
+                assert_eq!(s.player().unwrap().credit(), 0);
+            }
+            // Forward seek from a partly played run, with carried credit.
+            let mut f = open(&bytes).unwrap();
+            f.frame(k / 3 + 5).unwrap();
+            if f.tick() <= land.tick {
+                while !f.seek_done(k) {
+                    f.seek_toward(k, 64).unwrap();
+                }
+                assert_eq!(state(&f), want, "k={k} forward seek");
+            }
+        }
+    }
+
+    #[test]
+    fn seek_after_landing_plays_on_like_linear_playback() {
+        let bytes = seek_record();
+        let mut s = open(&bytes).unwrap();
+        while !s.seek_done(160) {
+            s.seek_toward(160, u64::MAX).unwrap();
+        }
+        assert_eq!(s.tick(), 74);
+        let mut lin = open(&bytes).unwrap();
+        lin.frame(s.tick()).unwrap();
+        // Same budgets from the landing tick onward give the same calls.
+        for n in [0, 5, 40, 0, 300, 1] {
+            s.frame(n).unwrap();
+            lin.frame(n).unwrap();
+            assert_eq!(state(&s), state(&lin));
+        }
+        assert!(s.is_finished());
+    }
+
+    #[test]
+    fn live_runs_cannot_seek() {
+        let mut s = live(12);
+        assert_eq!(s.seek_toward(10, 10).err(), Some(SessionError::NotPlayback));
+        assert!(s.seek_done(10));
     }
 }
