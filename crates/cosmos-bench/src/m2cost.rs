@@ -115,7 +115,7 @@ pub fn run(args: &[String]) -> ExitCode {
             let t = Instant::now();
             let h = prof.histogram(&ctx.client, &a).unwrap();
             wall.push(t.elapsed().as_secs_f64() * 1e3);
-            assert_eq!(h.total(), n as u64);
+            assert_eq!(h.hist.total(), n as u64);
         }
         let row = HistRow {
             tracers: n,
@@ -123,7 +123,7 @@ pub fn run(args: &[String]) -> ExitCode {
             device_ms_p95: pct(&mut dev, 0.95),
             wall_ms_median: pct(&mut wall.clone(), 0.5),
             wall_ms_p95: pct(&mut wall, 0.95),
-            readback_bytes: cosmos_core::profile::SLOTS * 4,
+            readback_bytes: cosmos_reference::profile::COUNTERS * 4,
         };
         println!(
             "histogram n={n}: device {:.3} ms median ({:.3} p95), end-to-end with readback {:.3} ms median ({:.3} p95)",

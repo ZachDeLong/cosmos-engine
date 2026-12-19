@@ -1,21 +1,23 @@
 //! GPU radial histogram against its CPU twin (milestone 2, package D).
 //!
-//! Exit check: GPU bin counts equal the f64 ring-lanes bin rule applied to
-//! the read-back f32 polar radius, exactly, for 512, 100k and 1M tracers and
-//! two seeds, at tick 0 and after a recorded edit; every tracer counted once.
+//! Exit check: GPU bin counts equal the CPU twin
+//! (`cosmos_reference::profile::histogram_polar`, the f64 ring-lanes bin rule
+//! on the read-back f32 polar radius) exactly, for 512, 100k and 1M tracers
+//! and two seeds, at tick 0 and after a recorded edit; every tracer counted
+//! once.
 //! Per-tracer slots are compared too, so a device computing a different
 //! radius (for example by fusing r0*(1+dr) into an FMA) is caught even when
 //! totals happen to agree.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
-use cosmos_core::profile::{self, BINS, RadialHistogram, SLOTS, polar_radius};
 use cosmos_core::scenario::ring_fixture;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::profile::Profiler;
+use cosmos_gpu::profile::{ProfileSample, Profiler};
 use cosmos_gpu::ring::RingSim;
 use cosmos_gpu::ring_session::hill_radius;
-use cosmos_reference::lanes;
+use cosmos_reference::lanes::{self, BINS};
+use cosmos_reference::profile::{COUNTERS, bin_edges, histogram_polar, polar_radius};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 fn context() -> Option<&'static GpuContext> {
@@ -33,6 +35,19 @@ fn context() -> Option<&'static GpuContext> {
     .as_ref()
 }
 
+/// The f64 rule per tracer, independent of the edge table: bin, or 300
+/// below, 301 above, 302 non-finite.
+fn slot_of(r: f32) -> u32 {
+    if !r.is_finite() {
+        return 302;
+    }
+    match lanes::bin_of(r as f64) {
+        Some(b) => b as u32,
+        None if (r as f64) < lanes::R_MIN => 300,
+        None => 301,
+    }
+}
+
 fn exclusive() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
@@ -40,7 +55,7 @@ fn exclusive() -> MutexGuard<'static, ()> {
 
 /// GPU histogram equals the CPU twin on the read-back state, per tracer and
 /// in total, and taking it leaves the state untouched.
-fn check(ctx: &GpuContext, prof: &Profiler, sim: &RingSim, label: &str) -> RadialHistogram {
+fn check(ctx: &GpuContext, prof: &Profiler, sim: &RingSim, label: &str) -> ProfileSample {
     let c = &ctx.client;
     let state = sim.read_state(c);
     let params = sim.read_params(c);
@@ -53,11 +68,13 @@ fn check(ctx: &GpuContext, prof: &Profiler, sim: &RingSim, label: &str) -> Radia
             .all(|(a, b)| a.map(f32::to_bits) == b.map(f32::to_bits)),
         "{label}: histogram changed the state"
     );
-    let twin = RadialHistogram::from_polar(sim.step, &state, &params);
+    let r0: Vec<f32> = params.iter().map(|p| p[0]).collect();
+    let dr: Vec<f32> = state.iter().map(|s| s[0]).collect();
+    let twin = histogram_polar(&r0, &dr);
     let slots = prof.slots(c, sim).unwrap();
     let mut mismatched = 0usize;
     for (i, (s, p)) in state.iter().zip(&params).enumerate() {
-        let want = profile::slot_of(polar_radius(p[0], s[0])) as u32;
+        let want = slot_of(polar_radius(p[0], s[0]));
         if slots[i] != want {
             mismatched += 1;
             if mismatched < 5 {
@@ -70,10 +87,10 @@ fn check(ctx: &GpuContext, prof: &Profiler, sim: &RingSim, label: &str) -> Radia
     }
     assert_eq!(mismatched, 0, "{label}: per-tracer slots differ");
     assert_eq!(
-        gpu, twin,
+        gpu.hist, twin,
         "{label}: GPU histogram differs from the CPU twin"
     );
-    assert_eq!(gpu.total(), sim.n as u64, "{label}: total");
+    assert_eq!(gpu.hist.total(), sim.n as u64, "{label}: total");
     assert_eq!(gpu.tick, sim.step);
 
     // The protocol function on the drawable (Cartesian) positions bins
@@ -86,16 +103,16 @@ fn check(ctx: &GpuContext, prof: &Profiler, sim: &RingSim, label: &str) -> Radia
     );
     let moved: u64 = lanes_counts
         .iter()
-        .zip(&gpu.bins)
-        .map(|(&a, &b)| a.abs_diff(b as u64))
+        .zip(&gpu.hist.bins)
+        .map(|(&a, &b)| a.abs_diff(b))
         .sum();
     eprintln!(
         "{label}: n={} in-range={} below={} above={} nan={}; |lanes(drawable) - polar| summed over bins = {moved}",
         sim.n,
-        gpu.bins.iter().map(|&x| x as u64).sum::<u64>(),
-        gpu.below,
-        gpu.above,
-        gpu.non_finite
+        gpu.hist.bins.iter().sum::<u64>(),
+        gpu.hist.below,
+        gpu.hist.above,
+        gpu.hist.non_finite
     );
     gpu
 }
@@ -149,14 +166,14 @@ fn histogram_matches_twin_1m_seed11() {
 }
 
 /// Hand-placed radii on the GPU: exactly at, and one ULP either side of,
-/// both range ends and several interior thresholds, plus NaN, ±∞ and a
-/// negative radius. r0 carries the value and dr = 0, so r = r0 * 1 exactly.
+/// both range ends and several interior edges, plus NaN, ±∞ (non-finite by
+/// the contract) and a negative radius. r0 carries the value and dr = 0, so r = r0 * 1 exactly.
 #[test]
 fn edge_radii_land_in_the_same_slot_as_the_cpu_rule() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let c = &ctx.client;
-    let t = profile::thresholds();
+    let t = bin_edges();
     let up = |x: f32| f32::from_bits(x.to_bits() + 1);
     let down = |x: f32| f32::from_bits(x.to_bits() - 1);
     let mut radii = Vec::new();
@@ -186,10 +203,10 @@ fn edge_radii_land_in_the_same_slot_as_the_cpu_rule() {
     let prof = Profiler::new(c);
     let slots = prof.slots(c, &sim).unwrap();
     for (k, &r) in radii.iter().enumerate() {
-        assert_eq!(slots[k] as usize, profile::slot_of(r), "r = {r:e}");
+        assert_eq!(slots[k], slot_of(r), "r = {r:e}");
     }
     let h = check(ctx, &prof, &sim, "edge radii");
-    assert_eq!(h.non_finite, 1);
-    assert_eq!(h.total(), 512);
-    assert_eq!(SLOTS, BINS + 3);
+    assert_eq!(h.hist.non_finite, 3);
+    assert_eq!(h.hist.total(), 512);
+    assert_eq!(COUNTERS, BINS + 3);
 }

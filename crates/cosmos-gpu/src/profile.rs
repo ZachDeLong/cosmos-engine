@@ -1,30 +1,33 @@
 //! GPU radial histogram of the ring (milestone 2, package D).
 //!
-//! Each tracer's f32 polar radius `r0 * (1 + dr)` is classified against the
-//! 301 thresholds of [`cosmos_core::profile::thresholds`] by exact f32
-//! comparisons, so the counts equal the ring-lanes f64 bin rule on that
-//! radius bit for bit. Counts are u32 atomics (integer only, no float
-//! atomics): per-workgroup in shared memory, then one global add per
-//! nonzero slot. The readback is the 303 counters (1,212 bytes); the tracer
-//! state stays on the GPU and is never modified.
+//! Implements the binding contract of [`cosmos_reference::profile`]
+//! (docs/M2-INTERFACES.md): each tracer's f32 polar radius `r0 * (1 + dr)`
+//! is classified against the 301 f32 edges of
+//! [`cosmos_reference::profile::bin_edges`] by exact f32 comparisons, so the
+//! counts equal the ring-lanes f64 bin rule on that radius bit for bit.
+//! Counts are u32 atomics (integer only, no float atomics): per-workgroup in
+//! shared memory, then one global add per nonzero counter. The readback is
+//! the 303 counters (1,212 bytes); the tracer state stays on the GPU and is
+//! never modified.
 
 use crate::context::Client;
 use crate::ring::RingSim;
 use crate::wh::{arg, read_u32, upload_f32, upload_u32};
-use cosmos_core::profile::{BINS, RadialHistogram, SLOTS, thresholds};
+
+use cosmos_reference::profile::{COUNTERS, EDGES, RadialHistogram, bin_edges};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 /// Threads per workgroup for the histogram.
 pub const HIST_CUBE: u32 = 256;
 
-/// Slot of radius `r` against `thr` (BINS + 1 thresholds): bins 0..300,
-/// then 300 below, 301 above, 302 NaN.
+/// Counter of radius `r` against the 301 edges `thr`: bins 0..300, then
+/// 300 below, 301 above, 302 non-finite (NaN or ±∞).
 #[cube]
 fn slot(r: f32, thr: &[f32]) -> u32 {
-    // NaN fails every comparison, so it is tested first.
+    // NaN fails every comparison, so non-finite values are tested first.
     let mut s = 302u32;
-    if !f32::is_nan(r) {
+    if !f32::is_nan(r) && !f32::is_inf(r) {
         if r < thr[0] {
             s = 300u32;
         } else if r >= thr[300] {
@@ -96,7 +99,14 @@ pub fn radial_slots(state: &[f32], params: &[f32], thr: &[f32], out: &mut [u32],
     }
 }
 
-/// Uploaded thresholds; build once per device and reuse.
+/// One measured profile and the tick it was taken at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileSample {
+    pub tick: u64,
+    pub hist: RadialHistogram,
+}
+
+/// Uploaded edge table; build once per device and reuse.
 pub struct Profiler {
     thr: Handle,
 }
@@ -116,7 +126,7 @@ impl std::error::Error for ProfileError {}
 impl Profiler {
     pub fn new(client: &Client) -> Self {
         Self {
-            thr: upload_f32(client, &thresholds()),
+            thr: upload_f32(client, &bin_edges()),
         }
     }
 
@@ -134,14 +144,16 @@ impl Profiler {
 
     /// Histogram of the current state, tagged with the simulation tick.
     /// Reads back 303 u32.
-    pub fn histogram(
-        &self,
-        client: &Client,
-        sim: &RingSim,
-    ) -> Result<RadialHistogram, ProfileError> {
+    pub fn histogram(&self, client: &Client, sim: &RingSim) -> Result<ProfileSample, ProfileError> {
         let hist = self.launch(client, sim)?;
-        let slots = read_u32(client, &hist, SLOTS);
-        Ok(RadialHistogram::from_slots(sim.step, &slots))
+        let c: Vec<u64> = read_u32(client, &hist, COUNTERS)
+            .into_iter()
+            .map(u64::from)
+            .collect();
+        Ok(ProfileSample {
+            tick: sim.step,
+            hist: RadialHistogram::from_counters(&c).expect("303 counters"),
+        })
     }
 
     /// Enqueue the histogram kernel without reading it back (timing and
@@ -149,15 +161,15 @@ impl Profiler {
     pub fn launch(&self, client: &Client, sim: &RingSim) -> Result<Handle, ProfileError> {
         Self::check(sim)?;
         let n = sim.n as u32;
-        let hist = upload_u32(client, &[0u32; SLOTS]);
+        let hist = upload_u32(client, &[0u32; COUNTERS]);
         radial_hist::launch(
             client,
             CubeCount::Static(n.div_ceil(HIST_CUBE), 1, 1),
             CubeDim::new_1d(HIST_CUBE),
             arg(sim.state_handle(), sim.n * 4),
             arg(sim.params_handle(), sim.n * 4),
-            arg(&self.thr, BINS + 1),
-            arg(&hist, SLOTS),
+            arg(&self.thr, EDGES),
+            arg(&hist, COUNTERS),
             n,
         );
         Ok(hist)
@@ -174,7 +186,7 @@ impl Profiler {
             CubeDim::new_1d(HIST_CUBE),
             arg(sim.state_handle(), sim.n * 4),
             arg(sim.params_handle(), sim.n * 4),
-            arg(&self.thr, BINS + 1),
+            arg(&self.thr, EDGES),
             arg(&out, sim.n),
             n,
         );

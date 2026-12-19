@@ -11,7 +11,6 @@
 
 pub mod detmath;
 pub mod hash;
-pub mod profile;
 pub mod replay;
 pub mod rng;
 pub mod scenario;
