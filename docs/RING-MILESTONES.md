@@ -42,7 +42,7 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 
 ## Start the next assignment
 
-[Opus prompts and handoff](OPUS-REPLAY.md) contain the first DeLM run, integration review and Windows check. Start with the first two rows of milestone 1. A passing core library unlocks viewer integration. A fresh-process replay unlocks comparison work. Only measured release evidence unlocks a release claim.
+[Opus prompts and handoff](OPUS-REPLAY.md) contain the first DeLM run, integration review and Windows check. Milestone 1 passed on Windows on 18 December 2026 ([result](REPLAY-VERIFY.md#windows-result--18-december-2026)). The [milestone 2 plan](MILESTONE-2-PLAN.md) breaks the comparison work into packages. Start with the first two rows of milestone 1. A passing core library unlocks viewer integration. A fresh-process replay unlocks comparison work. Only measured release evidence unlocks a release claim.
 
 ## Decisions held outside this schedule
 

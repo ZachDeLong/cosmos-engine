@@ -119,7 +119,7 @@ cargo run --release --locked -p cosmos-bench -- replay dump --file crates/cosmos
 - **Event limit.** A live viewer run records one event per stepping frame, and recording stops at 16,777,216 events: about 4.8 hours at 960 fps. The run then stops stepping and edits are refused, with a visible message; save it and reset.
 - **Replay ends at the record.** A finished replay stays at its final tick. Reset starts a new recorded run; continuing a loaded run is not implemented.
 - **Closest-approach minimum.** The GPU kernel updates the minimum only while the moon has mass (encounter radius > 0), so the "since reset" minimum covers massive-moon steps only.
-- **Script.** `scripts/replay-verify.ps1` passed in full on Windows (RTX 5060 Ti, driver 621.47, Vulkan) on 18 December 2026; see [Windows result](#windows-result-18-december-2026).
+- **Script.** `scripts/replay-verify.ps1` passed in full on Windows (RTX 5060 Ti, driver 621.47, Vulkan) on 18 December 2026; see [Windows result](#windows-result--18-december-2026).
 - **Viewer frame rate.** The interactive viewer presents with `AutoVsync` (about 360 fps on the test display). Different frame schedules are exercised through `--speed`, which sets the steps owed per frame, and through pauses; a capped or uneven display rate was not tested separately.
 
 ## Windows result · 18 December 2026
