@@ -83,6 +83,8 @@ pub struct Clock {
     pub seek: Option<Seek>,
     /// Where the last seek landed, for the HUD.
     pub last_landing: Option<Landing>,
+    /// The last seek was cancelled where `last_landing.tick` says.
+    pub last_seek_cancelled: bool,
     /// One line about the last completed seek (time, frames, steps).
     pub seek_report: Option<String>,
     /// Twins replayed in lockstep for the comparison view.
@@ -182,6 +184,7 @@ impl Clock {
             error: None,
             seek: None,
             last_landing: None,
+            last_seek_cancelled: false,
             seek_report: None,
             compare: None,
             landed: false,
@@ -357,6 +360,7 @@ impl Clock {
             steps: 0,
         });
         self.last_landing = None;
+        self.last_seek_cancelled = false;
         Ok(landing)
     }
 
@@ -384,6 +388,11 @@ impl Clock {
         self.compare = Some(c);
         self.landed = true;
         Ok(())
+    }
+
+    /// A seek landed or was cancelled since profiles were last sampled.
+    pub fn landed_this_frame(&self) -> bool {
+        self.landed
     }
 
     /// Take profile samples for the comparison when due.
@@ -464,6 +473,32 @@ impl Clock {
             r.tick,
             path.display()
         ))
+    }
+
+    /// Stop a running seek where it is. Every seek frame ends on a recorded
+    /// boundary with that boundary's edits applied (and twins in lockstep),
+    /// so the state shown is exactly linear playback to this tick. The run
+    /// stays paused there. Returns the tick, or `None` if no seek runs.
+    pub fn cancel_seek(&mut self) -> Option<u64> {
+        let s = self.seek.take()?;
+        let tick = self.run.tick();
+        self.last_landing = Some(Landing {
+            requested: s.landing.requested,
+            tick,
+        });
+        self.last_seek_cancelled = true;
+        self.paused = true;
+        self.landed = true;
+        self.seek_report = Some(format!(
+            "seek to tick {} cancelled at {} after {:.0} ms over {} frames ({} steps, {} tracers)",
+            s.landing.requested,
+            tick,
+            s.started.elapsed().as_secs_f64() * 1e3,
+            s.frames,
+            s.steps,
+            self.n
+        ));
+        Some(tick)
     }
 
     /// True while a seek runs. A seek is not cancellable: it always lands

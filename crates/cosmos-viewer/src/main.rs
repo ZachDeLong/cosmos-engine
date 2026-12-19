@@ -99,6 +99,12 @@ pub struct Args {
     pub save_control: Option<PathBuf>,
     /// Write the labelled report here when the viewer exits.
     pub export_report: Option<PathBuf>,
+    /// Cancel a running seek at these frames (as the Cancel button would).
+    pub script_cancels: Vec<u64>,
+    /// Interactive window size in physical pixels.
+    pub window: Option<(u32, u32)>,
+    /// Open the inspection panel at startup.
+    pub inspect: bool,
 }
 
 fn parse_args() -> Args {
@@ -123,6 +129,9 @@ fn parse_args() -> Args {
         compare: None,
         save_control: None,
         export_report: None,
+        script_cancels: Vec::new(),
+        window: None,
+        inspect: false,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -183,7 +192,22 @@ fn parse_args() -> Args {
             }
             "--paused" => a.paused = true,
             "--compare" => a.compare = Some(false),
+            "--inspect" => a.inspect = true,
             "--compare-unedited" => a.compare = Some(true),
+            "--script-cancel" => {
+                a.script_cancels
+                    .push(next(i).parse().expect("--script-cancel FRAME"));
+                i += 1;
+            }
+            "--window" => {
+                let v = next(i);
+                let (w, h) = v.split_once('x').expect("--window WxH");
+                a.window = Some((
+                    w.parse().expect("--window WxH"),
+                    h.parse().expect("--window WxH"),
+                ));
+                i += 1;
+            }
             "--export-report" => {
                 a.export_report = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -266,7 +290,8 @@ impl App {
         let size = if self.args.bench || self.args.encounter_bench {
             PhysicalSize::new(1920, 1080)
         } else {
-            PhysicalSize::new(1600, 960)
+            let (w, h) = self.args.window.unwrap_or((1600, 960));
+            PhysicalSize::new(w, h)
         };
         let window = Arc::new(
             el.create_window(
@@ -394,6 +419,7 @@ impl App {
                     .map(|p| p.display().to_string())
                     .unwrap_or_else(|| hud::Display::default().run_path),
                 adapter: adapter.clone(),
+                inspect: self.args.inspect,
                 ..Default::default()
             },
             stats,
@@ -478,6 +504,9 @@ impl Gfx {
                 self.seek(k);
             }
         }
+        if args.script_cancels.contains(&self.frames) {
+            self.clock.cancel_seek();
+        }
 
         // Benchmark script drives speed and camera; otherwise the user does.
         if let Some(b) = self.bench.as_mut() {
@@ -551,7 +580,12 @@ impl Gfx {
             }
             self.pending_physics = None;
         }
-        if self.last_summary.elapsed().as_secs_f64() > 1.0 {
+        // Diagnostics refresh once a second, and at once when a paused run or
+        // a finished seek shows a tick they do not describe yet.
+        let stale = self.clock.summary_tick != self.clock.run.tick()
+            && (self.clock.paused || self.clock.landed_this_frame())
+            && !self.clock.seeking();
+        if stale || self.last_summary.elapsed().as_secs_f64() > 1.0 {
             self.clock.summary = self.clock.sim().summary(&self.ctx.client);
             self.clock.summary_tick = self.clock.run.tick();
             self.last_summary = Instant::now();
@@ -614,8 +648,12 @@ impl Gfx {
             if self.display.show_guides {
                 let px = (size.0 as f32, size.1 as f32);
                 let aliases = self.display.show_aliases;
+                let screen = ui.ctx().content_rect();
+                let clip = self.display.layout.timeline.map(|t| {
+                    egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, t.top()))
+                });
                 self.guides
-                    .paint(ui.ctx(), dt, moon_mass, edits, aliases, vp, px);
+                    .paint(ui.ctx(), dt, moon_mass, edits, aliases, vp, px, clip);
             }
             actions = hud::ui(ui.ctx(), &mut self.clock, &mut self.display, &self.stats);
         });
@@ -768,6 +806,9 @@ impl Gfx {
         }
         if actions.reset_camera {
             self.camera.reset();
+        }
+        if actions.cancel_seek {
+            self.clock.cancel_seek();
         }
         if let Some(k) = actions.seek {
             self.seek(k);
@@ -1016,6 +1057,9 @@ impl Gfx {
             {
                 match &event.logical_key {
                     Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
+                    Key::Named(NamedKey::Escape) => {
+                        self.clock.cancel_seek();
+                    }
                     Key::Character(c) => match c.as_str() {
                         "r" | "R" => self.reset_run(),
                         "c" | "C" => self.camera.reset(),

@@ -33,6 +33,31 @@ pub struct Display {
     pub scrub: Option<u64>,
     /// This machine's adapter, for the inspection panel.
     pub adapter: String,
+    /// Window rectangles from the previous frame, for fitting small windows.
+    pub layout: Layout,
+    /// Open the inspection panel at startup.
+    pub inspect: bool,
+}
+
+/// Where the HUD windows ended up last frame. Each window's height is
+/// capped so it never runs under the timeline or a neighbour; windows that
+/// do not fit scroll (milestone 3 small-window fix).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Layout {
+    pub timeline: Option<egui::Rect>,
+    pub comparison: Option<egui::Rect>,
+    pub inspection: Option<egui::Rect>,
+}
+
+const MARGIN: f32 = 14.0;
+/// Title bar and frame padding of a window, for height caps.
+const CHROME: f32 = 62.0;
+
+impl Layout {
+    /// Top of the space reserved at the bottom of the screen.
+    fn floor(&self, screen: egui::Rect) -> f32 {
+        self.timeline.map_or(screen.bottom(), |r| r.top())
+    }
 }
 
 impl Default for Display {
@@ -53,6 +78,8 @@ impl Default for Display {
             goto_tick: 0,
             scrub: None,
             adapter: String::new(),
+            layout: Layout::default(),
+            inspect: false,
         }
     }
 }
@@ -84,6 +111,7 @@ pub struct Actions {
     pub open_compare: Option<bool>,
     pub close_compare: bool,
     pub export_report: bool,
+    pub cancel_seek: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -179,7 +207,7 @@ const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 
 pub fn style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
-    v.window_fill = Color32::from_rgba_unmultiplied(10, 12, 16, 246);
+    v.window_fill = Color32::from_rgb(10, 12, 16);
     v.panel_fill = v.window_fill;
     v.window_stroke = egui::Stroke::new(1.0, Color32::from_rgb(34, 38, 46));
     v.override_text_color = Some(Color32::from_rgb(208, 212, 220));
@@ -218,15 +246,14 @@ pub fn viewer_numbers(clock: &Clock, st: &Stats) -> Vec<Number> {
         tracers: clock.n as u64,
         encounter_hill_factor: cosmos_core::replay::ENCOUNTER_HILL_FACTOR,
     };
-    let edits = sim.edits.len();
-    let mut out = report::ring_numbers(
-        id,
-        clock.summary_tick,
-        edits as u32,
-        sim.moon_gm() / RING_PLANET_MASS,
-        &clock.summary,
-        edits,
-    );
+    // Every ring number describes the tick the diagnostics were reduced at;
+    // a replay's epoch and mass come from its timeline at that tick.
+    let t = clock.summary_tick;
+    let (epoch, mass) = match &clock.timeline {
+        Some(tl) => (tl.epoch_at(t), tl.mass_at(t)),
+        None => (sim.edits.len() as u32, sim.moon_gm() / RING_PLANET_MASS),
+    };
+    let mut out = report::ring_numbers(id, t, epoch, mass, &clock.summary, epoch as usize);
     let timing = |observable: &str| Label {
         observable: observable.into(),
         sample: "this session on this machine".into(),
@@ -352,18 +379,25 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let hv = hovers(&numbers);
     let sim = clock.sim();
     let sum = &clock.summary;
+    let screen = ctx.content_rect();
+    let floor = d.layout.floor(screen);
+    let left_floor = d.layout.inspection.map_or(floor, |r| r.top()).min(floor);
+    let right_floor = d.layout.comparison.map_or(floor, |r| r.top()).min(floor);
 
     egui::Window::new(
         RichText::new("COSMOS ENGINE  ·  RING")
             .color(ACCENT)
             .strong(),
     )
-    .anchor(egui::Align2::LEFT_TOP, [14.0, 14.0])
+    .anchor(egui::Align2::LEFT_TOP, [MARGIN, MARGIN])
     .resizable(false)
     .collapsible(true)
     .title_bar(true)
     .show(ctx, |ui| {
-        egui::Grid::new("telemetry")
+        egui::ScrollArea::vertical()
+            .max_height((left_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
+            .show(ui, |ui| {
+                egui::Grid::new("telemetry")
             .num_columns(2)
             .spacing([18.0, 4.0])
             .show(ui, |ui| {
@@ -486,14 +520,18 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     row(&hv, ui, "", mono(e.clone()).color(BAD));
                 }
             });
+            });
     });
 
     egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
-        .anchor(egui::Align2::RIGHT_TOP, [-14.0, 14.0])
+        .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
         .resizable(false)
         .collapsible(true)
         .default_width(270.0)
         .show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height((right_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
+                .show(ui, |ui| {
             ui.horizontal(|ui| {
                 let label = if clock.paused { "Resume" } else { "Pause" };
                 if ui.button(label).clicked() {
@@ -614,10 +652,26 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 .small(),
             );
         });
-    transport(ctx, clock, d, &mut act);
-    comparison(ctx, clock, &mut act);
-    inspection(ctx, clock, d, &numbers, &mut act);
+        });
+    d.layout.timeline = transport(ctx, clock, d, &mut act);
+    d.layout.comparison = comparison(ctx, clock, d.layout, &mut act);
+    d.layout.inspection = inspection(ctx, clock, d, &numbers, &mut act);
     act
+}
+
+/// Bottom-anchored window placement above the timeline: (offset y, max
+/// height, width) for a window that may take `share` of the free height.
+fn above_timeline(ctx: &egui::Context, layout: Layout, share: f32, width: f32) -> (f32, f32, f32) {
+    let screen = ctx.content_rect();
+    let floor = layout.floor(screen);
+    let offset = -(screen.bottom() - floor + 10.0);
+    let free = floor - 10.0 - screen.top() - MARGIN;
+    // Leave the top windows room for their title bar and two rows.
+    let top_min = CHROME + 70.0 + MARGIN;
+    let max_h = ((free * share).min(free - top_min) - CHROME).max(60.0);
+    // Two bottom windows side by side never overlap.
+    let w = width.min((screen.width() - 3.0 * MARGIN) / 2.0).max(260.0);
+    (offset, max_h, w)
 }
 
 fn status_color(s: Status) -> Color32 {
@@ -637,14 +691,19 @@ fn inspection(
     d: &mut Display,
     numbers: &[Number],
     act: &mut Actions,
-) {
+) -> Option<egui::Rect> {
+    let (dy, max_h, w) = above_timeline(ctx, d.layout, 0.62, 520.0);
     egui::Window::new(RichText::new("INSPECTION").color(ACCENT).strong())
-        .anchor(egui::Align2::LEFT_BOTTOM, [14.0, -262.0])
+        .anchor(egui::Align2::LEFT_BOTTOM, [MARGIN, dy])
         .resizable(false)
         .collapsible(true)
-        .default_open(false)
-        .min_width(520.0)
+        .default_open(d.inspect)
+        .min_width(w)
+        .max_width(w)
         .show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_h)
+                .show(ui, |ui| {
             let replay = clock.run.player().map(|p| p.replay());
             egui::Grid::new("inspection-run")
                 .num_columns(2)
@@ -726,6 +785,8 @@ fn inspection(
                 ui.label(RichText::new(format!("{}.report.json", d.run_path.trim())).color(DIM).small());
             });
         });
+        })
+        .map(|r| r.response.rect)
 }
 
 const CONTROL: Color32 = Color32::from_rgb(225, 225, 225);
@@ -738,18 +799,27 @@ const MIN_POISSON_COUNT: u64 = 20;
 /// Primary and control radial profiles on shared axes at the current tick,
 /// with the deficit below (package E). Every number is labelled with its
 /// observable, sample, tick, control, comparator and status.
-fn comparison(ctx: &egui::Context, clock: &mut Clock, act: &mut Actions) {
+fn comparison(
+    ctx: &egui::Context,
+    clock: &mut Clock,
+    layout: Layout,
+    act: &mut Actions,
+) -> Option<egui::Rect> {
     if !clock.is_playback() {
-        return;
+        return None;
     }
+    let (dy, max_h, w) = above_timeline(ctx, layout, 0.62, 560.0);
     egui::Window::new(RichText::new("COMPARISON").color(ACCENT).strong())
-        .anchor(egui::Align2::RIGHT_BOTTOM, [-14.0, -196.0])
+        .anchor(egui::Align2::RIGHT_BOTTOM, [-MARGIN, dy])
         .resizable(false)
         .collapsible(true)
         .default_open(clock.compare.is_some())
-        .min_width(560.0)
-        .max_width(560.0)
+        .min_width(w)
+        .max_width(w)
         .show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_h)
+                .show(ui, |ui| {
             let Some(c) = clock.compare.as_ref() else {
                 ui.label(
                     RichText::new(
@@ -807,7 +877,7 @@ fn comparison(ctx: &egui::Context, clock: &mut Clock, act: &mut Actions) {
                 .max()
                 .unwrap_or(1)
                 .max(1) as f32;
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(540.0, 150.0), egui::Sense::hover());
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 150.0), egui::Sense::hover());
             let plot = rect.shrink2(egui::vec2(4.0, 6.0));
             let p = ui.painter_at(rect);
             p.rect_filled(rect, 2.0, Color32::from_rgb(16, 18, 23));
@@ -836,7 +906,7 @@ fn comparison(ctx: &egui::Context, clock: &mut Clock, act: &mut Actions) {
             );
 
             // Deficit below.
-            let (drect, dresp) = ui.allocate_exact_size(egui::vec2(540.0, 90.0), egui::Sense::hover());
+            let (drect, dresp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 90.0), egui::Sense::hover());
             let dp = ui.painter_at(drect);
             dp.rect_filled(drect, 2.0, Color32::from_rgb(16, 18, 23));
             let dplot = drect.shrink2(egui::vec2(4.0, 6.0));
@@ -945,6 +1015,8 @@ fn comparison(ctx: &egui::Context, clock: &mut Clock, act: &mut Actions) {
                 .small(),
             );
         });
+        })
+        .map(|r| r.response.rect)
 }
 
 /// Speed presets on the transport bar, in moon periods per second.
@@ -963,10 +1035,13 @@ fn tick_x(rect: egui::Rect, tick: u64, end: u64) -> f32 {
 /// The timeline and transport bar of a replay (package B): recorded
 /// boundaries, edit markers with their epochs, the playhead, the terminal
 /// tick, scrub-to-seek and marker navigation. Shown during playback only.
-fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut Actions) {
-    let Some(tl) = clock.timeline.clone() else {
-        return;
-    };
+fn transport(
+    ctx: &egui::Context,
+    clock: &mut Clock,
+    d: &mut Display,
+    act: &mut Actions,
+) -> Option<egui::Rect> {
+    let tl = clock.timeline.clone()?;
     let width = (ctx.content_rect().width() - 40.0).max(400.0);
     egui::Window::new(RichText::new("TIMELINE").color(ACCENT).strong())
         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -14.0])
@@ -1227,9 +1302,24 @@ fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut 
                         grouped(s.landing.requested)
                     ));
                 }
-                ui.label(mono(t).color(WARN));
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Cancel seek")
+                        .on_hover_text("Stop at the recorded boundary reached so far (Esc)")
+                        .clicked()
+                    {
+                        act.cancel_seek = true;
+                    }
+                    ui.label(mono(t).color(WARN));
+                });
             } else if let Some(l) = clock.last_landing {
-                let t = if l.exact() {
+                let t = if clock.last_seek_cancelled {
+                    format!(
+                        "seek to {} cancelled at tick {}, a recorded boundary; paused",
+                        grouped(l.requested),
+                        grouped(l.tick)
+                    )
+                } else if l.exact() {
                     format!("seek landed exactly at tick {}", grouped(l.tick))
                 } else {
                     format!(
@@ -1240,7 +1330,8 @@ fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut 
                 };
                 ui.label(mono(t).color(DIM));
             }
-        });
+        })
+        .map(|r| r.response.rect)
 }
 
 #[cfg(test)]

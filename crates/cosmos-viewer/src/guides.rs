@@ -18,7 +18,27 @@ const SEGMENTS: usize = 192;
 const PHYSICAL: Color32 = Color32::from_rgba_premultiplied(190, 140, 60, 190);
 const RELABELLED: Color32 = Color32::from_rgba_premultiplied(130, 110, 80, 150);
 const ALIAS: Color32 = Color32::from_rgba_premultiplied(70, 110, 150, 140);
-const TEXT: Color32 = Color32::from_rgb(214, 200, 170);
+const ALIAS_TEXT: Color32 = Color32::from_rgb(150, 190, 230);
+const TEXT: Color32 = Color32::from_rgb(236, 222, 190);
+/// Dark halo under every guide line and label, so guides stay legible over
+/// the bright ring (milestone 3 usability fix).
+const HALO: Color32 = Color32::from_rgba_premultiplied(6, 7, 10, 170);
+const LABEL_BG: Color32 = Color32::from_rgba_premultiplied(8, 9, 12, 215);
+
+/// Text on a dark rounded backing, anchored like `painter.text`.
+fn backed_text(
+    painter: &egui::Painter,
+    pos: Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) {
+    let g = painter.layout_no_wrap(text.to_string(), font, color);
+    let rect = align.anchor_size(pos, g.size());
+    painter.rect_filled(rect.expand2(egui::vec2(4.0, 1.5)), 3.0, LABEL_BG);
+    painter.galley(rect.min, g, color);
+}
 
 /// The guide set for the current timestep, rebuilt only if it changes.
 pub struct Overlay {
@@ -53,6 +73,7 @@ impl Overlay {
         with_aliases: bool,
         view_proj: Mat4,
         size_px: (f32, f32),
+        clip: Option<egui::Rect>,
     ) {
         self.refresh(dt);
         let v = guides::validity(moon_mass, edits);
@@ -61,8 +82,12 @@ impl Overlay {
             return;
         }
         let ppp = ctx.pixels_per_point();
-        let painter = ctx.layer_painter(egui::LayerId::background());
-        let font = FontId::proportional(11.0);
+        let mut painter = ctx.layer_painter(egui::LayerId::background());
+        // Keep guides out of the docked timeline (milestone 3 fix).
+        if let Some(c) = clip {
+            painter = painter.with_clip_rect(c);
+        }
+        let font = FontId::proportional(12.0);
         for (g, label) in shown {
             let pts = circle(view_proj, g.radius as f32, size_px, ppp);
             let Some(near) = pts
@@ -81,19 +106,22 @@ impl Overlay {
                         RELABELLED
                     };
                     for run in runs(&pts) {
-                        painter.add(Shape::line(run, Stroke::new(1.3, c)));
+                        painter.add(Shape::line(run.clone(), Stroke::new(3.4, HALO)));
+                        painter.add(Shape::line(run, Stroke::new(1.5, c)));
                     }
-                    painter.text(
-                        near + egui::vec2(0.0, 4.0),
+                    backed_text(
+                        &painter,
+                        near + egui::vec2(0.0, 5.0),
                         Align2::CENTER_TOP,
-                        label,
+                        &label,
                         font.clone(),
                         TEXT,
                     );
                 }
                 Kind::StepAlias { .. } => {
                     for run in runs(&pts) {
-                        painter.extend(Shape::dashed_line(&run, Stroke::new(0.8, ALIAS), 4.0, 5.0));
+                        painter.extend(Shape::dashed_line(&run, Stroke::new(2.6, HALO), 4.0, 5.0));
+                        painter.extend(Shape::dashed_line(&run, Stroke::new(1.0, ALIAS), 4.0, 5.0));
                     }
                     let far = pts
                         .iter()
@@ -101,24 +129,26 @@ impl Overlay {
                         .min_by(|a, b| a.y.total_cmp(&b.y))
                         .copied()
                         .unwrap_or(near);
-                    painter.text(
-                        far - egui::vec2(0.0, 2.0),
+                    backed_text(
+                        &painter,
+                        far - egui::vec2(0.0, 3.0),
                         Align2::CENTER_BOTTOM,
                         &g.name,
-                        FontId::proportional(9.0),
-                        ALIAS,
+                        FontId::proportional(10.0),
+                        ALIAS_TEXT,
                     );
                 }
             }
         }
         if with_aliases {
             let rect = ctx.content_rect();
-            painter.text(
+            backed_text(
+                &painter,
                 rect.center_bottom() - egui::vec2(0.0, 10.0),
                 Align2::CENTER_BOTTOM,
-                guides::alias_legend(v),
+                &guides::alias_legend(v),
                 font,
-                ALIAS,
+                ALIAS_TEXT,
             );
         }
     }
