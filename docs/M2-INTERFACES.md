@@ -65,12 +65,20 @@ Headless: `cosmos-bench replay pair (--file F | --case C) [--backend cpu|gpu] [-
 
 ## C · Resonance guides
 
-Module `cosmos_reference::guides` (pure, no graphics) plus `cosmos-viewer/src/guides.rs` (egui painter overlay over the scene, one call in `main.rs`). State from the viewer: current moon mass and the number of applied edits (`RingSim::edits.len()`).
+Rules in `cosmos_reference::guides` (pure, no graphics); overlay in `cosmos-viewer/src/guides.rs` (egui background-layer painter, below the HUD windows). Hooks: `Gfx::guides`, one `paint` call inside `run_ui` in `main.rs`, and two `Display` fields with checkboxes in `hud.rs` (`show_guides`, default on; `show_aliases`, default off).
 
-| Moon | Edits applied | Physical guides (2:1, 3:2, 4:3) | Step-alias radii |
+```rust
+pub fn validity(moon_mass: f64, edits_applied: usize) -> Validity;   // Nominal | NominalPrediction | Hidden
+pub struct GuideSet { pub physical: Vec<Guide>, pub aliases: Vec<Guide> }
+impl GuideSet { fn nominal(dt) -> Self; fn shown(&self, Validity, with_aliases) -> Vec<(&Guide, String)> }
+pub enum Kind { Physical, StepAlias { j, k } }
+pub fn label(&Guide, Validity) -> String;  pub fn alias_legend(Validity) -> String;
+```
+
+| Moon | Edits applied (`RingSim::edits.len()`) | Physical guides (2:1, 3:2, 4:3) | Timestep aliases (optional) |
 |---|---|---|---|
-| nominal mass | 0 | shown, "predicted resonance" | separate dashed style, "timestep alias j:k — integrator artefact" |
-| any mass > 0 | ≥ 1 | relabelled "nominal mass, prediction from tick 0" | relabelled likewise |
-| massless | any | hidden | hidden |
+| nominal mass (bit for bit) | 0 | solid amber, "3:2 resonance · predicted" | thin dashed blue, named (j, k), legend "integrator artefacts, not resonances" |
+| any mass > 0 | ≥ 1 (or a non-nominal mass) | dimmed, "… · nominal mass, prediction from tick 0" | same, legend adds "nominal mass, prediction from tick 0" |
+| massless, negative or non-finite | any | hidden | hidden |
 
-Physical radii equal `lanes::resonance_radius(res, RING_MOON_A, RING_MOON_MASS / RING_PLANET_MASS)` bit for bit. Alias radii are `lanes::step_alias_radii(dt, 1, G·M, G·m, 60)` at the nominal mass.
+Physical radii equal `lanes::resonance_radius(res, RING_MOON_A, RING_MOON_MASS / RING_PLANET_MASS)` bit for bit (tested). Aliases are `lanes::step_alias_radii(dt, 1, G·M, G·m, 60)` at the nominal mass; at 16 steps per inner orbit the lowest harmonic is j ≥ 27 (protocol P7), and they change with the step while the physical guides do not (tested). Guides never move with an edit: a moved circle would be a new, unvalidated prediction. Windows: please check the overlay by eye (nominal ring, a mass edit, Massless) since the Mac cannot open the viewer window.

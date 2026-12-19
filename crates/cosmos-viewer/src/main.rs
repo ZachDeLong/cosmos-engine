@@ -32,6 +32,7 @@
 mod bench;
 mod camera;
 mod encbench;
+mod guides;
 mod hud;
 mod render;
 mod sim;
@@ -184,6 +185,7 @@ struct Gfx {
     egui_state: egui_winit::State,
     egui_renderer: egui_wgpu::Renderer,
     clock: Clock,
+    guides: guides::Overlay,
     camera: Camera,
     display: hud::Display,
     stats: hud::Stats,
@@ -325,6 +327,7 @@ impl App {
             egui_ctx,
             egui_state,
             egui_renderer,
+            guides: guides::Overlay::new(clock.dt()),
             clock,
             camera: Camera::new(),
             display: hud::Display {
@@ -537,7 +540,15 @@ impl Gfx {
         // HUD.
         let raw = self.egui_state.take_egui_input(&self.window);
         let mut actions = hud::Actions::default();
+        let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
+        let edits = self.clock.sim().edits.len();
         let out = self.egui_ctx.run_ui(raw, |ui| {
+            if self.display.show_guides {
+                let px = (size.0 as f32, size.1 as f32);
+                let aliases = self.display.show_aliases;
+                self.guides
+                    .paint(ui.ctx(), dt, moon_mass, edits, aliases, vp, px);
+            }
             actions = hud::ui(ui.ctx(), &mut self.clock, &mut self.display, &self.stats);
         });
         self.egui_state
