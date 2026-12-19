@@ -1,6 +1,6 @@
 # Region-split reconstruction
 
-Continuation of [independent review 001](../README.md). Standalone CPU f64 research code. Nothing here is engine code, nothing outside this directory was changed in the repository, no GPU was used, and nothing is committed.
+Continuation of [independent review 001](../README.md). Standalone CPU f64 research code. Nothing here is engine code, nothing outside this directory was changed in the repository, no GPU was used. Written uncommitted; committed later at Zach's instruction (4854041).
 
 Read in this order:
 

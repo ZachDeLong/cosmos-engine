@@ -189,3 +189,7 @@ None of these is supported by a measurement in this study.
 - The band constants were tuned on two seeds and two masses at up to 1000 periods. V1L's 8000 periods and V4's ring are extrapolations of that tuning, and V1L's bulk margin at 8000 periods (2 %) shows the extrapolation is near its end.
 - The author of the method wrote the tests. Seeds, masses, ring geometry and edit schedule of the sealed cases were fixed in DESIGN.md before the method existed in its final form.
 - Earlier statements in this review are superseded where they conflict: Stage 3 item 3 guessed "about 70 % of labels need no trajectory" at μ = 10⁻⁵, which matches (70 %), but its hope of 10–100× more displayed tracers per integrated trajectory does not survive: the measured figure is 3.4×.
+
+## Follow-up (added 2026-12-18)
+
+The first item under "What might change the picture" was tested in [../periodic-orbit/](../periodic-orbit/RESULTS.md). It cut the direct fraction from 30 % to 12 % at moon mass 10⁻⁵ and did not change the scaling law or the economics. Nothing above was altered.

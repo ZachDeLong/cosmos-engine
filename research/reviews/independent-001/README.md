@@ -1,6 +1,6 @@
 # Independent review 001
 
-Architectural review of Cosmos Engine following [docs/FRONTIER_REVIEW.md](../../../docs/FRONTIER_REVIEW.md). Uncommitted, for review. Nothing outside this directory was modified.
+Architectural review of Cosmos Engine following [docs/FRONTIER_REVIEW.md](../../../docs/FRONTIER_REVIEW.md). Written uncommitted for review; committed later at Zach's instruction (be28617). Nothing outside this directory was modified.
 
 | | |
 |---|---|
@@ -45,3 +45,10 @@ Effect on independence: Stage 1 prediction 1 (f32 fails A8/A6) and prediction 5 
 ## Stage 1 freeze
 
 SHA-256 of `stage1-blind-design.md` at the moment Stage 2 began is recorded in [stage2-challenge.md](stage2-challenge.md). Later corrections are logged there and the Stage 1 file is left as written.
+
+## Continuations
+
+| Study | Outcome |
+|---|---|
+| [region-split/](region-split/README.md) | First-order forced/free reconstruction with direct integration in resonance bands. Works for a static cold ring; 30 % of tracers still integrated at moon mass 10⁻⁵. |
+| [periodic-orbit/](periodic-orbit/README.md) | Nonlinear periodic-orbit tables with Floquet neighbourhoods. 12 % integrated at 10⁻⁵, but fails the pre-registered decision rule on accuracy at higher mass, cost against direct integration, and mass edits. Recommendation: close reconstruction for the first engine milestone. |

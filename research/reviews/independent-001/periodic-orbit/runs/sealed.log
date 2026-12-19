@@ -1,0 +1,29 @@
+14:46:02 start P1
+14:58:19 done  P1 (exit 0)
+14:58:19 start P2
+15:05:29 done  P2 (exit 0)
+15:05:29 start P8
+15:11:05 done  P8 (exit 0)
+15:11:06 start P10
+15:22:31 done  P10 (exit 0)
+15:22:31 start P11
+15:33:24 done  P11 (exit 0)
+15:33:24 start P4
+15:42:13 done  P4 (exit 0)
+15:42:13 start P5
+15:44:57 done  P5 (exit 0)
+15:44:57 start P6
+15:47:02 done  P6 (exit 0)
+15:47:02 start P7
+15:49:04 done  P7 (exit 0)
+15:49:04 start P3
+15:51:42 done  P3 (exit 0)
+15:51:42 start P1v2e
+15:56:45 done  P1v2e (exit 0)
+15:56:45 start P9
+16:18:22 NOTE P9 was killed when the session ended (started 15:56:45, no checkpoint reached); partial output kept as P9.interrupted.tsv. Resuming P9 and P1L in full with the frozen flags.
+16:18:29 start P9
+16:45:39 done  P9 (exit 0)
+16:45:39 start P1L
+17:11:11 done  P1L (exit 0)
+17:11:11 ALL DONE

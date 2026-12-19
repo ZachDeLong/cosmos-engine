@@ -1,0 +1,50 @@
+c_s = 0.037 ns per tracer-step, reconstructions per second = 60
+
+B1 (P1), measured CPU ratio: N=1e+06, f=0.1226, nodes+probes=70720, reconstruction = 31.0 step-equivalents (1.148 ns)
+  integrated trajectories 193320 (saving 5.17x; ceiling 8.16x)
+     0.1 periods/s  S=  0.067  direct   0.0025 ms  hybrid   1.0078 ms (recon 1.0073 + steps 0.0005)  ratio  408.558 | parity needs <=   0.061 steps (0.0023 ns), one-third needs <= 0.011 steps (0.0004 ns)
+     5.0 periods/s  S=  3.333  direct   0.1233 ms  hybrid   1.0311 ms (recon 1.0073 + steps 0.0238)  ratio    8.361 | parity needs <=   3.065 steps (0.1134 ns), one-third needs <= 0.532 steps (0.0197 ns)
+   100.0 periods/s  S= 66.667  direct   2.4667 ms  hybrid   1.4842 ms (recon 1.0073 + steps 0.4769)  ratio    0.602 | parity needs <=  61.293 steps (2.2678 ns), one-third needs <= 10.639 steps (0.3936 ns)
+   417.0 periods/s  S=278.000  direct  10.2860 ms  hybrid   2.9958 ms (recon 1.0073 + steps 1.9885)  ratio    0.291 | parity needs <= 255.593 steps (9.4569 ns), one-third needs <= 44.363 steps (1.6414 ns)
+
+B1 (P1), optimistic 3 steps: N=1e+06, f=0.1226, nodes+probes=70720, reconstruction = 3.0 step-equivalents (0.111 ns)
+  integrated trajectories 193320 (saving 5.17x; ceiling 8.16x)
+     0.1 periods/s  S=  0.067  direct   0.0025 ms  hybrid   0.0979 ms (recon 0.0974 + steps 0.0005)  ratio   39.676 | parity needs <=   0.061 steps (0.0023 ns), one-third needs <= 0.011 steps (0.0004 ns)
+     5.0 periods/s  S=  3.333  direct   0.1233 ms  hybrid   0.1212 ms (recon 0.0974 + steps 0.0238)  ratio    0.983 | parity needs <=   3.065 steps (0.1134 ns), one-third needs <= 0.532 steps (0.0197 ns)
+   100.0 periods/s  S= 66.667  direct   2.4667 ms  hybrid   0.5742 ms (recon 0.0974 + steps 0.4769)  ratio    0.233 | parity needs <=  61.293 steps (2.2678 ns), one-third needs <= 10.639 steps (0.3936 ns)
+   417.0 periods/s  S=278.000  direct  10.2860 ms  hybrid   2.0859 ms (recon 0.0974 + steps 1.9885)  ratio    0.203 | parity needs <= 255.593 steps (9.4569 ns), one-third needs <= 44.363 steps (1.6414 ns)
+
+B1 (P1), measured CPU ratio: N=1e+07, f=0.1226, nodes+probes=70720, reconstruction = 31.0 step-equivalents (1.148 ns)
+  integrated trajectories 1296720 (saving 7.71x; ceiling 8.16x)
+     0.1 periods/s  S=  0.067  direct   0.0247 ms  hybrid  10.0762 ms (recon 10.0730 + steps 0.0032)  ratio  408.494 | parity needs <=   0.066 steps (0.0024 ns), one-third needs <= 0.015 steps (0.0006 ns)
+     5.0 periods/s  S=  3.333  direct   1.2333 ms  hybrid  10.2329 ms (recon 10.0730 + steps 0.1599)  ratio    8.297 | parity needs <=   3.306 steps (0.1223 ns), one-third needs <= 0.774 steps (0.0286 ns)
+   100.0 periods/s  S= 66.667  direct  24.6667 ms  hybrid  13.2716 ms (recon 10.0730 + steps 3.1986)  ratio    0.538 | parity needs <=  66.129 steps (2.4468 ns), one-third needs <= 15.475 steps (0.5726 ns)
+   417.0 periods/s  S=278.000  direct 102.8600 ms  hybrid  23.4110 ms (recon 10.0730 + steps 13.3381)  ratio    0.228 | parity needs <= 275.759 steps (10.2031 ns), one-third needs <= 64.529 steps (2.3876 ns)
+
+B1 (P2, mu 3e-5), measured CPU ratio: N=1e+06, f=0.2439, nodes+probes=70720, reconstruction = 31.0 step-equivalents (1.148 ns)
+  integrated trajectories 314620 (saving 3.18x; ceiling 4.10x)
+     0.1 periods/s  S=  0.067  direct   0.0025 ms  hybrid   0.8688 ms (recon 0.8680 + steps 0.0008)  ratio  352.223 | parity needs <=   0.060 steps (0.0022 ns), one-third needs <= 0.002 steps (0.0001 ns)
+     5.0 periods/s  S=  3.333  direct   0.1233 ms  hybrid   0.9068 ms (recon 0.8680 + steps 0.0388)  ratio    7.353 | parity needs <=   3.022 steps (0.1118 ns), one-third needs <= 0.082 steps (0.0031 ns)
+   100.0 periods/s  S= 66.667  direct   2.4667 ms  hybrid   1.6441 ms (recon 0.8680 + steps 0.7761)  ratio    0.667 | parity needs <=  60.431 steps (2.2360 ns), one-third needs <= 1.650 steps (0.0610 ns)
+   417.0 periods/s  S=278.000  direct  10.2860 ms  hybrid   4.1042 ms (recon 0.8680 + steps 3.2362)  ratio    0.399 | parity needs <= 251.998 steps (9.3239 ns), one-third needs <= 6.880 steps (0.2546 ns)
+
+v2e (V1), measured CPU ratio: N=1e+06, f=0.2980, nodes+probes=35904, reconstruction = 22.7 step-equivalents (0.840 ns)
+  integrated trajectories 333904 (saving 2.99x; ceiling 3.36x)
+     0.1 periods/s  S=  0.067  direct   0.0025 ms  hybrid   0.5903 ms (recon 0.5895 + steps 0.0008)  ratio  239.313 | parity needs <=   0.063 steps (0.0023 ns), one-third needs <= impossible at this N
+     5.0 periods/s  S=  3.333  direct   0.1233 ms  hybrid   0.6307 ms (recon 0.5895 + steps 0.0412)  ratio    5.113 | parity needs <=   3.163 steps (0.1170 ns), one-third needs <= impossible at this N
+   100.0 periods/s  S= 66.667  direct   2.4667 ms  hybrid   1.4131 ms (recon 0.5895 + steps 0.8236)  ratio    0.573 | parity needs <=  63.257 steps (2.3405 ns), one-third needs <= impossible at this N
+   417.0 periods/s  S=278.000  direct  10.2860 ms  hybrid   4.0240 ms (recon 0.5895 + steps 3.4345)  ratio    0.391 | parity needs <= 263.782 steps (9.7599 ns), one-third needs <= impossible at this N
+
+v2e (V1), optimistic 3 steps: N=1e+06, f=0.2980, nodes+probes=35904, reconstruction = 3.0 step-equivalents (0.111 ns)
+  integrated trajectories 333904 (saving 2.99x; ceiling 3.36x)
+     0.1 periods/s  S=  0.067  direct   0.0025 ms  hybrid   0.0787 ms (recon 0.0779 + steps 0.0008)  ratio   31.924 | parity needs <=   0.063 steps (0.0023 ns), one-third needs <= impossible at this N
+     5.0 periods/s  S=  3.333  direct   0.1233 ms  hybrid   0.1191 ms (recon 0.0779 + steps 0.0412)  ratio    0.966 | parity needs <=   3.163 steps (0.1170 ns), one-third needs <= impossible at this N
+   100.0 periods/s  S= 66.667  direct   2.4667 ms  hybrid   0.9016 ms (recon 0.0779 + steps 0.8236)  ratio    0.365 | parity needs <=  63.257 steps (2.3405 ns), one-third needs <= impossible at this N
+   417.0 periods/s  S=278.000  direct  10.2860 ms  hybrid   3.5125 ms (recon 0.0779 + steps 3.4345)  ratio    0.341 | parity needs <= 263.782 steps (9.7599 ns), one-third needs <= impossible at this N
+
+v2e (V1), measured CPU ratio: N=1e+07, f=0.2980, nodes+probes=35904, reconstruction = 22.7 step-equivalents (0.840 ns)
+  integrated trajectories 3015904 (saving 3.32x; ceiling 3.36x)
+     0.1 periods/s  S=  0.067  direct   0.0247 ms  hybrid   5.9022 ms (recon 5.8948 + steps 0.0074)  ratio  239.280 | parity needs <=   0.066 steps (0.0025 ns), one-third needs <= 0.003 steps (0.0001 ns)
+     5.0 periods/s  S=  3.333  direct   1.2333 ms  hybrid   6.2668 ms (recon 5.8948 + steps 0.3720)  ratio    5.081 | parity needs <=   3.316 steps (0.1227 ns), one-third needs <= 0.151 steps (0.0056 ns)
+   100.0 periods/s  S= 66.667  direct  24.6667 ms  hybrid  13.3340 ms (recon 5.8948 + steps 7.4392)  ratio    0.541 | parity needs <=  66.326 steps (2.4541 ns), one-third needs <= 3.015 steps (0.1115 ns)
+   417.0 periods/s  S=278.000  direct 102.8600 ms  hybrid  36.9164 ms (recon 5.8948 + steps 31.0216)  ratio    0.359 | parity needs <= 276.578 steps (10.2334 ns), one-third needs <= 12.571 steps (0.4651 ns)

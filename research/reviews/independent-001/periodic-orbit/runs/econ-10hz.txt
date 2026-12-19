@@ -1,0 +1,8 @@
+c_s = 0.037 ns per tracer-step, reconstructions per second = 10
+
+B1 (P1), measured CPU ratio: N=1e+06, f=0.1226, nodes+probes=70720, reconstruction = 31.0 step-equivalents (1.148 ns)
+  integrated trajectories 193320 (saving 5.17x; ceiling 8.16x)
+     0.1 periods/s  S=  0.400  direct   0.0148 ms  hybrid   1.0102 ms (recon 1.0073 + steps 0.0029)  ratio   68.254 | parity needs <=   0.368 steps (0.0136 ns), one-third needs <= 0.064 steps (0.0024 ns)
+     5.0 periods/s  S= 20.000  direct   0.7400 ms  hybrid   1.1504 ms (recon 1.0073 + steps 0.1431)  ratio    1.555 | parity needs <=  18.388 steps (0.6804 ns), one-third needs <= 3.192 steps (0.1181 ns)
+   100.0 periods/s  S=400.000  direct  14.8000 ms  hybrid   3.8684 ms (recon 1.0073 + steps 2.8611)  ratio    0.261 | parity needs <= 367.759 steps (13.6071 ns), one-third needs <= 63.831 steps (2.3617 ns)
+   417.0 periods/s  S=1668.000  direct  61.7160 ms  hybrid  12.9382 ms (recon 1.0073 + steps 11.9309)  ratio    0.210 | parity needs <= 1533.556 steps (56.7416 ns), one-third needs <= 266.175 steps (9.8485 ns)

@@ -1,0 +1,131 @@
+# config Config { label: "P9", seed: 888009, probe_seed: 889009, r_lo: 0.55, r_hi: 0.85, mu0: 1e-5, edits: [], t_end: 2000.0, nr: 1025, na: 64, n_audit: 200000, n_probe: 1024, nu_star: 1000000000.0, i2_star: 1000000000.0, c2: 0.001, c1: 0.005, tol: 0.00025, wphi: 1.0, trig: 0.2, safety: 2.0, steps: 128, node_steps: 128, node_order4: true, order4: true, threads: 8, sigma_e: 0.0, dens: true, strides: [], online: true, fixed_band: None, demote_test: false, rem_elem: true, ups: 8, pin: 1, prof: false, est_raw: true, decide_probe: true, ppc: 4, model: 2, tda: 0.0001 }
+label	t	subset	n	pos_p50	pos_p99	pos_max	rms_over_signal	vel_p99	vel_max	vrms_over_signal	da_p99	da_max	de_p99	de_max	dth_p99	dth_max	n_over_tol
+# P9: PO table mu=1e-5: 4001 radii x (512 phases x 4 + 128 phases x 8) values, 36 failed, 98.4 MB f64, built in 1.50 s on 8 threads (3.00 ms per radius, thread time)
+# P9: nodes 66624 (1025x64 + pad), probes 4096, audit 200000, a-priori direct cells 0.106
+# P9: DENS t=5: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 5.400e-7
+# P9: LANE t=5 2:1: direct depth 0.0603 at 0.6315 | hybrid depth 0.0603 at 0.6315
+# P9: LANE t=5 3:2: direct depth 0.1033 at 0.7605 | hybrid depth 0.1033 at 0.7605
+# P9: LANE t=5 4:3: direct depth 0.0672 at 0.8275 | hybrid depth 0.0672 at 0.8275
+# P9: t=5: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.22 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=10: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 3.885e-7
+# P9: LANE t=10 2:1: direct depth 0.0581 at 0.6315 | hybrid depth 0.0581 at 0.6315
+# P9: LANE t=10 3:2: direct depth 0.0817 at 0.7615 | hybrid depth 0.0817 at 0.7615
+# P9: LANE t=10 4:3: direct depth 0.0444 at 0.8245 | hybrid depth 0.0444 at 0.8245
+# P9: t=10: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.18 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=15.37: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 2.767e-7
+# P9: LANE t=15.37 2:1: direct depth 0.0334 at 0.6315 | hybrid depth 0.0334 at 0.6315
+# P9: LANE t=15.37 3:2: direct depth 0.1132 at 0.7615 | hybrid depth 0.1132 at 0.7615
+# P9: LANE t=15.37 4:3: direct depth 0.1124 at 0.8275 | hybrid depth 0.1124 at 0.8275
+# P9: t=15.37: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.16 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=25: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 1.776e-7
+# P9: LANE t=25 2:1: direct depth 0.0751 at 0.6305 | hybrid depth 0.0751 at 0.6305
+# P9: LANE t=25 3:2: direct depth 0.1857 at 0.7645 | hybrid depth 0.1857 at 0.7645
+# P9: LANE t=25 4:3: direct depth 0.3153 at 0.8275 | hybrid depth 0.3153 at 0.8275
+# P9: t=25: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.12 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=40.61: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 1.842e-7
+# P9: LANE t=40.61 2:1: direct depth 0.1692 at 0.6295 | hybrid depth 0.1692 at 0.6295
+# P9: LANE t=40.61 3:2: direct depth 0.4176 at 0.7625 | hybrid depth 0.4176 at 0.7625
+# P9: LANE t=40.61 4:3: direct depth 0.5690 at 0.8255 | hybrid depth 0.5690 at 0.8255
+# P9: t=40.61: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.18 max 3.04 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=60: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 2.005e-7
+# P9: LANE t=60 2:1: direct depth 0.3960 at 0.6285 | hybrid depth 0.3960 at 0.6285
+# P9: LANE t=60 3:2: direct depth 0.6025 at 0.7615 | hybrid depth 0.6025 at 0.7615
+# P9: LANE t=60 4:3: direct depth 0.6722 at 0.8255 | hybrid depth 0.6722 at 0.8255
+# P9: t=60: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.18 max 2.99 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=100: tracers in a different 0.001 bin 1 of 200000 | chi2/dof 3.7914e-6 | max |dcount|/sqrt 0.024 | e-profile rel RMS diff 4.148e-7
+# P9: LANE t=100 2:1: direct depth 0.6522 at 0.6305 | hybrid depth 0.6522 at 0.6305
+# P9: LANE t=100 3:2: direct depth 0.4979 at 0.7635 | hybrid depth 0.4979 at 0.7635
+# P9: LANE t=100 4:3: direct depth 0.5341 at 0.8255 | hybrid depth 0.5341 at 0.8255
+# P9: t=100: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.18 max 3.05 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=150.37: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 1.840e-6
+# P9: LANE t=150.37 2:1: direct depth 0.5306 at 0.6295 | hybrid depth 0.5306 at 0.6295
+# P9: LANE t=150.37 3:2: direct depth 0.5545 at 0.7635 | hybrid depth 0.5545 at 0.7635
+# P9: LANE t=150.37 4:3: direct depth 0.4931 at 0.8255 | hybrid depth 0.4931 at 0.8255
+# P9: t=150.37: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.08 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=250: tracers in a different 0.001 bin 1 of 200000 | chi2/dof 3.6918e-6 | max |dcount|/sqrt 0.024 | e-profile rel RMS diff 6.037e-6
+# P9: LANE t=250 2:1: direct depth 0.5332 at 0.6305 | hybrid depth 0.5332 at 0.6305
+# P9: LANE t=250 3:2: direct depth 0.5324 at 0.7635 | hybrid depth 0.5324 at 0.7635
+# P9: LANE t=250 4:3: direct depth 0.4137 at 0.8255 | hybrid depth 0.4137 at 0.8255
+# P9: t=250: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.19 max 3.11 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=400.61: tracers in a different 0.001 bin 2 of 200000 | chi2/dof 7.3501e-6 | max |dcount|/sqrt 0.025 | e-profile rel RMS diff 1.274e-5
+# P9: LANE t=400.61 2:1: direct depth 0.4732 at 0.6295 | hybrid depth 0.4732 at 0.6295
+# P9: LANE t=400.61 3:2: direct depth 0.4623 at 0.7625 | hybrid depth 0.4623 at 0.7625
+# P9: LANE t=400.61 4:3: direct depth 0.4619 at 0.8255 | hybrid depth 0.4619 at 0.8255
+# P9: t=400.61: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.20 max 3.12 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=600: tracers in a different 0.001 bin 3 of 200000 | chi2/dof 8.8095e-6 | max |dcount|/sqrt 0.028 | e-profile rel RMS diff 1.396e-5
+# P9: LANE t=600 2:1: direct depth 0.4682 at 0.6305 | hybrid depth 0.4682 at 0.6305
+# P9: LANE t=600 3:2: direct depth 0.4993 at 0.7635 | hybrid depth 0.4993 at 0.7635
+# P9: LANE t=600 4:3: direct depth 0.4574 at 0.8255 | hybrid depth 0.4574 at 0.8255
+# P9: t=600: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.20 max 3.12 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=1000: tracers in a different 0.001 bin 0 of 200000 | chi2/dof 0.0000e0 | max |dcount|/sqrt 0.000 | e-profile rel RMS diff 1.381e-5
+# P9: LANE t=1000 2:1: direct depth 0.5066 at 0.6305 | hybrid depth 0.5066 at 0.6305
+# P9: LANE t=1000 3:2: direct depth 0.4772 at 0.7635 | hybrid depth 0.4772 at 0.7635
+# P9: LANE t=1000 4:3: direct depth 0.4582 at 0.8255 | hybrid depth 0.4582 at 0.8255
+# P9: t=1000: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.21 max 3.14 | est flags 0, probe violations 0, safety 2.00 | promoted now: probes 0, audit 0 | direct cells 0.106
+# P9: DENS t=1500.37: tracers in a different 0.001 bin 4 of 200000 | chi2/dof 3.1375e-5 | max |dcount|/sqrt 0.075 | e-profile rel RMS diff 1.323e-5
+# P9: LANE t=1500.37 2:1: direct depth 0.4204 at 0.6305 | hybrid depth 0.4204 at 0.6305
+# P9: LANE t=1500.37 3:2: direct depth 0.4600 at 0.7635 | hybrid depth 0.4600 at 0.7635
+# P9: LANE t=1500.37 4:3: direct depth 0.4906 at 0.8255 | hybrid depth 0.4906 at 0.8255
+# P9: t=1500.37: direct0 0.1148 promoted 0.0000 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.21 max 3.13 | est flags 0, probe violations 3, safety 2.00 | promoted now: probes 12, audit 660 | direct cells 0.109
+# P9: DENS t=2000: tracers in a different 0.001 bin 1 of 200000 | chi2/dof 5.1336e-6 | max |dcount|/sqrt 0.028 | e-profile rel RMS diff 1.289e-5
+# P9: LANE t=2000 2:1: direct depth 0.4672 at 0.6305 | hybrid depth 0.4672 at 0.6305
+# P9: LANE t=2000 3:2: direct depth 0.4577 at 0.7635 | hybrid depth 0.4577 at 0.7635
+# P9: LANE t=2000 4:3: direct depth 0.4773 at 0.8265 | hybrid depth 0.4773 at 0.8265
+# P9: t=2000: direct0 0.1148 promoted 0.0033 | bulk coverage 0.9999 | actual/estimate p50 0.00 p99 0.22 max 3.13 | est flags 0, probe violations 6, safety 2.00 | promoted now: probes 24, audit 1347 | direct cells 0.115
+# P9: wall 1630.4s | integration 1619.3s (62.3 ns per tracer sub-step, 8 threads) | reconstruction 1.88 us per tracer (CPU f64, thread-seconds)
+P9	5	all	200000	3.573e-11	1.347e-8	4.225e-7	3.482e-6	1.297e-8	4.186e-7	3.317e-6	6.157e-10	1.103e-8	1.844e-9	1.358e-8	1.345e-8	4.224e-7	0
+P9	5	bulk	177039	5.549e-11	1.508e-8	4.225e-7	3.905e-6	1.474e-8	4.186e-7	3.692e-6	6.985e-10	1.103e-8	1.977e-9	1.358e-8	1.503e-8	4.224e-7	0
+P9	5	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	5	model_only_bulk	177039	8.260e-9	1.327e-6	5.481e-6	1.317e-4	1.338e-6	5.745e-6	1.360e-4	2.837e-8	1.108e-7	2.249e-7	5.126e-7	1.321e-6	5.457e-6	0
+P9	10	all	200000	6.873e-11	2.519e-8	8.420e-7	3.484e-6	2.539e-8	8.487e-7	3.325e-6	5.385e-10	1.076e-8	1.945e-9	1.122e-8	2.520e-8	8.419e-7	0
+P9	10	bulk	177039	1.062e-10	2.891e-8	8.420e-7	3.974e-6	2.877e-8	8.487e-7	3.733e-6	6.066e-10	1.076e-8	2.064e-9	1.122e-8	2.889e-8	8.419e-7	0
+P9	10	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	10	model_only_bulk	177039	1.623e-8	2.890e-6	1.033e-5	1.461e-4	2.897e-6	1.020e-5	1.437e-4	2.605e-8	1.072e-7	2.586e-7	5.309e-7	2.881e-6	1.033e-5	0
+P9	15.37	all	200000	1.038e-10	3.822e-8	1.289e-6	3.527e-6	3.822e-8	1.296e-6	3.344e-6	5.932e-10	1.102e-8	1.926e-9	1.216e-8	3.821e-8	1.287e-6	0
+P9	15.37	bulk	177039	1.585e-10	4.360e-8	1.289e-6	3.989e-6	4.369e-8	1.296e-6	3.732e-6	6.737e-10	1.102e-8	2.048e-9	1.216e-8	4.361e-8	1.287e-6	0
+P9	15.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	15.37	model_only_bulk	177039	2.438e-8	4.310e-6	1.533e-5	1.463e-4	4.284e-6	1.533e-5	1.427e-4	2.462e-8	1.131e-7	2.264e-7	4.779e-7	4.309e-6	1.534e-5	0
+P9	25	all	200000	1.673e-10	6.278e-8	2.130e-6	3.571e-6	6.263e-8	2.133e-6	3.366e-6	5.882e-10	1.062e-8	1.597e-9	9.559e-9	6.278e-8	2.132e-6	0
+P9	25	bulk	177039	2.542e-10	7.099e-8	2.130e-6	4.041e-6	7.094e-8	2.133e-6	3.755e-6	6.737e-10	1.062e-8	1.717e-9	9.559e-9	7.101e-8	2.132e-6	0
+P9	25	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	25	model_only_bulk	177039	3.987e-8	7.124e-6	2.410e-5	1.465e-4	7.113e-6	2.437e-5	1.434e-4	2.480e-8	9.370e-8	2.216e-7	5.450e-7	7.122e-6	2.408e-5	0
+P9	40.61	all	200000	2.721e-10	1.011e-7	3.499e-6	3.537e-6	1.011e-7	3.490e-6	3.332e-6	1.046e-9	1.785e-8	2.479e-9	1.725e-8	1.010e-7	3.501e-6	0
+P9	40.61	bulk	177039	4.136e-10	1.160e-7	3.499e-6	4.038e-6	1.157e-7	3.490e-6	3.755e-6	1.134e-9	1.785e-8	2.618e-9	1.725e-8	1.160e-7	3.501e-6	0
+P9	40.61	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	40.61	model_only_bulk	177039	6.435e-8	1.148e-5	3.955e-5	1.455e-4	1.145e-5	3.985e-5	1.427e-4	2.667e-8	9.686e-8	2.096e-7	4.941e-7	1.149e-5	3.954e-5	0
+P9	60	all	200000	4.131e-10	1.561e-7	5.138e-6	3.401e-6	1.559e-7	5.135e-6	3.209e-6	2.800e-9	2.294e-8	5.772e-9	2.690e-8	1.559e-7	5.141e-6	0
+P9	60	bulk	177039	6.307e-10	1.756e-7	5.138e-6	4.055e-6	1.758e-7	5.135e-6	3.769e-6	2.972e-9	2.294e-8	6.131e-9	2.690e-8	1.756e-7	5.141e-6	0
+P9	60	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	60	model_only_bulk	177039	9.521e-8	1.687e-5	5.922e-5	1.457e-4	1.688e-5	5.946e-5	1.428e-4	2.793e-8	1.249e-7	2.201e-7	4.340e-7	1.685e-5	5.921e-5	0
+P9	100	all	200000	7.450e-10	3.901e-7	8.532e-6	2.902e-6	3.878e-7	8.547e-6	2.752e-6	9.492e-9	3.777e-8	1.665e-8	1.334e-7	3.896e-7	8.526e-6	0
+P9	100	bulk	177039	1.144e-9	4.310e-7	8.532e-6	4.211e-6	4.277e-7	8.547e-6	3.904e-6	9.991e-9	3.777e-8	1.761e-8	1.334e-7	4.302e-7	8.526e-6	0
+P9	100	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	100	model_only_bulk	177039	1.577e-7	2.826e-5	9.999e-5	1.459e-4	2.822e-5	9.964e-5	1.429e-4	2.769e-8	1.281e-7	2.482e-7	6.403e-7	2.825e-5	1.000e-4	0
+P9	150.37	all	200000	1.207e-9	6.770e-7	1.324e-5	2.266e-6	6.670e-7	1.324e-5	2.154e-6	1.536e-8	6.830e-8	3.075e-8	3.613e-7	6.734e-7	1.324e-5	0
+P9	150.37	bulk	177039	1.858e-9	7.545e-7	1.324e-5	4.347e-6	7.401e-7	1.324e-5	4.025e-6	1.619e-8	6.830e-8	3.272e-8	3.613e-7	7.517e-7	1.324e-5	0
+P9	150.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	150.37	model_only_bulk	177039	2.372e-7	4.225e-5	1.504e-4	1.460e-4	4.228e-5	1.500e-4	1.431e-4	2.784e-8	1.483e-7	2.339e-7	7.514e-7	4.223e-5	1.504e-4	0
+P9	250	all	200000	2.113e-9	1.003e-6	2.040e-5	2.121e-6	9.763e-7	2.053e-5	1.960e-6	1.624e-8	9.010e-8	8.949e-8	6.604e-7	9.985e-7	2.040e-5	0
+P9	250	bulk	177039	3.249e-9	1.107e-6	2.040e-5	4.257e-6	1.094e-6	2.053e-5	3.939e-6	1.711e-8	9.010e-8	9.670e-8	6.604e-7	1.103e-6	2.040e-5	0
+P9	250	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	250	model_only_bulk	177039	3.946e-7	7.041e-5	2.473e-4	1.469e-4	7.044e-5	2.479e-4	1.438e-4	2.967e-8	2.365e-7	2.423e-7	8.160e-7	7.039e-5	2.476e-4	0
+P9	400.61	all	200000	3.453e-9	1.380e-6	3.525e-5	2.600e-6	1.328e-6	3.512e-5	2.335e-6	1.878e-8	1.009e-7	1.753e-7	1.333e-6	1.375e-6	3.524e-5	0
+P9	400.61	bulk	177039	5.275e-9	1.541e-6	3.525e-5	4.294e-6	1.493e-6	3.512e-5	3.957e-6	1.998e-8	1.009e-7	1.888e-7	1.333e-6	1.528e-6	3.524e-5	0
+P9	400.61	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	400.61	model_only_bulk	177039	6.313e-7	1.128e-4	3.969e-4	1.488e-4	1.129e-4	3.973e-4	1.454e-4	3.220e-8	3.908e-7	2.590e-7	1.226e-6	1.128e-4	3.973e-4	145
+P9	600	all	200000	5.192e-9	1.886e-6	5.064e-5	3.226e-6	1.833e-6	5.092e-5	2.944e-6	1.934e-8	1.006e-7	2.122e-7	1.803e-6	1.876e-6	5.060e-5	0
+P9	600	bulk	177039	7.796e-9	2.152e-6	5.064e-5	4.415e-6	2.109e-6	5.092e-5	4.066e-6	2.072e-8	1.006e-7	2.278e-7	1.803e-6	2.145e-6	5.060e-5	0
+P9	600	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	600	model_only_bulk	177039	9.460e-7	1.690e-4	5.985e-4	1.526e-4	1.689e-4	5.979e-4	1.487e-4	3.706e-8	3.999e-7	2.995e-7	2.051e-6	1.689e-4	5.989e-4	669
+P9	1000	all	200000	8.821e-9	3.027e-6	8.417e-5	3.839e-6	3.003e-6	8.462e-5	3.503e-6	2.068e-8	1.082e-7	2.076e-7	2.710e-6	3.019e-6	8.419e-5	0
+P9	1000	bulk	177039	1.263e-8	3.462e-6	8.417e-5	4.771e-6	3.451e-6	8.462e-5	4.358e-6	2.204e-8	1.082e-7	2.245e-7	2.710e-6	3.463e-6	8.419e-5	0
+P9	1000	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	1000	model_only_bulk	177039	1.578e-6	2.814e-4	9.833e-4	1.641e-4	2.816e-4	9.844e-4	1.583e-4	4.672e-8	5.164e-7	4.297e-7	2.897e-6	2.813e-4	9.815e-4	2227
+P9	1500.37	all	200000	1.409e-8	4.554e-6	1.262e-4	4.557e-6	4.541e-6	1.266e-4	4.113e-6	2.126e-8	2.150e-7	1.981e-7	3.875e-6	4.552e-6	1.260e-4	0
+P9	1500.37	bulk	177039	1.957e-8	5.195e-6	1.262e-4	5.360e-6	5.212e-6	1.266e-4	4.827e-6	2.268e-8	2.150e-7	2.168e-7	3.875e-6	5.191e-6	1.260e-4	0
+P9	1500.37	promoted	0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0.000e0	0
+P9	1500.37	model_only_bulk	177039	2.367e-6	4.220e-4	1.486e-3	1.824e-4	4.220e-4	1.488e-3	1.735e-4	6.245e-8	1.223e-6	6.021e-7	4.403e-6	4.222e-4	1.487e-3	4443
+P9	2000	all	200000	2.053e-8	6.192e-6	1.708e-4	5.206e-6	6.180e-6	1.709e-4	4.653e-6	2.037e-8	1.448e-7	1.980e-7	4.955e-6	6.189e-6	1.710e-4	0
+P9	2000	bulk	176379	2.743e-8	6.999e-6	1.708e-4	5.860e-6	6.995e-6	1.709e-4	5.208e-6	2.161e-8	1.448e-7	2.089e-7	4.955e-6	6.985e-6	1.710e-4	0
+P9	2000	promoted	660	1.991e-6	7.099e-5	1.132e-4	1.255e-5	7.102e-5	1.132e-4	1.256e-5	4.953e-9	4.098e-8	2.889e-7	4.520e-7	7.100e-5	1.133e-4	0
+P9	2000	model_only_bulk	176379	3.114e-6	5.401e-4	1.998e-3	1.940e-4	5.402e-4	1.992e-3	1.828e-4	7.211e-8	1.396e-6	7.179e-7	5.969e-6	5.405e-4	1.998e-3	6214
