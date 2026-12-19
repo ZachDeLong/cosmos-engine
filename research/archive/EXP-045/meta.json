@@ -1,0 +1,32 @@
+{
+    "schema":  "cosmos-qualify-run/v1",
+    "revision":  "e10a02c9cfdf45ff24dded29597a363c13cc44b1",
+    "dirty":  false,
+    "preregistered_settings":  true,
+    "started":  "2026-12-18T23:48:54.3454040-08:00",
+    "utc_offset_minutes":  -480,
+    "gpu":  "NVIDIA GeForce RTX 5060 Ti, 621.47, 16311 MiB",
+    "os":  "Microsoft Windows NT 10.0.26300.0",
+    "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "trials":  5,
+    "trial_seconds":  30,
+    "warmup_seconds":  10,
+    "prep_seconds":  60,
+    "scales":  [
+                   "10000",
+                   "100000",
+                   "1000000"
+               ],
+    "workloads":  [
+                      "live",
+                      "playback",
+                      "compare1",
+                      "compare2",
+                      "edited",
+                      "seek",
+                      "stress100",
+                      "stress300"
+                  ],
+    "command":  "",
+    "sampler":  "nvidia-smi 100 ms: timestamp, utilization.gpu, memory.used, power.draw.instant (board), clocks.sm, temperature.gpu; process sampler 250 ms: working set, private bytes, CPU time"
+}

@@ -2,8 +2,8 @@
   "id": "EXP-044",
   "title": "Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M",
   "date": "2026-12-19",
-  "status": "planned",
-  "summary": "Pre-registered. The shipped RingSim path (frozen wh_polar, release Δt = inner period / 16) on ring_fixture seed 20261217 at 10k, 100k and 1M tracers, ten outputs one moon period apart, two batch schedules, against RK4 at 128× the release resolution on a fixed 1,024-tracer sample with a no-moon control. Historical gates: p99 |Δr|/r₀ < 1e-3, moon-effect RMS < 1e-2, reference refinement < 1e-4, no non-finite values. A scale passes only if both schedules pass.",
+  "status": "passed",
+  "summary": "Pre-registered and run on the release candidate e10a02c. The shipped RingSim path passed the ten-period smooth-ring gate at 10k, 100k and 1M under both batch schedules: p99 |Δr|/r₀ 1.33e-4, 1.65e-4 and 1.52e-4 (gate 1e-3), moon-effect RMS 7.10e-3, 7.38e-3 and 7.02e-3 (gate 1e-2, 70–74% used), reference refinement about 4.2e-10 (gate 1e-4), no non-finite values, Kepler failures or encounter flags in the whole populations. The two schedules agreed to the reported digits.",
   "rationale": "Milestone 3 requires each advertised scale to pass the ten-period smooth case on the path users run before any performance claim. EXP-010 passed at 1M through the Phase 1 harness with a different step rounding, which cannot be inherited.",
   "alternatives": "Inherit EXP-010; measure only 1M; compare against CPU f64 WH only.",
   "limits": "Ten moon periods only. The A6/A8 long-horizon failures stand. Edited epochs carry no accuracy claim. One seed (the viewer's).",
@@ -16,9 +16,13 @@
   ],
   "evidence": [
     "docs/validation/release-qualification-protocol.md",
+    "docs/validation/release-qualification.md",
     "research/archive/EXP-044/"
   ],
-  "commits": [],
+  "commits": [
+    "e10a02c9cfdf45ff24dded29597a363c13cc44b1",
+    "e10a02c9cfdf45ff24dded29597a363c13cc44b1"
+  ],
   "design": "preregistered",
   "reproduce": "cosmos-bench qualify accuracy --out DIR, run by scripts/qualify.ps1 on the release candidate."
 }

@@ -2,11 +2,11 @@
   "id": "EXP-045",
   "title": "Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti",
   "date": "2026-12-19",
-  "status": "planned",
-  "summary": "Pre-registered. Five 30 s trials after a 10 s warm-up per workload and scale (10k, 100k, 1M), each in a fresh 1920×1080 viewer process with AutoVsync, HUD, diagnostics and recording: live, playback, comparison with one and both twins, edited, timeline seeking and stress at 100 and 300 periods/s. Normal floors p95 ≤ 16.7 ms and ≥ 0.1 periods/s in every trial; separate pre-justified criteria for seeking (K1–K6) and stress (T1–T4). The largest scale passing EXP-044 and the normal floors is the limited release; adding seek and stress gives the full release.",
+  "status": "mixed",
+  "summary": "Pre-registered and run on the release candidate e10a02c: 120 trials of 30 s at 1920×1080, AutoVsync on a 360 Hz display, fresh process each, no re-runs. Normal interactive workloads (live, playback, one and both twins, edited) met p95 ≤ 16.7 ms and ≥ 0.1 periods/s in all 75 trials (worst p95 4.14 ms, 1M with both twins). Stress at 100 and 300 periods/s passed T1–T4 at every scale, with all saved stress records replaying to their live digests. Seeking passed at 100k but failed K1 at 10k (seek-frame p95 43–47 ms, per-dispatch CPU cost dominating) and K2 at 1M (median replay 40.5–44.0 periods/s against 60, one dispatch per one-step recorded batch). Release rule: full release 100k, limited interactive release 1M.",
   "rationale": "Milestone 3 releases only the largest configuration that passes both accuracy and delivered performance with every advertised workload measured separately.",
   "alternatives": "Reuse EXP-011's three 20 s AutoNoVsync runs; device-only timing; a single combined workload.",
-  "limits": "One machine, one 360 Hz display; vsync paces frames. Board power includes everything on the GPU. Other hardware must be qualified separately.",
+  "limits": "One machine, one 360 Hz display; vsync paces frames. Board power includes everything on the GPU. Other hardware must be qualified separately. Device-wide GPU memory was disturbed by other applications at 1M, and the seek workload upload counter wrapped across ring rebuilds (instrumentation only, no verdict uses it).",
   "revisit": "On any change to the viewer, kernel, renderer, driver or target hardware.",
   "depends_on": [
     "EXP-011",
@@ -15,9 +15,13 @@
   ],
   "evidence": [
     "docs/validation/release-qualification-protocol.md",
+    "docs/validation/release-qualification.md",
     "research/archive/EXP-045/"
   ],
-  "commits": [],
+  "commits": [
+    "e10a02c9cfdf45ff24dded29597a363c13cc44b1",
+    "e10a02c9cfdf45ff24dded29597a363c13cc44b1"
+  ],
   "design": "preregistered",
   "reproduce": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\qualify.ps1 on the release candidate with a clean tree."
 }
