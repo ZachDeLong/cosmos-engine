@@ -193,6 +193,14 @@ impl Comparison {
         n
     }
 
+    /// GPU dispatches issued to the twins' rings since they were built.
+    pub fn dispatches(&self) -> u64 {
+        std::iter::once(&self.control)
+            .chain(self.unedited.as_ref())
+            .map(|s| s.backend().sim.dispatches)
+            .sum()
+    }
+
     /// Bytes uploaded to the twins' rings since they were built.
     pub fn upload_bytes(&self) -> u64 {
         std::iter::once(&self.control)

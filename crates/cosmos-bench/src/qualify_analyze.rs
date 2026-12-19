@@ -35,9 +35,17 @@ pub const STALL_MS: f64 = 100.0;
 
 #[derive(Deserialize, Clone, Copy)]
 struct Frame {
+    /// Interval ending as this frame starts (historical estimator H).
     ms: f64,
     steps: u64,
     sync_ms: f64,
+    /// EXP-047 Stage 0 fields (absent in Milestone 3 trial files).
+    #[serde(default)]
+    work_ms: Option<f64>,
+    #[serde(default)]
+    dispatches: Option<u64>,
+    #[serde(default)]
+    op_ms: Option<f64>,
     acquire_ms: f64,
     seeking: bool,
     limited: bool,
@@ -61,6 +69,156 @@ struct Counters {
     sync_ms: f64,
     readback_bytes: u64,
     upload_bytes: u64,
+    #[serde(default)]
+    upload_wrapped: bool,
+}
+
+/// Upload differences above this are a wrapped counter (Milestone 3 seek
+/// trials recorded about 2e16 B after ring rebuilds reset the counter).
+const UPLOAD_BYTES_IMPLAUSIBLE: u64 = 1 << 50;
+
+/// Distribution of one frame-time estimator over the seek set (EXP-047).
+#[derive(Serialize, Default, Clone)]
+pub struct FrameStats {
+    pub n: usize,
+    pub p50: Option<f64>,
+    pub p95: Option<f64>,
+    pub p99: Option<f64>,
+    pub max: Option<f64>,
+    pub over_33ms: usize,
+    pub over_100ms: usize,
+}
+
+fn frame_stats(v: &[f64]) -> FrameStats {
+    let some = |q| (!v.is_empty()).then(|| pct(v, q));
+    FrameStats {
+        n: v.len(),
+        p50: some(0.5),
+        p95: some(0.95),
+        p99: some(0.99),
+        max: v.iter().copied().reduce(f64::max),
+        over_33ms: v.iter().filter(|&&x| x > K1_SEEK_P95_MS).count(),
+        over_100ms: v.iter().filter(|&&x| x > STALL_MS).count(),
+    }
+}
+
+/// EXP-047 Stage 0 seek-frame attribution: H (Milestone 3's estimator,
+/// unchanged), G (each seek frame's own interval: the next record's `ms`),
+/// the frames' own in-frame work time, and rebuild frames under G.
+#[derive(Serialize, Default, Clone)]
+pub struct SeekAttribution {
+    pub h: FrameStats,
+    pub g: FrameStats,
+    pub work: FrameStats,
+    /// Seek frames whose next record falls outside the window (no G).
+    pub g_missing: usize,
+    /// Non-seek frames whose `ms` holds a seek frame's interval: the cost
+    /// H leaves out (final and single-frame seeks).
+    pub h_left_out: FrameStats,
+    pub rebuild_frames: usize,
+    pub rebuild_op_ms: FrameStats,
+    pub rebuild_g: FrameStats,
+    pub dispatches_per_seek_frame: FrameStats,
+    pub k1_h_pass: bool,
+    pub k1_g_pass: bool,
+}
+
+fn seek_attribution(frames: &[Frame]) -> SeekAttribution {
+    let mut h = Vec::new();
+    let mut g = Vec::new();
+    let mut work = Vec::new();
+    let mut left = Vec::new();
+    let mut rb_op = Vec::new();
+    let mut rb_g = Vec::new();
+    let mut disp = Vec::new();
+    let mut missing = 0;
+    for (i, f) in frames.iter().enumerate() {
+        if !f.seeking {
+            continue;
+        }
+        h.push(f.ms);
+        if let Some(w) = f.work_ms {
+            work.push(w);
+        }
+        if let Some(d) = f.dispatches {
+            disp.push(d as f64);
+        }
+        let next = frames.get(i + 1);
+        match next {
+            Some(n) => {
+                g.push(n.ms);
+                if !n.seeking {
+                    left.push(n.ms);
+                }
+            }
+            None => missing += 1,
+        }
+        if let Some(op) = f.op_ms.filter(|&x| x > 0.0) {
+            rb_op.push(op);
+            if let Some(n) = next {
+                rb_g.push(n.ms);
+            }
+        }
+    }
+    let hs = frame_stats(&h);
+    let gs = frame_stats(&g);
+    SeekAttribution {
+        k1_h_pass: hs.p95.is_some_and(|x| x <= K1_SEEK_P95_MS),
+        k1_g_pass: gs.p95.is_some_and(|x| x <= K1_SEEK_P95_MS),
+        h: hs,
+        g: gs,
+        work: frame_stats(&work),
+        g_missing: missing,
+        h_left_out: frame_stats(&left),
+        rebuild_frames: rb_op.len(),
+        rebuild_op_ms: frame_stats(&rb_op),
+        rebuild_g: frame_stats(&rb_g),
+        dispatches_per_seek_frame: frame_stats(&disp),
+    }
+}
+
+/// Per-process GPU memory from `typeperf` (`<trial>.gpumem.csv`): columns
+/// `\\HOST\GPU Process Memory(pid_<pid>_luid_…)\Dedicated Usage` and
+/// `Shared Usage`, one row a second. Sums each kind over adapters (LUIDs)
+/// and returns (dedicated max, dedicated mean, shared max) in MiB.
+fn read_gpumem(path: &Path) -> Option<(f64, f64, f64)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    let head: Vec<String> = lines
+        .next()?
+        .split("\",\"")
+        .map(|s| s.trim_matches('"').to_string())
+        .collect();
+    let mut ded = Vec::new();
+    let mut sha = Vec::new();
+    for l in lines {
+        let f: Vec<&str> = l.split("\",\"").map(|s| s.trim_matches('"')).collect();
+        let (mut d, mut s, mut ok) = (0.0, 0.0, false);
+        for (k, v) in f.iter().enumerate().skip(1) {
+            let Ok(x) = v.trim().parse::<f64>() else {
+                continue;
+            };
+            ok = true;
+            match head.get(k) {
+                Some(h) if h.ends_with("Dedicated Usage") => d += x,
+                Some(h) if h.ends_with("Shared Usage") => s += x,
+                _ => {}
+            }
+        }
+        if ok {
+            ded.push(d / 1048576.0);
+            sha.push(s / 1048576.0);
+        }
+    }
+    if ded.is_empty() {
+        return None;
+    }
+    let mean = ded.iter().sum::<f64>() / ded.len() as f64;
+    Some((
+        ded.iter().copied().fold(0.0, f64::max),
+        mean,
+        sha.iter().copied().fold(0.0, f64::max),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -135,6 +293,14 @@ pub struct TrialOut {
     pub acquire_ms_p50: f64,
     pub readback_bytes: u64,
     pub upload_bytes_per_s: f64,
+    /// False if the viewer flagged a counter reset or the difference is
+    /// implausible; `upload_bytes_per_s` is then not a measurement.
+    pub upload_valid: bool,
+    pub dispatches_per_s: Option<f64>,
+    pub gpu_proc_dedicated_mib_max: Option<f64>,
+    pub gpu_proc_dedicated_mib_mean: Option<f64>,
+    pub gpu_proc_shared_mib_max: Option<f64>,
+    pub seek_attribution: Option<SeekAttribution>,
     pub init_clock_build_ms: f64,
     pub init_first_frame_ms: Option<f64>,
     pub gpu_util_mean: Option<f64>,
@@ -309,6 +475,14 @@ fn trial_out(
         ),
         readback_bytes: t.counters.readback_bytes,
         upload_bytes_per_s: t.counters.upload_bytes as f64 / t.measured_s,
+        upload_valid: !t.counters.upload_wrapped
+            && t.counters.upload_bytes < UPLOAD_BYTES_IMPLAUSIBLE,
+        dispatches_per_s: t
+            .frames
+            .iter()
+            .map(|f| f.dispatches)
+            .sum::<Option<u64>>()
+            .map(|d| d as f64 / t.measured_s),
         init_clock_build_ms: t.init_clock_build_ms,
         init_first_frame_ms: t.init_first_frame_ms,
         non_finite_tracers: t.non_finite_tracers,
@@ -361,6 +535,7 @@ fn trial_out(
         );
         c.insert("N3 no errors, lockstep kept, no non-finite".into(), healthy);
     } else if w == "seek" {
+        o.seek_attribution = Some(seek_attribution(&t.frames));
         let ws: Vec<&Seek> = t.seeks.iter().filter(|s| s.in_window).collect();
         o.seeks_in_window = ws.len();
         let seek_ms: Vec<f64> = t
@@ -520,6 +695,7 @@ pub fn analyze(dir: &Path) -> ExitCode {
                 };
                 let gpu = read_gpu(&base.with_extension("gpu.csv"), off);
                 let pr = read_proc(&base.with_extension("proc.csv"));
+                let gm = read_gpumem(&base.with_extension("gpumem.csv"));
                 let replay = std::fs::read_to_string(base.with_extension("replay.txt"))
                     .ok()
                     .map(|txt| {
@@ -531,7 +707,13 @@ pub fn analyze(dir: &Path) -> ExitCode {
                             ))
                         })
                     });
-                trials.push(trial_out(&t, &gpu, &pr, &idle, replay));
+                let mut out = trial_out(&t, &gpu, &pr, &idle, replay);
+                if let Some((dmax, dmean, smax)) = gm {
+                    out.gpu_proc_dedicated_mib_max = Some(dmax);
+                    out.gpu_proc_dedicated_mib_mean = Some(dmean);
+                    out.gpu_proc_shared_mib_max = Some(smax);
+                }
+                trials.push(out);
             }
         }
     }
@@ -738,4 +920,49 @@ fn markdown(r: &Results, acc: Option<&AccuracyOut>) -> String {
         );
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn f(ms: f64, seeking: bool) -> Frame {
+        Frame {
+            ms,
+            steps: 0,
+            sync_ms: 0.0,
+            work_ms: None,
+            dispatches: None,
+            op_ms: None,
+            acquire_ms: 0.0,
+            seeking,
+            limited: false,
+        }
+    }
+
+    /// H takes each seek frame's own record (the preceding interval); G
+    /// takes the next record, so the final seek frame's cost (45 ms here)
+    /// counts under G and is the cost H leaves out.
+    #[test]
+    fn aligned_estimator_shifts_by_one_frame() {
+        let frames = [
+            f(2.0, false),
+            f(2.0, true),
+            f(40.0, true),
+            f(45.0, false),
+            f(2.0, false),
+        ];
+        let a = seek_attribution(&frames);
+        assert_eq!(a.h.n, 2);
+        assert_eq!(a.h.max, Some(40.0));
+        assert_eq!(a.g.n, 2);
+        assert_eq!(a.g.p50, Some(40.0));
+        assert_eq!(a.g.max, Some(45.0));
+        assert_eq!(a.h_left_out.max, Some(45.0));
+        assert_eq!(a.g_missing, 0);
+        assert!(!a.k1_g_pass);
+        assert!(!a.k1_h_pass);
+        let last = [f(2.0, false), f(10.0, true)];
+        assert_eq!(seek_attribution(&last).g_missing, 1);
+    }
 }

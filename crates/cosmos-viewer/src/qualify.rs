@@ -114,7 +114,10 @@ pub struct Plan {
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct FrameRec {
-    /// Wall time since the previous frame, ms.
+    /// Wall time since the previous frame, ms: the interval that ends as
+    /// this frame starts, so it measures the *preceding* frame's work and
+    /// presentation (historical estimator H, EXP-047). The aligned
+    /// estimator G attributes the next record's `ms` to this frame.
     pub ms: f64,
     pub steps: u64,
     /// Synchronous GPU→CPU waits in this frame (diagnostics and profile
@@ -124,6 +127,15 @@ pub struct FrameRec {
     pub acquire_ms: f64,
     pub seeking: bool,
     pub limited: bool,
+    /// This frame's own wall time from the start of `redraw` to after
+    /// present (EXP-047 Stage 0).
+    pub work_ms: f64,
+    /// GPU dispatches issued to all rings in this frame.
+    pub dispatches: u64,
+    /// Seek operation done in this frame besides replay ("rebuild" for a
+    /// backward seek's fixture rebuild) and its wall time, ms.
+    pub seek_op: &'static str,
+    pub op_ms: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -140,6 +152,11 @@ pub struct SeekRec {
     /// Steps executed after the cancel request (must be 0).
     pub steps_after_cancel: u64,
     pub in_window: bool,
+    /// Tick the seek replays from (0 after a rebuild, else the current
+    /// tick) and whether no stored state shortened it (always cold in the
+    /// incumbent, which keeps no keyframes).
+    pub source_tick: u64,
+    pub cold: bool,
 }
 
 pub enum Request {
@@ -154,6 +171,10 @@ pub struct Counters {
     pub sync_ms: f64,
     pub readback_bytes: u64,
     pub upload_bytes: u64,
+    /// The end value was below the start value (a counter reset): the
+    /// difference is invalid and `upload_bytes` is 0 (EXP-047 O6).
+    pub upload_wrapped: bool,
+    pub dispatches: u64,
     pub steps: u64,
     pub moon_periods: f64,
 }
@@ -328,6 +349,8 @@ impl Driver {
                 cancelled: false,
                 steps_after_cancel: 0,
                 in_window: self.measuring,
+                source_tick: if landing < tick { 0 } else { tick },
+                cold: true,
             },
             Instant::now(),
             0,
@@ -350,7 +373,12 @@ impl Driver {
             sync_calls: self.end.sync_calls - self.start.sync_calls,
             sync_ms: self.end.sync_ms - self.start.sync_ms,
             readback_bytes: self.end.readback_bytes - self.start.readback_bytes,
-            upload_bytes: self.end.upload_bytes - self.start.upload_bytes,
+            upload_bytes: self
+                .end
+                .upload_bytes
+                .saturating_sub(self.start.upload_bytes),
+            upload_wrapped: self.end.upload_bytes < self.start.upload_bytes,
+            dispatches: self.end.dispatches.saturating_sub(self.start.dispatches),
             steps: self.end.steps.saturating_sub(self.start.steps),
             moon_periods: self.end.moon_periods - self.start.moon_periods,
         }

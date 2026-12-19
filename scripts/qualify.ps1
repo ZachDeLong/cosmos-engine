@@ -89,7 +89,20 @@ function Invoke-Viewer([string[]]$ArgList, [string]$Base) {
         -RedirectStandardError "$Base.log" -RedirectStandardOutput "$Base.out"
     $null = $p.Handle  # keep the handle so ExitCode survives exit
     $proc = New-Object System.Collections.Generic.List[string]
+    # Per-process GPU memory (EXP-047 Stage 0): typeperf binds its counter
+    # instances when it starts, so it starts once the viewer has a device
+    # (retried until it stays up). One sample a second is typeperf's floor.
+    $tp = $null
+    $tpAt = [DateTime]::UtcNow.AddSeconds(2)
+    $memCsv = "$Base.gpumem.csv"
     while (-not $p.HasExited) {
+        if ((-not $tp -or ($tp.HasExited -and -not (Test-Path $memCsv))) -and [DateTime]::UtcNow -ge $tpAt) {
+            $tp = Start-Process -FilePath 'typeperf' -PassThru -WindowStyle Hidden -ArgumentList @(
+                "`"\GPU Process Memory(pid_$($p.Id)_*)\Dedicated Usage`"",
+                "`"\GPU Process Memory(pid_$($p.Id)_*)\Shared Usage`"",
+                '-si', '1', '-f', 'CSV', '-o', "`"$memCsv`"", '-y')
+            $tpAt = [DateTime]::UtcNow.AddSeconds(2)
+        }
         try {
             $p.Refresh()
             $ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -98,6 +111,7 @@ function Invoke-Viewer([string[]]$ArgList, [string]$Base) {
         Start-Sleep -Milliseconds 250
     }
     $p.WaitForExit()
+    if ($tp -and -not $tp.HasExited) { Stop-Process -Id $tp.Id -ErrorAction SilentlyContinue }
     if ($smi) { Start-Sleep -Milliseconds 300; Stop-Process -Id $smi.Id -ErrorAction SilentlyContinue }
     [System.IO.File]::WriteAllLines("$Base.proc.csv", $proc.ToArray(), $Utf8)
     return $p.ExitCode

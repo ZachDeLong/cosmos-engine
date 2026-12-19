@@ -95,6 +95,14 @@ pub struct Clock {
     pub landed: bool,
     /// Synchronous GPU→CPU waits and readbacks since this clock was built.
     pub sync: SyncStats,
+    /// Upload bytes and dispatches of rings this clock has replaced
+    /// (backward-seek rebuilds, closed or restarted comparisons), so the
+    /// totals below never go backwards (EXP-047 Stage 0).
+    pub retired_upload_bytes: u64,
+    pub retired_dispatches: u64,
+    /// Wall time of the ring rebuild done by the last backward seek
+    /// request, taken by the frame record (EXP-047 Stage 0).
+    pub last_rebuild_ms: Option<f64>,
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -201,6 +209,9 @@ impl Clock {
             compare: None,
             landed: false,
             sync: SyncStats::default(),
+            retired_upload_bytes: 0,
+            retired_dispatches: 0,
+            last_rebuild_ms: None,
             run,
         }
     }
@@ -347,6 +358,8 @@ impl Clock {
         };
         let restarted = landing.tick < self.run.tick();
         if restarted {
+            let rebuild_t = std::time::Instant::now();
+            self.retire_rings(true);
             let replay = Arc::clone(self.run.player().expect("playback").replay());
             let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
                 .map_err(|e| e.to_string())?;
@@ -361,6 +374,7 @@ impl Clock {
             {
                 c.error = Some(e);
             }
+            self.last_rebuild_ms = Some(rebuild_t.elapsed().as_secs_f64() * 1e3);
         }
         self.owed = 0.0;
         self.error = None;
@@ -398,6 +412,7 @@ impl Clock {
         if let Some(e) = &c.error {
             return Err(e.clone());
         }
+        self.retire_compare();
         self.compare = Some(c);
         self.landed = true;
         Ok(())
@@ -426,10 +441,41 @@ impl Clock {
         }
     }
 
-    /// Bytes uploaded to every ring (primary and twins) since they were
-    /// built: initial state and ephemeris windows.
+    /// Bytes uploaded to every ring (primary and twins) this clock has
+    /// driven, including rings since replaced: initial states and ephemeris
+    /// windows. Monotonic across backward-seek rebuilds.
     pub fn upload_bytes(&self) -> u64 {
-        self.sim().upload_bytes + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
+        self.retired_upload_bytes
+            + self.sim().upload_bytes
+            + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
+    }
+
+    /// GPU dispatches issued to every ring this clock has driven,
+    /// monotonic like [`Clock::upload_bytes`].
+    pub fn dispatches(&self) -> u64 {
+        self.retired_dispatches
+            + self.sim().dispatches
+            + self.compare.as_ref().map_or(0, |c| c.dispatches())
+    }
+
+    /// Count the current rings' totals as retired before they are replaced
+    /// (`twins`: the comparison's rings are replaced too).
+    fn retire_rings(&mut self, twins: bool) {
+        self.retired_upload_bytes += self.sim().upload_bytes;
+        self.retired_dispatches += self.sim().dispatches;
+        if twins && let Some(c) = self.compare.as_ref() {
+            self.retired_upload_bytes += c.upload_bytes();
+            self.retired_dispatches += c.dispatches();
+        }
+    }
+
+    /// Count the comparison's rings as retired before it is closed or
+    /// replaced.
+    pub fn retire_compare(&mut self) {
+        if let Some(c) = self.compare.as_ref() {
+            self.retired_upload_bytes += c.upload_bytes();
+            self.retired_dispatches += c.dispatches();
+        }
     }
 
     /// The labelled report of this run (package F): `numbers` as the HUD

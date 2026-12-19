@@ -629,4 +629,17 @@ impl RingSim {
         let v = read_f32(client, &self.out_vel, self.n * 4);
         (p.as_chunks::<4>().0.to_vec(), v.as_chunks::<4>().0.to_vec())
     }
+
+    /// Raw per-tracer diagnostics, [`DIAG_U`] words each: Newton iteration
+    /// sum, worst iteration count, failures, encounter steps, first
+    /// encounter step (u32, `u32::MAX` = none) and the non-finite flag.
+    /// Blocking readback; verification and instrumentation only.
+    pub fn read_diag(&self, client: &Client) -> Vec<u32> {
+        read_u32(client, &self.diag, self.n * DIAG_U)
+    }
+
+    /// Per-tracer closest approach to the moon (blocking readback).
+    pub fn read_enc_min(&self, client: &Client) -> Vec<f32> {
+        read_f32(client, &self.emin, self.n)
+    }
 }

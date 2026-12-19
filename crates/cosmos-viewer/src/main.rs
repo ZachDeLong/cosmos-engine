@@ -590,6 +590,7 @@ impl Gfx {
 
     fn redraw(&mut self, el: &ActiveEventLoop, args: &Args) {
         let now = Instant::now();
+        let dispatches0 = self.clock.dispatches();
         let real_dt = (now - self.last_frame).as_secs_f64();
         self.last_frame = now;
         self.frames += 1;
@@ -619,6 +620,8 @@ impl Gfx {
                 sync_ms: self.clock.sync.ms,
                 readback_bytes: self.clock.sync.readback_bytes,
                 upload_bytes: self.clock.upload_bytes(),
+                upload_wrapped: false,
+                dispatches: self.clock.dispatches(),
                 steps: 0,
                 moon_periods: 0.0,
             };
@@ -914,6 +917,7 @@ impl Gfx {
         }
 
         if let Some(q) = self.qualify.as_mut() {
+            let rebuild_ms = self.clock.last_rebuild_ms.take();
             q.frame(qualify::FrameRec {
                 ms: real_dt * 1e3,
                 steps,
@@ -921,6 +925,10 @@ impl Gfx {
                 acquire_ms,
                 seeking: seeking_before || self.clock.seeking(),
                 limited: self.clock.limited,
+                work_ms: now.elapsed().as_secs_f64() * 1e3,
+                dispatches: self.clock.dispatches().saturating_sub(dispatches0),
+                seek_op: if rebuild_ms.is_some() { "rebuild" } else { "" },
+                op_ms: rebuild_ms.unwrap_or(0.0),
             });
         }
         let finished_replay =
@@ -975,6 +983,7 @@ impl Gfx {
             self.clock.error = Some(format!("comparison refused: {e}"));
         }
         if actions.close_compare {
+            self.clock.retire_compare();
             self.clock.compare = None;
         }
         if actions.export_report {
@@ -996,6 +1005,7 @@ impl Gfx {
         #[derive(serde::Serialize)]
         struct Out<'a> {
             schema: &'a str,
+            pid: u32,
             workload: qualify::Workload,
             trial: u32,
             tracers: usize,
@@ -1085,6 +1095,7 @@ impl Gfx {
         }
         let out = Out {
             schema: "cosmos-viewer/qualify-trial/v1",
+            pid: std::process::id(),
             workload: q.plan.workload,
             trial: q.plan.trial,
             tracers: self.clock.n,

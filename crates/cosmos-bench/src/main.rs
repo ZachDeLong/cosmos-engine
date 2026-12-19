@@ -38,6 +38,7 @@ mod qualify;
 mod qualify_analyze;
 mod replay;
 mod report;
+mod seek_stage0;
 mod svg;
 
 use cosmos_core::Softening;
@@ -101,6 +102,7 @@ fn main() -> ExitCode {
         Some("replay") => replay::run(&args[1..]),
         Some("m2-cost") => m2cost::run(&args[1..]),
         Some("qualify") => qualify::run(&args[1..]),
+        Some("seek-stage0") => seek_stage0::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
         Some("encounter-proto") => encounter_proto::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),
