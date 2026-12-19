@@ -721,6 +721,17 @@ impl Gfx {
                 self.clock.sim().edits.len()
             ),
         }
+        if args.frames.is_some() {
+            // One validation readback at exit (never per frame): lets
+            // scripted runs at different speeds be compared bit for bit.
+            let sim = self.clock.sim();
+            let state = sim.read_state(&self.ctx.client);
+            eprintln!(
+                "final state digest {:#018x} at tick {} (raw tracer state bits and moon mass)",
+                state_digest(&state, sim.moon_gm()),
+                self.clock.run.tick()
+            );
+        }
         if let Some(path) = &args.save_on_exit {
             match self.clock.save(path) {
                 Ok(msg) => eprintln!("{msg}"),
@@ -745,6 +756,8 @@ impl Gfx {
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
         self.speed_window = (Instant::now(), 0.0);
+        // A "replaying …" or "saved …" line would now describe the old run.
+        self.display.file_status = None;
     }
 
     /// Swap in a new run, keeping the user's speed and pause state.
@@ -848,6 +861,23 @@ impl ApplicationHandler for App {
             g.window.request_redraw();
         }
     }
+}
+
+/// FNV-1a over the exact bits of the GPU tracer state and the moon mass.
+fn state_digest(state: &[[f32; 4]], moon_gm: f64) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for &b in bytes {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for s in state {
+        for x in s {
+            eat(&x.to_bits().to_le_bytes());
+        }
+    }
+    eat(&moon_gm.to_bits().to_le_bytes());
+    h
 }
 
 fn main() {

@@ -78,10 +78,13 @@ target\release\cosmos-bench.exe replay check  --case pause12 --backend gpu --dir
 target\release\cosmos-bench.exe replay check  --file crates\cosmos-core\tests\fixtures\replay\seed12-edit150.cosmosrp --case edit12 --backend gpu --report target\replay-verify\golden.gpu.check.json
 
 # the viewer's own clock: save on exit, check, replay in a fresh viewer, re-save, refuse a bad file
-target\release\cosmos-viewer.exe --tracers 100000 --frames 300 --script-edit 60:6e-5 --script-edit 120:0 --script-edit 180:1e-5 --save-on-exit target\replay-verify\viewer-live.cosmosrp
+target\release\cosmos-viewer.exe --tracers 100000 --speed 20 --frames 600 --script-edit 100:6e-5 --script-edit 250:0 --script-edit 400:1e-5 --save-on-exit target\replay-verify\viewer-live.cosmosrp
 target\release\cosmos-bench.exe replay check --file target\replay-verify\viewer-live.cosmosrp --backend gpu --control --report target\replay-verify\viewer-live.gpu.check.json
-target\release\cosmos-viewer.exe --replay target\replay-verify\viewer-live.cosmosrp --speed 8 --frames 900 --save-on-exit target\replay-verify\viewer-resaved.cosmosrp
-#   then: the SHA-256 of viewer-live and viewer-resaved must be equal (load -> write keeps every byte)
+target\release\cosmos-viewer.exe --replay target\replay-verify\viewer-live.cosmosrp --speed 8 --frames 3000 --save-on-exit target\replay-verify\viewer-resaved.cosmosrp
+target\release\cosmos-viewer.exe --replay target\replay-verify\viewer-live.cosmosrp --speed 300 --frames 300
+#   then: the live run and both replays print the same "final state digest" (FNV-1a over the
+#         raw GPU tracer state bits and moon mass, one readback at exit of a --frames run)
+#   and:  the SHA-256 of viewer-live and viewer-resaved must be equal (load -> write keeps every byte)
 #   and:  viewer --replay on a copy with byte 67 flipped must exit with status 2
 
 cargo research validate
@@ -116,4 +119,23 @@ cargo run --release --locked -p cosmos-bench -- replay dump --file crates/cosmos
 - **Event limit.** A live viewer run records one event per stepping frame, and recording stops at 16,777,216 events: about 4.8 hours at 960 fps. The run then stops stepping and edits are refused, with a visible message; save it and reset.
 - **Replay ends at the record.** A finished replay stays at its final tick. Reset starts a new recorded run; continuing a loaded run is not implemented.
 - **Closest-approach minimum.** The GPU kernel updates the minimum only while the moon has mass (encounter radius > 0), so the "since reset" minimum covers massive-moon steps only.
-- **Script.** `scripts/replay-verify.ps1` was written on the Mac without PowerShell and has not been run. Treat its first Windows run as its test.
+- **Script.** `scripts/replay-verify.ps1` passed in full on Windows (RTX 5060 Ti, driver 621.47, Vulkan) on 18 December 2026; see [Windows result](#windows-result-18-december-2026).
+- **Viewer frame rate.** The interactive viewer presents with `AutoVsync` (about 360 fps on the test display). Different frame schedules are exercised through `--speed`, which sets the steps owed per frame, and through pauses; a capped or uneven display rate was not tested separately.
+
+## Windows result · 18 December 2026
+
+Independent check of f86be28 plus the viewer digest, on NVIDIA GeForce RTX 5060 Ti, Vulkan, driver 621.47. `COSMOS_REQUIRE_GPU=1` throughout, so no GPU test skipped.
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` | pass |
+| `cargo test --release --workspace` | 127 passed, 0 failed |
+| `cargo research validate`, `validate gpu`, `check` | pass (85 records, 368 evidence files, A6/A8 failures preserved) |
+| `edit12` GPU, fresh process | replay vs recording bitwise at ticks 150 (both sides of the edit) and 400; edit boundary bitwise; GPU vs CPU f64 at 400: max \|dx\|/r0 1.22e-6 (bound 5e-6) |
+| `split11` GPU, fresh process | replay bitwise at 400; regrouped single batch max \|dx\| 2.94e-7 (bound 1e-6); GPU vs CPU 9.17e-7 relative, reported |
+| `pause12` GPU, fresh process | bitwise at ticks 0, 0-after-edits and 1; GPU vs CPU 6.56e-7 relative |
+| Mac golden file on this GPU | decodes, fixture hash matches, GPU vs CPU 1.22e-6 relative |
+| Viewer scripted, 100k tracers, 602 events to tick 1,332 | replays at speeds 8 and 300 end at the live digest bit for bit; re-saved file byte-identical; corrupted file exits 2. GPU vs CPU at 1,332 ticks: 3.3e-5 relative, reported only (no bound exists at this duration) |
+| Viewer HUD by hand, 100k tracers | three same-tick edits while paused plus one live edit recorded (10,137 events to tick 10,133); a corrupted file refused in red while the live run kept recording; Open and replay finished at tick 10,133 with all four edits; edit buttons disabled during replay; Restart replay, pause mid-replay and Reset all behave |
+
+Fixed during the check: after Reset the HUD still showed the previous "replaying …" file line. Known UI limit: during a replay the mass slider keeps the user's last value; the HUD's Moon line shows the replayed mass.

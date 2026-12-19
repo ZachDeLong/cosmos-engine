@@ -92,14 +92,31 @@ if (-not $SkipViewer) {
     $Resaved = Join-Path $Out 'viewer-resaved.cosmosrp'
     $Bad = Join-Path $Out 'viewer-bad.cosmosrp'
     Remove-Item -ErrorAction SilentlyContinue $Live, $Resaved, $Bad
-    Invoke-Step 'viewer: live run with scripted edits, save on exit' {
-        & $Viewer --tracers 100000 --frames 300 --script-edit 60:6e-5 --script-edit 120:0 --script-edit 180:1e-5 --save-on-exit $Live
+    # Scripted runs print a one-time exit digest of the raw GPU state bits.
+    $Digests = @{}
+    function Get-Digest([string]$Key) {
+        $line = Get-Content $Log | Where-Object { $_ -match '^final state digest' } | Select-Object -Last 1
+        if ($line -match '^final state digest (0x[0-9a-f]+) at tick (\d+)') { $Digests[$Key] = "$($Matches[1]) @ $($Matches[2])" }
     }
+    Invoke-Step 'viewer: live run with scripted edits, save on exit' {
+        & $Viewer --tracers 100000 --speed 20 --frames 600 --script-edit 100:6e-5 --script-edit 250:0 --script-edit 400:1e-5 --save-on-exit $Live
+    }
+    Get-Digest 'live'
     Invoke-Step 'check the viewer-written file (GPU, CPU control reported)' {
         & $Bench replay check --file $Live --backend gpu --control --report (Join-Path $Out 'viewer-live.gpu.check.json')
     }
     Invoke-Step 'viewer: replay the file in a fresh process to the end, re-save' {
-        & $Viewer --replay $Live --speed 8 --frames 900 --save-on-exit $Resaved
+        & $Viewer --replay $Live --speed 8 --frames 3000 --save-on-exit $Resaved
+    }
+    Get-Digest 'replay speed 8'
+    Invoke-Step 'viewer: replay at speed 300 (many batches per frame)' {
+        & $Viewer --replay $Live --speed 300 --frames 300
+    }
+    Get-Digest 'replay speed 300'
+    Invoke-Step 'viewer: replays at both speeds end at the live state, bit for bit' {
+        $Digests.GetEnumerator() | Sort-Object Name | ForEach-Object { Write-Output "$($_.Name): $($_.Value)" }
+        $vals = @($Digests.Values | Select-Object -Unique)
+        if ($Digests.Count -eq 3 -and $vals.Count -eq 1) { $global:LASTEXITCODE = 0 } else { $global:LASTEXITCODE = 1 }
     }
     Invoke-Step 'load -> write preserves every byte' {
         $a = (Get-FileHash $Live -Algorithm SHA256).Hash
