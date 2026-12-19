@@ -1,0 +1,22 @@
+{
+  "id": "ADR-029",
+  "title": "Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review",
+  "date": "2026-12-18",
+  "status": "deferred",
+  "summary": "ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible.",
+  "rationale": "Supersedes ADR-028's open options with measurements: the fallback asymmetry (D: 1.6e-8) is solved; the switching seam is reduced but not provably removed; the remaining gate failure is a robustness cap on unphysical point-mass passes.",
+  "alternatives": "Accept D as is (ADR-028 option 1); repair E (option 3); a smooth changeover with a symmetric inner integrator.",
+  "limits": "CPU f64 prototypes; Part P and the frame budget pending; post-hoc seam split.",
+  "revisit": "After EXP-040's Part P and Part E, or a Sundman-time symmetric-subdivision experiment under a new ID.",
+  "depends_on": [
+    "ADR-028",
+    "EXP-040"
+  ],
+  "evidence": [
+    "docs/validation/encounter-symmetric-d.md",
+    "research/archive/EXP-040/"
+  ],
+  "commits": [
+    "36116f73e3df65b880d3898b2492da7e5467a3c1"
+  ]
+}

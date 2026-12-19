@@ -43,10 +43,10 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-037](#exp-037) · **mixed** · Encounter options D and E: CPU f64 prototypes, reversibility and fallback cost
 - [EXP-038](#exp-038) · **mixed** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
-- [EXP-040](#exp-040) · **planned** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
+- [EXP-040](#exp-040) · **in-progress** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **in-progress** · GPU X-D+X-E with the production-grid input corrector (G-B)
 
-### [Architecture decisions](#architecture-decisions), 28 records
+### [Architecture decisions](#architecture-decisions), 29 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -76,6 +76,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-026](#adr-026) · **accepted** · Configurable physical moon radius with an absorbing surface for tracers
 - [ADR-027](#adr-027) · **superseded** · Encounter handling: D and E prototypes not adopted; prototype option C next
 - [ADR-028](#adr-028) · **deferred** · Encounter handling after D, E and C prototypes: tradeoff for review
+- [ADR-029](#adr-029) · **deferred** · Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1040,23 +1041,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-040
 
-**Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget** · 2026-12-18 · planned · [record](../research/experiments/EXP-040.json)
+**Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget** · 2026-12-18 · in-progress · [record](../research/experiments/EXP-040.json)
 
-**Result** Pre-registered test of ADR-028 option 2. D's BS fallback is replaced by 4-stage Gauss–Legendre collocation with a time-symmetric subdivision choice (DG), plus symmetric-rejection (DG-R1), conservative-band (DG-R2) and fixed-subdivision (DG-F) variants. All are scored with EXP-037's fixtures, layers, gates and thresholds. Also: fallback-only and matched-decision reversibility; S 3888 reproduction and seam statistics over 4,096 round trips; observation-mode evaluation of Codex's Verus-verified cubic skip certificate and a physical-bridge variant against accurate per-step truth and synthetic near-grazes; accuracy lost by WH16, corrected WH16 (EXP-038 C5) and WH1024 before the trigger; and controlled-load CPU, synchronization and full viewer frame budgets with several physics steps per frame.
+**Result** Parts A–D done; Part P and the Part E frame budget pending (GPU lost in another session's run, recovered by reboot; timing waits for EXP-041's window and the load check). No DG variant is eligible under EXP-037's unchanged gates, and the outcome falls outside the pre-registered rules. DG-R1 (symmetric rejection) and DG-R2 (band) pass Layer B, S3, S6, S7, S10 and RV1 (max 1.4e-11, no decision mismatch on 449 fixtures). They fail only S8 on the full point-mass S population, where all 39 failures are passes within 1e-3 r_H of the point-mass moon, beyond the 16,384-substep cap; with the absorbing surface (HS) there are none. The Gauss–Legendre fallback alone reverses to 5.9e-16 with identical subdivisions both ways; on matched decisions DG meets RV1 (1.4e-11), where D's BS does not (1.6e-8). DG with D's trial rule keeps the S 3888 mismatch. Post hoc, failed tracers excluded: 2 mismatches per 6,341 trigger crossings for DG and DG-R1, 0 for DG-R2; D 2 of 6,424. Fixed subdivision (DG-F) fails S8 and Layer B. Verus certificate, observation only: no unsafe skip on 383,147 scored steps, 48 near-grazes or Codex's witnesses (which the sampled trigger misses); it refines 1.16× as often as the trigger flags; at S 3888 it refines both ways. Before the trigger, WH16 loses at most 4.1e-4 of d_min (non-sensitive events), within S1; corrected WH16 cuts the state error about 200×.
 
 **Why** EXP-037 found D's accuracy reference-level, but its reversibility broken by its BS fallback (1.6e-8) and by one seam mismatch (2.6e-5). A symmetric collocation fallback addresses the first; the switching rules and diagnostics address the second.
 
 **Alternatives** Sundman-time Gauss–Legendre; a smooth changeover with a symmetric inner integrator (C-GL); accepting D's rare breaks (ADR-028 option 1); repairing E (option 3).
 
-**Limits** CPU f64 prototypes. The certificate's proof covers only the exact cubic on integer data, and the physical bridge is unverified. Settings came from the disjoint pilot.
+**Limits** CPU f64 prototypes. The accuracy run's first attempt crashed in Part D before writing output (unbound-orbit bulks non-finite), fixed in bd7cd7a and rerun. The physical-bridge certificate bound diverges far from the moon (73% refines). Seam statistics in the confirmatory table include failure-induced mismatches; the clean split is post hoc. Part P and Part E not yet measured.
 
-**Revisit** After the confirmatory run.
+**Revisit** Complete Part P and Part E under the load check; then, after review, a new ID for DG-R1 with Sundman-time symmetric subdivision (or a logged BS step beyond the cap).
 
-**Design** preregistered. cargo run --release -p cosmos-bench -- encounter-proto run-sym --out-dir <fresh dir>; cargo run --release -p cosmos-viewer -- --encounter-bench --out <file>; both from the committed producer.
+**Design** preregistered. From a clean checkout at or after 36116f7: COSMOS_SKIP_PERF=1 cargo run --release -p cosmos-bench -- encounter-proto run-sym --out-dir <dir> (about 18 min on 16 threads); post hoc: encounter-proto posthoc-sym; Parts P and E: research/archive/EXP-040/controlled-load.ps1.
 
 **Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
 
-**Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [](../research/archive/EXP-040/pilot/) · [](../research/archive/EXP-040/diagnostic/)
+**Used by** [ADR-029](#adr-029)
+
+**Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [](../research/archive/EXP-040/)
+
+**Git** `1f1ef9b327` → `30a38e4f0c` → `377e09d686` → `3a8dd244cc` → `bd7cd7a525` → `36116f73e3`
 
 ### EXP-041
 
@@ -1614,17 +1619,37 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Refine the bulk (breaks S7 and costs about 64×); a regularized or IAS15-class GPU integrator (option F/G); loosen RV1 (needs a new ID and review).
 
-**Limits** CPU f64 prototypes only; GPU-resident costs are modelled. C's Part P ran under concurrent CPU load.
+**Limits** CPU f64 prototypes only; GPU-resident costs are modelled. C's Part P ran under concurrent CPU load. Zach chose option 2 on 2026-12-18; its outcome is ADR-029 (EXP-040).
 
 **Revisit** When review chooses among the three options, or a symmetric-fallback D or repaired E passes EXP-037's gates under a new ID.
 
 **Depends on** [ADR-027](#adr-027) · [EXP-037](#exp-037) · [EXP-039](#exp-039)
 
-**Used by** [EXP-040](#exp-040)
+**Used by** [ADR-029](#adr-029) · [EXP-040](#exp-040)
 
 **Evidence** [encounter-option-c.md](../docs/validation/encounter-option-c.md) · [encounter-options.md](../docs/validation/encounter-options.md)
 
 **Git** `d2dcf69f3e`
+
+### ADR-029
+
+**Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review** · 2026-12-18 · deferred · [record](../decisions/ADR-029.json)
+
+**Decision** ADR-028 option 2 (EXP-040). Replacing D's BS fallback with Gauss–Legendre collocation and time-symmetric subdivision makes the fallback reversible to round-off, and symmetric rejection (DG-R1) or a 1e-3 band (DG-R2) removes the observed seam mismatch: both pass RV1 and every other EXP-037 gate except S8 on point-mass near-collisions (< 1e-3 r_H), which exceed the subdivision cap. With a configured moon radius there were no failures. No production adoption; moon dragging stays disabled. Questions for review: (1) whether S8 should include point-mass collisional passes when ADR-026's radius is configured; (2) whether to prototype Sundman-time symmetric subdivision (no cap) or a logged BS step beyond the cap as an irreversible event; (3) whether a residual seam-mismatch rate of order 1e-4 per trigger crossing is acceptable, since a discrete switch between two different maps cannot be exactly reversible.
+
+**Why** Supersedes ADR-028's open options with measurements: the fallback asymmetry (D: 1.6e-8) is solved; the switching seam is reduced but not provably removed; the remaining gate failure is a robustness cap on unphysical point-mass passes.
+
+**Alternatives** Accept D as is (ADR-028 option 1); repair E (option 3); a smooth changeover with a symmetric inner integrator.
+
+**Limits** CPU f64 prototypes; Part P and the frame budget pending; post-hoc seam split.
+
+**Revisit** After EXP-040's Part P and Part E, or a Sundman-time symmetric-subdivision experiment under a new ID.
+
+**Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
+
+**Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [](../research/archive/EXP-040/)
+
+**Git** `36116f73e3`
 
 ## Assumptions
 
