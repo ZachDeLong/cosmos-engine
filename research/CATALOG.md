@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 42 records
+### [Experiments](#experiments), 43 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -46,6 +46,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 - [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
+- [EXP-046](#exp-046) · **planned** · Quantitative trust in resonance lane depth, width, centre, eccentricity and radial density
 
 ### [Architecture decisions](#architecture-decisions), 31 records
 
@@ -424,7 +425,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-012](#exp-012) · [ASM-002](#asm-002)
 
-**Used by** [ADR-012](#adr-012) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016) · [EXP-035](#exp-035)
+**Used by** [ADR-012](#adr-012) · [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016) · [EXP-035](#exp-035) · [EXP-046](#exp-046)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -450,7 +451,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-046](#exp-046)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -502,7 +503,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [ASM-006](#asm-006) · [ASM-007](#asm-007)
 
-**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
+**Used by** [ADR-012](#adr-012) · [EXP-017](#exp-017) · [EXP-031](#exp-031) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-046](#exp-046)
 
 **Evidence** [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [ring-lanes.md](../docs/validation/ring-lanes.md) · [results.md](../docs/validation/ring-lanes/results.md) · [phase2b-lanes.json](../baselines/phase2b-lanes.json) · [fig1-surface-density.svg](../docs/validation/ring-lanes/fig1-surface-density.svg) · [fig2-deficit-seeds.svg](../docs/validation/ring-lanes/fig2-deficit-seeds.svg) · [fig3-timestep.svg](../docs/validation/ring-lanes/fig3-timestep.svg) · [fig4-moon-radius.svg](../docs/validation/ring-lanes/fig4-moon-radius.svg) · [fig5-eccentricity.svg](../docs/validation/ring-lanes/fig5-eccentricity.svg) · [fig6-a-vs-r.svg](../docs/validation/ring-lanes/fig6-a-vs-r.svg) · [fig7-depth-vs-time.svg](../docs/validation/ring-lanes/fig7-depth-vs-time.svg) · [fig8-subset-references.svg](../docs/validation/ring-lanes/fig8-subset-references.svg) · [fig9-jacobi.svg](../docs/validation/ring-lanes/fig9-jacobi.svg)
 
@@ -528,7 +529,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-015](#exp-015) · [EXP-016](#exp-016)
 
-**Used by** [ADR-013](#adr-013) · [EXP-032](#exp-032)
+**Used by** [ADR-013](#adr-013) · [EXP-032](#exp-032) · [EXP-046](#exp-046)
 
 **Evidence** [e1-results.md](../docs/validation/ring-lanes/e1-results.md) · [phase2b-lanes-e1.json](../baselines/phase2b-lanes-e1.json) · [fig10-e1-f32-vs-f64.svg](../docs/validation/ring-lanes/fig10-e1-f32-vs-f64.svg) · [fig11-e1-eccentricity.svg](../docs/validation/ring-lanes/fig11-e1-eccentricity.svg)
 
@@ -940,7 +941,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032)
 
-**Used by** [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
+**Used by** [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-046](#exp-046)
 
 **Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
 
@@ -1012,7 +1013,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
-**Used by** [ADR-031](#adr-031) · [EXP-041](#exp-041)
+**Used by** [ADR-031](#adr-031) · [EXP-041](#exp-041) · [EXP-046](#exp-046)
 
 **Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md) · [EXP-038](../research/archive/EXP-038)
 
@@ -1084,7 +1085,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
-**Used by** [ADR-031](#adr-031)
+**Used by** [ADR-031](#adr-031) · [EXP-046](#exp-046)
 
 **Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md) · [EXP-041](../research/archive/EXP-041)
 
@@ -1113,6 +1114,49 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [encounter-sundman-protocol.md](../docs/validation/encounter-sundman-protocol.md) · [encounter-sundman.md](../docs/validation/encounter-sundman.md) · [encounter-sundman-clarification.md](../docs/validation/encounter-sundman-clarification.md) · [](../research/archive/EXP-042/)
 
 **Git** `8d684916a0` → `9a10d2afcd`
+
+### EXP-046
+
+**Quantitative trust in resonance lane depth, width, centre, eccentricity and radial density** · 2026-12-19 · planned · [record](../research/experiments/EXP-046.json)
+
+**Result** Pre-registered (docs/validation/lane-depth-protocol.md). Predictions:
+- H1: for core depth, centre and core eccentricity, neither WH16 truncation (16 vs 32 steps) nor WH16 against an independent Gauss–Radau reference shows an error above τ/2 in any scenario or epoch ≤ 2000.29, with at most 10% unresolved.
+- H2: core depth (τ 0.03) is sampling-limited at 250,000 tracers and needs 2e5–2e6 per seed.
+- H3: the binned minimum depth depends on the bin (fail or unresolved in at least half the cells).
+- H4: lanes exist at 2:1, 3:2 and 4:3 in held-out seeds, sit at the resonance radii and grow with moon mass; no feature appears away from tabulated resonances or changes with the step.
+- H5: massless controls and pre-edit states are exact.
+- H6: bootstrap uncertainties are calibrated by the seed scatter.
+- H7 (Windows GPU): paired GPU f32 against CPU f64 agrees within τ/2 for the binning-free metrics up to 2000.29.
+
+**Why** The ring-lanes study (EXP-013–017) established that the lanes are physical resonances but not how precisely their properties can be measured, so milestone 2 labels every lane number exploratory. The study defines tolerances and a trust rule combining sampling, truncation, an independent reference, binning, stroboscopic sampling and f32 arithmetic, so that a lane number can be called quantitative only inside a measured envelope.
+
+**Alternatives** The approaches set aside were:
+- Gating on the 16/32/64-step ladder alone, which shares the Wisdom–Holman formulation and so cannot see shared truncation (EXP-035).
+- Full-population Gauss–Radau, about 1e4 thread-seconds per 25k tracers here, which is too costly.
+- A fixed lane window at every mass, which was too narrow for q = 4e-5 in the pilot.
+- Pointwise per-tracer gates, which are phase-sensitive (ring-lanes A6).
+- Analytic Poisson errors, which ignore that on and off counts share tracers.
+
+**Limits** Planned scope:
+- The CPU work covers four held-out seeds at 250,000 tracers to 2000.29 periods (S-10 also to 4000.61), five scenarios (static q 2.5e-6, 1e-5 and 4e-5; edits from 1e-5 to 4e-5 and to 2.5e-6 at 1000.37) and one seed for the timestep ladder and the reference.
+- The model is a planar circular moon with massless tracers and no encounters.
+- The tolerances are choices, not derived.
+- Large populations, f32 effects and GPU statistics depend on Windows runs.
+- The pilot on the development seed informed the window scaling, the reference margin, the population sizes, the 3σ and 4σ shown-error thresholds, and expectations H2 and H3.
+
+**Revisit** Rerun under a new ID before trusting lane numbers:
+- beyond 2000.29 periods against an independent reference;
+- at other moon masses, radii or eccentric moons;
+- after any change to the integrator, fixture, kernel or edit semantics;
+- if the GPU verdict is to cover a new kernel.
+
+**Design** preregistered. See Reproduction in docs/validation/lane-depth-protocol.md. The CPU runs are cosmos-bench lane-depth suite confirm. The reference is lane-depth-reference verify and suite in research/reviews/lane-depth-001/reference. The evaluation is cosmos-bench lane-depth evaluate confirm. The GPU runs are on Windows.
+
+**Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
+
+**Evidence** [lane-depth-protocol.md](../docs/validation/lane-depth-protocol.md) · [README.md](../research/reviews/lane-depth-001/README.md) · [report.md](../research/reviews/lane-depth-001/pilot/report.md) · [verify.md](../research/reviews/lane-depth-001/pilot/verify.md)
+
+**Git** `45d992e96e`
 
 ## Architecture decisions
 

@@ -1,0 +1,31 @@
+{
+  "id": "EXP-046",
+  "title": "Quantitative trust in resonance lane depth, width, centre, eccentricity and radial density",
+  "date": "2026-12-19",
+  "status": "planned",
+  "summary": "Pre-registered (docs/validation/lane-depth-protocol.md). Predictions:\n- H1: for core depth, centre and core eccentricity, neither WH16 truncation (16 vs 32 steps) nor WH16 against an independent Gauss–Radau reference shows an error above τ/2 in any scenario or epoch ≤ 2000.29, with at most 10% unresolved.\n- H2: core depth (τ 0.03) is sampling-limited at 250,000 tracers and needs 2e5–2e6 per seed.\n- H3: the binned minimum depth depends on the bin (fail or unresolved in at least half the cells).\n- H4: lanes exist at 2:1, 3:2 and 4:3 in held-out seeds, sit at the resonance radii and grow with moon mass; no feature appears away from tabulated resonances or changes with the step.\n- H5: massless controls and pre-edit states are exact.\n- H6: bootstrap uncertainties are calibrated by the seed scatter.\n- H7 (Windows GPU): paired GPU f32 against CPU f64 agrees within τ/2 for the binning-free metrics up to 2000.29.",
+  "rationale": "The ring-lanes study (EXP-013–017) established that the lanes are physical resonances but not how precisely their properties can be measured, so milestone 2 labels every lane number exploratory. The study defines tolerances and a trust rule combining sampling, truncation, an independent reference, binning, stroboscopic sampling and f32 arithmetic, so that a lane number can be called quantitative only inside a measured envelope.",
+  "alternatives": "The approaches set aside were:\n- Gating on the 16/32/64-step ladder alone, which shares the Wisdom–Holman formulation and so cannot see shared truncation (EXP-035).\n- Full-population Gauss–Radau, about 1e4 thread-seconds per 25k tracers here, which is too costly.\n- A fixed lane window at every mass, which was too narrow for q = 4e-5 in the pilot.\n- Pointwise per-tracer gates, which are phase-sensitive (ring-lanes A6).\n- Analytic Poisson errors, which ignore that on and off counts share tracers.",
+  "limits": "Planned scope:\n- The CPU work covers four held-out seeds at 250,000 tracers to 2000.29 periods (S-10 also to 4000.61), five scenarios (static q 2.5e-6, 1e-5 and 4e-5; edits from 1e-5 to 4e-5 and to 2.5e-6 at 1000.37) and one seed for the timestep ladder and the reference.\n- The model is a planar circular moon with massless tracers and no encounters.\n- The tolerances are choices, not derived.\n- Large populations, f32 effects and GPU statistics depend on Windows runs.\n- The pilot on the development seed informed the window scaling, the reference margin, the population sizes, the 3σ and 4σ shown-error thresholds, and expectations H2 and H3.",
+  "revisit": "Rerun under a new ID before trusting lane numbers:\n- beyond 2000.29 periods against an independent reference;\n- at other moon masses, radii or eccentric moons;\n- after any change to the integrator, fixture, kernel or edit semantics;\n- if the GPU verdict is to cover a new kernel.",
+  "depends_on": [
+    "EXP-013",
+    "EXP-014",
+    "EXP-016",
+    "EXP-017",
+    "EXP-035",
+    "EXP-038",
+    "EXP-041"
+  ],
+  "evidence": [
+    "docs/validation/lane-depth-protocol.md",
+    "research/reviews/lane-depth-001/README.md",
+    "research/reviews/lane-depth-001/pilot/report.md",
+    "research/reviews/lane-depth-001/pilot/verify.md"
+  ],
+  "commits": [
+    "45d992e96e3b9a31b0b02a3bd3ea164f7081070d"
+  ],
+  "design": "preregistered",
+  "reproduce": "See Reproduction in docs/validation/lane-depth-protocol.md. The CPU runs are cosmos-bench lane-depth suite confirm. The reference is lane-depth-reference verify and suite in research/reviews/lane-depth-001/reference. The evaluation is cosmos-bench lane-depth evaluate confirm. The GPU runs are on Windows."
+}

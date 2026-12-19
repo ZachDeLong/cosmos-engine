@@ -747,7 +747,22 @@ fn evaluate(ctx: &mut Ctx) {
     }
     // Independent reference: WH16 (and WH32) against Gauss–Radau on the
     // reference population.
-    if let Some(rdir) = ctx.reference {
+    // Reference comparisons count only if the reference verification
+    // (V-R1–V-R3, `verify.json` in the reference directory) passed.
+    let verified = ctx.reference.is_some_and(|d| {
+        std::fs::read_to_string(d.join("verify.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .is_some_and(|v| v["pass"] == true)
+    });
+    if ctx.reference.is_some() {
+        ctx.rep.checks.push(Check {
+            id: "V-R reference verification".into(),
+            pass: verified,
+            detail: "verify.json in the reference directory (V-R1–V-R3); reference comparisons are not measured unless it passes".into(),
+        });
+    }
+    if let Some(rdir) = ctx.reference.filter(|_| verified) {
         for &c in &cfgs {
             let cfg = config_label(c);
             let Some(rname) = find_run(rdir, &format!("radau-{cfg}-s{s0}-")) else {
