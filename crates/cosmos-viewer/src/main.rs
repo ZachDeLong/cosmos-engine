@@ -13,6 +13,10 @@
 //!
 //! `--frames N` exits after N frames; `--script-edit FRAME:MASS` requests a
 //! moon-mass edit at that frame as the HUD's Apply button would;
+//! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
+//! would; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
+//! succeed only if it ends at tick T (an unfinished replay is then not an
+//! error);
 //! `--save-on-exit PATH` saves the run when the viewer exits; `--speed X`
 //! sets the initial speed in moon periods per second. The process exits
 //! with status 1 if a run error occurred, the save failed, or a replay had
@@ -82,6 +86,10 @@ pub struct Args {
     pub save_on_exit: Option<PathBuf>,
     /// Initial speed in moon periods per second.
     pub speed: Option<f64>,
+    /// Scripted seeks: (frame, tick).
+    pub script_seeks: Vec<(u64, u64)>,
+    pub paused: bool,
+    pub expect_tick: Option<u64>,
 }
 
 fn parse_args() -> Args {
@@ -100,6 +108,9 @@ fn parse_args() -> Args {
         script_edits: Vec::new(),
         save_on_exit: None,
         speed: None,
+        script_seeks: Vec::new(),
+        paused: false,
+        expect_tick: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -147,6 +158,20 @@ fn parse_args() -> Args {
                     f.parse().expect("--script-edit FRAME:MASS"),
                     m.parse().expect("--script-edit FRAME:MASS"),
                 ));
+                i += 1;
+            }
+            "--script-seek" => {
+                let v = next(i);
+                let (f, t) = v.split_once(':').expect("--script-seek FRAME:TICK");
+                a.script_seeks.push((
+                    f.parse().expect("--script-seek FRAME:TICK"),
+                    t.parse().expect("--script-seek FRAME:TICK"),
+                ));
+                i += 1;
+            }
+            "--paused" => a.paused = true,
+            "--expect-tick" => {
+                a.expect_tick = Some(next(i).parse().expect("--expect-tick T"));
                 i += 1;
             }
             "--save-on-exit" => {
@@ -306,6 +331,7 @@ impl App {
         if let Some(v) = self.args.speed {
             clock.speed = v;
         }
+        clock.paused = self.args.paused;
         let bench = self.args.bench.then(bench::Recorder::new);
         let enc = self
             .args
@@ -414,6 +440,13 @@ impl Gfx {
             }
         }
 
+        // Scripted seeks enter exactly like the timeline's seek.
+        for &(f, k) in &args.script_seeks {
+            if f == self.frames {
+                self.seek(k);
+            }
+        }
+
         // Benchmark script drives speed and camera; otherwise the user does.
         if let Some(b) = self.bench.as_mut() {
             match b.tick(real_dt, &mut self.clock, &mut self.camera) {
@@ -469,6 +502,10 @@ impl Gfx {
             }
         };
         self.clock.steps_last_frame = steps;
+        if let Some(r) = self.clock.seek_report.take() {
+            eprintln!("{r}");
+            self.display.file_status = Some((true, r));
+        }
         if let Some((fut, n)) = self.pending_physics.as_mut()
             && let Poll::Ready(ms) = poll_once(fut)
         {
@@ -690,6 +727,31 @@ impl Gfx {
         if actions.reset_camera {
             self.camera.reset();
         }
+        if let Some(k) = actions.seek {
+            self.seek(k);
+        }
+    }
+
+    /// Seek the replay to tick `k` (lands on the last recorded boundary at
+    /// or before it).
+    fn seek(&mut self, k: u64) {
+        match self.clock.request_seek(&self.ctx, k) {
+            Ok(l) => {
+                eprintln!(
+                    "seek to tick {} lands at {}{}",
+                    l.requested,
+                    l.tick,
+                    if l.exact() {
+                        ""
+                    } else {
+                        " (inside a recorded batch)"
+                    }
+                );
+                self.orbit_edits = usize::MAX;
+                self.pending_physics = None;
+            }
+            Err(e) => self.clock.error = Some(format!("seek refused: {e}")),
+        }
     }
 
     /// Report the run's state, save it if asked, and set the exit status.
@@ -707,6 +769,13 @@ impl Gfx {
             Some(p) if p.is_finished() => {
                 eprintln!("replay finished at tick {}", run.tick());
             }
+            Some(p) if args.expect_tick.is_some() => {
+                eprintln!(
+                    "replay at tick {} of {}",
+                    run.tick(),
+                    p.replay().final_tick()
+                );
+            }
             Some(p) => {
                 eprintln!(
                     "replay incomplete: tick {} of {}",
@@ -720,6 +789,16 @@ impl Gfx {
                 run.tick(),
                 self.clock.sim().edits.len()
             ),
+        }
+        if let Some(t) = args.expect_tick
+            && run.tick() != t
+        {
+            eprintln!("expected to end at tick {t}, ended at {}", run.tick());
+            self.exit_code = 1;
+        }
+        if self.clock.seeking() {
+            eprintln!("a seek was still running at exit");
+            self.exit_code = 1;
         }
         if args.frames.is_some() {
             // One validation readback at exit (never per frame): lets

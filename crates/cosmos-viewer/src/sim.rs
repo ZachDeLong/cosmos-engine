@@ -14,6 +14,7 @@
 use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt};
 use cosmos_core::scenario;
 use cosmos_core::session::{Mode, Session};
+use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
@@ -28,6 +29,24 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
+/// Seek work per frame in tracer-steps (about 14 ms at the measured
+/// 0.035 ns per tracer-step): 400 steps a frame at 1M tracers. A recorded
+/// batch is never split, so one longer batch can still take longer.
+pub const SEEK_TRACER_STEPS_PER_FRAME: u64 = 400_000_000;
+
+/// A seek in progress (package B): whole recorded batches toward `target`,
+/// spread over frames. Edits are refused until it lands.
+#[derive(Clone, Copy, Debug)]
+pub struct Seek {
+    pub landing: Landing,
+    /// Resume playback after landing (the run was playing when asked).
+    pub resume: bool,
+    /// Replayed from the fixture (a backward seek).
+    pub restarted: bool,
+    pub started: std::time::Instant,
+    pub frames: u64,
+    pub steps: u64,
+}
 
 const _: () = assert!(STEPS_PER_INNER_ORBIT == cosmos_core::replay::STEPS_PER_INNER_ORBIT);
 
@@ -52,6 +71,13 @@ pub struct Clock {
     pub source: Option<PathBuf>,
     /// Last refused edit or failed step, for the HUD.
     pub error: Option<String>,
+    /// Timeline of the record being replayed.
+    pub timeline: Option<Timeline>,
+    pub seek: Option<Seek>,
+    /// Where the last seek landed, for the HUD.
+    pub last_landing: Option<Landing>,
+    /// One line about the last completed seek (time, frames, steps).
+    pub seek_report: Option<String>,
 }
 
 /// Where this build ran: revision, adapter and driver. Informational.
@@ -126,7 +152,6 @@ impl Clock {
         source: Option<PathBuf>,
     ) -> Self {
         Self {
-            run,
             n,
             seed,
             kernel,
@@ -140,8 +165,13 @@ impl Clock {
                 ..Default::default()
             },
             steps_last_frame: 0,
+            timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
             error: None,
+            seek: None,
+            last_landing: None,
+            seek_report: None,
+            run,
         }
     }
 
@@ -223,13 +253,17 @@ impl Clock {
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
         if let Some(gm) = self.pending_gm.take() {
+            if self.seek.is_some() {
+                self.error = Some("moon edit refused: a seek is in progress".into());
+                return 0;
+            }
             // G = 1 in the ring's N-body units: G·m and m are the same bits.
             match self.run.edit_moon_mass(gm) {
                 Ok(_) => self.error = None,
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
             }
         }
-        if self.paused {
+        if self.paused || self.seek.is_some() {
             self.limited = false;
             return 0;
         }
@@ -246,15 +280,108 @@ impl Clock {
         steps
     }
 
-    /// Steps [`Clock::step`] would complete with this budget.
+    /// Steps [`Clock::step`] would complete with this budget (a seek in
+    /// progress counts as due).
     pub fn due(&self, budget: u64) -> u64 {
-        self.run.steps_due(budget)
+        match self.seek {
+            Some(s) if !self.run.seek_done(s.landing.tick) => 1,
+            _ => self.run.steps_due(budget),
+        }
+    }
+
+    /// Seek steps per frame for this population.
+    pub fn seek_steps_per_frame(&self) -> u64 {
+        (SEEK_TRACER_STEPS_PER_FRAME / self.n.max(1) as u64).max(1)
+    }
+
+    /// Start a seek to tick `k` of the replayed record: it lands on the last
+    /// recorded boundary at or before `k`. A seek behind the current tick
+    /// replays from the fixture (a new GPU ring); a seek ahead continues in
+    /// whole recorded batches. No snapshots. Refused for a live run.
+    pub fn request_seek(&mut self, ctx: &GpuContext, k: u64) -> Result<Landing, String> {
+        let Some(timeline) = &self.timeline else {
+            return Err("seek needs a replayed run: save this run and open it".into());
+        };
+        if let Some(why) = self.run.halted() {
+            return Err(format!("cannot seek a stopped run: {why}"));
+        }
+        let landing = timeline.landing(k);
+        let resume = match self.seek {
+            Some(s) => s.resume,
+            None => !self.paused,
+        };
+        let restarted = landing.tick < self.run.tick();
+        if restarted {
+            let replay = Arc::clone(self.run.player().expect("playback").replay());
+            let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
+                .map_err(|e| e.to_string())?;
+            self.run = run;
+            self.summary = Summary {
+                min_moon_distance: f64::INFINITY,
+                ..Default::default()
+            };
+        }
+        self.owed = 0.0;
+        self.error = None;
+        self.seek = Some(Seek {
+            landing,
+            resume,
+            restarted,
+            started: std::time::Instant::now(),
+            frames: 0,
+            steps: 0,
+        });
+        self.last_landing = None;
+        Ok(landing)
+    }
+
+    /// True while a seek runs. A seek is not cancellable: it always lands
+    /// on a recorded boundary, so no partial state is ever shown.
+    pub fn seeking(&self) -> bool {
+        self.seek.is_some()
     }
 
     /// Run this frame's physics with `budget` steps: one recorded batch in a
     /// live run, or the edits and whole recorded batches a replay can
     /// afford. Returns the steps completed.
     pub fn step(&mut self, budget: u64) -> u64 {
+        if let Some(s) = self.seek.as_mut() {
+            s.frames += 1;
+            let s = *s;
+            let target = s.landing.tick;
+            let steps = match self.run.seek_toward(target, self.seek_steps_per_frame()) {
+                Ok(f) => f.steps,
+                Err(e) => {
+                    self.error = Some(e.to_string());
+                    self.seek = None;
+                    return 0;
+                }
+            };
+            if let Some(live) = self.seek.as_mut() {
+                live.steps += steps;
+            }
+            if self.run.seek_done(target) {
+                debug_assert_eq!(self.run.tick(), target);
+                let s = self.seek.take().expect("seeking");
+                self.seek_report = Some(format!(
+                    "seek to tick {} landed at {} in {:.0} ms over {} frames ({} steps{}, {} tracers)",
+                    s.landing.requested,
+                    s.landing.tick,
+                    s.started.elapsed().as_secs_f64() * 1e3,
+                    s.frames,
+                    s.steps,
+                    if s.restarted {
+                        ", replayed from the fixture"
+                    } else {
+                        ""
+                    },
+                    self.n
+                ));
+                self.last_landing = Some(s.landing);
+                self.paused = !s.resume;
+            }
+            return steps;
+        }
         match self.run.frame(budget) {
             Ok(f) => f.steps,
             Err(e) => {

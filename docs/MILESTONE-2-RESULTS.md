@@ -42,3 +42,21 @@ The end-to-end time is dominated by the synchronous readback; the viewer should 
 | 1,000,000 | 1 / 8 / 16 | 0.40 / 0.40 / 0.65 ms | 0.85 / 0.86 / 1.30 ms | 2.1 / 2.1 / 2.0 |
 
 At 1M tracers the control doubles device time per frame and stays near 1.3 ms at 16 steps per frame, so package E steps the control in lockstep in the same frame. Lag-and-catch-up is not needed at these sizes.
+
+## B · Timeline and seek
+
+**Core.** `cosmos_core::timeline::Timeline` lists a record's boundaries (tick 0 and the end of every recorded batch), its edit markers with epoch numbers (epoch *e* = *e* edits applied; edits recorded at a tick count from that tick, as linear playback applies them there) and the terminal tick. `Timeline::landing(K)` is the last boundary at or before K (K clamped to the final tick). `Session::seek_toward(target, max_steps)` hands out whole recorded batches toward the target, at most `max_steps` per call but at least one batch, with carried frame credit dropped; `seek_done` says when it has landed with the landing tick's edits applied. A seek behind the current tick replays from the fixture (`Session::play`); a seek ahead continues. No snapshots.
+
+**Exit check.**
+
+| Check | Result |
+|---|---|
+| Logging backend: seek to every K in 0–405 (split11-style batches, edits at ticks 0, 71 and 400) equals linear playback to K under all-at-once, one-step and irregular 0–120 budgets; seeks with 1, 7 and unlimited steps per call; forward seek from a partly played run with carried credit | identical backend calls, tick and mass for every K |
+| Playback after a seek | same calls as linear playback from the landing tick |
+| GPU, 512 tracers: raw tracer state bits and moon mass after seek to 0, 70, 71, 74, 173, 300, 400, 1000, against linear playback under three schedules, and after a backward seek replayed from the fixture | bitwise equal |
+| Viewer, 100k tracers, 403 events to tick 2,697 (edits at 729, 1,710, 2,233): seek to end; end → 1,000 → end; 2,000 → 729 then play at speed 100 to the end; linear replay at speed 300 | every run ends with the live digest `0x3a4e3c38c8bb7993` |
+| Viewer: seek to 1,000 from the start and from the end | both land at 997 (inside a batch, said in the HUD and log) with digest `0x5dd921f24d50df00` |
+| Viewer, 1M tracers, 1,502 events to tick 16,588: seek to end, back to 8,000, to end | 0.86 s over 43 frames; 0.42 s over 21 frames (from the fixture); 0.43 s; final digest equals the live run's `0xc61216ebd949b5ba` |
+| Error paths | a seek in a live run is refused in red; edits are refused during a seek and a replay; `--expect-tick` fails a run that ends at another tick |
+
+**Viewer.** A TIMELINE bar during playback: Start, previous and next edit, Play or Pause, End, speed presets (0.1–100 moon periods per second), go to tick, and a track with recorded boundaries (when sparse enough to see), edit markers labelled E1, E2 …, the playhead and the terminal tick. Clicking or dragging the track seeks on release. Hovering a marker shows its tick and masses; hovering elsewhere says whether the tick is a boundary or where a seek would land. The status line shows tick, epoch, current moon mass, batch and edit counts, "edited epoch: exploratory" after an edit, and either the running seek (edits disabled) or where the last seek landed. Seek work is capped at 4×10⁸ tracer-steps per frame (400 steps at 1M tracers), never splitting a batch. Scripted runs take `--script-seek FRAME:TICK`, `--paused` and `--expect-tick T`.

@@ -22,6 +22,10 @@ pub struct Display {
     pub run_path: String,
     /// Result of the last file action: (ok, message).
     pub file_status: Option<(bool, String)>,
+    /// Tick typed into the transport's "go to" box.
+    pub goto_tick: u64,
+    /// Tick under a drag on the timeline (seek on release).
+    pub scrub: Option<u64>,
 }
 
 impl Default for Display {
@@ -37,6 +41,8 @@ impl Default for Display {
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
+            goto_tick: 0,
+            scrub: None,
         }
     }
 }
@@ -62,6 +68,8 @@ pub struct Actions {
     pub save_run: bool,
     pub open_run: bool,
     pub restart_replay: bool,
+    /// Seek the replay to this tick.
+    pub seek: Option<u64>,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -358,7 +366,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     .logarithmic(true)
                     .custom_formatter(|v, _| format!("{v:.2e}")),
             );
-            let live = !clock.is_playback();
+            let live = !clock.is_playback() && !clock.seeking();
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(live, |ui| {
                     if ui.button("Apply").clicked() {
@@ -447,7 +455,261 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 .small(),
             );
         });
+    transport(ctx, clock, d, &mut act);
     act
+}
+
+/// Speed presets on the transport bar, in moon periods per second.
+const SPEED_PRESETS: [f64; 5] = [0.1, 0.5, 2.0, 10.0, 100.0];
+
+/// x position of `tick` on a track spanning `rect`.
+fn tick_x(rect: egui::Rect, tick: u64, end: u64) -> f32 {
+    let f = if end == 0 {
+        0.0
+    } else {
+        tick as f64 / end as f64
+    };
+    rect.left() + rect.width() * f as f32
+}
+
+/// The timeline and transport bar of a replay (package B): recorded
+/// boundaries, edit markers with their epochs, the playhead, the terminal
+/// tick, scrub-to-seek and marker navigation. Shown during playback only.
+fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut Actions) {
+    let Some(tl) = clock.timeline.clone() else {
+        return;
+    };
+    let width = (ctx.content_rect().width() - 40.0).max(400.0);
+    egui::Window::new(RichText::new("TIMELINE").color(ACCENT).strong())
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -14.0])
+        .resizable(false)
+        .collapsible(true)
+        .min_width(width)
+        .max_width(width)
+        .show(ctx, |ui| {
+            let tick = clock.run.tick();
+            let end = tl.final_tick;
+            let seeking = clock.seek;
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(true, |ui| {
+                    if ui.button("|< Start").on_hover_text("Seek to tick 0").clicked() {
+                        act.seek = Some(0);
+                    }
+                    let prev = tl.prev_edit(tick);
+                    if ui
+                        .add_enabled(prev.is_some(), egui::Button::new("< Edit"))
+                        .on_hover_text("Seek to the previous edit")
+                        .clicked()
+                    {
+                        act.seek = prev;
+                    }
+                    let label = if clock.paused { "Play" } else { "Pause" };
+                    if ui.button(label).clicked() {
+                        clock.paused = !clock.paused;
+                        if let Some(s) = clock.seek.as_mut() {
+                            s.resume = !clock.paused;
+                        }
+                    }
+                    let next = tl.next_edit(tick);
+                    if ui
+                        .add_enabled(next.is_some(), egui::Button::new("Edit >"))
+                        .on_hover_text("Seek to the next edit")
+                        .clicked()
+                    {
+                        act.seek = next;
+                    }
+                    if ui.button("End >|").on_hover_text("Seek to the final tick").clicked() {
+                        act.seek = Some(end);
+                    }
+                });
+                ui.separator();
+                ui.label(RichText::new("speed").color(DIM));
+                for v in SPEED_PRESETS {
+                    let on = (clock.speed - v).abs() < 1e-9;
+                    if ui.selectable_label(on, format!("{v}")).clicked() {
+                        clock.speed = v;
+                    }
+                }
+                ui.label(RichText::new("periods/s").color(DIM));
+                ui.separator();
+                ui.label(RichText::new("go to tick").color(DIM));
+                ui.add(
+                    egui::DragValue::new(&mut d.goto_tick)
+                        .range(0..=end)
+                        .speed(1.0),
+                );
+                if ui.button("Go").clicked() {
+                    act.seek = Some(d.goto_tick);
+                }
+            });
+
+            // Track.
+            let (rect, resp) =
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 46.0), egui::Sense::click_and_drag());
+            let track = rect.shrink2(egui::vec2(8.0, 0.0));
+            let p = ui.painter_at(rect);
+            let mid = track.top() + 30.0;
+            p.line_segment(
+                [egui::pos2(track.left(), mid), egui::pos2(track.right(), mid)],
+                egui::Stroke::new(2.0, Color32::from_rgb(52, 58, 70)),
+            );
+            // Recorded boundaries, when they are sparse enough to see.
+            if tl.boundaries.len() as f32 <= track.width() / 3.0 {
+                for &b in &tl.boundaries {
+                    let x = tick_x(track, b, end);
+                    p.line_segment(
+                        [egui::pos2(x, mid - 3.0), egui::pos2(x, mid + 3.0)],
+                        egui::Stroke::new(1.0, DIM),
+                    );
+                }
+            }
+            // Played part.
+            let xh = tick_x(track, tick, end);
+            p.line_segment(
+                [egui::pos2(track.left(), mid), egui::pos2(xh, mid)],
+                egui::Stroke::new(2.0, ACCENT),
+            );
+            // Edit markers with epoch numbers.
+            let font = egui::FontId::monospace(10.0);
+            for m in &tl.markers {
+                let x = tick_x(track, m.tick, end);
+                let tri = vec![
+                    egui::pos2(x, mid - 4.0),
+                    egui::pos2(x - 5.0, mid - 13.0),
+                    egui::pos2(x + 5.0, mid - 13.0),
+                ];
+                p.add(egui::Shape::convex_polygon(tri, WARN, egui::Stroke::NONE));
+                p.text(
+                    egui::pos2(x, mid - 15.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    format!("E{}", m.epoch),
+                    font.clone(),
+                    WARN,
+                );
+            }
+            // Terminal tick.
+            p.text(
+                egui::pos2(track.right(), mid + 6.0),
+                egui::Align2::RIGHT_TOP,
+                grouped(end),
+                font.clone(),
+                DIM,
+            );
+            p.text(
+                egui::pos2(track.left(), mid + 6.0),
+                egui::Align2::LEFT_TOP,
+                "0",
+                font.clone(),
+                DIM,
+            );
+            // Seek target.
+            if let Some(s) = seeking {
+                let x = tick_x(track, s.landing.tick, end);
+                p.line_segment(
+                    [egui::pos2(x, mid - 10.0), egui::pos2(x, mid + 10.0)],
+                    egui::Stroke::new(2.0, WARN),
+                );
+            }
+            if let Some(k) = d.scrub {
+                let x = tick_x(track, k, end);
+                p.line_segment(
+                    [egui::pos2(x, mid - 10.0), egui::pos2(x, mid + 10.0)],
+                    egui::Stroke::new(1.0, Color32::from_rgb(230, 230, 230)),
+                );
+            }
+            // Playhead.
+            p.circle_filled(egui::pos2(xh, mid), 5.0, ACCENT);
+            let to_tick = |x: f32| -> u64 {
+                let f = ((x - track.left()) / track.width()).clamp(0.0, 1.0) as f64;
+                (f * end as f64).round() as u64
+            };
+            if let Some(pos) = resp.interact_pointer_pos() {
+                d.scrub = Some(to_tick(pos.x));
+            }
+            if (resp.drag_stopped() || resp.clicked())
+                && let Some(k) = d.scrub.take()
+            {
+                act.seek = Some(k);
+            }
+            if let Some(pos) = resp.hover_pos() {
+                let k = to_tick(pos.x);
+                let near = tl
+                    .markers
+                    .iter()
+                    .min_by_key(|m| m.tick.abs_diff(k))
+                    .filter(|m| (tick_x(track, m.tick, end) - pos.x).abs() < 8.0);
+                let text = match near {
+                    Some(m) => format!(
+                        "edit E{} at tick {}: m/M {:.2e} → {:.2e}",
+                        m.epoch,
+                        grouped(m.tick),
+                        m.before / RING_PLANET_MASS,
+                        m.after / RING_PLANET_MASS
+                    ),
+                    None => {
+                        let l = tl.landing(k);
+                        if l.exact() {
+                            format!("tick {} (a recorded boundary)", grouped(k))
+                        } else {
+                            format!(
+                                "tick {} lies inside a recorded batch; a seek lands at {}",
+                                grouped(k),
+                                grouped(l.tick)
+                            )
+                        }
+                    }
+                };
+                resp.on_hover_text(text);
+            }
+
+            // Status line.
+            let epoch = tl.epoch_at(tick);
+            let mass = clock.run.moon_mass();
+            let mut line = format!(
+                "tick {} of {}  ·  epoch {} of {}  ·  moon m/M {:.2e}  ·  {} batches, {} edits",
+                grouped(tick),
+                grouped(end),
+                epoch,
+                tl.markers.len(),
+                mass / RING_PLANET_MASS,
+                grouped(tl.boundaries.len() as u64 - 1),
+                tl.markers.len()
+            );
+            if epoch > 0 {
+                line.push_str("  ·  edited epoch: exploratory");
+            }
+            ui.label(mono(line));
+            if let Some(s) = seeking {
+                let how = if s.restarted {
+                    "replaying from the fixture"
+                } else {
+                    "continuing forward"
+                };
+                let mut t = format!(
+                    "seeking to tick {} ({how}, whole recorded batches)  ·  now at {}  ·  edits disabled",
+                    grouped(s.landing.tick),
+                    grouped(tick)
+                );
+                if !s.landing.exact() {
+                    t.push_str(&format!(
+                        "  ·  {} lies inside a recorded batch",
+                        grouped(s.landing.requested)
+                    ));
+                }
+                ui.label(mono(t).color(WARN));
+            } else if let Some(l) = clock.last_landing {
+                let t = if l.exact() {
+                    format!("seek landed exactly at tick {}", grouped(l.tick))
+                } else {
+                    format!(
+                        "seek to {} landed at {}, the last recorded boundary before it (a replay never splits a batch)",
+                        grouped(l.requested),
+                        grouped(l.tick)
+                    )
+                };
+                ui.label(mono(t).color(DIM));
+            }
+        });
 }
 
 #[cfg(test)]
