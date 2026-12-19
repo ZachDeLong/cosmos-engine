@@ -44,17 +44,24 @@ Suggested GPU entry point (Windows decides): `RingSim::radial_histogram(&self, c
 
 ## A · Paired runs
 
-Module `cosmos_core::pair` (API below is final once the A commit lands; until then treat as proposed).
+Module `cosmos_core::pair` (landed with the A commit).
 
 ```rust
+pub enum Twin { NoMoon, Unedited }
 pub fn no_moon_control(primary: &Replay) -> Result<Replay, ReplayError>; // edit nominal → 0 at tick 0, then the primary's advances
 pub fn unedited_twin(primary: &Replay) -> Result<Replay, ReplayError>;   // the primary's advances, every edit removed
+pub fn twin(primary: &Replay, which: Twin) -> Result<Replay, ReplayError>;
 pub struct Pair { pub primary: Arc<Replay>, pub control: Arc<Replay>, pub unedited: Arc<Replay> }
-impl Pair { pub fn new(primary: Replay) -> Result<Self, ReplayError>; pub fn lockstep(&self) -> Vec<u64>; }
-pub fn first_input_difference(a: &Replay, b: &Replay) -> Option<InputDifference>; // first tick whose moon mass differs
+impl Pair { fn new(Replay) -> Result<Self, ReplayError>; fn twin(Twin) -> &Arc<Replay>; fn lockstep() -> Vec<u64>; fn boundaries() -> Vec<u64> }
+pub fn boundaries(&Replay) -> Vec<u64>;                       // 0 and each batch end
+pub fn same_boundaries(&Replay, &Replay) -> bool;
+pub fn first_input_difference(a, b) -> Option<InputDifference>; // first tick whose edits differ
+pub struct InputDifference { pub tick, pub edits_a, pub edits_b, pub mass_a, pub mass_b } // .restart_only()
 ```
 
-Twins keep the header, receipt, initial hash and every batch boundary, so one lockstep schedule (`[0, advance₁, advance₂, …]`, one `Session::frame` each) drives primary and twins to the same ticks. `cosmos-bench replay pair --file F | --case C --backend cpu|gpu` prints the first differing tick and radial deficits, exits 1 on a failed exact check.
+Twins keep the header, receipt, initial hash and every batch boundary. One schedule, `Pair::lockstep()` = `[0, advance₁, advance₂, …]` with one `Session::frame` each, drives all three runs to the same ticks (one batch plus the edits at its end per frame), so the comparison view (E) can step the control in the same frame. A twin's first differing tick is where its edits first differ (the first edit tick for the unedited twin, 0 for the control); tracers are still bitwise equal there and first differ at the next boundary. `restart_only()` marks a tick where the net mass is equal but the primary restarted the moon's orbit (pause12).
+
+Headless: `cosmos-bench replay pair (--file F | --case C) [--backend cpu|gpu] [--at T,...] [--report PATH]` (`crates/cosmos-bench/src/pair.rs`). Exact checks exit 1 on failure; deficits are labelled exploratory. On the GPU it currently bins `read_state` through the CPU twin; swap in the D kernel when it lands and assert equality. Tests: `cosmos-core/tests/pair.rs`, `cosmos-reference/tests/pair.rs`, `cosmos-bench/tests/replay_pair.rs` (GPU leg required with `COSMOS_REQUIRE_GPU=1`). Windows: please add `cargo test --release --locked -p cosmos-bench --test replay_pair -- --test-threads=1` and `replay pair --case edit12 --backend gpu` to `scripts/replay-verify.ps1`.
 
 ## C · Resonance guides
 
