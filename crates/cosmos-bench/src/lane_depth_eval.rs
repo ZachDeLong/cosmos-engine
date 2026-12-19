@@ -268,8 +268,26 @@ fn centres(c: (f64, Option<(f64, f64)>), epoch: f64) -> (f64, Vec<f64>, f64) {
     )
 }
 
+/// A snapshot of run `name`, unless the run's `run.json` exists and does
+/// not say `complete` (a run with Kepler failures; protocol: its cells are
+/// not trusted, so they are reported missing).
 fn load(dir: &Path, name: &str, epoch: f64) -> Option<Snapshot> {
+    if let Ok(t) = std::fs::read_to_string(dir.join(name).join("run.json"))
+        && serde_json::from_str::<serde_json::Value>(&t).map_or(true, |v| v["complete"] != true)
+    {
+        return None;
+    }
     Snapshot::read(&dir.join(name).join(format!("{}.lds", epoch_label(epoch)))).ok()
+}
+
+/// Epochs measured for a scenario: the protocol epochs, plus 4000.61 for
+/// the nominal static moon in the confirmatory suite.
+fn epochs_of(lay: &Layout, c: (f64, Option<(f64, f64)>)) -> Vec<f64> {
+    let mut eps = lay.epochs.clone();
+    if c == (RING_MOON_MASS, None) && lay.suite == "confirm" {
+        eps.push(LONG_EPOCH);
+    }
+    eps
 }
 
 /// Find the run directory in `dir` whose name starts with `prefix`.
@@ -801,7 +819,11 @@ fn evaluate(ctx: &mut Ctx) {
                 // Completeness: main-run tracers outside the reference
                 // population that sit inside a lane window now.
                 let full = load(ctx.dir, &name16, ep).unwrap();
-                let nref = rs.slots.iter().max().map_or(0, |&m| m as usize + 1);
+                let nref = std::fs::read_to_string(rdir.join(&rname).join("run.json"))
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                    .and_then(|v| v["nref"].as_u64())
+                    .map_or(0, |n| n as usize);
                 let outside = (0..full.len())
                     .filter(|&i| {
                         (full.slots[i] as usize) < nref
@@ -809,15 +831,17 @@ fn evaluate(ctx: &mut Ctx) {
                             && cs.iter().any(|c| (full.r[i] - c).abs() <= half)
                     })
                     .count();
+                // Reported, not gated (protocol): always listed as passing.
                 ctx.rep.checks.push(Check {
-                    id: format!("V-C completeness {cfg} t{ep}"),
-                    pass: outside == 0,
+                    id: format!("V-C completeness (reported) {cfg} t{ep}"),
+                    pass: true,
                     detail: format!("{outside} tracers outside the reference population are inside a lane window"),
                 });
             }
         }
     }
     // GPU runs (Windows): paired with the CPU main runs, same population.
+    let mut vg1: Vec<(String, bool)> = Vec::new();
     if let Some(gdir) = ctx.gpu {
         for &c in &cfgs {
             let cfg = config_label(c);
@@ -827,17 +851,27 @@ fn evaluate(ctx: &mut Ctx) {
                 let Some(r0) = load(ctx.dir, &name16, 0.0) else {
                     continue;
                 };
-                for &ep in &epochs {
+                let big = format!("gpu-{}", spec(seed, N_GPU, c, 16).name());
+                for ep in epochs_of(&ctx.lay, c) {
                     // The paired run, or the main-population prefix of the
-                    // large run (tracers are independent, so equal; V-G1).
-                    let g = load(gdir, &gname, ep).or_else(|| {
-                        let big = format!("gpu-{}", spec(seed, N_GPU, c, 16).name());
-                        load(gdir, &big, ep).map(|b| b.prefix(n_main))
-                    });
+                    // large run (tracers are independent; V-G1 checks it).
+                    let paired = load(gdir, &gname, ep);
+                    let prefix = load(gdir, &big, ep).map(|b| b.prefix(n_main));
+                    if let (Some(a), Some(b)) = (&paired, &prefix) {
+                        vg1.push((
+                            format!("{gname} t{ep}"),
+                            a.slots == b.slots && a.r == b.r && a.e == b.e,
+                        ));
+                    }
+                    let g = paired.or(prefix);
                     let (Some(g), Some(s)) = (g, load(ctx.dir, &name16, ep)) else {
                         ctx.missing(format!("{gname} t{ep}"));
                         continue;
                     };
+                    if g.slots != r0.slots {
+                        ctx.missing(format!("{gname} t{ep} (tracer slots differ)"));
+                        continue;
+                    }
                     let (_, cs, half) = centres(c, ep);
                     let mg = boot(&inputs(&g, &r0), &cs, half, ctx.reps, ctx.threads);
                     let mc = boot(&inputs(&s, &r0), &cs, half, ctx.reps, ctx.threads);
@@ -856,6 +890,21 @@ fn evaluate(ctx: &mut Ctx) {
                 }
             }
         }
+    }
+    if ctx.gpu.is_some() {
+        ctx.rep.checks.push(Check {
+            id: "V-G1 GPU prefix equals a separate main-population run".into(),
+            pass: !vg1.is_empty() && vg1.iter().all(|x| x.1),
+            detail: if vg1.is_empty() {
+                "not measured: no separate 250,000-tracer GPU run alongside its large run".into()
+            } else {
+                format!(
+                    "{} snapshot pairs compared, {} bitwise equal",
+                    vg1.len(),
+                    vg1.iter().filter(|x| x.1).count()
+                )
+            },
+        });
     }
     // Large GPU runs (Windows): sampling, binning and stroboscopic checks
     // at populations the CPU cannot reach.
@@ -937,6 +986,10 @@ fn runs_pass(
                     ctx.missing(format!("{name} t{ep}"));
                     continue;
                 };
+                if s.slots != r0.slots {
+                    ctx.missing(format!("{name} t{ep} (tracer slots differ from t0)"));
+                    continue;
+                }
                 let (_, cs, half) = centres(c, ep);
                 eprintln!("  {cfg} seed {seed} t{ep}");
                 for &n in nested {
@@ -1041,8 +1094,10 @@ fn runs_pass(
 fn calibrate(ctx: &mut Ctx, per_seed: &PerSeed, prefix: &str) {
     {
         let mut pool: BTreeMap<String, (f64, usize)> = BTreeMap::new();
-        for ((_, ep, _, iw), v) in per_seed {
-            if f64::from_bits(*ep as u64) < 500.0 {
+        for ((cfg, ep, _, iw), v) in per_seed {
+            let ep = f64::from_bits(*ep as u64);
+            // Edited scenarios equal S-10 up to the edit: count those cells once.
+            if ep < 500.0 || (cfg.starts_with("edit-") && ep <= EDIT_AT) {
                 continue;
             }
             let (i, w) = (iw / 4, iw % 4);
@@ -1138,27 +1193,41 @@ fn checks(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)], per_seed: &PerSeed)
     let e_core = METRICS.iter().position(|m| *m == "e_core").unwrap();
     let epochs = ctx.lay.epochs.clone();
     let late: Vec<f64> = epochs.iter().copied().filter(|&e| e >= 1000.37).collect();
+    let late_of = |c| -> Vec<f64> {
+        epochs_of(&ctx.lay, c)
+            .into_iter()
+            .filter(|&e| e >= 1000.37)
+            .collect()
+    };
+    let n_seeds = ctx.lay.seeds.len();
     let static_cfgs: Vec<_> = cfgs.iter().copied().filter(|c| c.1.is_none()).collect();
     // F1 existence: core z < −5 in every seed, static masses, t ≥ 1000.37.
     for &c in &static_cfgs {
         let cfg = config_label(c);
         for (l, lane) in LANES.iter().enumerate() {
+            // Every seed must give a finite z at every late epoch.
             let mut worst = f64::NEG_INFINITY;
-            for &ep in &late {
-                if let Some(v) = per_seed.get(&(
-                    cfg.clone(),
-                    ep.to_bits() as usize,
-                    l,
-                    core * 4 + PROTOCOL_BIN,
-                )) {
-                    for (x, s) in v {
-                        worst = worst.max(x / s);
-                    }
+            let mut complete = true;
+            for &ep in &late_of(c) {
+                let v = per_seed
+                    .get(&(
+                        cfg.clone(),
+                        ep.to_bits() as usize,
+                        l,
+                        core * 4 + PROTOCOL_BIN,
+                    ))
+                    .cloned()
+                    .unwrap_or_default();
+                complete &= v.len() == n_seeds;
+                for (x, s) in v {
+                    let z = x / s;
+                    complete &= z.is_finite();
+                    worst = worst.max(z);
                 }
             }
             ctx.rep.checks.push(Check {
                 id: format!("F1 existence {cfg} {lane}"),
-                pass: worst < -Z_LANE,
+                pass: complete && worst < -Z_LANE,
                 detail: format!(
                     "largest core z over seeds and epochs ≥ 1000.37: {worst:.1} (needs < −{Z_LANE})"
                 ),
@@ -1172,14 +1241,16 @@ fn checks(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)], per_seed: &PerSeed)
             let rr = resonance_radius(lane, c.0);
             let mut worst = 0.0f64;
             let mut ok = true;
-            for &ep in &late {
-                if let Some(v) = per_seed.get(&(cfg.clone(), ep.to_bits() as usize, l, centre * 4))
-                {
-                    let (m, s) = mean_sigma(v);
-                    let off = (m - rr).abs();
-                    worst = worst.max(off);
-                    ok &= off <= 5e-4 + 2.0 * s;
-                }
+            for &ep in &late_of(c) {
+                let v = per_seed
+                    .get(&(cfg.clone(), ep.to_bits() as usize, l, centre * 4))
+                    .cloned()
+                    .unwrap_or_default();
+                ok &= v.len() == n_seeds && v.iter().all(|x| x.0.is_finite());
+                let (m, s) = mean_sigma(&v);
+                let off = (m - rr).abs();
+                worst = worst.max(off);
+                ok &= off <= 5e-4 + 2.0 * s;
             }
             ctx.rep.checks.push(Check {
                 id: format!("F2 location {cfg} {lane}"),
@@ -1248,7 +1319,7 @@ fn checks(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)], per_seed: &PerSeed)
             let Some(r0) = load(ctx.dir, &name, 0.0) else {
                 continue;
             };
-            for &ep in &epochs {
+            for ep in epochs_of(&ctx.lay, c) {
                 let Some(s) = load(ctx.dir, &name, ep) else {
                     continue;
                 };
@@ -1369,10 +1440,16 @@ fn checks(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)], per_seed: &PerSeed)
             });
         }
     }
-    // F8 calibration.
+    // F8 calibration (CPU). GPU calibration is reported separately and is
+    // not part of F8; density is not calibrated (F8 covers lane metrics).
     for (m, (r, dof, ok)) in ctx.rep.calibration.clone() {
+        let gpu = m.starts_with("gpu:");
         ctx.rep.checks.push(Check {
-            id: format!("F8 calibration {m}"),
+            id: if gpu {
+                format!("GPU calibration (reported) {}", &m[4..])
+            } else {
+                format!("F8 calibration {m}")
+            },
             pass: ok,
             detail: format!(
                 "pooled seed χ²/dof {r:.2} over {dof} dof (bounds {:?})",
@@ -1425,11 +1502,9 @@ fn sampling(
     bin: f64,
     tol: f64,
 ) -> (Option<usize>, f64, bool) {
-    let key = if source == "cpu" {
-        metric.to_string()
-    } else {
-        format!("gpu:{metric}")
-    };
+    // Inflation uses F8's (CPU) χ²/dof for every source, as registered.
+    let _ = source;
+    let key = metric.to_string();
     let infl = ctx
         .rep
         .calibration
@@ -1585,7 +1660,14 @@ fn trust(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)], refs: &BTreeMap<Key,
                         let gpu_binning = bin_of("gpu");
                         let gpu_strobe = of("strobe", "gpu");
                         let mut gpu_reasons = Vec::new();
-                        let measured = ctx.gpu.is_some() && sigma_gpu.is_finite();
+                        let measured = ctx.rep.values.iter().any(|v| {
+                            v.source == "gpu"
+                                && v.config == cfg
+                                && v.epoch == ep
+                                && v.lane == *lane
+                                && v.metric == *metric
+                                && v.bin == bin
+                        });
                         let gpu_verdict = if !measured {
                             "not-measured".to_string()
                         } else {
@@ -1731,6 +1813,12 @@ fn density_trust(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)]) {
                 if n_cpu.is_none() {
                     reasons.push("sampling: median σ > τ/2 at every CPU N".into());
                 }
+                // As for binned lane metrics, the finest bin cannot be
+                // checked against a finer one.
+                if bin == BIN_WIDTHS[0] {
+                    deferred = true;
+                    reasons.push("finest bin: binning unverifiable".into());
+                }
                 let verdict = if hard {
                     "not-trusted"
                 } else if deferred {
@@ -1743,6 +1831,7 @@ fn density_trust(ctx: &mut Ctx, cfgs: &[(f64, Option<(f64, f64)>)]) {
                 let gpu_verdict = if rows("sampling", "gpu").is_empty() {
                     "not-measured"
                 } else if hard
+                    || bin == BIN_WIDTHS[0]
                     || gpu != Some(Outcome::Pass)
                     || gpu_strobe != Some(Outcome::Pass)
                     || n_gpu.is_none()
@@ -1976,6 +2065,28 @@ mod tests {
         assert_eq!(outcome(&[&ok, &noisy]), Some(Outcome::Unresolved));
         assert_eq!(outcome(&[&noisy, &wrong]), Some(Outcome::Fail));
         assert_eq!(outcome(&[]), None);
+    }
+
+    #[test]
+    fn incomplete_runs_are_missing() {
+        let dir = std::env::temp_dir().join(format!("lane-eval-test-{}", std::process::id()));
+        let run = dir.join("static-q1e-5-s1-n2-spp16");
+        std::fs::create_dir_all(&run).unwrap();
+        let snap = Snapshot {
+            t: 0.0,
+            step16: 0,
+            slots: vec![0, 1],
+            r: vec![0.6, 0.7],
+            e: vec![0.0, 0.0],
+        };
+        snap.write(&run.join("t0.lds")).unwrap();
+        // No run.json (a GPU run, say): readable.
+        assert!(load(&dir, "static-q1e-5-s1-n2-spp16", 0.0).is_some());
+        std::fs::write(run.join("run.json"), r#"{"complete": false}"#).unwrap();
+        assert!(load(&dir, "static-q1e-5-s1-n2-spp16", 0.0).is_none());
+        std::fs::write(run.join("run.json"), r#"{"complete": true}"#).unwrap();
+        assert!(load(&dir, "static-q1e-5-s1-n2-spp16", 0.0).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

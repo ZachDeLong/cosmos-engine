@@ -470,6 +470,7 @@ pub fn run(args: &[String]) -> ExitCode {
             };
             let out = Path::new(out);
             let only = opts.get("only");
+            let mut failed = 0;
             for spec in &specs {
                 if only.is_some_and(|o| !spec.name().contains(o.as_str())) {
                     continue;
@@ -478,10 +479,16 @@ pub fn run(args: &[String]) -> ExitCode {
                     eprintln!("lane-depth: {} complete, skipped", spec.name());
                     continue;
                 }
+                // A failed run is recorded (run.json says incomplete) and
+                // the suite continues; the evaluator treats it as missing.
                 if let Err(e) = integrate(spec, out, threads) {
                     eprintln!("lane-depth: {}: {e}", spec.name());
-                    return ExitCode::FAILURE;
+                    failed += 1;
                 }
+            }
+            if failed > 0 {
+                eprintln!("lane-depth: {failed} run(s) failed");
+                return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
