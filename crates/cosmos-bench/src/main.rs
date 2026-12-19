@@ -29,6 +29,7 @@ mod gpu_wh;
 mod integrators;
 mod lane_depth;
 mod lane_depth_eval;
+mod lane_depth_gpu;
 mod lanes;
 mod m2cost;
 mod m2report;
@@ -99,6 +100,7 @@ fn main() -> ExitCode {
         Some("precision") => precision::run(&args[1..]),
         Some("replay") => replay::run(&args[1..]),
         Some("lane-depth") => lane_depth::run(&args[1..]),
+        Some("lane-depth-gpu") => lane_depth_gpu::run(&args[1..]),
         Some("m2-cost") => m2cost::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
         Some("encounter-proto") => encounter_proto::run(&args[1..]),
