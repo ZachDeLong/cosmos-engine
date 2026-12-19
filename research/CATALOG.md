@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 40 records
+### [Experiments](#experiments), 41 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -44,6 +44,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-038](#exp-038) · **mixed** · Input-only symplectic correction of the ring WH integrator through 8000.29 periods
 - [EXP-039](#exp-039) · **failed** · Encounter option C: smooth changeover, CPU f64 prototype
 - [EXP-040](#exp-040) · **planned** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
+- [EXP-041](#exp-041) · **planned** · GPU X-D+X-E with the production-grid input corrector (G-B)
 
 ### [Architecture decisions](#architecture-decisions), 28 records
 
@@ -863,7 +864,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-017](#exp-017) · [EXP-030](#exp-030) · [EXP-031](#exp-031)
 
-**Used by** [ADR-024](#adr-024) · [EXP-035](#exp-035) · [EXP-038](#exp-038)
+**Used by** [ADR-024](#adr-024) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Evidence** [fp32-precision-protocol.md](../docs/validation/fp32-precision-protocol.md) · [fp32-precision.md](../docs/validation/fp32-precision.md) · [ring-lanes-protocol.md](../docs/validation/ring-lanes-protocol.md) · [](../research/archive/EXP-032/)
 
@@ -935,7 +936,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-013](#exp-013) · [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032)
 
-**Used by** [EXP-038](#exp-038)
+**Used by** [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Evidence** [independent-reference-protocol.md](../docs/validation/independent-reference-protocol.md) · [PROTOCOL.md](../research/reviews/physical-scalability-001/independent-reference/PROTOCOL.md) · [FREEZE.md](../research/reviews/physical-scalability-001/independent-reference/FREEZE.md) · [PILOT.md](../research/reviews/physical-scalability-001/independent-reference/PILOT.md) · [RESULTS.md](../research/reviews/physical-scalability-001/independent-reference/RESULTS.md) · [environment.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/environment.txt) · [verify.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify.log) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/verify/verify.md) · [setup-check.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.log) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/setup-check.txt) · [ring.log](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring.log) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/ring/compare.md) · [evaluate.py](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluate.py) · [evaluation.json](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.json) · [evaluation.md](../research/reviews/physical-scalability-001/independent-reference/runs/confirm/evaluation.md) · [compare.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.json) · [compare.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/compare.md) · [setup-check.txt](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-500/setup-check.txt) · [verify.json](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.json) · [verify.md](../research/reviews/physical-scalability-001/independent-reference/runs/pilot-verify-1000/verify.md)
 
@@ -1007,6 +1008,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-014](#exp-014) · [EXP-016](#exp-016) · [EXP-032](#exp-032) · [EXP-035](#exp-035) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
 
+**Used by** [EXP-041](#exp-041)
+
 **Evidence** [input-corrector-protocol.md](../docs/validation/input-corrector-protocol.md) · [EXP-038](../research/archive/EXP-038)
 
 **Git** `e3cf17eb18` → `38f4905281`
@@ -1054,6 +1057,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [EXP-037](#exp-037) · [EXP-039](#exp-039) · [ADR-028](#adr-028)
 
 **Evidence** [encounter-symmetric-d-protocol.md](../docs/validation/encounter-symmetric-d-protocol.md) · [](../research/archive/EXP-040/pilot/) · [](../research/archive/EXP-040/diagnostic/)
+
+### EXP-041
+
+**GPU X-D+X-E with the production-grid input corrector (G-B)** · 2026-12-18 · planned · [record](../research/experiments/EXP-041.json)
+
+**Result** Pre-registered GPU test of EXP-038's G-B input corrector (one-time f64 CPU transform before x_init; kernel, grid, ephemeris and outputs unchanged) with the X-D+X-E candidate kernel at 10⁶ tracers on five seeds through 8000.29 periods. The comparison is against Gauss–Radau on identical R tracers and the original A6/A8, with WP16, XDE16, WP16-GB and an experimental XDE12-GB. Predictions G1–G6 (unchanged from the proposal) and G7–G9 cover x_init survival, initialisation latency at 10⁶ and separate cost reporting.
+
+**Why** EXP-038 met its decision rule: 156–385× lower phase error in CPU f64. The GPU gain is expected to be capped by the f32 floor.
+
+**Alternatives** Shifted-grid G-A (needs output synchronisation); CPU-only corrected references; a modified-kernel WH for the remaining O(Δt²) term.
+
+**Limits** One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run.
+
+**Revisit** Architectural review before any integration; repeat per backend (ADR-022) and after kernel or driver changes.
+
+**Design** preregistered. See docs/validation/gpu-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/gpu-corrector at the protocol commit.
+
+**Depends on** [EXP-032](#exp-032) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [ADR-009](#adr-009) · [ADR-013](#adr-013)
+
+**Evidence** [gpu-corrector-protocol.md](../docs/validation/gpu-corrector-protocol.md)
 
 ## Architecture decisions
 
@@ -1233,7 +1256,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [EXP-038](#exp-038)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1311,7 +1334,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-012](#adr-012) · [EXP-017](#exp-017) · [ASM-006](#asm-006)
 
-**Used by** [ADR-024](#adr-024) · [EXP-038](#exp-038)
+**Used by** [ADR-024](#adr-024) · [EXP-038](#exp-038) · [EXP-041](#exp-041)
 
 **Git** `bb56d27ddc` → `01ca0798cd`
 

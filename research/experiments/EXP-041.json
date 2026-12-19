@@ -1,0 +1,24 @@
+{
+  "id": "EXP-041",
+  "title": "GPU X-D+X-E with the production-grid input corrector (G-B)",
+  "date": "2026-12-18",
+  "status": "planned",
+  "summary": "Pre-registered GPU test of EXP-038's G-B input corrector (one-time f64 CPU transform before x_init; kernel, grid, ephemeris and outputs unchanged) with the X-D+X-E candidate kernel at 10⁶ tracers on five seeds through 8000.29 periods. The comparison is against Gauss–Radau on identical R tracers and the original A6/A8, with WP16, XDE16, WP16-GB and an experimental XDE12-GB. Predictions G1–G6 (unchanged from the proposal) and G7–G9 cover x_init survival, initialisation latency at 10⁶ and separate cost reporting.",
+  "rationale": "EXP-038 met its decision rule: 156–385× lower phase error in CPU f64. The GPU gain is expected to be capped by the f32 floor.",
+  "alternatives": "Shifted-grid G-A (needs output synchronisation); CPU-only corrected references; a modified-kernel WH for the remaining O(Δt²) term.",
+  "limits": "One GPU and driver. Planar circular moon without encounters. 12 spp is experimental. G7's zero-step bound and G8 were set after a seed-7 development run.",
+  "revisit": "Architectural review before any integration; repeat per backend (ADR-022) and after kernel or driver changes.",
+  "depends_on": [
+    "EXP-032",
+    "EXP-035",
+    "EXP-038",
+    "ADR-009",
+    "ADR-013"
+  ],
+  "evidence": [
+    "docs/validation/gpu-corrector-protocol.md"
+  ],
+  "commits": [],
+  "design": "preregistered",
+  "reproduce": "See docs/validation/gpu-corrector-protocol.md; producer research/reviews/gpu-efficiency-001/gpu-corrector at the protocol commit."
+}

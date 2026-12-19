@@ -26,6 +26,7 @@
   "docs/validation/encounter-symmetric-d-protocol.md": "81254f1246c8eb85893a4a07c324a71756a29939c48e18f7acc41f85d2430523",
   "docs/validation/fp32-precision-protocol.md": "b268edac3b4fc9c952c08d21e9d5289091830637cba965b1739bc0cca10a7912",
   "docs/validation/fp32-precision.md": "5bd0ce3f6889283640883a9879bb5459695b8819ce945161cae3b6d539294b2e",
+  "docs/validation/gpu-corrector-protocol.md": "646e8019725cd8421ac1ef8f335fa987d4a6fd801736a38857b818c53900eaf7",
   "docs/validation/independent-reference-protocol.md": "543260bd3dcc255618c798a3dbd45fdec602f1f5712d01b9338f0fac198dab29",
   "docs/validation/input-corrector-protocol.md": "6b3d93fbb98d93bc8385d5e786bb9d50b5c86dd73313e7953c54634d29da7a9d",
   "docs/validation/ring-lanes-protocol.md": "c57ecb3178d9e3bab407de625e4aeb304002daec8d04ee4bc1a37c843cb410cc",

@@ -1,0 +1,20 @@
+[package]
+name = "gpu-corrector"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "EXP-041: GPU X-D+X-E with the production-grid (G-B) input corrector, against Gauss-Radau and the original A6/A8."
+
+# Standalone on purpose: not a member of the engine workspace. Uses the
+# engine crates as libraries; changes none of them.
+[workspace]
+
+[dependencies]
+cosmos-core = { path = "../../../../crates/cosmos-core" }
+cosmos-reference = { path = "../../../../crates/cosmos-reference" }
+cosmos-gpu = { path = "../../../../crates/cosmos-gpu" }
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }
+
+[profile.release]
+opt-level = 3
+debug = false
