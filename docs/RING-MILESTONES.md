@@ -34,7 +34,17 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 
 ## Milestone 3 · Qualify the largest passing configuration
 
-**Result, 19 December 2026.** Pre-registered as EXP-044/EXP-045 ([protocol](validation/release-qualification-protocol.md)) and run on release candidate e10a02c ([results](validation/release-qualification.md), [ADR-032](../decisions/ADR-032.json), provisional). Accuracy and the retained interactive floors pass at 10k, 100k and 1M; stress passes everywhere; seeking passes only at 100k. Full release: 100,000 tracers. Limited interactive release: 1,000,000 tracers with published seek limits. The original plan below is kept unchanged.
+**Result, 19 December 2026.** Pre-registered as EXP-044/EXP-045 ([protocol](validation/release-qualification-protocol.md)) and run on release candidate e10a02c ([results](validation/release-qualification.md), [ADR-032](../decisions/ADR-032.json), provisional). Accuracy and the retained interactive floors pass at 10k, 100k and 1M; stress passes everywhere; seeking passes only at 100k. Full release: 100,000 tracers. Limited interactive release: 1,000,000 tracers with published seek limits. **ADR-032 accepted on 19 December 2026; milestone 3 is complete.** Every qualification boundary and limit in the results stands: this machine and display only, the ten-period smooth case only, edited epochs exploratory, A6/A8 failures preserved.
+
+**Deferred engineering work** (recorded at acceptance, not started; items 1–3 change seek behaviour and need a new protocol and seek re-qualification):
+
+1. A fixed per-batch overhead in the seek scheduler (10k seek frames).
+2. GPU-resident restoration of the starting state on backward seeks (1M fixture-rebuild frame).
+3. Larger replay batches, subject to numerical validation (regrouping changes the last bits; 1M seek rate).
+4. The upload-counter overflow across ring rebuilds in the qualification harness.
+5. Reliable per-process GPU memory instrumentation.
+
+The original plan below is kept unchanged.
 
 1. **Freeze a candidate.** Record source revision, build flags, device, driver, backend, units, fixture version, seed, input hash, kernel, timestep, run format and active interactions. Use separate output directories. Publish checksums, failure logs and a reproduction command with the package.
 2. **Check accuracy first.** Start with 10k, 100k and 1M massless tracers. Measure each advertised scale. Apply the [scientific requirements](SCIENTIFIC_REQUIREMENTS.md), including the ten-period smooth case and matched control. Keep resonance attribution separate from quantitative trust. Report the original A6/A8 failures. Withhold any claimed duration lacking all required passes. Do not inherit a pass from a different scale, seed, kernel or edit.

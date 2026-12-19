@@ -82,7 +82,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-029](#adr-029) · **deferred** · Symmetric D: reversible fallback works; near-collision robustness and seam scope go to review
 - [ADR-030](#adr-030) · **accepted** · Close adaptive reconstruction for the first production milestone
 - [ADR-031](#adr-031) · **provisional** · Prioritize reproducible ring playback before expanding the solver
-- [ADR-032](#adr-032) · **provisional** · Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack
+- [ADR-032](#adr-032) · **accepted** · Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1789,17 +1789,17 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-032
 
-**Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack** · 2026-12-19 · provisional · [record](../decisions/ADR-032.json)
+**Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack** · 2026-12-19 · accepted · [record](../decisions/ADR-032.json)
 
-**Decision** Apply the pre-registered milestone 3 rule to EXP-044 and EXP-045: release 100,000 massless tracers as the full configuration (accuracy, interactive, seeking and stress all qualified) and 1,000,000 tracers as a limited interactive configuration whose published limits are timeline seeking at about 42 moon periods per second on one-step recordings and a ~0.15 s pause per backward seek. 10,000 qualifies only as limited (seek frames about 45 ms). Claims cover the ten-period smooth case on the RTX 5060 Ti, driver 621.47, Vulkan, at 1080p. Awaiting Zach's acceptance.
+**Decision** Apply the pre-registered milestone 3 rule to EXP-044 and EXP-045: release 100,000 massless tracers as the full configuration (accuracy, interactive, seeking and stress all qualified) and 1,000,000 tracers as a limited interactive configuration whose published limits are timeline seeking at about 42 moon periods per second on one-step recordings and a ~0.15 s pause per backward seek. 10,000 qualifies only as limited (seek frames about 45 ms). Claims cover the ten-period smooth case on the RTX 5060 Ti, driver 621.47, Vulkan, at 1080p. Accepted by Zach on 19 December 2026 as proposed, with every qualification boundary and limit below kept; milestone 3 is complete.
 
 **Why** Milestone 3 releases the largest configuration satisfying both the accuracy and the performance gates for its stated use. All three scales passed accuracy and the retained interactive floors with large margins; seeking is an advertised workload with its own pre-justified criteria, which only 100k met.
 
 **Alternatives** Release 1M as full by treating seeking as optional (rejected: weakens a pre-registered rule after results); release only 100k (discards a configuration whose interactive use qualified); re-run seek trials after a fix (rejected: no rescue by re-running).
 
-**Limits** One machine and display; ten moon periods; edited epochs exploratory; A6/A8 long-horizon failures stand; other hardware needs separate qualification.
+**Limits** One machine and display; ten moon periods; edited epochs exploratory; A6/A8 long-horizon failures stand; other hardware needs separate qualification. Published limits of the 1M configuration: seek replay about 42 moon periods per wall second on one-step recordings (K2 fails) and a 130–180 ms frame per backward seek (fixture rebuild). 10k is limited only by seek frames of about 45 ms (K1 fails). Instrumentation: the seek-workload upload counter wraps across ring rebuilds and device-wide GPU memory is unreliable; neither affects a verdict.
 
-**Revisit** After the seek budget and tick-0 cache follow-ups are re-qualified under a new protocol, on any kernel, viewer or driver change, or before any longer-duration or cross-hardware claim.
+**Revisit** Deferred engineering work, recorded at acceptance and not started: (1) a fixed per-batch overhead in the seek scheduler; (2) GPU-resident restoration of the starting state for backward seeks; (3) larger replay batches, subject to numerical validation because regrouping changes the last bits; (4) the upload-counter overflow in the qualification harness; (5) reliable per-process GPU memory instrumentation. Any of (1)–(3) changes seek behaviour and needs a new pre-registered protocol and a re-qualification of the seek workload before this decision changes. Also revisit on any kernel, viewer or driver change, or before any longer-duration or cross-hardware claim.
 
 **Depends on** [ADR-031](#adr-031) · [EXP-044](#exp-044) · [EXP-045](#exp-045) · [EXP-014](#exp-014) · [EXP-035](#exp-035)
 
