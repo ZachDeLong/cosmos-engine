@@ -60,3 +60,28 @@ At 1M tracers the control doubles device time per frame and stays near 1.3 ms at
 | Error paths | a seek in a live run is refused in red; edits are refused during a seek and a replay; `--expect-tick` fails a run that ends at another tick |
 
 **Viewer.** A TIMELINE bar during playback: Start, previous and next edit, Play or Pause, End, speed presets (0.1–100 moon periods per second), go to tick, and a track with recorded boundaries (when sparse enough to see), edit markers labelled E1, E2 …, the playhead and the terminal tick. Clicking or dragging the track seeks on release. Hovering a marker shows its tick and masses; hovering elsewhere says whether the tick is a boundary or where a seek would land. The status line shows tick, epoch, current moon mass, batch and edit counts, "edited epoch: exploratory" after an edit, and either the running seek (edits disabled) or where the last seek landed. Seek work is capped at 4×10⁸ tracer-steps per frame (400 steps at 1M tracers), never splitting a batch. Scripted runs take `--script-seek FRAME:TICK`, `--paused` and `--expect-tick T`.
+
+## E · Comparison view
+
+**Design.** `crates/cosmos-viewer/src/compare.rs`. Opening the comparison derives the twins with `cosmos_core::pair` (Mac, 29dd577): the no-moon control and, on request, the unedited twin. Each is a faithful playback on its own GPU ring, stepped in lockstep: every frame budget, seek call and fixture restart the primary receives, the twins receive in the same frame. They share the primary's advances, so the same budget hands out the same batches. Opening mid-run drops the primary's carried credit and brings the twins to its tick in whole batches. Every run's tick is checked after each frame; a mismatch stops the comparison with a red message and leaves the primary running. Profiles are GPU histograms (303 counters per run, no state readback) taken when a seek lands, while paused, and at most four times a second while playing.
+
+**Display.** A COMPARISON window during playback: counts per bin for primary, control and unedited twin on shared axes, the deficit `D = primary/control − 1` per bin below (bins with z < −5 amber, edge bins excluded as in the protocol), hover read-outs per bin, the deepest bin and the count of z < −5 bins, out-of-range counts and a Poisson warning when a control bin holds fewer than 20 tracers. A caption labels observable, sample, tick and epoch, control, comparator and status (exploratory; pass or fail unknown). The timeline gains one row per twin on the same tick axis, saying what the twin receives.
+
+**Checks.**
+
+| Check | Result |
+|---|---|
+| 100k tracers, 403 events, comparison with both twins at speeds 300 and 20, and with seeks end → 1,000 → end | primary `0x3a4e3c38c8bb7993` (the live digest), control `0x3e4b4038e4f7672c`, unedited `0x3324684b315c0b1e` in every run; lockstep never lost |
+| Control replayed in lockstep against the derived control record replayed alone (`--save-control`) | same digest `0x3e4b4038e4f7672c` |
+| 1M tracers before the first edit | unedited twin digest equals the primary's (no input differs yet) |
+| Profiles count every tracer | primary and control totals 100,000 and 1,000,000 |
+
+**Frame time with the comparison open** (development numbers; `AutoVsync` at about 360 Hz caps the mean at 2.78 ms; last 240 frames of a 900-frame scripted replay):
+
+| Tracers | Speed (periods/s) | Primary only | + control | + control and unedited |
+|---|---|---|---|---|
+| 1M | 10 | 2.78 / 3.11 / 3.28 ms | 2.78 / 3.14 / 3.27 | 2.78 / 3.16 / 3.84 |
+| 1M | 100 | 2.78 / 3.06 / 3.30 | 2.79 / 3.78 / 4.43 | 3.24 / 7.35 / 7.89 |
+| 100k | 300 | 2.78 / 3.12 / 3.27 | 2.77 / 3.09 / 3.24 | 2.78 / 3.11 / 3.25 |
+
+Mean / p95 / p99. A seek with both twins at 1M took 1.14 s to tick 7,991 (0.40 s without twins). Lockstep stays the design.

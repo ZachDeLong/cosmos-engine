@@ -6,6 +6,7 @@ use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
 use cosmos_gpu::ring::Summary;
 use cosmos_reference::comparison::moon_period;
+use cosmos_reference::lanes;
 use egui::{Color32, RichText};
 
 pub struct Display {
@@ -70,6 +71,9 @@ pub struct Actions {
     pub restart_replay: bool,
     /// Seek the replay to this tick.
     pub seek: Option<u64>,
+    /// Open the comparison view (with the unedited twin when true).
+    pub open_compare: Option<bool>,
+    pub close_compare: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -456,7 +460,227 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             );
         });
     transport(ctx, clock, d, &mut act);
+    comparison(ctx, clock, &mut act);
     act
+}
+
+const CONTROL: Color32 = Color32::from_rgb(225, 225, 225);
+const UNEDITED: Color32 = Color32::from_rgb(120, 190, 140);
+/// Lane threshold used for highlighting (the ring-lanes protocol's z).
+const LANE_Z: f64 = lanes::LANE_Z;
+/// Below this many control tracers in a bin the Poisson z is unreliable.
+const MIN_POISSON_COUNT: u64 = 20;
+
+/// Primary and control radial profiles on shared axes at the current tick,
+/// with the deficit below (package E). Every number is labelled with its
+/// observable, sample, tick, control, comparator and status.
+fn comparison(ctx: &egui::Context, clock: &mut Clock, act: &mut Actions) {
+    if !clock.is_playback() {
+        return;
+    }
+    egui::Window::new(RichText::new("COMPARISON").color(ACCENT).strong())
+        .anchor(egui::Align2::RIGHT_BOTTOM, [-14.0, -196.0])
+        .resizable(false)
+        .collapsible(true)
+        .default_open(clock.compare.is_some())
+        .min_width(560.0)
+        .max_width(560.0)
+        .show(ctx, |ui| {
+            let Some(c) = clock.compare.as_ref() else {
+                ui.label(
+                    RichText::new(
+                        "Replays the derived twins of this run in lockstep: the no-moon control \
+                         (the same fixture with the moon's mass set to 0 at tick 0 and the same \
+                         recorded batches) and optionally the unedited twin (the same batches, \
+                         every edit removed). Each twin is a second GPU ring.",
+                    )
+                    .color(DIM)
+                    .small(),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Compare with the no-moon control").clicked() {
+                        act.open_compare = Some(false);
+                    }
+                    if ui.button("+ unedited twin").clicked() {
+                        act.open_compare = Some(true);
+                    }
+                });
+                return;
+            };
+            ui.horizontal(|ui| {
+                if ui.button("Close comparison").clicked() {
+                    act.close_compare = true;
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "{} in lockstep  ·  primary tick {}",
+                        if c.unedited.is_some() { "control and unedited twin" } else { "control" },
+                        grouped(clock.run.tick())
+                    ))
+                    .color(DIM),
+                );
+            });
+            if let Some(e) = &c.error {
+                ui.label(mono(e.clone()).color(BAD));
+                return;
+            }
+            let Some(sm) = &c.samples else {
+                ui.label(mono("measuring…").color(DIM));
+                return;
+            };
+            let prim = &sm.primary.hist;
+            let ctrl = &sm.control.hist;
+            let (dvec, zvec) = lanes::deficit(&prim.bins, &ctrl.bins);
+            let n = lanes::BINS;
+
+            // Profiles on shared axes.
+            let ymax = prim
+                .bins
+                .iter()
+                .chain(&ctrl.bins)
+                .chain(sm.unedited.iter().flat_map(|u| u.hist.bins.iter()))
+                .copied()
+                .max()
+                .unwrap_or(1)
+                .max(1) as f32;
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(540.0, 150.0), egui::Sense::hover());
+            let plot = rect.shrink2(egui::vec2(4.0, 6.0));
+            let p = ui.painter_at(rect);
+            p.rect_filled(rect, 2.0, Color32::from_rgb(16, 18, 23));
+            let bx = |i: usize| plot.left() + plot.width() * (i as f32 + 0.5) / n as f32;
+            let line = |bins: &[u64], color: Color32| {
+                let pts: Vec<egui::Pos2> = bins
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &v)| egui::pos2(bx(i), plot.bottom() - plot.height() * v as f32 / ymax))
+                    .collect();
+                p.add(egui::Shape::line(pts, egui::Stroke::new(1.2, color)));
+            };
+            if let Some(u) = &sm.unedited {
+                line(&u.hist.bins, UNEDITED);
+            }
+            line(&prim.bins, ACCENT);
+            line(&ctrl.bins, CONTROL);
+            let font = egui::FontId::monospace(10.0);
+            p.text(plot.left_top(), egui::Align2::LEFT_TOP, format!("{}", ymax as u64), font.clone(), DIM);
+            p.text(
+                plot.right_top(),
+                egui::Align2::RIGHT_TOP,
+                "counts per bin: primary, control, unedited",
+                font.clone(),
+                DIM,
+            );
+
+            // Deficit below.
+            let (drect, dresp) = ui.allocate_exact_size(egui::vec2(540.0, 90.0), egui::Sense::hover());
+            let dp = ui.painter_at(drect);
+            dp.rect_filled(drect, 2.0, Color32::from_rgb(16, 18, 23));
+            let dplot = drect.shrink2(egui::vec2(4.0, 6.0));
+            let dy = |v: f64| dplot.center().y - dplot.height() * 0.5 * v.clamp(-1.0, 1.0) as f32;
+            dp.line_segment(
+                [egui::pos2(dplot.left(), dy(0.0)), egui::pos2(dplot.right(), dy(0.0))],
+                egui::Stroke::new(1.0, DIM),
+            );
+            let w = (dplot.width() / n as f32).max(1.0);
+            for i in 0..n {
+                if ctrl.bins[i] == 0 || prim.bins[i] == 0 {
+                    continue;
+                }
+                let x = dplot.left() + dplot.width() * (i as f32 + 0.5) / n as f32;
+                let lane = zvec[i] < LANE_Z && (lanes::EDGE_GUARD..n - lanes::EDGE_GUARD).contains(&i);
+                let col = if lane { WARN } else { ACCENT };
+                dp.line_segment(
+                    [egui::pos2(x, dy(0.0)), egui::pos2(x, dy(dvec[i]))],
+                    egui::Stroke::new(w, col),
+                );
+            }
+            dp.text(dplot.left_top(), egui::Align2::LEFT_TOP, "+1", font.clone(), DIM);
+            dp.text(dplot.left_bottom(), egui::Align2::LEFT_BOTTOM, "−1", font.clone(), DIM);
+            dp.text(
+                dplot.right_top(),
+                egui::Align2::RIGHT_TOP,
+                format!("deficit D = primary/control − 1  (amber: z < {LANE_Z})"),
+                font.clone(),
+                DIM,
+            );
+            let r0 = format!("{:.2}", lanes::R_MIN);
+            let r1 = format!("{:.2}", lanes::R_MAX);
+            dp.text(dplot.left_bottom() + egui::vec2(24.0, 0.0), egui::Align2::LEFT_BOTTOM, r0, font.clone(), DIM);
+            dp.text(dplot.right_bottom(), egui::Align2::RIGHT_BOTTOM, r1, font.clone(), DIM);
+
+            // Hover read-out.
+            for (r, rp) in [(plot, &resp), (dplot, &dresp)] {
+                if let Some(pos) = rp.hover_pos() {
+                    let i = (((pos.x - r.left()) / r.width()) * n as f32).clamp(0.0, n as f32 - 1.0) as usize;
+                    let u = sm
+                        .unedited
+                        .as_ref()
+                        .map(|u| format!(", unedited {}", u.hist.bins[i]))
+                        .unwrap_or_default();
+                    rp.clone().on_hover_text(format!(
+                        "bin {i}, r {:.4} (length units)\nprimary {}, control {}{u}\nD {:+.3}, z {:.2}  [exploratory]",
+                        lanes::bin_center(i),
+                        prim.bins[i],
+                        ctrl.bins[i],
+                        dvec[i],
+                        zvec[i]
+                    ));
+                }
+            }
+
+            // Labelled summary.
+            let guard = lanes::EDGE_GUARD..n - lanes::EDGE_GUARD;
+            let (zmin, imin) = guard
+                .clone()
+                .map(|i| (zvec[i], i))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap_or((0.0, 0));
+            let lane_bins = guard.clone().filter(|&i| zvec[i] < LANE_Z).count();
+            let min_ctrl = guard.clone().map(|i| ctrl.bins[i]).min().unwrap_or(0);
+            let h = clock.run.player().expect("playback").replay().header();
+            let epoch = clock.timeline.as_ref().map(|t| t.epoch_at(sm.tick)).unwrap_or(0);
+            ui.label(
+                mono(format!(
+                    "deepest bin D {:+.3} at r {:.4} (z {:.2}); {} bin(s) with z < {}  [exploratory]",
+                    dvec[imin],
+                    lanes::bin_center(imin),
+                    zmin,
+                    lane_bins,
+                    LANE_Z
+                ))
+                .color(WARN),
+            );
+            let mut caveats = Vec::new();
+            if min_ctrl < MIN_POISSON_COUNT {
+                caveats.push(format!(
+                    "Poisson z unreliable: a control bin holds {min_ctrl} tracers (< {MIN_POISSON_COUNT})"
+                ));
+            }
+            let out = prim.out_of_range() + ctrl.out_of_range();
+            if out > 0 {
+                caveats.push(format!(
+                    "out of range: primary {} below / {} above / {} non-finite, control {} / {} / {}",
+                    prim.below, prim.above, prim.non_finite, ctrl.below, ctrl.above, ctrl.non_finite
+                ));
+            }
+            for cv in caveats {
+                ui.label(mono(cv).color(DIM).small());
+            }
+            ui.label(
+                RichText::new(format!(
+                    "observable: radial counts, 300 bins of 0.001 over [0.55, 0.85), f32 polar radius, GPU integer histogram\n\
+                     sample: seed {}, all {} tracers, matched labels  ·  tick {} (epoch {epoch}{})\n\
+                     control: no-moon twin derived from the record, same batches  ·  comparator: primary/control − 1 per bin, Poisson z\n\
+                     status: exploratory — no protocol covers lane depth after an edit; pass/fail unknown",
+                    h.seed,
+                    grouped(h.tracers),
+                    grouped(sm.tick),
+                    if epoch > 0 { ", edited" } else { "" }
+                ))
+                .color(DIM)
+                .small(),
+            );
+        });
 }
 
 /// Speed presets on the transport bar, in moon periods per second.
@@ -660,6 +884,49 @@ fn transport(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, act: &mut 
                     }
                 };
                 resp.on_hover_text(text);
+            }
+
+            // Twin rows: what each twin receives, on the same tick axis.
+            if let Some(c) = &clock.compare {
+                let rows: Vec<(&str, Color32, Option<&str>)> = std::iter::once((
+                    "no-moon control: moon mass 0 from tick 0, same batches",
+                    CONTROL,
+                    Some("m=0"),
+                ))
+                .chain(c.unedited.as_ref().map(|_| {
+                    ("unedited twin: same batches, no edits", UNEDITED, None)
+                }))
+                .collect();
+                for (label, color, mark) in rows {
+                    let (r, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 16.0),
+                        egui::Sense::hover(),
+                    );
+                    // Same tick axis as the track; the label sits after it.
+                    let t = egui::Rect::from_min_max(
+                        egui::pos2(r.left() + 8.0, r.top()),
+                        egui::pos2(r.right() - 8.0, r.bottom()),
+                    );
+                    let pr = ui.painter_at(r);
+                    let y = t.center().y;
+                    let xh = tick_x(t, tick, end);
+                    pr.line_segment(
+                        [egui::pos2(t.left(), y), egui::pos2(t.right(), y)],
+                        egui::Stroke::new(1.0, Color32::from_rgb(52, 58, 70)),
+                    );
+                    pr.line_segment([egui::pos2(t.left(), y), egui::pos2(xh, y)], egui::Stroke::new(2.0, color));
+                    if mark.is_some() {
+                        pr.circle_filled(egui::pos2(t.left(), y), 3.5, color);
+                    }
+                    let g = pr.layout_no_wrap(label.to_string(), font.clone(), color);
+                    let at = egui::pos2(t.right() - g.size().x, y - g.size().y * 0.5);
+                    pr.rect_filled(
+                        egui::Rect::from_min_size(at - egui::vec2(4.0, 0.0), g.size() + egui::vec2(8.0, 0.0)),
+                        2.0,
+                        Color32::from_rgb(20, 22, 28),
+                    );
+                    pr.galley(at, g, color);
+                }
             }
 
             // Status line.

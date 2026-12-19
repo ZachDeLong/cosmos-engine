@@ -14,7 +14,8 @@
 //! `--frames N` exits after N frames; `--script-edit FRAME:MASS` requests a
 //! moon-mass edit at that frame as the HUD's Apply button would;
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
-//! would; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
+//! would; `--compare` (or `--compare-unedited`) opens the comparison view
+//! at startup; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
 //! succeed only if it ends at tick T (an unfinished replay is then not an
 //! error);
 //! `--save-on-exit PATH` saves the run when the viewer exits; `--speed X`
@@ -35,6 +36,7 @@
 
 mod bench;
 mod camera;
+mod compare;
 mod encbench;
 mod hud;
 mod render;
@@ -90,6 +92,10 @@ pub struct Args {
     pub script_seeks: Vec<(u64, u64)>,
     pub paused: bool,
     pub expect_tick: Option<u64>,
+    /// Open the comparison at startup: Some(with the unedited twin).
+    pub compare: Option<bool>,
+    /// Write the derived control record here (validation).
+    pub save_control: Option<PathBuf>,
 }
 
 fn parse_args() -> Args {
@@ -111,6 +117,8 @@ fn parse_args() -> Args {
         script_seeks: Vec::new(),
         paused: false,
         expect_tick: None,
+        compare: None,
+        save_control: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -170,6 +178,12 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--paused" => a.paused = true,
+            "--compare" => a.compare = Some(false),
+            "--compare-unedited" => a.compare = Some(true),
+            "--save-control" => {
+                a.save_control = Some(PathBuf::from(next(i)));
+                i += 1;
+            }
             "--expect-tick" => {
                 a.expect_tick = Some(next(i).parse().expect("--expect-tick T"));
                 i += 1;
@@ -332,6 +346,12 @@ impl App {
             clock.speed = v;
         }
         clock.paused = self.args.paused;
+        if let Some(u) = self.args.compare
+            && let Err(e) = clock.open_compare(&ctx, u)
+        {
+            eprintln!("cannot compare: {e}");
+            std::process::exit(2);
+        }
         let bench = self.args.bench.then(bench::Recorder::new);
         let enc = self
             .args
@@ -502,6 +522,7 @@ impl Gfx {
             }
         };
         self.clock.steps_last_frame = steps;
+        self.clock.sample_profiles(&self.ctx);
         if let Some(r) = self.clock.seek_report.take() {
             eprintln!("{r}");
             self.display.file_status = Some((true, r));
@@ -730,6 +751,14 @@ impl Gfx {
         if let Some(k) = actions.seek {
             self.seek(k);
         }
+        if let Some(u) = actions.open_compare
+            && let Err(e) = self.clock.open_compare(&self.ctx, u)
+        {
+            self.clock.error = Some(format!("comparison refused: {e}"));
+        }
+        if actions.close_compare {
+            self.clock.compare = None;
+        }
     }
 
     /// Seek the replay to tick `k` (lands on the last recorded boundary at
@@ -810,6 +839,55 @@ impl Gfx {
                 state_digest(&state, sim.moon_gm()),
                 self.clock.run.tick()
             );
+            eprintln!(
+                "frame time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",
+                self.stats.frame_ms_mean,
+                self.stats.frame_ms_p95,
+                self.stats.frame_ms_p99,
+                self.frame_times.len()
+            );
+            if let Some(c) = &self.clock.compare {
+                if let Some(e) = &c.error {
+                    eprintln!("comparison error: {e}");
+                    self.exit_code = 1;
+                }
+                let runs = std::iter::once(("control", &c.control))
+                    .chain(c.unedited.as_ref().map(|u| ("unedited", u)));
+                for (name, s) in runs {
+                    let st = s.backend().sim.read_state(&self.ctx.client);
+                    eprintln!(
+                        "{name} digest {:#018x} at tick {}",
+                        state_digest(&st, s.backend().sim.moon_gm()),
+                        s.tick()
+                    );
+                }
+                if let Some(sm) = &c.samples {
+                    let (d, z) = cosmos_reference::lanes::deficit(
+                        &sm.primary.hist.bins,
+                        &sm.control.hist.bins,
+                    );
+                    let g = cosmos_reference::lanes::EDGE_GUARD;
+                    let (zmin, i) = (g..d.len() - g)
+                        .map(|i| (z[i], i))
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .unwrap_or((0.0, 0));
+                    eprintln!(
+                        "[exploratory] profile at tick {}: deepest D {:+.3} at r {:.4} (z {:.2}); primary counted {}, control {}",
+                        sm.tick,
+                        d[i],
+                        cosmos_reference::lanes::bin_center(i),
+                        zmin,
+                        sm.primary.hist.total(),
+                        sm.control.hist.total()
+                    );
+                }
+            }
+        }
+        if let (Some(path), Some(c)) = (&args.save_control, &self.clock.compare)
+            && let Err(e) = std::fs::write(path, c.pair.control.encode())
+        {
+            eprintln!("cannot write {}: {e}", path.display());
+            self.exit_code = 1;
         }
         if let Some(path) = &args.save_on_exit {
             match self.clock.save(path) {
@@ -839,10 +917,17 @@ impl Gfx {
         self.display.file_status = None;
     }
 
-    /// Swap in a new run, keeping the user's speed and pause state.
+    /// Swap in a new run, keeping the user's speed and pause state and the
+    /// comparison (rebuilt for the new record).
     fn replace_clock(&mut self, mut c: Clock) {
         c.speed = self.clock.speed;
         c.paused = self.clock.paused;
+        if let Some(old) = &self.clock.compare
+            && c.is_playback()
+            && let Err(e) = c.open_compare(&self.ctx, old.unedited.is_some())
+        {
+            c.error = Some(format!("comparison refused: {e}"));
+        }
         self.clock = c;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;

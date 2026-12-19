@@ -11,6 +11,7 @@
 //! The wall clock only sets each frame's step budget; pausing, wall time and
 //! `tau` never enter the record.
 
+use crate::compare::Comparison;
 use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt};
 use cosmos_core::scenario;
 use cosmos_core::session::{Mode, Session};
@@ -78,6 +79,10 @@ pub struct Clock {
     pub last_landing: Option<Landing>,
     /// One line about the last completed seek (time, frames, steps).
     pub seek_report: Option<String>,
+    /// Twins replayed in lockstep for the comparison view.
+    pub compare: Option<Comparison>,
+    /// A seek landed this frame (take a profile sample now).
+    pub landed: bool,
 }
 
 /// Where this build ran: revision, adapter and driver. Informational.
@@ -171,6 +176,8 @@ impl Clock {
             seek: None,
             last_landing: None,
             seek_report: None,
+            compare: None,
+            landed: false,
             run,
         }
     }
@@ -320,6 +327,11 @@ impl Clock {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             };
+            if let Some(c) = self.compare.as_mut()
+                && let Err(e) = c.restart(ctx)
+            {
+                c.error = Some(e);
+            }
         }
         self.owed = 0.0;
         self.error = None;
@@ -333,6 +345,44 @@ impl Clock {
         });
         self.last_landing = None;
         Ok(landing)
+    }
+
+    /// Open the comparison view: derive the twins of the replayed record and
+    /// bring them to the current tick in whole recorded batches. Carried
+    /// frame credit is dropped first so every run receives the same frames
+    /// from here on.
+    pub fn open_compare(&mut self, ctx: &GpuContext, with_unedited: bool) -> Result<(), String> {
+        let Some(player) = self.run.player() else {
+            return Err("the comparison needs a replayed run: save this run and open it".into());
+        };
+        if let Some(why) = self.run.halted() {
+            return Err(format!("cannot compare a stopped run: {why}"));
+        }
+        let replay = Arc::clone(player.replay());
+        let tick = self.run.tick();
+        // Drop carried credit (no batch fits a zero-step seek at this tick).
+        self.run.seek_toward(tick, 0).map_err(|e| e.to_string())?;
+        let mut c = Comparison::new(ctx, &replay, with_unedited)?;
+        c.catch_up(tick);
+        c.check_lockstep(tick);
+        if let Some(e) = &c.error {
+            return Err(e.clone());
+        }
+        self.compare = Some(c);
+        self.landed = true;
+        Ok(())
+    }
+
+    /// Take profile samples for the comparison when due.
+    pub fn sample_profiles(&mut self, ctx: &GpuContext) {
+        let force = self.landed || self.paused;
+        self.landed = false;
+        let tick = self.run.tick();
+        if let Some(c) = self.compare.as_mut()
+            && self.seek.is_none()
+        {
+            c.maybe_sample(ctx, self.run.backend(), tick, force);
+        }
     }
 
     /// True while a seek runs. A seek is not cancellable: it always lands
@@ -349,7 +399,13 @@ impl Clock {
             s.frames += 1;
             let s = *s;
             let target = s.landing.tick;
-            let steps = match self.run.seek_toward(target, self.seek_steps_per_frame()) {
+            let max = self.seek_steps_per_frame();
+            let result = self.run.seek_toward(target, max);
+            if let Some(c) = self.compare.as_mut() {
+                c.seek_toward(target, max);
+                c.check_lockstep(self.run.tick());
+            }
+            let steps = match result {
                 Ok(f) => f.steps,
                 Err(e) => {
                     self.error = Some(e.to_string());
@@ -379,10 +435,18 @@ impl Clock {
                 ));
                 self.last_landing = Some(s.landing);
                 self.paused = !s.resume;
+                self.landed = true;
             }
             return steps;
         }
-        match self.run.frame(budget) {
+        let result = self.run.frame(budget);
+        if result.is_ok()
+            && let Some(c) = self.compare.as_mut()
+        {
+            c.frame(budget);
+            c.check_lockstep(self.run.tick());
+        }
+        match result {
             Ok(f) => f.steps,
             Err(e) => {
                 self.error = Some(e.to_string());
