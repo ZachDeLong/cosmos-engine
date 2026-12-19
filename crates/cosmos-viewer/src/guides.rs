@@ -152,13 +152,23 @@ fn circle(view_proj: Mat4, r: f32, size_px: (f32, f32), ppp: f32) -> Vec<Option<
         .collect()
 }
 
-/// Contiguous drawable stretches of at least two vertices.
+/// Contiguous drawable stretches of at least two vertices of a closed
+/// circle (`pts` ends with a repeat of its first vertex). The walk starts
+/// at a gap, so no stretch is cut at the seam.
 fn runs(pts: &[Option<Pos2>]) -> Vec<Vec<Pos2>> {
+    let ring = &pts[..pts.len().saturating_sub(1)];
+    let Some(gap) = ring.iter().position(Option::is_none) else {
+        return if pts.len() > 1 {
+            vec![pts.iter().flatten().copied().collect()]
+        } else {
+            Vec::new()
+        };
+    };
     let mut out = Vec::new();
     let mut cur = Vec::new();
-    for p in pts {
-        match p {
-            Some(p) => cur.push(*p),
+    for k in 0..ring.len() {
+        match ring[(gap + k) % ring.len()] {
+            Some(p) => cur.push(p),
             None => {
                 if cur.len() > 1 {
                     out.push(std::mem::take(&mut cur));
@@ -211,18 +221,23 @@ mod tests {
 
     #[test]
     fn points_behind_the_camera_split_the_circle() {
-        let pts = [
-            Some(Pos2::ZERO),
-            Some(Pos2::new(1.0, 0.0)),
-            None,
-            Some(Pos2::new(2.0, 0.0)),
-            None,
-            Some(Pos2::new(3.0, 0.0)),
-            Some(Pos2::new(4.0, 0.0)),
-        ];
-        let r = runs(&pts);
-        assert_eq!(r.len(), 2);
-        assert_eq!(r[1], vec![Pos2::new(3.0, 0.0), Pos2::new(4.0, 0.0)]);
+        let p = |x: f32| Some(Pos2::new(x, 0.0));
+        // Closed: A B _ C _ D E A. C is a lone vertex; D E joins A B
+        // across the seam.
+        let r = runs(&[p(0.0), p(1.0), None, p(2.0), None, p(3.0), p(4.0), p(0.0)]);
+        assert_eq!(
+            r,
+            vec![vec![
+                Pos2::new(3.0, 0.0),
+                Pos2::new(4.0, 0.0),
+                Pos2::new(0.0, 0.0),
+                Pos2::new(1.0, 0.0)
+            ]]
+        );
+        // Fully visible: one closed stretch.
+        assert_eq!(runs(&[p(0.0), p(1.0), p(2.0), p(0.0)]).len(), 1);
+        assert_eq!(runs(&[p(0.0), p(1.0), p(2.0), p(0.0)])[0].len(), 4);
+        assert!(runs(&[None, None]).is_empty());
         // A camera behind the ring plane origin sees nothing at w <= 0.
         let behind = Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::Z, Vec4::new(0.0, 0.0, 0.0, -1.0));
         assert_eq!(project(behind, 0.6, 0.0, (100.0, 100.0), 1.0), None);

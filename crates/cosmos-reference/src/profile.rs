@@ -20,7 +20,9 @@
 //!    table decide a bin; any arithmetic guess must be corrected by them.
 //! 3. **Out of range.** A finite `rho < edges[0]` counts as `below`, a finite
 //!    `rho >= edges[300]` as `above`, and a NaN or infinite `rho` as
-//!    `non_finite`. `bins + below + above + non_finite = N` always.
+//!    `non_finite`. `bins + below + above + non_finite = N` always. A kernel
+//!    should detect non-finite values from the bit pattern (all exponent
+//!    bits set): WGSL does not guarantee NaN or infinity semantics.
 //! 4. **Output.** 303 integer counters in this order: the 300 bins, then
 //!    `below`, `above`, `non_finite` (1,212 bytes as u32). Integer atomics
 //!    only. Counts do not depend on tracer order or workgroup layout.
