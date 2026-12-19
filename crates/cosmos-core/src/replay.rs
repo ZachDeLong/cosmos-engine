@@ -1,0 +1,1093 @@
+//! Replayable ring runs: a recorder, a versioned byte format and a faithful
+//! playback planner (ADR-031).
+//!
+//! A run is the seeded ring fixture plus the ordered list of what happened to
+//! it: nonzero advances of whole fixed steps and successful moon-mass edits.
+//! An advance of length `N` completes `N` steps. An edit at tick `K` happens
+//! after `K` completed steps and before the next advance. Edits at the same
+//! tick keep their order, including edits made while paused or at the
+//! terminal tick. A no-op edit (same bits) is not recorded, a zero-step frame
+//! records nothing, and pausing, wall time and display interpolation never
+//! appear in the record. A reset starts a new [`Recorder`].
+//!
+//! **Exact.** The header (fixture identity, force model, kernel, timestep and
+//! moon mass as IEEE-754 bit patterns, initial [`state_hash`]), the event
+//! order, every advance length, every edit tick and before/after mass bits,
+//! and the terminal tick. Two records are the same run only if these all
+//! match; compare them with `==` or by their encoded bytes.
+//!
+//! **Numerical.** Positions and velocities produced by replaying a record.
+//! The GPU kernel works in f32, a recorded batch may still be split at the
+//! phase-clock wrap (see [`dispatches`]), and nothing here promises bitwise
+//! equality across hardware or drivers. Compare physics at common completed
+//! boundaries with declared tolerances.
+//!
+//! The planner is pure: no graphics, window or filesystem access. Machine and
+//! build details live in the [`Receipt`], which does not take part in
+//! validation. No GPU snapshots are stored; replay always starts from the
+//! regenerated fixture, and [`Player::new`] refuses to start until that
+//! fixture's initial hash, timestep and moon mass match the header bit for
+//! bit.
+//!
+//! # Byte format, version 1
+//!
+//! Little-endian throughout; `f64` values are stored as their bit patterns.
+//!
+//! ```text
+//! magic            8 bytes  "COSMOSRP"
+//! format version   u32      1
+//! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true)
+//! seed             u64
+//! tracers          u64
+//! units            u8       1 = N-body (G = 1)
+//! softening        u8       0 = none, 1 = Plummer
+//! softening eps    f64      0 unless Plummer
+//! kernel           u8       1 = wh_polar
+//! encounter factor f64      encounter radius in moon Hill radii
+//! dt               f64
+//! moon mass        f64      initial moon mass
+//! initial hash     u64      state_hash of the generated initial state
+//! receipt          3 × (u32 length, UTF-8 bytes): revision, backend, driver
+//! event count      u64
+//! events           seq u64, tag u8, then
+//!                    tag 1 advance: steps u64
+//!                    tag 2 edit:    tick u64, before f64, after f64
+//! final tick       u64
+//! ```
+//!
+//! Sequence numbers start at 0 and increase by one per event.
+
+use crate::hash::state_hash;
+use crate::scenario::{RING_MOON_MASS, Scenario, ring_fixture};
+use crate::state::{ForceModel, Softening};
+use crate::units::Units;
+use std::fmt;
+
+/// Leading bytes of every encoded record.
+pub const MAGIC: [u8; 8] = *b"COSMOSRP";
+/// Byte format version written by [`Replay::encode`].
+pub const FORMAT_VERSION: u32 = 1;
+/// Fixture generator version: the standard ring with a moon from
+/// [`ring_fixture`].
+pub const GENERATOR_VERSION: u32 = 1;
+/// Steps per orbit at the ring's inner edge.
+pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
+/// Encounter radius of the standard ring run, in moon Hill radii.
+pub const ENCOUNTER_HILL_FACTOR: f64 = 3.0;
+/// Largest tracer count accepted before regenerating a fixture.
+pub const MAX_TRACERS: u64 = 1 << 24;
+/// Largest number of events in one record.
+pub const MAX_EVENTS: u64 = 1 << 24;
+/// Largest receipt field, in bytes.
+pub const MAX_RECEIPT_FIELD: u32 = 4096;
+/// Period of the GPU's internal step clock (step indices wrap modulo 2³²).
+pub const PHASE_CLOCK_WRAP: u64 = 1 << 32;
+/// Most steps one GPU dispatch takes (`RingSim::advance`).
+pub const MAX_DISPATCH_STEPS: u64 = u32::MAX as u64 / 2;
+
+/// Smallest encoded event (seq + tag + advance length).
+const MIN_EVENT_BYTES: u64 = 8 + 1 + 8;
+
+/// The integrator a record was made with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kernel {
+    /// The frozen baseline `wh_polar` kernel.
+    WhPolar,
+}
+
+/// Fixture identity, force model and integration settings of a run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Header {
+    pub generator_version: u32,
+    pub seed: u64,
+    pub tracers: u64,
+    pub force: ForceModel,
+    pub kernel: Kernel,
+    pub encounter_hill_factor: f64,
+    pub dt: f64,
+    /// Moon mass of the generated initial state.
+    pub moon_mass: f64,
+    /// [`state_hash`] of the generated initial state.
+    pub initial_hash: u64,
+}
+
+impl Header {
+    /// The standard ring with a moon: G = 1, moon mass 10⁻⁵,
+    /// `dt = period / 16`, `wh_polar`. Generates the fixture once to record
+    /// its initial hash.
+    pub fn ring(seed: u64, tracers: u64) -> Result<Header, ReplayError> {
+        check_tracers(tracers)?;
+        let sc = ring_fixture(tracers as usize, seed, true);
+        Ok(Header {
+            generator_version: GENERATOR_VERSION,
+            seed,
+            tracers,
+            force: sc.force,
+            kernel: Kernel::WhPolar,
+            encounter_hill_factor: ENCOUNTER_HILL_FACTOR,
+            dt: sc.period / STEPS_PER_INNER_ORBIT,
+            moon_mass: sc.state.massive.mass[1],
+            initial_hash: state_hash(&sc.state),
+        })
+    }
+
+    /// Cheap checks that need no fixture generation.
+    pub fn validate(&self) -> Result<(), ReplayError> {
+        if self.generator_version != GENERATOR_VERSION {
+            return Err(ReplayError::UnsupportedGenerator(self.generator_version));
+        }
+        check_tracers(self.tracers)?;
+        if self.force != ForceModel::NEWTON_NBODY {
+            return Err(ReplayError::HeaderMismatch("force model"));
+        }
+        if self.encounter_hill_factor.to_bits() != ENCOUNTER_HILL_FACTOR.to_bits() {
+            return Err(ReplayError::HeaderMismatch("encounter radius factor"));
+        }
+        if !(self.dt.is_finite() && self.dt > 0.0) {
+            return Err(ReplayError::HeaderMismatch("timestep"));
+        }
+        if self.moon_mass.to_bits() != RING_MOON_MASS.to_bits() {
+            return Err(ReplayError::HeaderMismatch("initial moon mass"));
+        }
+        Ok(())
+    }
+
+    /// Regenerate the fixture and check it against the header: initial hash,
+    /// timestep and moon mass must match bit for bit. [`Player::new`] calls
+    /// this before handing out any action.
+    pub fn scenario(&self) -> Result<Scenario, ReplayError> {
+        self.validate()?;
+        let sc = ring_fixture(self.tracers as usize, self.seed, true);
+        let found = state_hash(&sc.state);
+        if found != self.initial_hash {
+            return Err(ReplayError::HashMismatch {
+                expected: self.initial_hash,
+                found,
+            });
+        }
+        if (sc.period / STEPS_PER_INNER_ORBIT).to_bits() != self.dt.to_bits() {
+            return Err(ReplayError::HeaderMismatch("timestep"));
+        }
+        if sc.state.massive.mass[1].to_bits() != self.moon_mass.to_bits() {
+            return Err(ReplayError::HeaderMismatch("initial moon mass"));
+        }
+        Ok(sc)
+    }
+}
+
+fn check_tracers(tracers: u64) -> Result<(), ReplayError> {
+    if tracers == 0 {
+        return Err(ReplayError::ZeroTracers);
+    }
+    if tracers > MAX_TRACERS {
+        return Err(ReplayError::TooLarge {
+            what: "tracer count",
+            found: tracers,
+            limit: MAX_TRACERS,
+        });
+    }
+    Ok(())
+}
+
+/// Where and how a run was made. Informational; never validated.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Receipt {
+    pub revision: String,
+    pub backend: String,
+    pub driver: String,
+}
+
+/// A successful moon-mass change at a step boundary.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MassEdit {
+    /// Completed steps before the edit.
+    pub tick: u64,
+    pub before: f64,
+    pub after: f64,
+}
+
+/// One recorded event.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    /// Complete this many whole steps (never zero).
+    Advance(u64),
+    Edit(MassEdit),
+}
+
+/// Why a record or a recording call was rejected.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReplayError {
+    /// The input ended inside a field.
+    Truncated {
+        offset: usize,
+        needed: usize,
+    },
+    BadMagic,
+    UnsupportedVersion(u32),
+    UnsupportedGenerator(u32),
+    UnknownCode {
+        field: &'static str,
+        code: u8,
+    },
+    TrailingBytes {
+        offset: usize,
+        extra: usize,
+    },
+    TooLarge {
+        what: &'static str,
+        found: u64,
+        limit: u64,
+    },
+    InvalidReceipt(&'static str),
+    /// The standard ring run needs at least one tracer.
+    ZeroTracers,
+    /// Non-finite or negative (including −0) mass.
+    InvalidMass {
+        seq: u64,
+        bits: u64,
+    },
+    /// An edit's before-value is not the mass in effect.
+    InconsistentBefore {
+        seq: u64,
+        expected: u64,
+        found: u64,
+    },
+    /// An edit that leaves the mass unchanged.
+    NoOpEdit {
+        seq: u64,
+    },
+    EditTickMismatch {
+        seq: u64,
+        expected: u64,
+        found: u64,
+    },
+    ZeroAdvance {
+        seq: u64,
+    },
+    /// The tick count would exceed `u64::MAX`.
+    Overflow {
+        seq: u64,
+    },
+    /// A sequence number repeated or went backwards.
+    SequenceDuplicate {
+        seq: u64,
+    },
+    SequenceGap {
+        expected: u64,
+        found: u64,
+    },
+    FinalTickMismatch {
+        expected: u64,
+        found: u64,
+    },
+    /// A dispatch plan whose end tick would exceed `u64::MAX`.
+    DispatchOverflow {
+        start: u64,
+        steps: u64,
+    },
+    HashMismatch {
+        expected: u64,
+        found: u64,
+    },
+    HeaderMismatch(&'static str),
+}
+
+impl fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use ReplayError::*;
+        match self {
+            Truncated { offset, needed } => write!(
+                f,
+                "replay ends early: {needed} more bytes needed at byte {offset}"
+            ),
+            BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
+            UnsupportedVersion(v) => write!(
+                f,
+                "replay format version {v} is not supported (expected {FORMAT_VERSION})"
+            ),
+            UnsupportedGenerator(v) => write!(
+                f,
+                "fixture generator version {v} is not supported (expected {GENERATOR_VERSION})"
+            ),
+            UnknownCode { field, code } => write!(f, "unknown {field} code {code}"),
+            TrailingBytes { offset, extra } => {
+                write!(
+                    f,
+                    "{extra} unexpected bytes after the record at byte {offset}"
+                )
+            }
+            TooLarge { what, found, limit } => {
+                write!(f, "{what} {found} exceeds the limit {limit}")
+            }
+            InvalidReceipt(what) => write!(f, "invalid receipt: {what}"),
+            ZeroTracers => write!(f, "tracer count must be at least 1"),
+            InvalidMass { seq, bits } => write!(
+                f,
+                "event {seq}: mass {} must be finite and non-negative",
+                f64::from_bits(*bits)
+            ),
+            InconsistentBefore {
+                seq,
+                expected,
+                found,
+            } => write!(
+                f,
+                "event {seq}: edit starts from mass {} but {} is in effect",
+                f64::from_bits(*found),
+                f64::from_bits(*expected)
+            ),
+            NoOpEdit { seq } => write!(f, "event {seq}: edit does not change the mass"),
+            EditTickMismatch {
+                seq,
+                expected,
+                found,
+            } => write!(
+                f,
+                "event {seq}: edit says tick {found} but the advances reach tick {expected}"
+            ),
+            ZeroAdvance { seq } => write!(f, "event {seq}: advance of zero steps"),
+            Overflow { seq } => write!(f, "event {seq}: tick count overflows u64"),
+            SequenceDuplicate { seq } => {
+                write!(f, "sequence number {seq} repeats or goes backwards")
+            }
+            SequenceGap { expected, found } => {
+                write!(
+                    f,
+                    "sequence number {found} found where {expected} was expected"
+                )
+            }
+            FinalTickMismatch { expected, found } => write!(
+                f,
+                "record ends at tick {found} but its events reach tick {expected}"
+            ),
+            DispatchOverflow { start, steps } => write!(
+                f,
+                "{steps} steps from tick {start} would pass tick {}",
+                u64::MAX
+            ),
+            HashMismatch { expected, found } => write!(
+                f,
+                "initial state hash {found:#018x} does not match the recorded {expected:#018x}; \
+                 the fixture generator or seed differs"
+            ),
+            HeaderMismatch(what) => write!(f, "header {what} is not the standard ring run"),
+        }
+    }
+}
+
+impl std::error::Error for ReplayError {}
+
+fn valid_mass(m: f64) -> bool {
+    m.is_finite() && !m.is_sign_negative()
+}
+
+/// Check an event list against a header; returns the final tick.
+fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError> {
+    header.validate()?;
+    if events.len() as u64 > MAX_EVENTS {
+        return Err(ReplayError::TooLarge {
+            what: "event count",
+            found: events.len() as u64,
+            limit: MAX_EVENTS,
+        });
+    }
+    let mut tick = 0u64;
+    let mut mass = header.moon_mass;
+    for (i, ev) in events.iter().enumerate() {
+        let seq = i as u64;
+        match *ev {
+            Event::Advance(0) => return Err(ReplayError::ZeroAdvance { seq }),
+            Event::Advance(n) => {
+                tick = tick.checked_add(n).ok_or(ReplayError::Overflow { seq })?;
+            }
+            Event::Edit(e) => {
+                if e.tick != tick {
+                    return Err(ReplayError::EditTickMismatch {
+                        seq,
+                        expected: tick,
+                        found: e.tick,
+                    });
+                }
+                for m in [e.before, e.after] {
+                    if !valid_mass(m) {
+                        return Err(ReplayError::InvalidMass {
+                            seq,
+                            bits: m.to_bits(),
+                        });
+                    }
+                }
+                if e.before.to_bits() != mass.to_bits() {
+                    return Err(ReplayError::InconsistentBefore {
+                        seq,
+                        expected: mass.to_bits(),
+                        found: e.before.to_bits(),
+                    });
+                }
+                if e.after.to_bits() == e.before.to_bits() {
+                    return Err(ReplayError::NoOpEdit { seq });
+                }
+                mass = e.after;
+            }
+        }
+    }
+    Ok(tick)
+}
+
+fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
+    for s in [&r.revision, &r.backend, &r.driver] {
+        if s.len() as u64 > MAX_RECEIPT_FIELD as u64 {
+            return Err(ReplayError::TooLarge {
+                what: "receipt field length",
+                found: s.len() as u64,
+                limit: MAX_RECEIPT_FIELD as u64,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A validated run record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Replay {
+    header: Header,
+    receipt: Receipt,
+    events: Vec<Event>,
+    final_tick: u64,
+}
+
+impl Replay {
+    /// Validate and assemble a record.
+    pub fn new(header: Header, events: Vec<Event>, receipt: Receipt) -> Result<Self, ReplayError> {
+        validate_receipt(&receipt)?;
+        let final_tick = validate_events(&header, &events)?;
+        Ok(Self {
+            header,
+            receipt,
+            events,
+            final_tick,
+        })
+    }
+
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    pub fn receipt(&self) -> &Receipt {
+        &self.receipt
+    }
+
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// Ticks completed when the run ended.
+    pub fn final_tick(&self) -> u64 {
+        self.final_tick
+    }
+
+    /// Successful mass edits in order.
+    pub fn edits(&self) -> impl Iterator<Item = MassEdit> + '_ {
+        self.events.iter().filter_map(|e| match e {
+            Event::Edit(m) => Some(*m),
+            Event::Advance(_) => None,
+        })
+    }
+
+    /// Advance lengths in order.
+    pub fn advances(&self) -> impl Iterator<Item = u64> + '_ {
+        self.events.iter().filter_map(|e| match e {
+            Event::Advance(n) => Some(*n),
+            Event::Edit(_) => None,
+        })
+    }
+
+    /// Largest recorded batch: faithful playback needs a frame budget at
+    /// least this large to make progress.
+    pub fn max_batch(&self) -> u64 {
+        self.advances().max().unwrap_or(0)
+    }
+
+    /// Regenerate and verify the initial fixture (see [`Header::scenario`]).
+    pub fn scenario(&self) -> Result<Scenario, ReplayError> {
+        self.header.scenario()
+    }
+
+    /// Encode as format version [`FORMAT_VERSION`].
+    pub fn encode(&self) -> Vec<u8> {
+        let h = &self.header;
+        let mut out = Vec::with_capacity(128 + self.events.len() * 33);
+        out.extend_from_slice(&MAGIC);
+        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        out.extend_from_slice(&h.generator_version.to_le_bytes());
+        out.extend_from_slice(&h.seed.to_le_bytes());
+        out.extend_from_slice(&h.tracers.to_le_bytes());
+        out.push(match h.force.units {
+            Units::NBody => 1,
+        });
+        let (code, eps) = match h.force.softening {
+            Softening::None => (0u8, 0.0f64),
+            Softening::Plummer { eps } => (1, eps),
+        };
+        out.push(code);
+        out.extend_from_slice(&eps.to_bits().to_le_bytes());
+        out.push(match h.kernel {
+            Kernel::WhPolar => 1,
+        });
+        for v in [h.encounter_hill_factor, h.dt, h.moon_mass] {
+            out.extend_from_slice(&v.to_bits().to_le_bytes());
+        }
+        out.extend_from_slice(&h.initial_hash.to_le_bytes());
+        for s in [
+            &self.receipt.revision,
+            &self.receipt.backend,
+            &self.receipt.driver,
+        ] {
+            out.extend_from_slice(&(s.len() as u32).to_le_bytes());
+            out.extend_from_slice(s.as_bytes());
+        }
+        out.extend_from_slice(&(self.events.len() as u64).to_le_bytes());
+        for (i, ev) in self.events.iter().enumerate() {
+            out.extend_from_slice(&(i as u64).to_le_bytes());
+            match *ev {
+                Event::Advance(n) => {
+                    out.push(1);
+                    out.extend_from_slice(&n.to_le_bytes());
+                }
+                Event::Edit(e) => {
+                    out.push(2);
+                    out.extend_from_slice(&e.tick.to_le_bytes());
+                    out.extend_from_slice(&e.before.to_bits().to_le_bytes());
+                    out.extend_from_slice(&e.after.to_bits().to_le_bytes());
+                }
+            }
+        }
+        out.extend_from_slice(&self.final_tick.to_le_bytes());
+        out
+    }
+
+    /// Decode and validate. Does not regenerate the fixture; call
+    /// [`Replay::scenario`] before simulating to check the initial hash.
+    pub fn decode(bytes: &[u8]) -> Result<Self, ReplayError> {
+        let mut r = Reader { bytes, pos: 0 };
+        if r.take(MAGIC.len())? != MAGIC {
+            return Err(ReplayError::BadMagic);
+        }
+        let version = r.u32()?;
+        if version != FORMAT_VERSION {
+            return Err(ReplayError::UnsupportedVersion(version));
+        }
+        let generator_version = r.u32()?;
+        let seed = r.u64()?;
+        let tracers = r.u64()?;
+        let units = match r.u8()? {
+            1 => Units::NBody,
+            code => {
+                return Err(ReplayError::UnknownCode {
+                    field: "units",
+                    code,
+                });
+            }
+        };
+        let soft_code = r.u8()?;
+        let eps = r.f64()?;
+        let softening = match soft_code {
+            0 if eps.to_bits() == 0 => Softening::None,
+            0 => return Err(ReplayError::HeaderMismatch("softening length")),
+            1 => Softening::Plummer { eps },
+            code => {
+                return Err(ReplayError::UnknownCode {
+                    field: "softening",
+                    code,
+                });
+            }
+        };
+        let kernel = match r.u8()? {
+            1 => Kernel::WhPolar,
+            code => {
+                return Err(ReplayError::UnknownCode {
+                    field: "kernel",
+                    code,
+                });
+            }
+        };
+        let encounter_hill_factor = r.f64()?;
+        let dt = r.f64()?;
+        let moon_mass = r.f64()?;
+        let initial_hash = r.u64()?;
+        let header = Header {
+            generator_version,
+            seed,
+            tracers,
+            force: ForceModel { units, softening },
+            kernel,
+            encounter_hill_factor,
+            dt,
+            moon_mass,
+            initial_hash,
+        };
+        header.validate()?;
+        let receipt = Receipt {
+            revision: r.string()?,
+            backend: r.string()?,
+            driver: r.string()?,
+        };
+
+        let count = r.u64()?;
+        if count > MAX_EVENTS {
+            return Err(ReplayError::TooLarge {
+                what: "event count",
+                found: count,
+                limit: MAX_EVENTS,
+            });
+        }
+        // Each event takes at least MIN_EVENT_BYTES: refuse before allocating.
+        let remaining = (bytes.len() - r.pos) as u64;
+        if count * MIN_EVENT_BYTES > remaining {
+            return Err(ReplayError::Truncated {
+                offset: r.pos,
+                needed: (count * MIN_EVENT_BYTES - remaining) as usize,
+            });
+        }
+        let mut events = Vec::with_capacity(count as usize);
+        for expected in 0..count {
+            let seq = r.u64()?;
+            if seq < expected {
+                return Err(ReplayError::SequenceDuplicate { seq });
+            }
+            if seq > expected {
+                return Err(ReplayError::SequenceGap {
+                    expected,
+                    found: seq,
+                });
+            }
+            events.push(match r.u8()? {
+                1 => Event::Advance(r.u64()?),
+                2 => Event::Edit(MassEdit {
+                    tick: r.u64()?,
+                    before: r.f64()?,
+                    after: r.f64()?,
+                }),
+                code => {
+                    return Err(ReplayError::UnknownCode {
+                        field: "event",
+                        code,
+                    });
+                }
+            });
+        }
+        let final_tick = r.u64()?;
+        if r.pos != bytes.len() {
+            return Err(ReplayError::TrailingBytes {
+                offset: r.pos,
+                extra: bytes.len() - r.pos,
+            });
+        }
+        let replay = Replay::new(header, events, receipt)?;
+        if replay.final_tick != final_tick {
+            return Err(ReplayError::FinalTickMismatch {
+                expected: replay.final_tick,
+                found: final_tick,
+            });
+        }
+        Ok(replay)
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], ReplayError> {
+        let left = self.bytes.len() - self.pos;
+        if n > left {
+            return Err(ReplayError::Truncated {
+                offset: self.pos,
+                needed: n - left,
+            });
+        }
+        let s = &self.bytes[self.pos..self.pos + n];
+        self.pos += n;
+        Ok(s)
+    }
+
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], ReplayError> {
+        let mut a = [0u8; N];
+        a.copy_from_slice(self.take(N)?);
+        Ok(a)
+    }
+
+    fn u8(&mut self) -> Result<u8, ReplayError> {
+        Ok(self.array::<1>()?[0])
+    }
+
+    fn u32(&mut self) -> Result<u32, ReplayError> {
+        Ok(u32::from_le_bytes(self.array()?))
+    }
+
+    fn u64(&mut self) -> Result<u64, ReplayError> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
+    fn f64(&mut self) -> Result<f64, ReplayError> {
+        Ok(f64::from_bits(self.u64()?))
+    }
+
+    fn string(&mut self) -> Result<String, ReplayError> {
+        let len = self.u32()?;
+        if len > MAX_RECEIPT_FIELD {
+            return Err(ReplayError::TooLarge {
+                what: "receipt field length",
+                found: len as u64,
+                limit: MAX_RECEIPT_FIELD as u64,
+            });
+        }
+        let raw = self.take(len as usize)?;
+        String::from_utf8(raw.to_vec()).map_err(|_| ReplayError::InvalidReceipt("not UTF-8"))
+    }
+}
+
+/// Records a run as it happens. Call [`Recorder::set_moon_mass`] and
+/// [`Recorder::advance`] at the same step boundaries the simulation uses.
+#[derive(Clone, Debug)]
+pub struct Recorder {
+    header: Header,
+    receipt: Receipt,
+    events: Vec<Event>,
+    tick: u64,
+    moon_mass: f64,
+}
+
+impl Recorder {
+    pub fn new(header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
+        header.validate()?;
+        validate_receipt(&receipt)?;
+        Ok(Self {
+            moon_mass: header.moon_mass,
+            header,
+            receipt,
+            events: Vec::new(),
+            tick: 0,
+        })
+    }
+
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    /// Completed steps so far.
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    /// Moon mass in effect.
+    pub fn moon_mass(&self) -> f64 {
+        self.moon_mass
+    }
+
+    fn room(&self) -> Result<u64, ReplayError> {
+        let seq = self.events.len() as u64;
+        if seq >= MAX_EVENTS {
+            return Err(ReplayError::TooLarge {
+                what: "event count",
+                found: seq + 1,
+                limit: MAX_EVENTS,
+            });
+        }
+        Ok(seq)
+    }
+
+    /// Record `steps` completed steps. Zero records nothing. On error the
+    /// recorder is unchanged.
+    pub fn advance(&mut self, steps: u64) -> Result<(), ReplayError> {
+        if steps == 0 {
+            return Ok(());
+        }
+        let seq = self.room()?;
+        self.tick = self
+            .tick
+            .checked_add(steps)
+            .ok_or(ReplayError::Overflow { seq })?;
+        self.events.push(Event::Advance(steps));
+        Ok(())
+    }
+
+    /// Record a moon-mass edit at the current tick. Returns `Ok(false)` for
+    /// a no-op (same bits) and records nothing. On error the recorder is
+    /// unchanged.
+    pub fn set_moon_mass(&mut self, mass: f64) -> Result<bool, ReplayError> {
+        let seq = self.events.len() as u64;
+        if !valid_mass(mass) {
+            return Err(ReplayError::InvalidMass {
+                seq,
+                bits: mass.to_bits(),
+            });
+        }
+        if mass.to_bits() == self.moon_mass.to_bits() {
+            return Ok(false);
+        }
+        self.room()?;
+        self.events.push(Event::Edit(MassEdit {
+            tick: self.tick,
+            before: self.moon_mass,
+            after: mass,
+        }));
+        self.moon_mass = mass;
+        Ok(true)
+    }
+
+    /// The record so far. The recorder can keep going.
+    pub fn replay(&self) -> Replay {
+        Replay {
+            header: self.header,
+            receipt: self.receipt.clone(),
+            events: self.events.clone(),
+            final_tick: self.tick,
+        }
+    }
+}
+
+/// One thing to do during faithful playback.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    /// Apply this edit now, at the current step boundary.
+    Edit(MassEdit),
+    /// Run one recorded batch from tick `start` as a single advance.
+    Advance { start: u64, steps: u64 },
+}
+
+/// Faithful playback: hands out recorded events in order, one frame at a
+/// time, never splitting or merging recorded batches.
+#[derive(Clone, Debug)]
+pub struct Player<'a> {
+    events: &'a [Event],
+    next: usize,
+    tick: u64,
+    credit: u64,
+}
+
+impl<'a> Player<'a> {
+    /// Regenerate and verify the initial fixture (see [`Header::scenario`]),
+    /// then start from tick zero with no credit. Returns the verified
+    /// scenario to simulate from; a mismatched hash or timestep is an error
+    /// before any action exists. Seeking means starting a new player.
+    pub fn new(replay: &'a Replay) -> Result<(Self, Scenario), ReplayError> {
+        let scenario = replay.scenario()?;
+        let player = Self {
+            events: &replay.events,
+            next: 0,
+            tick: 0,
+            credit: 0,
+        };
+        Ok((player, scenario))
+    }
+
+    /// Ticks completed by the actions handed out so far.
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    /// Frame budget given but not yet spent, carried to later frames.
+    pub fn credit(&self) -> u64 {
+        self.credit
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.next == self.events.len()
+    }
+
+    /// Length of the next recorded batch, if any remains.
+    pub fn next_batch(&self) -> Option<u64> {
+        self.events[self.next..].iter().find_map(|e| match e {
+            Event::Advance(n) => Some(*n),
+            Event::Edit(_) => None,
+        })
+    }
+
+    /// Actions for one frame that adds `budget` steps of credit. Unspent
+    /// credit carries over (saturating at `u64::MAX`), so many small frames
+    /// add up to a whole batch: 400 one-step frames run batches of 150 and
+    /// 250 at frames 150 and 400. Edits due at the current boundary are
+    /// always handed out (they cost no steps); whole batches follow while the
+    /// credit covers them. A batch that does not fit waits, so ticks handed
+    /// out never exceed the total budget given and a paused (zero-budget)
+    /// frame never advances.
+    pub fn frame(&mut self, budget: u64) -> Vec<Action> {
+        self.credit = self.credit.saturating_add(budget);
+        let mut out = Vec::new();
+        while let Some(ev) = self.events.get(self.next) {
+            match *ev {
+                Event::Edit(e) => out.push(Action::Edit(e)),
+                Event::Advance(n) => {
+                    if n > self.credit {
+                        break;
+                    }
+                    // Validated records cannot overflow.
+                    let Some(end) = self.tick.checked_add(n) else {
+                        break;
+                    };
+                    out.push(Action::Advance {
+                        start: self.tick,
+                        steps: n,
+                    });
+                    self.credit -= n;
+                    self.tick = end;
+                }
+            }
+            self.next += 1;
+        }
+        out
+    }
+}
+
+/// GPU dispatches for one batch of `steps` from tick `start`: split where the
+/// 2³² phase clock wraps and at [`MAX_DISPATCH_STEPS`], as `RingSim::advance`
+/// does. Yields `(start, steps)` pairs lazily. The absolute tick never wraps:
+/// a batch ending past `u64::MAX` is refused.
+pub fn dispatches(start: u64, steps: u64) -> Result<Dispatches, ReplayError> {
+    if start.checked_add(steps).is_none() {
+        return Err(ReplayError::DispatchOverflow { start, steps });
+    }
+    Ok(Dispatches { start, left: steps })
+}
+
+/// Iterator returned by [`dispatches`].
+#[derive(Clone, Debug)]
+pub struct Dispatches {
+    start: u64,
+    left: u64,
+}
+
+impl Iterator for Dispatches {
+    type Item = (u64, u64);
+
+    fn next(&mut self) -> Option<(u64, u64)> {
+        if self.left == 0 {
+            return None;
+        }
+        let room = PHASE_CLOCK_WRAP - self.start % PHASE_CLOCK_WRAP;
+        let now = self.left.min(room).min(MAX_DISPATCH_STEPS);
+        let item = (self.start, now);
+        // Checked when the iterator was made: start + left fits in u64.
+        self.start += now;
+        self.left -= now;
+        Some(item)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_and_receipt() {
+        let mut rec = Recorder::new(
+            Header::ring(3, 8).unwrap(),
+            Receipt {
+                revision: "abc".into(),
+                backend: "cpu".into(),
+                driver: String::new(),
+            },
+        )
+        .unwrap();
+        rec.advance(5).unwrap();
+        assert!(rec.set_moon_mass(2e-5).unwrap());
+        assert!(!rec.set_moon_mass(2e-5).unwrap());
+        let r = rec.replay();
+        let back = Replay::decode(&r.encode()).unwrap();
+        assert_eq!(back, r);
+        assert_eq!(back.final_tick(), 5);
+        back.scenario().unwrap();
+    }
+
+    #[test]
+    fn huge_event_count_is_refused_before_allocating() {
+        let r = Recorder::new(Header::ring(3, 8).unwrap(), Receipt::default())
+            .unwrap()
+            .replay();
+        let mut b = r.encode();
+        let at = b.len() - 16;
+        b[at..at + 8].copy_from_slice(&(MAX_EVENTS).to_le_bytes());
+        assert!(matches!(
+            Replay::decode(&b),
+            Err(ReplayError::Truncated { .. })
+        ));
+    }
+
+    #[test]
+    fn dispatches_split_at_wrap() {
+        let d: Vec<_> = dispatches(PHASE_CLOCK_WRAP - 3, 10).unwrap().collect();
+        assert_eq!(d, vec![(PHASE_CLOCK_WRAP - 3, 3), (PHASE_CLOCK_WRAP, 7)]);
+        let end: Vec<_> = dispatches(u64::MAX - 2, 2).unwrap().collect();
+        assert_eq!(end, vec![(u64::MAX - 2, 2)]);
+        assert_eq!(
+            dispatches(u64::MAX - 1, 2).unwrap_err(),
+            ReplayError::DispatchOverflow {
+                start: u64::MAX - 1,
+                steps: 2
+            }
+        );
+    }
+
+    #[test]
+    fn zero_tracers_are_refused() {
+        assert_eq!(Header::ring(3, 0), Err(ReplayError::ZeroTracers));
+        let mut h = Header::ring(3, 8).unwrap();
+        h.tracers = 0;
+        assert_eq!(h.validate(), Err(ReplayError::ZeroTracers));
+    }
+
+    #[test]
+    fn player_verifies_and_carries_credit() {
+        let mut rec = Recorder::new(Header::ring(12, 8).unwrap(), Receipt::default()).unwrap();
+        rec.advance(150).unwrap();
+        rec.set_moon_mass(6e-5).unwrap();
+        rec.advance(250).unwrap();
+        let r = rec.replay();
+        let (mut p, _) = Player::new(&r).unwrap();
+        let mut ran = Vec::new();
+        for frame in 1..=400u64 {
+            for a in p.frame(1) {
+                ran.push((frame, a));
+            }
+        }
+        assert!(p.is_finished());
+        assert_eq!(p.credit(), 0);
+        assert_eq!(ran.len(), 3);
+        assert_eq!(
+            ran[0],
+            (
+                150,
+                Action::Advance {
+                    start: 0,
+                    steps: 150
+                }
+            )
+        );
+        assert!(matches!(ran[1], (150, Action::Edit(_))));
+        assert_eq!(
+            ran[2],
+            (
+                400,
+                Action::Advance {
+                    start: 150,
+                    steps: 250
+                }
+            )
+        );
+
+        let mut bad = r.clone();
+        bad.header.dt *= 2.0;
+        assert_eq!(
+            Player::new(&bad).unwrap_err(),
+            ReplayError::HeaderMismatch("timestep")
+        );
+        bad = r.clone();
+        bad.header.initial_hash ^= 1;
+        assert!(matches!(
+            Player::new(&bad),
+            Err(ReplayError::HashMismatch { .. })
+        ));
+    }
+}
