@@ -21,13 +21,26 @@ use cubecl::server::Handle;
 /// Threads per workgroup for the histogram.
 pub const HIST_CUBE: u32 = 256;
 
-/// Counter of radius `r` against the 301 edges `thr`: bins 0..300, then
-/// 300 below, 301 above, 302 non-finite (NaN or ±∞).
+/// True if an f32 loaded from memory is NaN or ±∞, by its bit pattern.
 #[cube]
-fn slot(r: f32, thr: &[f32]) -> u32 {
-    // NaN fails every comparison, so non-finite values are tested first.
+fn non_finite_bits(x: f32) -> bool {
+    (u32::reinterpret(x) & 2147483647u32) >= 2139095040u32
+}
+
+/// Counter of radius `r` against the 301 edges `thr`: bins 0..300, then
+/// 300 below, 301 above, 302 non-finite (NaN or ±∞). `bad_input` flags a
+/// non-finite `r0` or `dr` as loaded.
+///
+/// WGSL guarantees no NaN or infinity semantics (contract rule 3). On the
+/// RTX 5060 Ti driver a hand-written bit test on the computed product
+/// `r0 * (1 + dr)` was folded away (a NaN radius landed in bin 0) although
+/// the emitted WGSL was correct, while cubecl's `is_nan`/`is_inf` lowering
+/// worked. So the kernel tests the loaded inputs' bits and the product with
+/// `is_nan`/`is_inf`; the GPU edge test covers NaN and ±∞ in either input.
+#[cube]
+fn slot(r: f32, bad_input: bool, thr: &[f32]) -> u32 {
     let mut s = 302u32;
-    if !f32::is_nan(r) && !f32::is_inf(r) {
+    if !bad_input && !f32::is_nan(r) && !f32::is_inf(r) {
         if r < thr[0] {
             s = 300u32;
         } else if r >= thr[300] {
@@ -52,11 +65,17 @@ fn slot(r: f32, thr: &[f32]) -> u32 {
     s
 }
 
+/// The f32 polar radius and whether either input is non-finite.
 #[cube]
-fn radius(state: &[f32], params: &[f32], i: u32) -> f32 {
+fn radius(state: &[f32], params: &[f32], i: u32) -> (f32, bool) {
     let b = (i * 4) as usize;
+    let r0 = params[b];
+    let dr = state[b];
     // Same operation order as `wh_polar`'s drawable radius.
-    params[b] * (1.0f32 + state[b])
+    (
+        r0 * (1.0f32 + dr),
+        non_finite_bits(r0) || non_finite_bits(dr),
+    )
 }
 
 /// Histogram of the first `n` tracers into `hist` (303 u32, zeroed).
@@ -73,8 +92,8 @@ pub fn radial_hist(state: &[f32], params: &[f32], thr: &[f32], hist: &[Atomic<u3
     sync_cube();
     let i = ABSOLUTE_POS as u32;
     if i < n {
-        let r = radius(state, params, i);
-        let s = slot(r, thr);
+        let (r, bad) = radius(state, params, i);
+        let s = slot(r, bad, thr);
         sh[s as usize].fetch_add(1u32);
     }
     sync_cube();
@@ -94,8 +113,8 @@ pub fn radial_hist(state: &[f32], params: &[f32], thr: &[f32], hist: &[Atomic<u3
 pub fn radial_slots(state: &[f32], params: &[f32], thr: &[f32], out: &mut [u32], n: u32) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
-        let r = radius(state, params, i);
-        out[i as usize] = slot(r, thr);
+        let (r, bad) = radius(state, params, i);
+        out[i as usize] = slot(r, bad, thr);
     }
 }
 

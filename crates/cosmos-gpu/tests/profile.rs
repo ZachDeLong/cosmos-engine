@@ -193,20 +193,31 @@ fn edge_radii_land_in_the_same_slot_as_the_cpu_rule() {
     let sc = ring_fixture(512, 12, true);
     let dt = sc.period / 16.0;
     let sim = RingSim::new(ctx, &sc, dt, 0.0).unwrap();
-    let idx: Vec<u32> = (0..radii.len() as u32).collect();
+    // (r0, dr): the radii above with dr = 0, then non-finite dr with a
+    // finite r0, and a finite pair whose product is ordinary.
+    let mut pairs: Vec<(f32, f32)> = radii.iter().map(|&r| (r, 0.0)).collect();
+    pairs.extend([
+        (0.7, f32::NAN),
+        (0.7, f32::INFINITY),
+        (0.7, f32::NEG_INFINITY),
+        (0.7, -2.0),
+        (0.7, 0.1),
+    ]);
+    let idx: Vec<u32> = (0..pairs.len() as u32).collect();
     let (mut f, u) = sim.gather(c, &idx);
-    for (k, &r) in radii.iter().enumerate() {
-        f[k * 16] = 0.0; // dr
-        f[k * 16 + 4] = r; // r0
+    for (k, &(r0, dr)) in pairs.iter().enumerate() {
+        f[k * 16] = dr;
+        f[k * 16 + 4] = r0;
     }
     sim.scatter(c, &idx, &f, &u);
     let prof = Profiler::new(c);
     let slots = prof.slots(c, &sim).unwrap();
-    for (k, &r) in radii.iter().enumerate() {
-        assert_eq!(slots[k], slot_of(r), "r = {r:e}");
+    for (k, &(r0, dr)) in pairs.iter().enumerate() {
+        let r = polar_radius(r0, dr);
+        assert_eq!(slots[k], slot_of(r), "r0 = {r0:e}, dr = {dr:e}, r = {r:e}");
     }
     let h = check(ctx, &prof, &sim, "edge radii");
-    assert_eq!(h.hist.non_finite, 3);
+    assert_eq!(h.hist.non_finite, 6);
     assert_eq!(h.hist.total(), 512);
     assert_eq!(COUNTERS, BINS + 3);
 }

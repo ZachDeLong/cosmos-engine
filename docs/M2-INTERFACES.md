@@ -20,7 +20,7 @@ Module `cosmos_reference::profile`. The kernel and the CPU twin must give identi
 
 1. **Radius.** `rho = r0 * (1.0 + dr)` in f32, in that order, where `dr = state[4i]` and `r0 = params[4i]` of the `wh_polar` buffers. This is the kernel's own `rr` (the drawn radius). No `sqrt`, division or transcendental.
 2. **Bin.** The bin of a finite `rho` is `lanes::bin_of(rho as f64)` (300 bins of 0.001 over [0.55, 0.85)). The kernel decides it with f32 comparisons only, against `profile::bin_edges()`: 301 strictly increasing f32 edges with `edges[i] <= rho < edges[i+1]` exactly for bin `i`. Upload the table; an arithmetic first guess is allowed only if comparisons correct it.
-3. **Out of range.** Finite `rho < edges[0]` → `below`; finite `rho >= edges[300]` → `above`; NaN or ±∞ → `non_finite`. In WGSL test non-finite with the bit pattern (`(bitcast<u32>(rho) >> 23u) & 0xffu == 0xffu`), not `rho == rho`: WGSL does not guarantee NaN or infinity semantics.
+3. **Out of range.** Finite `rho < edges[0]` → `below`; finite `rho >= edges[300]` → `above`; NaN or ±∞ → `non_finite`. In WGSL test non-finite with the bit pattern (`(bitcast<u32>(rho) >> 23u) & 0xffu == 0xffu`), not `rho == rho`: WGSL does not guarantee NaN or infinity semantics. Windows finding (RTX 5060 Ti, driver 621.47): a bit test on the *computed* `rho` was folded away below WGSL (a NaN `rho` landed in bin 0; the emitted WGSL was correct), while cubecl's `is_nan`/`is_inf` lowering worked. The kernel therefore tests the loaded `r0` and `dr` bits plus `is_nan`/`is_inf` of `rho`, and the GPU edge test places NaN and ±∞ in each input.
 4. **Output.** 303 u32 counters, `atomicAdd` only: bins 0–299, then `below`, `above`, `non_finite` (1,212 bytes). Sum = N.
 
 CPU side:
