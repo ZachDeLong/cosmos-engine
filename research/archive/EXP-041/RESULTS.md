@@ -1,6 +1,6 @@
 # EXP-041 results: GPU X-D+X-E with the production-grid input corrector (G-B)
 
-[Protocol](../../../docs/validation/gpu-corrector-protocol.md) (frozen in `3bec05b`) · [Evaluation](evaluation.md) · [Deviations](DEVIATIONS.md) · Producer `research/reviews/gpu-efficiency-001/gpu-corrector`
+[Protocol](../../../docs/validation/gpu-corrector-protocol.md) (frozen in `3bec05b`) · [Evaluation](evaluation.md) · [Deviations](DEVIATIONS.md), [continued](DEVIATIONS-2.md) · Producer `research/reviews/gpu-efficiency-001/gpu-corrector`
 
 **Outcome: mixed.**
 
@@ -90,7 +90,7 @@ Post-hoc, labelled.
 
 ## Deviations
 
-See [DEVIATIONS.md](DEVIATIONS.md).
+See [DEVIATIONS.md](DEVIATIONS.md) and [DEVIATIONS-2.md](DEVIATIONS-2.md).
 
 - **D1.** GPU lost during seed 83001737. Seed 20261217's complete outputs were kept, and the other seeds were rerun after the reboot with unchanged settings.
 - **D2.** The evaluator was written after the freeze and applies the thresholds unchanged. One regex fix was needed: a trailing period on the G5 number.
