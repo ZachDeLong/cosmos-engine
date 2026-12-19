@@ -153,12 +153,16 @@ if (-not $SkipViewer) {
         & $Viewer --replay $Live --paused --frames 120 --script-seek "5:$End" --script-seek "40:$Mid" --script-seek "80:$End" --expect-tick $End
     }
     Get-SeekDigest 'seek end'
-    Invoke-Step "viewer: seek to $Mid from the start" {
-        & $Viewer --replay $Live --paused --frames 60 --script-seek "5:$Mid"
+    # Where a seek to $Mid lands (the last recorded boundary at or before it).
+    $Land = $null
+    $landLine = Get-Content $Log | Where-Object { $_ -match "^seek to tick $Mid lands at (\d+)" } | Select-Object -Last 1
+    if ($landLine -match "^seek to tick $Mid lands at (\d+)") { $Land = [int64]$Matches[1] }
+    Invoke-Step "viewer: seek to $Mid from the start (lands at $Land)" {
+        & $Viewer --replay $Live --paused --frames 60 --script-seek "5:$Mid" --expect-tick $Land
     }
     $midLine = Get-Content $Log | Where-Object { $_ -match '^final state digest' } | Select-Object -Last 1
     Invoke-Step "viewer: seek back to $Mid from the end (replayed from the fixture)" {
-        & $Viewer --replay $Live --paused --frames 90 --script-seek "5:$End" --script-seek "40:$Mid"
+        & $Viewer --replay $Live --paused --frames 90 --script-seek "5:$End" --script-seek "40:$Mid" --expect-tick $Land
     }
     $midBack = Get-Content $Log | Where-Object { $_ -match '^final state digest' } | Select-Object -Last 1
     Invoke-Step 'viewer: seeks land on the live digest; forward and backward seeks to the middle agree' {

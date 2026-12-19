@@ -54,8 +54,10 @@ const MIN_POISSON_COUNT: u64 = 20;
 /// A backend whose radial profile can be measured at a boundary.
 trait Profile: Probe {
     /// Histogram and a description of how it was measured. `r0` holds the
-    /// kernel's per-tracer f32 radius parameter (GPU only).
-    fn radial(&self, r0: &[f32]) -> (RadialHistogram, &'static str);
+    /// kernel's per-tracer f32 radius parameter (GPU only). The third value
+    /// says whether a GPU histogram equals the CPU twin on the same state
+    /// (`None` where there is no GPU kernel).
+    fn radial(&self, r0: &[f32]) -> (RadialHistogram, &'static str, Option<bool>);
     /// Every bit of the stepped tracer state (CPU: f64 positions and
     /// velocities; GPU: the raw polar state, not the drawable outputs, which
     /// only a dispatch rewrites).
@@ -63,7 +65,7 @@ trait Profile: Probe {
 }
 
 impl Profile for CpuRing {
-    fn radial(&self, _: &[f32]) -> (RadialHistogram, &'static str) {
+    fn radial(&self, _: &[f32]) -> (RadialHistogram, &'static str, Option<bool>) {
         let mut h = RadialHistogram::empty();
         for p in &self.wh.r {
             let r = (p.x * p.x + p.y * p.y).sqrt();
@@ -78,7 +80,7 @@ impl Profile for CpuRing {
                 }
             }
         }
-        (h, "cpu f64 state, lanes::bin_of of sqrt(x² + y²)")
+        (h, "cpu f64 state, lanes::bin_of of sqrt(x² + y²)", None)
     }
 
     fn raw_bits(&self) -> Vec<u64> {
@@ -91,16 +93,24 @@ impl Profile for CpuRing {
 }
 
 impl Profile for GpuRing {
-    fn radial(&self, r0: &[f32]) -> (RadialHistogram, &'static str) {
+    fn radial(&self, r0: &[f32]) -> (RadialHistogram, &'static str, Option<bool>) {
+        let gpu = cosmos_gpu::profile::Profiler::new(self.client())
+            .histogram(self.client(), &self.sim)
+            .expect("wh_polar ring")
+            .hist;
+        // Validation: the CPU twin on a readback of the same state.
         let dr: Vec<f32> = self
             .sim
             .read_state(self.client())
             .iter()
             .map(|s| s[0])
             .collect();
+        let twin = profile::histogram_polar(r0, &dr);
+        let same = gpu == twin;
         (
-            profile::histogram_polar(r0, &dr),
-            "gpu f32 polar radius, binned by the CPU twin (profile.rs) from a validation readback",
+            gpu,
+            "GPU integer histogram of the f32 polar radius (cosmos_gpu::profile), checked against the CPU twin on a readback",
+            Some(same),
         )
     }
 
@@ -673,8 +683,23 @@ fn measure<B: Profile>(
     checks: &mut Checks,
 ) -> ProfileOut {
     let n = pair.primary.header().tracers;
-    let hs: Vec<(RadialHistogram, &'static str)> =
+    let measured: Vec<(RadialHistogram, &'static str, Option<bool>)> =
         sessions.iter().map(|s| s.backend().radial(r0)).collect();
+    let twin_checks: Vec<bool> = measured.iter().filter_map(|m| m.2).collect();
+    if !twin_checks.is_empty() {
+        checks.add(
+            &format!("GPU histograms at tick {tick} equal the CPU twin"),
+            "exact",
+            twin_checks.iter().all(|&b| b),
+            format!(
+                "{} of {} runs equal, counter for counter",
+                twin_checks.iter().filter(|&&b| b).count(),
+                twin_checks.len()
+            ),
+        );
+    }
+    let hs: Vec<(RadialHistogram, &'static str)> =
+        measured.into_iter().map(|(h, d, _)| (h, d)).collect();
     let all_counted = hs.iter().all(|(h, _)| h.total() == n);
     checks.add(
         &format!("profiles at tick {tick} count every tracer"),
