@@ -162,7 +162,7 @@ fn idx(name: &str) -> usize {
         .expect("scheme name")
 }
 
-fn hybrid_for(fx: &Fixture, scheme: Scheme, radius: f64, dt: f64) -> (Hybrid, Tracer) {
+pub(crate) fn hybrid_for(fx: &Fixture, scheme: Scheme, radius: f64, dt: f64) -> (Hybrid, Tracer) {
     let sc = scenario_of(&[fx]);
     let wh = WhTracers::new(&sc.state, &sc.force, dt).expect("wh");
     (
@@ -184,7 +184,7 @@ fn hybrid_for(fx: &Fixture, scheme: Scheme, radius: f64, dt: f64) -> (Hybrid, Tr
 
 /// RV1's population (EXP-037): non-sensitive, non-collisional, unabsorbed
 /// point-mass fixtures in G, C, F, S and X.
-fn rv_set(all: &[Fixture], refs: &BTreeMap<String, Ref>) -> Vec<Fixture> {
+pub(crate) fn rv_set(all: &[Fixture], refs: &BTreeMap<String, Ref>) -> Vec<Fixture> {
     all.iter()
         .filter(|f| {
             matches!(
