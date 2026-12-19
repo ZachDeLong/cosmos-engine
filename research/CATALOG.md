@@ -46,7 +46,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-040](#exp-040) · **mixed** · Symmetric D: Gauss–Legendre fallback, switching reversibility, certificate observation, bulk accuracy and frame budget
 - [EXP-041](#exp-041) · **mixed** · GPU X-D+X-E with the production-grid input corrector (G-B)
 - [EXP-042](#exp-042) · **failed** · Sundman-time symmetric fallback for option D: regression, symmetry, cost and confirmation
-- [EXP-043](#exp-043) · **planned** · Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost
+- [EXP-043](#exp-043) · **failed** · Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost
 - [EXP-044](#exp-044) · **passed** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 
@@ -1120,23 +1120,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-043
 
-**Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost** · 2026-12-19 · planned · [record](../research/experiments/EXP-043.json)
+**Symmetric D under an absorbing moon surface: qualification, seams and end-to-end cost** · 2026-12-19 · failed · [record](../research/experiments/EXP-043.json)
 
-**Result** Pre-registered; nothing run. Tests DG-R1 and DG-R2 (EXP-040) against D with absorption enabled (ADR-026) at R ∈ {0.05, 0.2, 0.5, 1.0} r_H, each radius qualified independently (no inference to untested radii; R_min is descriptive only). A separate absorbing-surface qualification: point-mass S8 and every EXP-037 gate unchanged; no irreversible numerical fallback. Every step that leaves WH records separate facts (invalid trial, unbound start, unbound trial, close passage, surface) and one class (genuine, mixed, non-encounter); nothing is excluded and empty populations are not evaluable. Seams are measured with descriptive exact binomial intervals and tracer-clustered bootstrap intervals; million-tracer counts are labelled modelled scenarios; zero observations are not zero risk. DG-R1's rejected fallback work is counted: attempted, accepted, rejected and failed separately, and P1, P2 and the frame benchmark select attempted steps (EXP-040's DG-R1 costs omitted rejected work). Frozen estimators: K1 p95 of 200 timed repetitions after 20 warm-ups; K2 maximum over steps of the median of 5; K3 all five 30 s trials with p95 ≤ 16.7 ms. Development set: HS-R, HR-R, R39-R, designed absorbing passes; confirmation set: seed 20261219 and held-out designed speeds and phases, blinded until a committed freeze of candidates and scorer. EXP-042's confirmation population is not touched. Amended after Codex's architectural review (five required amendments).
+**Result** Ran 2026-12-19; no (candidate, R) pair qualified at any tested radius (decision rule 3), so Stage 2 did not run and the confirmation set stays blinded. Layer B (against D_ref) passes for D, DG-R1 and DG-R2 at every R; Layer A (against the reference) fails A1/A2, A4, A4t and A6 identically for all three, consistent with EXP-037's bulk and trigger floor at 16 steps per orbit (reported as bulk-limited, not waived). DG-R1 and DG-R2 pass RVa and RVm at every R; D fails RVa (max 2.63e-5). Seams: DG-R1 2 mismatches per R (about 4e-4 per crossing, clustered bootstrap), DG-R2 none observed (exact upper about 7e-4), no classification flips. Cost: DG passes K1 at 0.5 and 1 r_H but K2 only at 1 r_H; the 34-38 ms worst steps are moon-unbound hyperbolic close passes that the protocol classifies as non-encounter (drift refused; D 0.16 ms). Stage 3 at 1 r_H: K3 passes for all three (K = 8 p95 4.7-4.9 ms) but DG stalls past 33 ms about 125 times per 30 s trial (D 0-3). Predictions: P-a, P-b, P-c, P-g held (development only where stated); P-f held at R = 1 only; P-d, P-e, P-i failed; P-h and P-j failed in part. Results returned for architectural review; ADR-029 deferred, moon dragging disabled, production physics unchanged.
 
 **Why** Codex's review of ADR-029: EXP-040's remaining S8 failures are point-mass passes below 1e-3 r_H that a physical moon absorbs, and EXP-040's cost was dominated by those passes. Absorption is a separate physical scenario under ADR-026, so it needs its own qualification rather than a waiver of the point-mass gate.
 
 **Alternatives** Waive point-mass S8 when a radius is configured (rejected by review); a logged BS step beyond the cap (rejected: irreversible); DS (EXP-042, terminated by T1 and T2); a general unbound-capable router (later, per architecture-review-001).
 
-**Limits** CPU f64 prototypes of the fallback; the frame benchmark cycles the CPU prototype's flagged workload and parks absorbed tracers because production has no removed state. Massless tracers only. Heavy runs wait for coordination with EXP-046.
+**Limits** Development data only (confirmation unspent). CPU f64 prototypes of the fallback; massless tracers; one machine; Stage 3 at 1 r_H only, with a synthetic flagged workload and parked absorption. The protocol's non-encounter class includes moon-unbound close passes. Million-tracer counts are modelled scenarios. Load gate amended before timing (producer note 17).
 
 **Revisit** After the run, at architectural review of ADR-029. No automatic follow-up.
 
-**Design** preregistered. After registration and producer commit: cosmos-bench encounter-proto abs-stage0|abs-stage1|abs-stage2 --out-dir research/archive/EXP-043/<stage>; cosmos-viewer --encounter-bench --radius R --trials 5.
+**Design** preregistered. cosmos-bench encounter-proto abs-stage0|abs-stage1 --out-dir research/archive/EXP-043/<stage>; research/archive/EXP-043/controlled-load.ps1 for abs-time and for cosmos-viewer --encounter-bench --radius 1 --trials 5 --trial-secs 30.
 
 **Depends on** [ADR-026](#adr-026) · [ADR-029](#adr-029) · [EXP-037](#exp-037) · [EXP-040](#exp-040) · [EXP-042](#exp-042)
 
-**Evidence** [encounter-absorbing-protocol.md](../docs/validation/encounter-absorbing-protocol.md)
+**Evidence** [encounter-absorbing-protocol.md](../docs/validation/encounter-absorbing-protocol.md) · [encounter-absorbing.md](../docs/validation/encounter-absorbing.md) · [](../research/archive/EXP-043/)
+
+**Git** `a1fee66b4c` → `78715f4fd9` → `9d380385cb` → `c0b8f7c9a8` → `86da42e1d5` → `4fba29bec8` → `a6e8808cc8` → `0b998eebc3`
 
 ### EXP-044
 
