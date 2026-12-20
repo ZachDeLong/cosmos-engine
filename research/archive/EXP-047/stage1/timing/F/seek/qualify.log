@@ -1,0 +1,34 @@
+2026-12-19T20:48:27.5452192-08:00  revision 0c67af78f7009dba977cf04d690ac141d72b2d72 dirty=False preregistered-settings=False
+2026-12-19T20:48:58.4875409-08:00  idle baseline sampled
+2026-12-19T20:48:58.4920415-08:00  record N=10000 from research\archive\EXP-047\stage0\dev-inputs\record-10000.cosmosrp
+2026-12-19T20:48:58.4935443-08:00  record N=100000 from research\archive\EXP-047\stage0\dev-inputs\record-100000.cosmosrp
+2026-12-19T20:48:58.4945410-08:00  record N=1000000 from research\archive\EXP-047\stage0\dev-inputs\record-1000000.cosmosrp
+2026-12-19T20:49:39.9188993-08:00  round 1 N=10000 seek exit 0
+2026-12-19T20:50:21.3344528-08:00  round 1 N=10000 seek-long exit 0
+2026-12-19T20:51:02.7548304-08:00  round 1 N=10000 seek-cold exit 0
+2026-12-19T20:51:44.1611009-08:00  round 1 N=100000 seek exit 0
+2026-12-19T20:52:25.5317354-08:00  round 1 N=100000 seek-long exit 0
+2026-12-19T20:53:06.9148352-08:00  round 1 N=100000 seek-cold exit 0
+2026-12-19T20:53:48.5703104-08:00  round 1 N=1000000 seek exit 0
+2026-12-19T20:54:30.1964107-08:00  round 1 N=1000000 seek-long exit 0
+2026-12-19T20:55:11.8477351-08:00  round 1 N=1000000 seek-cold exit 0
+2026-12-19T20:55:53.2664480-08:00  round 2 N=10000 seek exit 0
+2026-12-19T20:56:34.6494049-08:00  round 2 N=10000 seek-long exit 0
+2026-12-19T20:57:16.0628961-08:00  round 2 N=10000 seek-cold exit 0
+2026-12-19T20:57:57.5002947-08:00  round 2 N=100000 seek exit 0
+2026-12-19T20:58:38.9057784-08:00  round 2 N=100000 seek-long exit 0
+2026-12-19T20:59:20.3175780-08:00  round 2 N=100000 seek-cold exit 0
+2026-12-19T21:00:02.0587358-08:00  round 2 N=1000000 seek exit 0
+2026-12-19T21:00:43.6651828-08:00  round 2 N=1000000 seek-long exit 0
+2026-12-19T21:01:25.2738136-08:00  round 2 N=1000000 seek-cold exit 0
+2026-12-19T21:02:06.7035754-08:00  round 3 N=10000 seek exit 0
+2026-12-19T21:02:48.1228575-08:00  round 3 N=10000 seek-long exit 0
+2026-12-19T21:03:29.5351695-08:00  round 3 N=10000 seek-cold exit 0
+2026-12-19T21:04:10.9131063-08:00  round 3 N=100000 seek exit 0
+2026-12-19T21:04:52.4536147-08:00  round 3 N=100000 seek-long exit 0
+2026-12-19T21:05:33.9677793-08:00  round 3 N=100000 seek-cold exit 0
+2026-12-19T21:06:15.5235581-08:00  round 3 N=1000000 seek exit 0
+2026-12-19T21:06:57.1360086-08:00  round 3 N=1000000 seek-long exit 0
+2026-12-19T21:07:39.0352063-08:00  round 3 N=1000000 seek-cold exit 0
+2026-12-19T21:07:39.3593922-08:00  analyze exit 0
+2026-12-19T21:07:39.7436142-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\stage1\timing\F\seek

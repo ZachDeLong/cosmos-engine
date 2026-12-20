@@ -144,7 +144,9 @@ impl SeekCandidates {
         let work = (SEEK_TRACER_STEPS_PER_FRAME / tracer_steps).max(1);
         if self.fused {
             let per = FUSED_STEP_US_FLOOR.max(FUSED_STEP_US_PER_MTRACER * n as f64 / 1e6);
-            let steps = (FUSED_FRAME_US / (per * rings.max(1) as f64)).floor().max(1.0) as u64;
+            let steps = (FUSED_FRAME_US / (per * rings.max(1) as f64))
+                .floor()
+                .max(1.0) as u64;
             return SeekBudget {
                 max_work: steps.min(FUSED_MAX_STEPS_PER_FRAME),
                 batch_cost: 0,

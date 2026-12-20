@@ -65,7 +65,11 @@ def summary(cfg):
             row = {
                 "trials": len(ts),
                 "pass_all": all(t["pass"] for t in ts),
-                "k_checks": {k: all(k_pass(t).get(k, False) for t in ts) for k in k_pass(ts[0])},
+                "k_checks": {
+                    **{k: all(k_pass(t).get(k, False) for t in ts) for k in k_pass(ts[0])},
+                    # K1 must also hold under the aligned estimator G.
+                    "K1g aligned seek-frame p95 <= 33.3 ms": all(t["seek_attribution"]["k1_g_pass"] for t in ts),
+                },
                 "h_p95_median": med([x["h"]["p95"] for x in a if x["h"]["p95"] is not None]),
                 "g_p95_median": med([x["g"]["p95"] for x in a if x["g"]["p95"] is not None]),
                 "g_p99_median": med([x["g"]["p99"] for x in a if x["g"]["p99"] is not None]),
@@ -85,6 +89,8 @@ def summary(cfg):
             }
             # Backward seeks (restarted, completed) wall time, and warm ones.
             back, warm_back = [], []
+            back_by_target = {}
+            warm_targets = []
             kf = None
             snap = 0
             for r in raw_trials(cfg, n, w):
@@ -96,9 +102,13 @@ def summary(cfg):
                     backward = sk["expected_landing"] < sk["from_tick"]
                     if backward:
                         back.append(sk["wall_ms"])
+                        back_by_target.setdefault(sk["requested"], []).append(sk["wall_ms"])
                         if sk.get("cold") is False:
                             warm_back.append(sk["wall_ms"])
+                            warm_targets.append(sk["requested"])
             row["backward_seek_ms_median"] = med(back)
+            row["backward_seek_ms_by_target"] = {str(k): v for k, v in back_by_target.items()}
+            row["warm_backward_targets"] = warm_targets
             row["warm_backward_seek_ms_median"] = med(warm_back)
             row["warm_backward_seeks"] = len(warm_back)
             row["keyframes_last_trial"] = kf
@@ -169,8 +179,19 @@ def main():
         elif c == "F":
             rule1["1M cold replay rate"] = improve(pooled(s, 1000000, "seek_cold_rate_median", med), pooled(inc, 1000000, "seek_cold_rate_median", med), 0.25, False)
         elif c == "C":
-            rule1["1M seek-long warm backward seek vs incumbent backward seek"] = improve(
-                W(s, "1000000/seek-long", "warm_backward_seek_ms_median"), W(inc, "1000000/seek-long", "backward_seek_ms_median"), 0.5)
+            # Paired: the incumbent's backward seeks to the same requested
+            # targets that C served from a keyframe (the seek cycle is the
+            # same in every configuration).
+            cw = s["workloads"].get("1000000/seek-long", {})
+            iw = inc["workloads"].get("1000000/seek-long", {})
+            ib = iw.get("backward_seek_ms_by_target", {})
+            paired = [x for t in set(cw.get("warm_backward_targets", [])) for x in ib.get(str(t), [])]
+            rule1["1M seek-long warm backward seek vs incumbent backward seeks to the same targets"] = improve(
+                cw.get("warm_backward_seek_ms_median"), med(paired), 0.5)
+            rule1["(unpaired, as first computed) vs all incumbent backward seeks"] = None
+            unpaired = improve(cw.get("warm_backward_seek_ms_median"), iw.get("backward_seek_ms_median"), 0.5)
+            out.setdefault("notes", {})["C_unpaired_rule1"] = unpaired
+            del rule1["(unpaired, as first computed) vs all incumbent backward seeks"]
         met1 = bool(rule1) and all(r is not None and r["met"] for r in rule1.values())
         # Rule 2: no K criterion lost where the incumbent passed; 1M smoke p95 rise < 1 ms.
         losses = []

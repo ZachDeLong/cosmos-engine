@@ -704,6 +704,9 @@ pub fn analyze(dir: &Path) -> ExitCode {
     let workloads: Vec<&str> = NORMAL
         .iter()
         .chain(&["seek"])
+        // EXP-047 seek workloads: scored with the K criteria; Milestone 3's
+        // release rule below still reads only its own eight workloads.
+        .chain(&["seek-long", "seek-cold", "seek-compare2", "seek-evict"])
         .chain(&STRESS)
         .copied()
         .collect();
