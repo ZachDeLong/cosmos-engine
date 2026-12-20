@@ -352,7 +352,10 @@ def check_records(fixed_dir, frozen_dir):
                 fails.append(row)
             row["live_match"] = r["live_match"]
             row["frozen_live_match"] = z["live_match"]
-            if r["live_match"] is not True:
+            if r["live_match"] is None:
+                # No live digest to judge against (D2): harness, not B3.
+                harness.append("no live digest: %s %s %s" % (F["set"], row["record"], r["mode"]))
+            elif r["live_match"] is not True:
                 b3_fails.append(row)
             out["runs"].append(row)
     out["B1_pass"] = not fails and bool(out["runs"])
@@ -365,12 +368,17 @@ def check_records(fixed_dir, frozen_dir):
 # ------------------------------------------------------------------- P
 
 def p1_eval(pdir):
-    cells = {}
+    cells, harness = {}, []
     for fn in sorted(os.listdir(pdir)):
         if not fn.endswith(".json"):
             continue
         build = "fixed" if fn.startswith("fixed") else "frozen"
-        for c in load(os.path.join(pdir, fn))["cells"]:
+        doc = load(os.path.join(pdir, fn))
+        if "slope" not in doc.get("method", ""):
+            harness.append("P1 file %s does not use the D3 slope method" % fn)
+        for c in doc["cells"]:
+            if any(x <= 0 for x in c["device_ms"]):
+                harness.append("P1 nonpositive per-dispatch time: %s %s" % (fn, c["cell"]))
             cells.setdefault(c["cell"], {"fixed": [], "frozen": []})[build] += c["device_ms"]
     rows = []
     for name, v in cells.items():
@@ -378,7 +386,8 @@ def p1_eval(pdir):
         rows.append({"cell": name, "fixed_median_ms": mf, "frozen_median_ms": mz, "ratio": mf / mz,
                      "repeats": [len(v["fixed"]), len(v["frozen"])], "pass": mf / mz <= 1.02})
     return {"pass": bool(rows) and all(r["pass"] for r in rows)
-            and all(r["repeats"] == [30, 30] for r in rows), "cells": rows}
+            and all(r["repeats"] == [30, 30] for r in rows), "cells": rows,
+            "method": "slope of profiled windows of 2 and 34 dispatches (D3)"}, harness
 
 
 P2_CELLS = [("10000", "seek"), ("1000000", "live"), ("1000000", "stress300"),
@@ -439,47 +448,69 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--p2-escalation", action="store_true")
+    ap.add_argument("--base", help="earlier run whose stages stand where this rerun has none (D1-D4)")
     a = ap.parse_args()
     run = a.run
+    base = a.base
+    if not base and os.path.exists(os.path.join(run, "rerun.json")):
+        raise SystemExit("this run is a rerun: pass --base")
+
+    def at(*rel):
+        # A rerun's own output wins; otherwise the base run's.
+        p = os.path.join(run, *rel)
+        if base and not os.path.exists(p):
+            return os.path.join(base, *rel)
+        return p
     if a.p2_escalation:
         rows = p2_eval(os.path.join(run, "p2"))
         print(" ".join(r["cell"].replace(" ", ":") for r in rows if r["escalate"]))
         return 0
     harness = []
-    out = {"schema": "exp049-check/v1", "run": run}
-    steps = load(os.path.join(run, "steps.json"))
+    out = {"schema": "exp049-check/v2", "run": run, "base": base}
+    steps = dict(load(os.path.join(base, "steps.json"))) if base else {}
+    if base:
+        # Stages rerun here replace the base run's steps wholesale.
+        rerun = load(os.path.join(run, "rerun.json"))["stages"]
+        prefixes = {"G1": ("g1_", "feature_"), "B1B3": ("records_",), "P1": ("p1_",)}
+        drop = tuple(p for st in rerun for p in prefixes[st])
+        steps = {k: v for k, v in steps.items() if not k.startswith(drop)}
+        out["rerun_stages"] = rerun
+    steps.update(load(os.path.join(run, "steps.json")))
     out["steps"] = steps
     # Tool and build steps: a nonzero exit means a test could not run
     # (harness failure). Result-carrying steps (tests, verifiers, accuracy)
     # are judged by their criteria instead.
-    tool = ("build_", "cmp_", "comparator_patch_check", "n2", "r1_", "r3ref", "records_", "p1_", "p2_")
+    tool = ("build_", "cmp_", "comparator_patch_check", "n2", "r1_", "r3ref", "records_", "p1_", "p2_",
+            "feature_probe")
     for k, v in steps.items():
         if isinstance(v, int) and v != 0 and k.startswith(tool):
             harness.append("step %s exited %d" % (k, v))
 
     # G1
+    if "feature_probe" not in steps:
+        # The first run's probe could not match (D1): no G1 result from it.
+        harness.append("feature isolation probe not validated (D1)")
     out["G1"] = {"pass": steps.get("g1_gpu") == 0 and steps.get("g1_core") == 0
-                 and steps.get("feature_isolation") == 0}
+                 and steps.get("feature_probe") == 0 and steps.get("feature_isolation") == 0}
     # R1, N, B1 controls
-    r1, h = check_r1(os.path.join(run, "r1", "fixed"), os.path.join(run, "r1", "frozen"),
-                     os.path.join(run, "n2.json"))
+    r1, h = check_r1(at("r1", "fixed"), at("r1", "frozen"), at("n2.json"))
     out.update(r1)
     harness += h
     # R2
-    r2 = load(os.path.join(run, "r2.json"))
+    r2 = load(at("r2.json"))
     out["R2"] = {"pass": r2["pass"], "cases": r2["cases"]}
     # R3
     r3 = []
-    for fn in sorted(os.listdir(os.path.join(run, "r3"))):
+    for fn in sorted(os.listdir(at("r3"))):
         if fn.endswith(".json"):
-            v = load(os.path.join(run, "r3", fn))
+            v = load(at("r3", fn))
             r3.append({"file": fn, "offset": v.get("offset"), "candidates": v["candidates"], "pass": v["pass"],
                        "runs": len(v["runs"]), "captures": sum(x["candidate_captures"] for x in v["runs"]),
                        "cancels": sum(x["v2_cancels"] for x in v["runs"]),
                        "rewinds": sum(x["rewinds"] for x in v["runs"]),
                        "rebuilds": sum(x["rebuilds"] for x in v["runs"]),
                        "mismatches": sum(len(x["mismatches"]) for x in v["runs"])})
-    ref = load(os.path.join(run, "r3ref.json"))
+    ref = load(at("r3ref.json"))
     item6 = []
     for r in ref["runs"]:
         if r["control"]:
@@ -494,26 +525,27 @@ def main():
     out["R3"] = {"pass": len(r3) == 15 and all(x["pass"] for x in r3) and all(x["pass"] for x in item6)
                  and len(item6) == 3, "seek_verify": r3, "item6": item6}
     # B1 records, B3
-    rec, h = check_records(os.path.join(run, "records", "fixed"), os.path.join(run, "records", "frozen"))
+    rec, h = check_records(at("records", "fixed"), at("records", "frozen"))
     harness += h
     out["B1_records"] = rec
     out["B1"] = {"pass": rec["B1_pass"] and out["B1_offset_controls"]["pass"]}
     out["B3"] = {"pass": rec["B3_pass"]}
     # B2
-    acc = load(os.path.join(run, "b2", "accuracy", "accuracy.json"))
-    base = load(os.path.join("research", "archive", "EXP-044", "accuracy.json"))
-    out["B2"] = {"pass": acc.get("gates") == base.get("gates") and acc.get("scales") == base.get("scales")}
+    acc = load(at("b2", "accuracy", "accuracy.json"))
+    b2_ref = load(os.path.join("research", "archive", "EXP-044", "accuracy.json"))
+    out["B2"] = {"pass": acc.get("gates") == b2_ref.get("gates") and acc.get("scales") == b2_ref.get("scales")}
     # B4
-    v = load(os.path.join(run, "b4", "verify.json"))
+    v = load(at("b4", "verify.json"))
     out["B4"] = {"pass": v["pass"] and steps.get("b4_replay_modes") == 0 and steps.get("b4_core") == 0,
                  "runs": len(v["runs"]), "captures": sum(x["candidate_captures"] for x in v["runs"]),
                  "mismatches": sum(len(x["mismatches"]) for x in v["runs"])}
     # P1, P2
-    out["P1"] = p1_eval(os.path.join(run, "p1"))
-    rows = p2_eval(os.path.join(run, "p2"))
+    out["P1"], h = p1_eval(at("p1"))
+    harness += h
+    rows = p2_eval(at("p2"))
     out["P2"] = {"pass": not any(r["escalate"] for r in rows), "cells": rows,
-                 "escalated": load(os.path.join(run, "p2", "escalated.json"))
-                 if os.path.exists(os.path.join(run, "p2", "escalated.json")) else []}
+                 "escalated": load(at("p2", "escalated.json"))
+                 if os.path.exists(at("p2", "escalated.json")) else []}
 
     # Classification (registration §3).
     physical_boundary = not (out["R1a"]["pass"] and out["R1b"]["pass"] and out["R1d"]["pass"]
@@ -547,7 +579,10 @@ def main():
     out["decision"] = d
     with open(os.path.join(run, "check.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
-    lines = ["# EXP-049 check", "", "Run `%s`." % run, "", "**Decision:** " + d, "",
+    where = "Run `%s`." % run
+    if base:
+        where = "Run `%s`, base `%s`, rerun stages %s." % (run, base, ", ".join(out["rerun_stages"]))
+    lines = ["# EXP-049 check", "", where, "", "**Decision:** " + d, "",
              "| Criterion | Pass |", "|---|---|"]
     for k in ("G1", "R1a", "R1b", "R1c", "R1d", "R2", "R3", "B1", "B2", "B3", "B4", "P1", "P2"):
         lines.append("| %s | %s |" % (k, "pass" if out[k]["pass"] else "FAIL"))

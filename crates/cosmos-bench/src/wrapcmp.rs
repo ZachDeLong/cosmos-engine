@@ -635,6 +635,8 @@ fn records(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     std::fs::create_dir_all(&dir).expect("out dir");
+    let have_live = live.is_some();
+    let mut missing_live = 0usize;
     let live_map: serde_json::Map<String, serde_json::Value> = live
         .map(|p| {
             serde_json::from_str(&std::fs::read_to_string(p).expect("live digests")).expect("json")
@@ -710,6 +712,9 @@ fn records(args: &[String]) -> ExitCode {
                 .get(&name)
                 .and_then(|v| v.as_str())
                 .map(str::to_string);
+            if live.is_none() {
+                missing_live += 1;
+            }
             let live_match = live
                 .as_ref()
                 .map(|l| u64::from_str_radix(l.trim_start_matches("0x"), 16).ok() == Some(d));
@@ -754,6 +759,12 @@ fn records(args: &[String]) -> ExitCode {
             runs,
         },
     );
+    // A record without a live digest cannot be judged for B3: a harness
+    // failure, not a pass (EXP-049 deviation D2).
+    if have_live && missing_live > 0 {
+        eprintln!("{missing_live} run(s) have no live digest in the given file");
+        return ExitCode::from(3);
+    }
     ExitCode::SUCCESS
 }
 
@@ -765,19 +776,92 @@ struct Cell {
     tracers: usize,
     steps: u64,
     fused: bool,
+    /// Per-dispatch device time: the slope between a window of `R_LO` and a
+    /// window of `R_HI` back-to-back dispatches (EXP-049 deviation D3).
     device_ms: Vec<f64>,
+    window_lo_ms: Vec<f64>,
+    window_hi_ms: Vec<f64>,
 }
 
-/// P1: device time of single dispatches, `repeats` per cell, after one
+/// Window sizes of the P1 slope (EXP-049 deviation D3). A single profiled
+/// dispatch is not timed reliably by `client.profile` on this backend (a
+/// 10k fused 1,024-step dispatch of about 1 ms read 1 µs), while windows of
+/// several back-to-back dispatches grow linearly in their count. The slope
+/// between two window sizes cancels any fixed part the window misses.
+const R_LO: usize = 2;
+const R_HI: usize = 34;
+
+fn invoke(ctx: &GpuContext, sim: &mut RingSim, steps: u64, is_fused: bool) {
+    if is_fused {
+        let fused = ReplayMode {
+            shared_window: false,
+            fused: true,
+            skip_draw: false,
+        };
+        sim.advance_batches(&ctx.client, &vec![1; steps as usize], fused, true);
+    } else {
+        sim.advance(&ctx.client, steps);
+    }
+}
+
+/// Device time of one profiled window of `reps` back-to-back dispatches.
+fn window(ctx: &GpuContext, sim: &mut RingSim, steps: u64, is_fused: bool, reps: usize) -> f64 {
+    sync(ctx);
+    let (_, profile) = ctx
+        .client
+        .profile(
+            || {
+                for _ in 0..reps {
+                    invoke(ctx, sim, steps, is_fused);
+                }
+            },
+            "exp049-p1",
+        )
+        .expect("profile");
+    let ticks = cubecl::future::block_on(profile.resolve()).expect("device time");
+    ticks.duration().as_secs_f64() * 1e3
+}
+
+/// Wall time of `reps` dispatches between two syncs, per dispatch.
+fn wall(ctx: &GpuContext, sim: &mut RingSim, steps: u64, is_fused: bool, reps: usize) -> f64 {
+    sync(ctx);
+    let t = std::time::Instant::now();
+    for _ in 0..reps {
+        invoke(ctx, sim, steps, is_fused);
+    }
+    sync(ctx);
+    t.elapsed().as_secs_f64() * 1e3 / reps as f64
+}
+
+fn p1_cases(n: usize) -> Vec<(String, u64, bool)> {
+    let mut cases = vec![
+        (format!("{n}-one-step"), 1, false),
+        (format!("{n}-fused-1024"), 1024, true),
+    ];
+    if n == 1_000_000 {
+        cases.push((format!("{n}-fused-241"), 241, true));
+    }
+    cases
+}
+
+/// P1: per-dispatch device time, `repeats` samples per cell after one
 /// warm-up each. One-step `wh_polar` dispatches at 10k, 100k and 1M; fused
-/// 1,024-step dispatches at each scale; F's 241-step frame at 1M.
+/// 1,024-step dispatches at each scale; F's 241-step frame at 1M. With
+/// `--calibrate`, one build's window times for 1, 2, 4, 8 and 16 dispatches
+/// and the wall time per dispatch instead (the D3 method check; it compares
+/// no builds).
 fn time(args: &[String]) -> ExitCode {
-    let (mut out, mut repeats) = (None, 3usize);
+    let (mut out, mut repeats, mut calibrate) = (None, 3usize, false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--out" => out = args.get(i + 1).map(PathBuf::from),
             "--repeats" => repeats = args[i + 1].parse().unwrap(),
+            "--calibrate" => {
+                calibrate = true;
+                i += 1;
+                continue;
+            }
             o => {
                 eprintln!("unknown argument {o}");
                 return ExitCode::from(2);
@@ -786,51 +870,74 @@ fn time(args: &[String]) -> ExitCode {
         i += 2;
     }
     let Some(out) = out else {
-        eprintln!("usage: cosmos-bench wrapcmp time --out FILE [--repeats K]");
+        eprintln!("usage: cosmos-bench wrapcmp time --out FILE [--repeats K] [--calibrate]");
         return ExitCode::from(2);
     };
     let ctx = GpuContext::new().expect("GPU");
-    let fused = ReplayMode {
-        shared_window: false,
-        fused: true,
-        skip_draw: false,
-    };
+    if calibrate {
+        #[derive(Serialize)]
+        struct Cal {
+            cell: String,
+            reps: Vec<usize>,
+            window_ms: Vec<Vec<f64>>,
+            wall_ms_per_dispatch: Vec<f64>,
+        }
+        let reps = [1usize, 2, 4, 8, 16];
+        let mut cals = Vec::new();
+        for n in [10_000usize, 100_000, 1_000_000] {
+            let (sc, dt) = fixture(n);
+            let mut sim = ring(&ctx, &sc, dt);
+            for (name, steps, is_fused) in p1_cases(n) {
+                window(&ctx, &mut sim, steps, is_fused, 2);
+                let window_ms: Vec<Vec<f64>> = reps
+                    .iter()
+                    .map(|&r| {
+                        (0..repeats)
+                            .map(|_| window(&ctx, &mut sim, steps, is_fused, r))
+                            .collect()
+                    })
+                    .collect();
+                let wall_ms_per_dispatch = (0..repeats)
+                    .map(|_| wall(&ctx, &mut sim, steps, is_fused, 8))
+                    .collect();
+                println!("{name}: windows {window_ms:?} wall/dispatch {wall_ms_per_dispatch:?}");
+                cals.push(Cal {
+                    cell: name,
+                    reps: reps.to_vec(),
+                    window_ms,
+                    wall_ms_per_dispatch,
+                });
+            }
+        }
+        #[derive(Serialize)]
+        struct CalOut {
+            metadata: metadata::Metadata,
+            adapter: String,
+            calibration: Vec<Cal>,
+        }
+        write_json(
+            &out,
+            &CalOut {
+                metadata: metadata::collect(),
+                adapter: ctx.adapter_summary(),
+                calibration: cals,
+            },
+        );
+        return ExitCode::SUCCESS;
+    }
     let mut cells = Vec::new();
     for n in [10_000usize, 100_000, 1_000_000] {
         let (sc, dt) = fixture(n);
         let mut sim = ring(&ctx, &sc, dt);
-        let mut cases: Vec<(String, u64, bool)> = vec![
-            (format!("{n}-one-step"), 1, false),
-            (format!("{n}-fused-1024"), 1024, true),
-        ];
-        if n == 1_000_000 {
-            cases.push((format!("{n}-fused-241"), 241, true));
-        }
-        for (name, steps, is_fused) in cases {
-            let mut t = Vec::new();
+        for (name, steps, is_fused) in p1_cases(n) {
+            let (mut t, mut lo, mut hi) = (Vec::new(), Vec::new(), Vec::new());
             for k in 0..=repeats {
-                sync(&ctx);
-                let (_, profile) = ctx
-                    .client
-                    .profile(
-                        || {
-                            if is_fused {
-                                sim.advance_batches(
-                                    &ctx.client,
-                                    &vec![1; steps as usize],
-                                    fused,
-                                    true,
-                                );
-                            } else {
-                                sim.advance(&ctx.client, steps);
-                            }
-                        },
-                        "exp049-p1",
-                    )
-                    .expect("profile");
-                let ticks = cubecl::future::block_on(profile.resolve()).expect("device time");
+                let w_lo = window(&ctx, &mut sim, steps, is_fused, R_LO);
+                let w_hi = window(&ctx, &mut sim, steps, is_fused, R_HI);
                 if k > 0 {
-                    t.push(ticks.duration().as_secs_f64() * 1e3);
+                    lo.push(w_lo);
+                    hi.push(w_hi);
+                    t.push((w_hi - w_lo) / (R_HI - R_LO) as f64);
                 }
             }
             cells.push(Cell {
@@ -839,6 +946,8 @@ fn time(args: &[String]) -> ExitCode {
                 steps,
                 fused: is_fused,
                 device_ms: t,
+                window_lo_ms: lo,
+                window_hi_ms: hi,
             });
         }
     }
@@ -846,6 +955,7 @@ fn time(args: &[String]) -> ExitCode {
     struct Out {
         metadata: metadata::Metadata,
         adapter: String,
+        method: &'static str,
         cells: Vec<Cell>,
     }
     write_json(
@@ -853,6 +963,7 @@ fn time(args: &[String]) -> ExitCode {
         &Out {
             metadata: metadata::collect(),
             adapter: ctx.adapter_summary(),
+            method: "slope of profiled windows of 2 and 34 back-to-back dispatches (EXP-049 D3)",
             cells,
         },
     );
