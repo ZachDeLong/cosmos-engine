@@ -17,7 +17,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$Configs = @($Configs | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() })
+$Configs = @($Configs | ForEach-Object { $_ -split '[,;]' } | ForEach-Object { $_.Trim() })
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Q = Join-Path $PSScriptRoot 'qualify.ps1'
