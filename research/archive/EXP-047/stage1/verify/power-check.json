@@ -1,0 +1,49 @@
+{
+  "note": "EXP-047 verification battery (V1–V3 and twins). Captures compared through two independent 64-bit digests per component of the raw read-back words.",
+  "metadata": {
+    "git_commit": "b1263f64c4b67de1c05ca178ddad59e86147ef23",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797725410
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "candidates": "F",
+  "grid": 64,
+  "random": 200,
+  "seed": 47,
+  "runs": [
+    {
+      "record": "target/exp-047/stage0/viewer/prep/record-10000.cosmosrp",
+      "run": "primary",
+      "tracers": 10000,
+      "final_tick": 2344,
+      "boundaries": 2334,
+      "candidate_captures": 318,
+      "v1_landings": 118,
+      "v2_seeks": 200,
+      "v2_cancels": 0,
+      "keyframe_restores": 0,
+      "keyframe_resets": 0,
+      "injected_corruptions": 0,
+      "keyframes": null,
+      "rewinds": 0,
+      "rebuilds": 121,
+      "frames": 314,
+      "mismatches": {},
+      "first_mismatch": null,
+      "final_digest": "0x518027cace244dd1",
+      "live_digest": "0x518027cace244dd1",
+      "v3_live_match": true,
+      "power_check_detected": true,
+      "pass": true
+    }
+  ],
+  "pass": true
+}

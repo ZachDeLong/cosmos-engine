@@ -1,0 +1,16 @@
+qualify.ps1 smoke on development record stage0/dev-inputs/record-10000.cosmosrp (exploratory; F1 candidate tree, -AllowDirty), -Workloads seek -Scales 10000 -Trials 1 -TrialSeconds 4 -WarmupSeconds 2 -SeekCandidates A2,A,B,D,F -LoadGate -NoBuild -Strict
+Cases: B normal with correct -InputSums; C wrong SHA-256 in -InputSums; A -FreezeMeta naming an unknown pin
+An earlier attempt found the load gate never passing (nvidia-smi rejects -c with --query-gpu, exit 255); the gate was rewritten before this run.
+
+﻿normal exit 0; bad-hash exit 1; fake-meta exit 1
+B exit file: 0
+B load gate log lines: 0
+B freeze_check: not confirmatory
+B checks: K1 (G) aligned seek-frame p95 <= 33.3 ms=True; K1 seek-frame p95 <= 33.3 ms=True; K2 median seek rate >= 60 periods/s=True; K3 cancels stop at once (0 steps after)=True; K4 every landing is the timeline's landing=True; K5 no errors, no non-finite=True; K6 short seeks land within 1 s=True
+B O6: upload 164596 analytic 164596 rel_err 0.0 valid True exit_code 0
+C trial ran: False
+C error: input research/archive/EXP-047/stage0/dev-inputs/record-10000.cosmosrp SHA-256 
+A analyze stderr: C:\Users\zachd\cosmos-engine\target\exp-047\freeze-smoke\033733\a-fakemeta: refusing to score a confirmatory run: git ls-tree -r -z --full-tree 0123456789abcdef0123456789abcdef01234567 failed: fatal: not a tree object
+A results.json written: False
+A qualify.log tail: 2026-12-20T03:39:42.6655598-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\freeze-smoke\033733\a-fakemeta | 2026-12-20T03:39:42.6690589-08:00  FAILED: analyze exit 3
+A meta.json exp047.pin: 0123456789abcdef0123456789abcdef01234567

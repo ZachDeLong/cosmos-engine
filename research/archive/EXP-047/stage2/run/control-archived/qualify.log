@@ -1,0 +1,18 @@
+2026-12-20T08:40:59.3309891-08:00  revision a250bf4f1b6d20cf9254e71cc673cd8bec156fc8 dirty=False preregistered-settings=False
+2026-12-20T08:41:29.7289872-08:00  idle baseline sampled
+2026-12-20T08:41:29.7339938-08:00  record N=10000 from research\archive\EXP-045\inputs\record-10000.cosmosrp
+2026-12-20T08:41:29.7487517-08:00  record N=100000 from research\archive\EXP-045\inputs\record-100000.cosmosrp
+2026-12-20T08:41:29.7507943-08:00  record N=1000000 from research\archive\EXP-045\inputs\record-1000000.cosmosrp
+2026-12-20T08:42:20.5743616-08:00  round 1 N=10000 seek exit 0
+2026-12-20T08:43:11.1717915-08:00  round 1 N=100000 seek exit 0
+2026-12-20T08:44:01.8594722-08:00  round 1 N=1000000 seek exit 0
+2026-12-20T08:44:52.3843162-08:00  round 2 N=10000 seek exit 0
+2026-12-20T08:45:03.5282131-08:00  load gate round 2 N=100000 seek passed (attempt 1; max busy sample 18%)
+2026-12-20T08:45:45.0150140-08:00  round 2 N=100000 seek exit 0
+2026-12-20T08:46:35.6989669-08:00  round 2 N=1000000 seek exit 0
+2026-12-20T08:46:46.8390798-08:00  load gate round 3 N=10000 seek passed (attempt 1; max busy sample 15%)
+2026-12-20T08:47:28.3225120-08:00  round 3 N=10000 seek exit 0
+2026-12-20T08:48:18.9578333-08:00  round 3 N=100000 seek exit 0
+2026-12-20T08:49:09.6109258-08:00  round 3 N=1000000 seek exit 0
+2026-12-20T08:49:10.7646767-08:00  analyze exit 0
+2026-12-20T08:49:10.8505221-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\control-archived

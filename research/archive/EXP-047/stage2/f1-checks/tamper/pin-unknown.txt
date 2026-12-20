@@ -1,0 +1,3 @@
+PASS pin is a full 40-hex commit SHA — 0123456789abcdef0123456789abcdef01234567
+FAIL pin names a commit — git cat-file -t 0123456789abcdef0123456789abcdef01234567 failed: fatal: git cat-file: could not get object info
+freeze verify: FAIL (["pin names a commit"])

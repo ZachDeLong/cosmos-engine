@@ -1,0 +1,42 @@
+{
+  "binaries_sha256": {
+    "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-bench.exe": "b7f225be93e3328bd307e974b564115d32ef022ac53e208e30af0a8c26b922e0",
+    "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-viewer.exe": "2d2be0a0ff3bd1ef21d310716c2fe886b82b1a2626d69acd865ec48b2a956e1c"
+  },
+  "experiment": "EXP-047",
+  "files": {
+    "record-long-10000.cosmosrp": {
+      "bytes": 403591,
+      "live_digest": "0x72f34a2e865b8574",
+      "live_tick": 23536,
+      "multi_step_frames": null,
+      "same_end_state_as_development_record": false,
+      "sha256": "f8a82c856612a909b394e67f0f93c8acdc1a0881998ae27cc63bfb2bdaeacda0",
+      "tracers": 10000
+    },
+    "record-long-100000.cosmosrp": {
+      "bytes": 403591,
+      "live_digest": "0x6c0d9d503ce218b5",
+      "live_tick": 23536,
+      "multi_step_frames": null,
+      "same_end_state_as_development_record": false,
+      "sha256": "4fbab2c22ce40b3a40331a55c1795eb00fdb81a50da22c28a3611a8a9411ec42",
+      "tracers": 100000
+    },
+    "record-long-1000000.cosmosrp": {
+      "bytes": 403557,
+      "live_digest": "0x740283a153d7b3b7",
+      "live_tick": 23536,
+      "multi_step_frames": null,
+      "same_end_state_as_development_record": false,
+      "sha256": "2a672ee78a34bf00b53c48643610afd8eb0f3279d6b1cacd5cf686d1b73da7cf",
+      "tracers": 1000000
+    }
+  },
+  "incumbent": "e10a02c9cfdf45ff24dded29597a363c13cc44b1",
+  "note": "Generated blind after F1 by qualify-4a.ps1 -Step confirm-records; no seek and no analyzer ran, and the recording runs' frame data was deleted unread.",
+  "pin": "ace3e5438604d39b75ff6350d4452910c9df043d",
+  "schema": "cosmos-bench/exp047-receipt/v1",
+  "started": "2026-12-20T05:01:34.0668275-08:00",
+  "written_unix_s": 1797773499
+}

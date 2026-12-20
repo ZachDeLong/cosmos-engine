@@ -162,6 +162,7 @@ fn parse_args() -> Args {
     let mut q_n = 1;
     let mut q_out = PathBuf::from("target/qualify/trial.json");
     let mut q_workload = None;
+    let mut seek_flag: Option<String> = None;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -232,6 +233,10 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--paused" => a.paused = true,
+            "--seek-candidates" => {
+                seek_flag = Some(next(i));
+                i += 1;
+            }
             "--compare" => a.compare = Some(false),
             "--inspect" => a.inspect = true,
             "--until-finished" => a.until_finished = true,
@@ -305,6 +310,7 @@ fn parse_args() -> Args {
         }
         i += 1;
     }
+    cosmos_gpu::ring_session::set_default_candidates(seek_candidates(seek_flag.as_deref()));
     if let Some(workload) = q_workload {
         assert!(
             !workload.needs_record() || a.replay.is_some(),
@@ -590,6 +596,7 @@ impl Gfx {
 
     fn redraw(&mut self, el: &ActiveEventLoop, args: &Args) {
         let now = Instant::now();
+        let dispatches0 = self.clock.dispatches();
         let real_dt = (now - self.last_frame).as_secs_f64();
         self.last_frame = now;
         self.frames += 1;
@@ -619,6 +626,9 @@ impl Gfx {
                 sync_ms: self.clock.sync.ms,
                 readback_bytes: self.clock.sync.readback_bytes,
                 upload_bytes: self.clock.upload_bytes(),
+                upload_wrapped: false,
+                analytic_upload_bytes: self.clock.analytic_upload_bytes(),
+                dispatches: self.clock.dispatches(),
                 steps: 0,
                 moon_periods: 0.0,
             };
@@ -914,6 +924,7 @@ impl Gfx {
         }
 
         if let Some(q) = self.qualify.as_mut() {
+            let rebuild_ms = self.clock.last_rebuild_ms.take();
             q.frame(qualify::FrameRec {
                 ms: real_dt * 1e3,
                 steps,
@@ -921,6 +932,14 @@ impl Gfx {
                 acquire_ms,
                 seeking: seeking_before || self.clock.seeking(),
                 limited: self.clock.limited,
+                work_ms: now.elapsed().as_secs_f64() * 1e3,
+                dispatches: self.clock.dispatches().saturating_sub(dispatches0),
+                seek_op: if rebuild_ms.is_some() {
+                    self.clock.last_seek_op.take().unwrap_or("rebuild")
+                } else {
+                    ""
+                },
+                op_ms: rebuild_ms.unwrap_or(0.0),
             });
         }
         let finished_replay =
@@ -975,7 +994,9 @@ impl Gfx {
             self.clock.error = Some(format!("comparison refused: {e}"));
         }
         if actions.close_compare {
+            self.clock.retire_compare();
             self.clock.compare = None;
+            self.clock.set_keyframe_caps();
         }
         if actions.export_report {
             let path = PathBuf::from(format!("{}.report.json", self.display.run_path.trim()));
@@ -996,6 +1017,11 @@ impl Gfx {
         #[derive(serde::Serialize)]
         struct Out<'a> {
             schema: &'a str,
+            pid: u32,
+            seek_candidates: String,
+            keyframes: Option<cosmos_gpu::ring_session::KeyframeStats>,
+            snapshot_keyframe_bytes: u64,
+            copy_bytes: u64,
             workload: qualify::Workload,
             trial: u32,
             tracers: usize,
@@ -1085,6 +1111,11 @@ impl Gfx {
         }
         let out = Out {
             schema: "cosmos-viewer/qualify-trial/v1",
+            pid: std::process::id(),
+            seek_candidates: cosmos_gpu::ring_session::default_candidates().label(),
+            keyframes: self.clock.keyframe_report().0,
+            snapshot_keyframe_bytes: self.clock.keyframe_report().1,
+            copy_bytes: self.clock.sim().copy_bytes,
             workload: q.plan.workload,
             trial: q.plan.trial,
             tracers: self.clock.n,
@@ -1449,6 +1480,18 @@ fn state_digest(state: &[[f32; 4]], moon_gm: f64) -> u64 {
     h
 }
 
+/// The viewer's seek configuration (ADR-033): `--seek-candidates LIST` when
+/// given (`incumbent` or `none` for the Milestone 3 path, kept for regression
+/// testing), otherwise A′+A+B+D+F, the configuration qualified for
+/// Milestone 4A by EXP-047.
+fn seek_candidates(flag: Option<&str>) -> cosmos_gpu::ring_session::SeekCandidates {
+    match flag {
+        Some(s) => cosmos_gpu::ring_session::SeekCandidates::parse(s)
+            .expect("--seek-candidates incumbent|qualified|A',A,B,C,D,F"),
+        None => cosmos_gpu::ring_session::SeekCandidates::QUALIFIED,
+    }
+}
+
 fn main() {
     PROCESS_START.get_or_init(Instant::now);
     let args = parse_args();
@@ -1459,5 +1502,32 @@ fn main() {
     let code = app.gfx.as_ref().map_or(0, |g| g.exit_code);
     if code != 0 {
         std::process::exit(code);
+    }
+}
+
+#[cfg(test)]
+mod seek_default_tests {
+    use super::seek_candidates;
+    use cosmos_gpu::ring_session::SeekCandidates;
+
+    #[test]
+    fn default_invocation_selects_the_qualified_configuration() {
+        let c = seek_candidates(None);
+        assert_eq!(c, SeekCandidates::parse("A2,A,B,D,F").unwrap());
+        assert_eq!(c.label(), "A′+A+B+D+F");
+    }
+
+    #[test]
+    fn explicit_override_selects_the_incumbent() {
+        assert_eq!(
+            seek_candidates(Some("incumbent")),
+            SeekCandidates::INCUMBENT
+        );
+        assert_eq!(seek_candidates(Some("none")), SeekCandidates::INCUMBENT);
+        assert_eq!(
+            seek_candidates(Some("A2,B")).label(),
+            "A′+B",
+            "any explicit list is taken as given"
+        );
     }
 }

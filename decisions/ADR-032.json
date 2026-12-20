@@ -2,7 +2,7 @@
   "id": "ADR-032",
   "title": "Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack",
   "date": "2026-12-19",
-  "status": "accepted",
+  "status": "superseded",
   "summary": "Apply the pre-registered milestone 3 rule to EXP-044 and EXP-045: release 100,000 massless tracers as the full configuration (accuracy, interactive, seeking and stress all qualified) and 1,000,000 tracers as a limited interactive configuration whose published limits are timeline seeking at about 42 moon periods per second on one-step recordings and a ~0.15 s pause per backward seek. 10,000 qualifies only as limited (seek frames about 45 ms). Claims cover the ten-period smooth case on the RTX 5060 Ti, driver 621.47, Vulkan, at 1080p. Accepted by Zach on 19 December 2026 as proposed, with every qualification boundary and limit below kept; milestone 3 is complete.",
   "rationale": "Milestone 3 releases the largest configuration satisfying both the accuracy and the performance gates for its stated use. All three scales passed accuracy and the retained interactive floors with large margins; seeking is an advertised workload with its own pre-justified criteria, which only 100k met.",
   "alternatives": "Release 1M as full by treating seeking as optional (rejected: weakens a pre-registered rule after results); release only 100k (discards a configuration whose interactive use qualified); re-run seek trials after a fix (rejected: no rescue by re-running).",

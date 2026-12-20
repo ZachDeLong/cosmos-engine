@@ -19,6 +19,7 @@ pub mod lab;
 pub mod math64;
 pub mod profile;
 pub mod render;
+pub mod replay_kernel;
 pub mod report;
 pub mod ring;
 pub mod ring_session;

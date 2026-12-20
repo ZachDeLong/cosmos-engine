@@ -1,0 +1,53 @@
+{
+  "id": "EXP-047",
+  "title": "Milestone 4A · Timeline seeking performance and million-tracer release qualification",
+  "date": "2026-12-19",
+  "status": "passed",
+  "summary": "Pre-registered (amended after Zach's review). Stage 0 done (exploratory, docs/validation/seek-performance-stage0.md). Findings: the incumbent 2^32 wrap is defective (reported as EXP-048); the 1M one-step dispatch is a 405 µs memory pass, giving a headless ceiling of 54.6 periods/s; the 1M rebuild takes 198 ms; the historical frame estimator missed 8 of 13 backward-seek stalls per 1M trial. Candidate code not started. The question is whether the frozen ring build reaches full release at 10k, 100k and 1M by changing only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold stay unchanged. Stage 0: instrumentation and an independent CPU f64 verification (W1–W4) of the incumbent 2^32 wrap, which a code reading suggests is defective. Stage 0 also adds an aligned frame-time estimator G next to the historical H, which attributes each interval to the following frame. Stage 1: candidates A (dispatch cap), A′ (lean host dispatch, ordering-safe), B (GPU tick-0 restore), C (verified keyframes), D (no drawable writes) and F (fused replay, approved; every boundary's half kicks and diagnostics preserved) are each bitwise-verified alone (V1–V8, zero mismatches) and selected by fixed margins. Failing combinations shed candidates in the fixed order C, D, A, A′, B, F. Freeze: candidate, scorer and selection are committed and pinned first, then blind 10-minute confirmation records and their receipt; a mechanical check enforces this. Stage 2 re-runs every Milestone 3 workload and criterion on the archived records (K1 must pass under both H and G), adds seek-long, seek-cold, seek-compare2 and seek-evict, runs a same-day e10a02c control and requires an exact A0 accuracy reproduction. Objectives O1–O6. Predictions: A fixes 10k K1, B removes the 1M stall, and only F clears 1M K2, if it is bitwise identical. Stage 1 (exploratory, docs/validation/seek-performance-stage1.md): every candidate passes V1–V8 bitwise (18 runs each, 5,042 captures; C caught 452/452 injected corruptions); development timing selects A′, A, B and D. F is not selected: alone it loses K1 under the aligned estimator at 1M, because the rebuild stalls B removes dominate its few seek frames. C is not selected: its rule-1 metric is not evaluable. The fixed combination A′+A+B+D would leave 1M K2 near 59 periods/s; reported to Zach before any combination or freeze. Amendment 2 (docs/validation/seek-performance-amendment-2.md, prospective, post hoc in origin): B+F and A′+A+B+D+F against A′+A+B+D as matched control. Amendment 2 results (development, docs/validation/seek-performance-amendment-2-results.md): CTRL, BF and EXT pass the full V battery. B removes F's aligned K1 failure (1M seek G p95 26.3 ms against 170). CTRL qualifies and, unexpectedly, clears 1M K2 at 65 periods/s. EXT qualifies under the fixed rule: no K lost against the incumbent or CTRL, smoke under 1 ms, memory within limits, and the pooled 1M cold replay rate at 419 against CTRL's 65 (+544%). EXT is the configuration to freeze; the freeze awaits Zach. K1 margins about 4–6 ms. Freeze (F1): A′+A+B+D+F frozen with the evaluator, scoring configuration, selection and decision scripts and runners in research/archive/EXP-047/freeze.json (docs/validation/seek-performance-freeze.md); the archive's subpaths are cited individually so that F2 can add only inputs/. Confirmation records, F2 and Stage 2 wait for Zach's externally recorded pin. Stage 2 (confirmation, 20 Dec 2026, F1 pin ace3e54 reviewed and recorded externally by Codex; F2 a250bf4 added only inputs/): the release candidate A′+A+B+D+F is fully qualified for Milestone 4A at 10k, 100k and 1M. Every Milestone 3 gate, A0, V1–V8 (18/18 runs, 5,040 captures, 0 mismatches), O1–O6 and seek-long, seek-cold and seek-compare2 pass. The 1M seek-family worst p95 (H) is 26.5–28.9 ms, the slowest median seek rate is 149 periods/s (seek-compare2) and 422–436/s elsewhere, the worst 1M backward-seek frame (G) is 16.5 ms, and O6 upload bytes equal the analytic model exactly in all 180 trials. The incumbent control reproduces Milestone 3's 10k K1 and 1M K2 failures on both the archived and the confirmation records. ADR-033 acceptance and merging wait for Zach (docs/validation/seek-performance-stage2.md). ADR-033 accepted by Zach on 20 December 2026 after Codex's independent review: A′+A+B+D+F is the viewer's default seek path and 10k, 100k and 1M are full release; the incumbent stays available as --seek-candidates incumbent.",
+  "rationale": "ADR-032 deferred items 1, 2, 4 and 5. Seek re-qualification is required before the release configuration can change.",
+  "alternatives": "Larger recorded batches (ADR-032 item 3; excluded because regrouping changes bits and records); re-running Milestone 3 seek trials (rejected: no rescue by re-running); accepting the 1M limit.",
+  "limits": "One machine and display (RTX 5060 Ti, driver 621.47, 360 Hz, 1080p); ten-period smooth case; edited epochs exploratory; A6/A8 failures stand. EXP-044 accuracy is not re-measured but transfers through the bitwise gates and an exact A0 reproduction. If the incumbent wrap is defective, it is reported separately and not fixed here; no workload reaches it. Timed stages coordinate with EXP-046's Windows evaluation. Independent of codex/research-infrastructure-v2. Stage 1 and Amendment 2 development timing ran without an effective GPU-idle gate: the Stage 1 runner's nvidia-smi call failed (exit 255) and its failure was masked, so the gate never sampled (found at F1; the Stage 2 gate checks every sample's exit code). The confirmation records may equal the development records in content at 100k and 1M (fixed seed and edit schedule, one-step batches); the receipt records it. Stage 2: execution was independent, but the workload content largely was not. The confirmation records share the fixture, seed and scripted edit schedule with the development records (all 100 edit values identical; 92–96 of 100 edits on the same tick), and the archived Milestone 3 records at 100k and 1M are exact prefixes of them, so no generalization beyond that content is claimed. Deviation D-S2-1: the pinned qualify-4a.ps1 confirm step failed before any trial (absolute -OutDir; pwsh PSModulePath inherited by 5.1 children), and untracked orchestration with the pinned arguments completed it (archived in stage2/orchestration/). Every trial ran in Windows PowerShell 5.1, with pwsh 7.7.1 at the top level for records generation and the first attempt.",
+  "revisit": "After Stage 0 findings (reported to Zach before candidate code) and after Stage 2, at ADR-033.",
+  "depends_on": [
+    "ADR-031",
+    "ADR-032",
+    "EXP-044",
+    "EXP-045"
+  ],
+  "evidence": [
+    "docs/validation/seek-performance-protocol.md",
+    "docs/validation/seek-performance-amendment-2.md",
+    "docs/validation/seek-performance-amendment-2-results.md",
+    "docs/validation/seek-performance-stage0.md",
+    "docs/validation/seek-performance-stage1.md",
+    "docs/validation/seek-performance-freeze.md",
+    "research/archive/EXP-047/README.md",
+    "research/archive/EXP-047/stage0/",
+    "research/archive/EXP-047/stage1/",
+    "research/archive/EXP-047/amendment-2/",
+    "research/archive/EXP-047/config/",
+    "research/archive/EXP-047/selection/",
+    "research/archive/EXP-047/freeze/",
+    "research/archive/EXP-047/freeze.json",
+    "docs/validation/seek-performance-stage2.md",
+    "research/archive/EXP-047/inputs/",
+    "research/archive/EXP-047/stage2/"
+  ],
+  "commits": [
+    "9fb02ea2e9921ad1632bec59bc58e1c9045a149a",
+    "878e16405d15cb809f1a5e722fbe7c8903d3a0d0",
+    "b1263f64c4b67de1c05ca178ddad59e86147ef23",
+    "1d481af41223c7159b524b693eff092073f4327e",
+    "3047f3493b87d1cdb45f172dc553777dc1f13e9c",
+    "4c504841a0c8c4154ad9f2e5e474e73bde1a4977",
+    "0c67af78f7009dba977cf04d690ac141d72b2d72",
+    "0a0fe397d140cf84e7969c97f3b4d71e6921bd42",
+    "6510ce5b42677baf51bc7f20d3f21efb616a1ffd",
+    "668b2488aca41cf83623591382fdc30ac7e9c57d",
+    "263889fdf6108401c314cb60cfd7abbfe463b98e",
+    "ace3e5438604d39b75ff6350d4452910c9df043d",
+    "a250bf4f1b6d20cf9254e71cc673cd8bec156fc8"
+  ],
+  "design": "preregistered",
+  "reproduce": "cosmos-bench seek-stage0 wrap (Stage 0); cosmos-bench seek-verify (Stage 1); scripts\\qualify-4a.ps1 -Step confirm -Pin <F1> (Stage 2)."
+}

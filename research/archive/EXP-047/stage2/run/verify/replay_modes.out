@@ -1,0 +1,9 @@
+
+running 4 tests
+test snapshot_restore_and_checksum ... ok
+test in_place_window_negative_control ... ok
+test analytic_upload_model_matches_counter ... ok
+test replay_modes_match_per_batch_bitwise ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+

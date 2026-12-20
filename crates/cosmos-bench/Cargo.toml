@@ -13,6 +13,7 @@ cosmos-gpu.workspace = true
 cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "=0.10.9"
 
 [lints]
 workspace = true

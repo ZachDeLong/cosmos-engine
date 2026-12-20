@@ -1,0 +1,89 @@
+
+running 32 tests
+test detmath::tests::exact_cubes ... ok
+test hash::tests::fnv1a_reference_vector ... ok
+test replay::tests::round_trip_and_receipt ... ok
+test pair::tests::twins_of_edit12 ... ok
+test rng::tests::uniform_in_range ... ok
+test replay::tests::dispatches_split_at_wrap ... ok
+test replay::tests::huge_event_count_is_refused_before_allocating ... ok
+test replay::tests::player_verifies_and_carries_credit ... ok
+test hash::tests::sign_of_zero_matters ... ok
+test rng::tests::same_seed_same_stream ... ok
+test scenario::tests::ring_tracers_in_annulus_relative_to_planet ... ok
+test replay::tests::zero_tracers_are_refused ... ok
+test rng::tests::stream_is_frozen ... ok
+test scenario::tests::plummer_com_frame ... ok
+test detmath::tests::matches_libm_within_two_ulp ... ok
+test scenario::tests::plummer_is_deterministic ... ok
+test session::tests::backend_sees_exactly_the_record ... ok
+test session::tests::capped_grouped_seek_equals_weighted_seek ... ok
+test session::tests::failed_advance_halts_without_recording ... ok
+test session::tests::live_runs_cannot_seek ... ok
+test session::tests::open_rejects_bad_files_before_building_and_leaves_the_running_session ... ok
+test session::tests::playback_reproduces_the_record_and_refuses_edits ... ok
+test session::tests::rejected_edits_change_nothing ... ok
+test session::tests::replayed_edit_failure_halts_playback ... ok
+test session::tests::seek_after_landing_plays_on_like_linear_playback ... ok
+test session::tests::unrecorded_runs_step_but_cannot_be_saved ... ok
+test timeline::tests::boundaries_markers_and_epochs ... ok
+test timeline::tests::empty_record_has_one_boundary ... ok
+test timeline::tests::landing_is_the_last_boundary_at_or_before ... ok
+test vec3::tests::cross_is_right_handed ... ok
+test vec3::tests::norm_of_3_4_0 ... ok
+test session::tests::seek_equals_linear_playback_under_three_schedules ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 9 tests
+test edit12_twins_by_hand ... ok
+test pause12_restart_without_net_change_still_differs_at_tick_zero ... ok
+test edit_to_zero_at_tick_zero_matches_its_own_control ... ok
+test lockstep_reaches_the_same_ticks_one_batch_per_frame ... ok
+test recorded_session_twins_match_hand_records ... ok
+test split11_unedited_twin_is_the_primary ... ok
+test terminal_edit_is_removed_from_the_twin ... ok
+test twins_are_deterministic_and_survive_encoding ... ok
+test twins_share_tracer_identity ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 21 tests
+test decode_rejects_malformed_bytes ... ok
+test layout_offsets_match_the_documented_format ... ok
+test framing_waits_then_consumes_each_batch_once ... ok
+test recorder_rejections_leave_state_unchanged ... ok
+test pause_frames_between_one_step_frames_change_nothing ... ok
+test header_preserves_fixture_identity ... ok
+test pause_case_records_paused_edits_without_phantom_steps ... ok
+test one_step_frames_consume_whole_150_and_250_batches ... ok
+test phase_clock_wrap_splits_dispatches_not_batches ... ok
+test replay_new_rejects_invalid_event_lists ... ok
+test dispatches_reject_u64_overflow_but_keep_32_bit_wrap ... ok
+test off_by_one_control_differs_at_the_first_boundary ... ok
+test edit_case_has_one_edit_at_150_and_ends_at_400 ... ok
+test playback_requires_the_recorded_timestep_bit_for_bit ... ok
+test retained_credit_saturates_without_phantom_ticks ... ok
+test irregular_frames_never_drop_edits_or_split_batches ... ok
+test round_trip_preserves_events_and_batches ... ok
+test small_irregular_budgets_hand_out_exact_batches ... ok
+test split_case_preserves_every_batch ... ok
+test wrong_initial_hash_fails_before_simulation ... ok
+test zero_tracers_are_rejected_everywhere ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 2 tests
+test listing_shows_exact_bits_and_ticks ... ok
+test golden_seed12_edit150_decodes_and_regenerates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

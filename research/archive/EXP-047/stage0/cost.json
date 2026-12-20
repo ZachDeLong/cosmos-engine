@@ -1,0 +1,169 @@
+{
+  "note": "EXP-047 Stage 0 cost model (exploratory), incumbent path, headless, no window or presentation. Pipelined wall time is issue plus final sync over runs of 256 one-step dispatches. bytes_per_dispatch = 160 B per tracer (state, params, clock, diagnostics and encounter minimum read; state, diagnostics, minimum and drawable outputs written).",
+  "metadata": {
+    "git_commit": "9fb02ea2e9921ad1632bec59bc58e1c9045a149a",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797723266
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "steps_per_moon_period": 39.22597768664507,
+  "dispatch": [
+    {
+      "tracers": 10000,
+      "host_us_per_dispatch": 28.528515625,
+      "wall_us_per_dispatch": 35.339453125,
+      "device_us_median": 1.024,
+      "device_us_p95": 1.536,
+      "bytes_per_dispatch": 1600000,
+      "achieved_gb_per_s": 1562.5,
+      "device_us_by_steps": [
+        [
+          1,
+          1.024
+        ],
+        [
+          2,
+          1.024
+        ],
+        [
+          4,
+          1.024
+        ],
+        [
+          8,
+          1.024
+        ],
+        [
+          16,
+          1.024
+        ],
+        [
+          64,
+          1.024
+        ],
+        [
+          256,
+          1.024
+        ]
+      ],
+      "one_step_moon_periods_per_s": 721.3838220645689
+    },
+    {
+      "tracers": 100000,
+      "host_us_per_dispatch": 25.31796875,
+      "wall_us_per_dispatch": 29.533203125,
+      "device_us_median": 11.008000000000001,
+      "device_us_p95": 11.264,
+      "bytes_per_dispatch": 16000000,
+      "achieved_gb_per_s": 1453.4883720930231,
+      "device_us_by_steps": [
+        [
+          1,
+          11.008000000000001
+        ],
+        [
+          2,
+          12.288
+        ],
+        [
+          4,
+          17.92
+        ],
+        [
+          8,
+          30.208
+        ],
+        [
+          16,
+          55.808
+        ],
+        [
+          64,
+          211.20000000000002
+        ],
+        [
+          256,
+          824.832
+        ]
+      ],
+      "one_step_moon_periods_per_s": 863.2084253469942
+    },
+    {
+      "tracers": 1000000,
+      "host_us_per_dispatch": 46.15703125,
+      "wall_us_per_dispatch": 466.9734375,
+      "device_us_median": 404.47999999999996,
+      "device_us_p95": 481.536,
+      "bytes_per_dispatch": 160000000,
+      "achieved_gb_per_s": 395.5696202531646,
+      "device_us_by_steps": [
+        [
+          1,
+          405.248
+        ],
+        [
+          2,
+          401.664
+        ],
+        [
+          4,
+          404.224
+        ],
+        [
+          8,
+          398.848
+        ],
+        [
+          16,
+          635.648
+        ],
+        [
+          64,
+          2421.7599999999998
+        ],
+        [
+          256,
+          10514.432
+        ]
+      ],
+      "one_step_moon_periods_per_s": 54.59263357990073
+    }
+  ],
+  "rebuild": [
+    {
+      "tracers": 10000,
+      "fixture_ms": 0.2461,
+      "hash_ms": 0.3799,
+      "wh_setup_ms": 0.0516,
+      "polar_init_ms": 0.24939999999999998,
+      "ring_new_synced_ms": 1.1219999999999999,
+      "total_backward_seek_ms": 1.7479999999999998
+    },
+    {
+      "tracers": 100000,
+      "fixture_ms": 2.0795000000000003,
+      "hash_ms": 3.8692,
+      "wh_setup_ms": 0.5393,
+      "polar_init_ms": 2.6545,
+      "ring_new_synced_ms": 7.613700000000001,
+      "total_backward_seek_ms": 13.5624
+    },
+    {
+      "tracers": 1000000,
+      "fixture_ms": 21.6451,
+      "hash_ms": 41.2667,
+      "wh_setup_ms": 5.9882,
+      "polar_init_ms": 39.3232,
+      "ring_new_synced_ms": 135.24630000000002,
+      "total_backward_seek_ms": 198.15810000000002
+    }
+  ]
+}

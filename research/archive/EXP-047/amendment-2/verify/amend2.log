@@ -1,0 +1,5 @@
+2026-12-19T22:53:12-08:00 verify A2+A+B+D exit 0
+2026-12-19T23:00:11-08:00 verify B+F exit 0
+2026-12-19T23:07:09-08:00 verify A2+A+B+D+F exit 0
+verify done
+2026-12-20T00:18:53-08:00 timing exit 0

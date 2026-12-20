@@ -1,0 +1,13 @@
+2026-12-20T05:44:19.2360797-08:00  resume (deviation D-S2-1) in C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe 5.1.26100.10248; HEAD a250bf4f1b6d20cf9254e71cc673cd8bec156fc8
+2026-12-20T05:44:20.6966217-08:00  cosmos-bench.exe freeze verify --pin ace3e5438604d39b75ff6350d4452910c9df043d --stage confirm --meta-out C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\freeze-meta-resume.json -> exit 0
+2026-12-20T05:44:20.7416737-08:00  freeze meta identical to the first attempt
+2026-12-20T08:22:26.3767573-08:00  powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\zachd\cosmos-engine\scripts\qualify.ps1 -OutDir target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc -Workloads live,playback,compare1,compare2,edited,seek,stress100,stress300,seek-long,seek-cold,seek-compare2,seek-evict -Trials 5 -SeekCandidates A2,A,B,D,F -RecordDir research\archive\EXP-045\inputs -LongRecordDir research\archive\EXP-047\inputs -LoadGate -InputSums C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\input-sums.json -FreezeMeta C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\freeze-meta.json -NoBuild -Strict -> exit 0
+2026-12-20T08:22:27.4104009-08:00  git archive --format=tar -o C:\Users\zachd\cosmos-engine\target\exp-047\incumbent\src.tar e10a02c9cfdf45ff24dded29597a363c13cc44b1 -> exit 0
+2026-12-20T08:22:30.4568696-08:00  tar -xf C:\Users\zachd\cosmos-engine\target\exp-047\incumbent\src.tar -C C:\Users\zachd\cosmos-engine\target\exp-047\incumbent\src -> exit 128
+tar
+At C:\Users\zachd\cosmos-engine\target\exp-047\runs\resume-confirm.ps1:54 char:106
++ ... nc 'src')) (Join-Path $Run 'incumbent\untar')) -ne 0) { throw 'tar' }
++                                                             ~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (tar:String) [], RuntimeException
+    + FullyQualifiedErrorId : tar
+ 

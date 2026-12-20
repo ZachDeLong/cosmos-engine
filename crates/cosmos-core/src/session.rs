@@ -41,6 +41,25 @@ pub trait RingBackend {
     /// finite, non-negative mass whose bits differ from the current mass.
     /// On error the backend must be unchanged.
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), Self::Error>;
+
+    /// Complete consecutive recorded batches with no edit between them, in
+    /// order (seeks only). `ends_frame`: the last batch handed out in this
+    /// presentation frame is among them. The default advances once per
+    /// batch; a backend may replay them otherwise only if the result is
+    /// bitwise the same (EXP-047).
+    fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), Self::Error> {
+        let _ = ends_frame;
+        for &b in batches {
+            self.advance(b)?;
+        }
+        Ok(())
+    }
+
+    /// Restore the backend's own copy of its tick-0 state (EXP-047 B).
+    /// `Ok(false)`: no copy is kept, so the caller rebuilds instead.
+    fn restore_start(&mut self) -> Result<bool, Self::Error> {
+        Ok(false)
+    }
 }
 
 /// Why a session call was refused.
@@ -419,6 +438,127 @@ impl<B: RingBackend> Session<B> {
         }
     }
 
+    /// [`Session::seek_toward_weighted`] with at most `max_batches` batches
+    /// this call (EXP-047 A), and consecutive batches between edits handed
+    /// to [`RingBackend::advance_batches`] as groups (EXP-047 A′, D, F).
+    /// Landings and edits are exactly those of `seek_toward_weighted`.
+    pub fn seek_toward_capped(
+        &mut self,
+        target: u64,
+        max_work: u64,
+        batch_cost: u64,
+        max_batches: u64,
+    ) -> Result<Frame, SessionError<B::Error>> {
+        self.check_running()?;
+        let mut done = Frame::default();
+        match &mut self.state {
+            State::Playback {
+                player,
+                tick,
+                moon_mass,
+            } => {
+                let actions = player.seek_frame_capped(target, max_work, batch_cost, max_batches);
+                apply_grouped(
+                    &mut self.backend,
+                    &mut self.halted,
+                    tick,
+                    moon_mass,
+                    actions,
+                    &mut done,
+                )?;
+                Ok(done)
+            }
+            _ => Err(SessionError::NotPlayback),
+        }
+    }
+
+    /// Playback only: return to tick zero by the backend's own tick-0 copy
+    /// (EXP-047 B), as [`Session::play`] of the same record would start.
+    /// `Ok(false)` if the backend keeps no copy (nothing changed).
+    pub fn rewind(&mut self) -> Result<bool, SessionError<B::Error>> {
+        self.check_running()?;
+        match &mut self.state {
+            State::Playback {
+                player,
+                tick,
+                moon_mass,
+            } => {
+                let restored = match self.backend.restore_start() {
+                    Ok(r) => r,
+                    Err(e) => {
+                        self.halted = Some(format!("restoring the tick-0 state failed: {e}"));
+                        return Err(SessionError::Backend(e));
+                    }
+                };
+                if restored {
+                    player.rewind();
+                    *tick = 0;
+                    *moon_mass = player.replay().header().moon_mass;
+                }
+                Ok(restored)
+            }
+            _ => Err(SessionError::NotPlayback),
+        }
+    }
+
+    /// Playback only: the player's position and the moon mass in effect,
+    /// to resume with [`Session::restore_position`] (EXP-047 C keyframes).
+    pub fn playback_position(&self) -> Option<((usize, u64), f64)> {
+        match &self.state {
+            State::Playback {
+                player, moon_mass, ..
+            } => Some((player.position(), *moon_mass)),
+            _ => None,
+        }
+    }
+
+    /// Playback only: the backend, to copy its state into a keyframe. The
+    /// caller must not step or edit it (that would leave the record).
+    pub fn playback_backend_mut(&mut self) -> Option<&mut B> {
+        match self.state {
+            State::Playback { .. } => Some(&mut self.backend),
+            _ => None,
+        }
+    }
+
+    /// Playback only: let `restore` put the backend back into the state it
+    /// had at `pos` (from [`Session::playback_position`] of this record);
+    /// if it reports success, the player resumes there with `moon_mass`.
+    /// `Ok(false)` from `restore` must leave the backend unchanged.
+    pub fn restore_position<F>(
+        &mut self,
+        pos: (usize, u64),
+        moon_mass: f64,
+        restore: F,
+    ) -> Result<bool, SessionError<B::Error>>
+    where
+        F: FnOnce(&mut B) -> Result<bool, B::Error>,
+    {
+        self.check_running()?;
+        match &mut self.state {
+            State::Playback {
+                player,
+                tick,
+                moon_mass: m,
+            } => {
+                let ok = match restore(&mut self.backend) {
+                    Ok(ok) => ok,
+                    Err(e) => {
+                        self.halted = Some(format!("restoring a keyframe failed: {e}"));
+                        return Err(SessionError::Backend(e));
+                    }
+                };
+                if ok {
+                    player.set_position(pos);
+                    *tick = pos.1;
+                    *m = moon_mass;
+                }
+                Ok(ok)
+            }
+            _ => Err(SessionError::NotPlayback),
+        }
+    }
+
     /// True when a playback has reached the last boundary at or before
     /// `target` with its edits applied (always true for a live run).
     pub fn seek_done(&self, target: u64) -> bool {
@@ -427,6 +567,58 @@ impl<B: RingBackend> Session<B> {
             _ => true,
         }
     }
+}
+
+/// [`apply`], with each run of consecutive advances handed to the backend as
+/// one [`RingBackend::advance_batches`] call.
+fn apply_grouped<B: RingBackend>(
+    backend: &mut B,
+    halted: &mut Option<String>,
+    tick: &mut u64,
+    moon_mass: &mut f64,
+    actions: Vec<Action>,
+    done: &mut Frame,
+) -> Result<(), SessionError<B::Error>> {
+    let last_advance = actions
+        .iter()
+        .rposition(|a| matches!(a, Action::Advance { .. }));
+    let mut i = 0;
+    while i < actions.len() {
+        match actions[i] {
+            Action::Edit(e) => {
+                if let Err(err) = backend.set_moon_mass(e.after) {
+                    *halted = Some(format!(
+                        "replayed edit at tick {} to mass {:e} failed: {err}",
+                        e.tick, e.after
+                    ));
+                    return Err(SessionError::Backend(err));
+                }
+                *moon_mass = e.after;
+                done.edits += 1;
+                i += 1;
+            }
+            Action::Advance { start, .. } => {
+                debug_assert_eq!(start, *tick);
+                let mut j = i;
+                let mut group = Vec::new();
+                while let Some(Action::Advance { steps, .. }) = actions.get(j) {
+                    group.push(*steps);
+                    j += 1;
+                }
+                let ends_frame = last_advance.is_some_and(|l| l < j);
+                if let Err(err) = backend.advance_batches(&group, ends_frame) {
+                    *halted = Some(format!("replayed batches from tick {start} failed: {err}"));
+                    return Err(SessionError::Backend(err));
+                }
+                let steps: u64 = group.iter().sum();
+                *tick = start + steps;
+                done.steps += steps;
+                done.batches += group.len() as u64;
+                i = j;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Execute playback actions on the backend, halting the session on failure.
@@ -733,6 +925,37 @@ mod tests {
     /// Package B exit check on the session: a seek to K lands on the last
     /// boundary at or before K with the same backend calls as linear
     /// playback to K under three presentation schedules, for every K.
+    /// EXP-047: the capped, grouped seek lands where the weighted seek
+    /// lands, and the backend sees the same batches in the same order (the
+    /// default `advance_batches` advances once per batch); `rewind` without a
+    /// tick-0 copy changes nothing.
+    #[test]
+    fn capped_grouped_seek_equals_weighted_seek() {
+        let bytes = seek_record();
+        let r = Replay::decode(&bytes).unwrap();
+        let t = crate::timeline::Timeline::new(&r);
+        for k in (0..=405u64).step_by(7) {
+            let mut w = open(&bytes).unwrap();
+            while !w.seek_done(k) {
+                w.seek_toward_weighted(k, 30, 11).unwrap();
+            }
+            for (max, cost, cap) in [(30, 11, u64::MAX), (u64::MAX, 0, 1), (500, 0, 3), (1, 0, 2)] {
+                let mut s = open(&bytes).unwrap();
+                let mut calls = 0;
+                while !s.seek_done(k) {
+                    s.seek_toward_capped(k, max, cost, cap).unwrap();
+                    calls += 1;
+                    assert!(calls <= 400, "seek must make progress");
+                }
+                assert_eq!(state(&s), state(&w), "k={k} cap {cap}");
+                assert_eq!(s.backend().calls, w.backend().calls, "k={k} cap {cap}");
+                assert_eq!(s.tick(), t.landing(k).tick);
+            }
+            assert!(!w.rewind().unwrap());
+            assert_eq!(w.tick(), t.landing(k).tick);
+        }
+    }
+
     #[test]
     fn seek_equals_linear_playback_under_three_schedules() {
         let bytes = seek_record();

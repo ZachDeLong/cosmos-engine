@@ -36,6 +36,16 @@ pub enum Workload {
     Edited,
     /// Repeated timeline seeks over a recorded run, some cancelled.
     Seek,
+    /// EXP-047: the seek cycle over a 10-minute record.
+    SeekLong,
+    /// EXP-047: the seek cycle with every keyframe dropped before each seek
+    /// (tick 0 kept).
+    SeekCold,
+    /// EXP-047: the seek cycle with the control and unedited twin open.
+    SeekCompare2,
+    /// EXP-047: seeded random seeks with the keyframe cache capped at two
+    /// keyframes per ring.
+    SeekEvict,
     /// Live recorded run at 100 moon periods per second.
     Stress100,
     /// Live recorded run at 300 moon periods per second (slider maximum).
@@ -51,6 +61,10 @@ impl Workload {
             "compare2" => Self::Compare2,
             "edited" => Self::Edited,
             "seek" => Self::Seek,
+            "seek-long" => Self::SeekLong,
+            "seek-cold" => Self::SeekCold,
+            "seek-compare2" => Self::SeekCompare2,
+            "seek-evict" => Self::SeekEvict,
             "stress100" => Self::Stress100,
             "stress300" => Self::Stress300,
             _ => return None,
@@ -58,9 +72,14 @@ impl Workload {
     }
 
     pub fn needs_record(self) -> bool {
+        matches!(self, Self::Playback | Self::Compare1 | Self::Compare2) || self.is_seek()
+    }
+
+    /// Every workload driven by the seek script.
+    pub fn is_seek(self) -> bool {
         matches!(
             self,
-            Self::Playback | Self::Compare1 | Self::Compare2 | Self::Seek
+            Self::Seek | Self::SeekLong | Self::SeekCold | Self::SeekCompare2 | Self::SeekEvict
         )
     }
 
@@ -68,7 +87,7 @@ impl Workload {
     pub fn compare(self) -> Option<bool> {
         match self {
             Self::Compare1 => Some(false),
-            Self::Compare2 => Some(true),
+            Self::Compare2 | Self::SeekCompare2 => Some(true),
             _ => None,
         }
     }
@@ -114,7 +133,10 @@ pub struct Plan {
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct FrameRec {
-    /// Wall time since the previous frame, ms.
+    /// Wall time since the previous frame, ms: the interval that ends as
+    /// this frame starts, so it measures the *preceding* frame's work and
+    /// presentation (historical estimator H, EXP-047). The aligned
+    /// estimator G attributes the next record's `ms` to this frame.
     pub ms: f64,
     pub steps: u64,
     /// Synchronous GPU→CPU waits in this frame (diagnostics and profile
@@ -124,6 +146,15 @@ pub struct FrameRec {
     pub acquire_ms: f64,
     pub seeking: bool,
     pub limited: bool,
+    /// This frame's own wall time from the start of `redraw` to after
+    /// present (EXP-047 Stage 0).
+    pub work_ms: f64,
+    /// GPU dispatches issued to all rings in this frame.
+    pub dispatches: u64,
+    /// Seek operation done in this frame besides replay ("rebuild" for a
+    /// backward seek's fixture rebuild) and its wall time, ms.
+    pub seek_op: &'static str,
+    pub op_ms: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -140,6 +171,11 @@ pub struct SeekRec {
     /// Steps executed after the cancel request (must be 0).
     pub steps_after_cancel: u64,
     pub in_window: bool,
+    /// Tick the seek replays from (0 after a rebuild, else the current
+    /// tick) and whether no stored state shortened it (always cold in the
+    /// incumbent, which keeps no keyframes).
+    pub source_tick: u64,
+    pub cold: bool,
 }
 
 pub enum Request {
@@ -154,6 +190,13 @@ pub struct Counters {
     pub sync_ms: f64,
     pub readback_bytes: u64,
     pub upload_bytes: u64,
+    /// The end value was below the start value (a counter reset): the
+    /// difference is invalid and `upload_bytes` is 0 (EXP-047 O6).
+    pub upload_wrapped: bool,
+    /// EXP-047 O6: the analytic model's bytes over the same interval
+    /// (`GpuRing::analytic_upload_bytes`), to compare with `upload_bytes`.
+    pub analytic_upload_bytes: u64,
+    pub dispatches: u64,
     pub steps: u64,
     pub moon_periods: f64,
 }
@@ -235,7 +278,7 @@ impl Driver {
         let w = self.plan.workload;
         cam.goal.yaw += (0.15 * dt) as f32;
         clock.speed = w.speed();
-        if w != Workload::Seek {
+        if !w.is_seek() {
             clock.paused = false;
         }
         self.t += dt;
@@ -262,7 +305,7 @@ impl Driver {
                 self.next_edit += 1;
             }
         }
-        if w == Workload::Seek {
+        if w.is_seek() {
             return self.seek_script(clock);
         }
         Request::None
@@ -283,9 +326,17 @@ impl Driver {
                 }
                 if let Some(tl) = &clock.timeline {
                     let from = tl.landing(rec.from_tick).tick;
-                    let span = rec
-                        .landed_tick
-                        .abs_diff(if rec.restarted { 0 } else { from });
+                    // The replayed span starts at the seek's actual source:
+                    // tick 0 after a rebuild or restore, the current tick,
+                    // or a keyframe (EXP-047 K2).
+                    let source =
+                        clock
+                            .last_seek_source
+                            .unwrap_or(if rec.restarted { 0 } else { from });
+                    rec.source_tick = source;
+                    rec.cold = source == 0 || source == from;
+                    rec.restarted = source < from || (rec.restarted && source == 0);
+                    let span = rec.landed_tick.abs_diff(source);
                     rec.moon_periods = span as f64 * clock.dt() / moon_period();
                 }
                 self.seeks.push(rec.clone());
@@ -307,13 +358,29 @@ impl Driver {
         let Some(tl) = &clock.timeline else {
             return Request::None;
         };
-        let f = SEEK_CYCLE[self.seek_n % SEEK_CYCLE.len()];
-        let target = (f * tl.final_tick as f64).round() as u64;
+        let target = if self.plan.workload == Workload::SeekEvict {
+            // Seeded random targets (seed 47 and the trial number).
+            let mut x = (47u64 ^ (self.plan.trial as u64) << 32) ^ (self.seek_n as u64 + 1);
+            x = x.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            x ^= x >> 31;
+            x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            x ^= x >> 29;
+            x % (tl.final_tick + 1)
+        } else {
+            let f = SEEK_CYCLE[self.seek_n % SEEK_CYCLE.len()];
+            (f * tl.final_tick as f64).round() as u64
+        };
         // Nothing to do if already there; take the next target.
         let landing = tl.landing(target).tick;
         self.seek_n += 1;
         if landing == tick {
             return Request::None;
+        }
+        if self.plan.workload == Workload::SeekCold {
+            clock.invalidate_keyframes();
+        }
+        if self.plan.workload == Workload::SeekEvict && self.seek_n == 1 {
+            clock.cap_keyframes_per_ring(2);
         }
         self.seek_open = Some((
             SeekRec {
@@ -328,6 +395,8 @@ impl Driver {
                 cancelled: false,
                 steps_after_cancel: 0,
                 in_window: self.measuring,
+                source_tick: if landing < tick { 0 } else { tick },
+                cold: true,
             },
             Instant::now(),
             0,
@@ -350,7 +419,16 @@ impl Driver {
             sync_calls: self.end.sync_calls - self.start.sync_calls,
             sync_ms: self.end.sync_ms - self.start.sync_ms,
             readback_bytes: self.end.readback_bytes - self.start.readback_bytes,
-            upload_bytes: self.end.upload_bytes - self.start.upload_bytes,
+            upload_bytes: self
+                .end
+                .upload_bytes
+                .saturating_sub(self.start.upload_bytes),
+            upload_wrapped: self.end.upload_bytes < self.start.upload_bytes,
+            analytic_upload_bytes: self
+                .end
+                .analytic_upload_bytes
+                .saturating_sub(self.start.analytic_upload_bytes),
+            dispatches: self.end.dispatches.saturating_sub(self.start.dispatches),
             steps: self.end.steps.saturating_sub(self.start.steps),
             moon_periods: self.end.moon_periods - self.start.moon_periods,
         }

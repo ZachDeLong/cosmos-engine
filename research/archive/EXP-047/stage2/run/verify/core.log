@@ -1,0 +1,6 @@
+    Finished `release` profile [optimized] target(s) in 0.12s
+     Running unittests src\lib.rs (target\release\build\cosmos-core/cf2e2ff3db83fa23\out\cosmos_core-cf2e2ff3db83fa23.exe)
+     Running tests\pair.rs (target\release\build\cosmos-core/c69d753a5d2ed3ce\out\pair-c69d753a5d2ed3ce.exe)
+     Running tests\replay.rs (target\release\build\cosmos-core/9d950e8a3b60d899\out\replay-9d950e8a3b60d899.exe)
+     Running tests\replay_golden.rs (target\release\build\cosmos-core/3e095ee944b7c4a8\out\replay_golden-3e095ee944b7c4a8.exe)
+   Doc-tests cosmos_core

@@ -18,6 +18,7 @@ use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
+use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
@@ -30,16 +31,11 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
-/// Seek work per frame in tracer-steps (about 14 ms at the measured
-/// 0.035 ns per tracer-step): 400 steps a frame at 1M tracers. A recorded
-/// batch is never split, so one longer batch can still take longer.
-pub const SEEK_TRACER_STEPS_PER_FRAME: u64 = 400_000_000;
-/// A dispatch's fixed cost in step-equivalents. Each batch rewrites the
-/// whole tracer state, so its cost scales with the tracer count like a step:
-/// replaying one-step recorded batches at 1M tracers took about 1.1 ms of
-/// wall time per batch against 0.035 ms per step (milestone 3 exploratory
-/// smoke, 18 December 2026; the earlier 11 came from device time only).
-pub const SEEK_BATCH_COST_STEPS: u64 = 31;
+// Seek budgets (incumbent and EXP-047 candidates) live in
+// `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
+// headless `cosmos-bench seek-verify`. The incumbent's: 400M tracer-steps a
+// frame (about 14 ms at 0.035 ns per tracer-step) and 31 step-equivalents
+// per recorded batch (each batch rewrites the whole state; milestone 3).
 
 /// A seek in progress (package B): whole recorded batches toward `target`,
 /// spread over frames. Edits are refused until it lands.
@@ -95,6 +91,22 @@ pub struct Clock {
     pub landed: bool,
     /// Synchronous GPU→CPU waits and readbacks since this clock was built.
     pub sync: SyncStats,
+    /// Upload bytes and dispatches of rings this clock has replaced
+    /// (backward-seek rebuilds, closed or restarted comparisons), so the
+    /// totals below never go backwards (EXP-047 Stage 0).
+    pub retired_upload_bytes: u64,
+    pub retired_dispatches: u64,
+    /// EXP-047 O6: analytic upload bytes of retired rings.
+    pub retired_analytic_upload_bytes: u64,
+    /// Wall time of the ring rebuild done by the last backward seek
+    /// request, taken by the frame record (EXP-047 Stage 0).
+    pub last_rebuild_ms: Option<f64>,
+    /// What that backward seek did: "rebuild", "restore" (B) or
+    /// "keyframe" (C).
+    pub last_seek_op: Option<&'static str>,
+    /// Tick the last requested seek replays from (0, the current tick or a
+    /// keyframe), for the K2 replayed span.
+    pub last_seek_source: Option<u64>,
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -201,6 +213,12 @@ impl Clock {
             compare: None,
             landed: false,
             sync: SyncStats::default(),
+            retired_upload_bytes: 0,
+            retired_dispatches: 0,
+            retired_analytic_upload_bytes: 0,
+            last_rebuild_ms: None,
+            last_seek_op: None,
+            last_seek_source: None,
             run,
         }
     }
@@ -319,14 +337,14 @@ impl Clock {
         }
     }
 
-    /// Seek steps per frame for this population.
-    /// Every ring stepped in lockstep (primary and twins) shares the budget.
-    pub fn seek_steps_per_frame(&self) -> u64 {
+    /// This frame's seek budget for this population and candidates.
+    /// Every ring stepped in lockstep (primary and twins) shares it.
+    pub fn seek_budget(&self) -> cosmos_gpu::ring_session::SeekBudget {
         let rings = 1 + self
             .compare
             .as_ref()
             .map_or(0, |c| 1 + c.unedited.is_some() as u64);
-        (SEEK_TRACER_STEPS_PER_FRAME / (self.n.max(1) as u64 * rings)).max(1)
+        cosmos_gpu::ring_session::default_candidates().budget(self.n, rings)
     }
 
     /// Start a seek to tick `k` of the replayed record: it lands on the last
@@ -345,22 +363,59 @@ impl Clock {
             Some(s) => s.resume,
             None => !self.paused,
         };
-        let restarted = landing.tick < self.run.tick();
+        let op_t = std::time::Instant::now();
+        // C: start from the newest verified keyframe all rings hold, if it
+        // saves replay; a keyframe that fails verification forces tick 0.
+        let kf = if cosmos_gpu::ring_session::default_candidates().keyframes {
+            let mut rings: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+            if let Some(c) = self.compare.as_mut() {
+                rings.extend(c.runs_mut());
+            }
+            cosmos_gpu::ring_session::restore_common_keyframe(&mut rings, landing.tick)?
+        } else {
+            KeyframeOutcome::Unused
+        };
+        let restarted = match kf {
+            KeyframeOutcome::Restored(t) => {
+                self.last_seek_op = Some("keyframe");
+                self.last_rebuild_ms = Some(op_t.elapsed().as_secs_f64() * 1e3);
+                self.last_seek_source = Some(t);
+                false
+            }
+            KeyframeOutcome::NeedsReset => true,
+            KeyframeOutcome::Unused => landing.tick < self.run.tick(),
+        };
+        if !matches!(kf, KeyframeOutcome::Restored(_)) {
+            self.last_seek_source = Some(if restarted { 0 } else { self.run.tick() });
+        }
         if restarted {
-            let replay = Arc::clone(self.run.player().expect("playback").replay());
-            let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map_err(|e| e.to_string())?;
-            self.run = run;
+            let rebuild_t = op_t;
+            // B: restore the rings' own tick-0 copies; otherwise rebuild.
+            let rewound = self.run.rewind().map_err(|e| e.to_string())?;
+            if !rewound {
+                self.retire_rings(true);
+                let replay = Arc::clone(self.run.player().expect("playback").replay());
+                let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
+                    .map_err(|e| e.to_string())?;
+                self.run = run;
+            }
+            self.last_seek_op = Some(if rewound { "restore" } else { "rebuild" });
             self.summary = Summary {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             };
             self.summary_tick = 0;
-            if let Some(c) = self.compare.as_mut()
-                && let Err(e) = c.restart(ctx)
-            {
-                c.error = Some(e);
+            if let Some(c) = self.compare.as_mut() {
+                let r = if rewound {
+                    c.rewind(ctx)
+                } else {
+                    c.restart(ctx)
+                };
+                if let Err(e) = r {
+                    c.error = Some(e);
+                }
             }
+            self.last_rebuild_ms = Some(rebuild_t.elapsed().as_secs_f64() * 1e3);
         }
         self.owed = 0.0;
         self.error = None;
@@ -398,7 +453,9 @@ impl Clock {
         if let Some(e) = &c.error {
             return Err(e.clone());
         }
+        self.retire_compare();
         self.compare = Some(c);
+        self.set_keyframe_caps();
         self.landed = true;
         Ok(())
     }
@@ -426,10 +483,136 @@ impl Clock {
         }
     }
 
-    /// Bytes uploaded to every ring (primary and twins) since they were
-    /// built: initial state and ephemeris windows.
+    /// Bytes uploaded to every ring (primary and twins) this clock has
+    /// driven, including rings since replaced: initial states and ephemeris
+    /// windows. Monotonic across backward-seek rebuilds.
     pub fn upload_bytes(&self) -> u64 {
-        self.sim().upload_bytes + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
+        self.retired_upload_bytes
+            + self.sim().upload_bytes
+            + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
+    }
+
+    /// EXP-047 O6: the bytes every ring this clock has driven should have
+    /// uploaded by the analytic model (`expected_upload_bytes`), monotonic
+    /// like [`Clock::upload_bytes`].
+    pub fn analytic_upload_bytes(&self) -> u64 {
+        self.retired_analytic_upload_bytes
+            + self.run.backend().analytic_upload_bytes
+            + self
+                .compare
+                .as_ref()
+                .map_or(0, |c| c.analytic_upload_bytes())
+    }
+
+    /// GPU dispatches issued to every ring this clock has driven,
+    /// monotonic like [`Clock::upload_bytes`].
+    pub fn dispatches(&self) -> u64 {
+        self.retired_dispatches
+            + self.sim().dispatches
+            + self.compare.as_ref().map_or(0, |c| c.dispatches())
+    }
+
+    /// Count the current rings' totals as retired before they are replaced
+    /// (`twins`: the comparison's rings are replaced too).
+    fn retire_rings(&mut self, twins: bool) {
+        self.retired_upload_bytes += self.sim().upload_bytes;
+        self.retired_dispatches += self.sim().dispatches;
+        self.retired_analytic_upload_bytes += self.run.backend().analytic_upload_bytes;
+        if twins && let Some(c) = self.compare.as_ref() {
+            self.retired_upload_bytes += c.upload_bytes();
+            self.retired_dispatches += c.dispatches();
+            self.retired_analytic_upload_bytes += c.analytic_upload_bytes();
+        }
+    }
+
+    /// C: invalidate every ring's keyframes and share the byte cap among
+    /// the rings now open (after a comparison opens or closes).
+    pub fn set_keyframe_caps(&mut self) {
+        let rings = 1 + self
+            .compare
+            .as_ref()
+            .map_or(0, |c| 1 + c.unedited.is_some() as u64);
+        let cap = cosmos_gpu::ring_session::KF_CAP_BYTES / rings;
+        let mut all: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+        if let Some(c) = self.compare.as_mut() {
+            all.extend(c.runs_mut());
+        }
+        for s in all {
+            if let Some(k) = s.playback_backend_mut().and_then(|r| r.keyframes.as_mut()) {
+                k.invalidate();
+                k.set_cap(cap);
+            }
+        }
+    }
+
+    fn all_runs_mut(&mut self) -> Vec<&mut Session<GpuRing>> {
+        let mut all: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+        if let Some(c) = self.compare.as_mut() {
+            all.extend(c.runs_mut());
+        }
+        all
+    }
+
+    /// C: drop every ring's keyframes except tick 0 (seek-cold workload).
+    pub fn invalidate_keyframes(&mut self) {
+        for s in self.all_runs_mut() {
+            if let Some(k) = s.playback_backend_mut().and_then(|r| r.keyframes.as_mut()) {
+                k.invalidate();
+            }
+        }
+    }
+
+    /// C: cap every ring's cache at tick 0 plus `n` keyframes (seek-evict).
+    pub fn cap_keyframes_per_ring(&mut self, n: u64) {
+        for s in self.all_runs_mut() {
+            if let Some(r) = s.playback_backend_mut() {
+                let each = r.sim.snapshot_bytes();
+                if let Some(k) = r.keyframes.as_mut() {
+                    k.set_cap(each * (1 + n));
+                }
+            }
+        }
+    }
+
+    /// C keyframe counters summed over the rings, and device bytes held by
+    /// tick-0 snapshots and keyframes (B, C), for the trial record.
+    pub fn keyframe_report(&self) -> (Option<cosmos_gpu::ring_session::KeyframeStats>, u64) {
+        let mut runs: Vec<&Session<GpuRing>> = vec![&self.run];
+        if let Some(c) = self.compare.as_ref() {
+            runs.push(&c.control);
+            if let Some(u) = c.unedited.as_ref() {
+                runs.push(u);
+            }
+        }
+        let mut sum: Option<cosmos_gpu::ring_session::KeyframeStats> = None;
+        let mut bytes = 0;
+        for s in runs {
+            let r = s.backend();
+            bytes += r.snapshot_bytes();
+            if let Some(k) = r.keyframes.as_ref() {
+                let t = sum.get_or_insert_with(Default::default);
+                t.captures += k.stats.captures;
+                t.restores += k.stats.restores;
+                t.checks += k.stats.checks;
+                t.check_failures += k.stats.check_failures;
+                t.evictions += k.stats.evictions;
+                t.invalidations += k.stats.invalidations;
+                t.bytes += k.stats.bytes;
+                t.peak_bytes += k.stats.peak_bytes;
+                bytes += k.stats.bytes.saturating_sub(r.sim.snapshot_bytes());
+            }
+        }
+        (sum, bytes)
+    }
+
+    /// Count the comparison's rings as retired before it is closed or
+    /// replaced.
+    pub fn retire_compare(&mut self) {
+        if let Some(c) = self.compare.as_ref() {
+            self.retired_upload_bytes += c.upload_bytes();
+            self.retired_dispatches += c.dispatches();
+            self.retired_analytic_upload_bytes += c.analytic_upload_bytes();
+        }
     }
 
     /// The labelled report of this run (package F): `numbers` as the HUD
@@ -540,13 +723,20 @@ impl Clock {
             s.frames += 1;
             let s = *s;
             let target = s.landing.tick;
-            let max = self.seek_steps_per_frame();
-            let result = self
-                .run
-                .seek_toward_weighted(target, max, SEEK_BATCH_COST_STEPS);
+            let b = self.seek_budget();
+            let result =
+                self.run
+                    .seek_toward_capped(target, b.max_work, b.batch_cost, b.max_batches);
             if let Some(c) = self.compare.as_mut() {
-                c.seek_toward(target, max, SEEK_BATCH_COST_STEPS);
+                c.seek_toward(target, b);
                 c.check_lockstep(self.run.tick());
+            }
+            if cosmos_gpu::ring_session::default_candidates().keyframes && result.is_ok() {
+                let mut rings: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+                if let Some(c) = self.compare.as_mut() {
+                    rings.extend(c.runs_mut());
+                }
+                cosmos_gpu::ring_session::capture_keyframes(&mut rings);
             }
             let steps = match result {
                 Ok(f) => f.steps,

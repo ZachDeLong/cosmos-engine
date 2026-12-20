@@ -1,0 +1,17 @@
+2026-12-20T13:02:30.9289745-08:00  revision 07b60d0df30f905886e498fb5e299272a7538cf2 dirty=False preregistered-settings=False
+2026-12-20T13:03:01.2965676-08:00  idle baseline sampled
+2026-12-20T13:03:01.3059873-08:00  record N=10000 from research\archive\EXP-045\inputs\record-10000.cosmosrp
+2026-12-20T13:03:01.3107079-08:00  record N=100000 from research\archive\EXP-045\inputs\record-100000.cosmosrp
+2026-12-20T13:03:01.3148064-08:00  record N=1000000 from research\archive\EXP-045\inputs\record-1000000.cosmosrp
+2026-12-20T13:03:47.2792437-08:00  round 1 N=10000 seek exit 0
+2026-12-20T13:04:33.0367746-08:00  round 1 N=10000 stress300 exit 0
+2026-12-20T13:05:13.9693392-08:00  round 1 N=10000 stress300 replay exit 0
+2026-12-20T13:05:19.3405814-08:00  load gate round 1 N=100000 seek passed (attempt 1; max busy sample 21%)
+2026-12-20T13:06:00.6629766-08:00  round 1 N=100000 seek exit 0
+2026-12-20T13:06:46.4333957-08:00  round 1 N=100000 stress300 exit 0
+2026-12-20T13:07:27.3607159-08:00  round 1 N=100000 stress300 replay exit 0
+2026-12-20T13:08:13.1892157-08:00  round 1 N=1000000 seek exit 0
+2026-12-20T13:08:59.0482209-08:00  round 1 N=1000000 stress300 exit 0
+2026-12-20T13:09:40.1055416-08:00  round 1 N=1000000 stress300 replay exit 0
+2026-12-20T13:09:40.4833118-08:00  analyze exit 0
+2026-12-20T13:09:40.5545589-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\adr033-smoke\default

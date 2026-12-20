@@ -1,0 +1,3473 @@
+{
+  "note": "EXP-047 Stage 0 W (exploratory): incumbent RingSim::advance across the 2^32 step wrap against CPU f64 WhTracers started from the GPU's Cartesian outputs at S0. Checks after every batch of each schedule; the first check is S0 itself.",
+  "metadata": {
+    "git_commit": "9fb02ea2e9921ad1632bec59bc58e1c9045a149a",
+    "git_dirty": true,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797723223
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "tracers": 1024,
+  "dt": 0.1601783884567864,
+  "runs": [
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, one 16-step batch, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          4294967288,
+          8
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 10,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 792,
+          "max_dpos": 0.0012813051268557442,
+          "max_dvel": 0.0015627760428767905,
+          "max_dradius": 0.00048820246099334774,
+          "max_dazimuth": 0.0014305456341094924,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, sixteen 1-step batches, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          4294967288,
+          1
+        ],
+        [
+          4294967289,
+          1
+        ],
+        [
+          4294967290,
+          1
+        ],
+        [
+          4294967291,
+          1
+        ],
+        [
+          4294967292,
+          1
+        ],
+        [
+          4294967293,
+          1
+        ],
+        [
+          4294967294,
+          1
+        ],
+        [
+          4294967295,
+          1
+        ],
+        [
+          4294967296,
+          1
+        ],
+        [
+          4294967297,
+          1
+        ],
+        [
+          4294967298,
+          1
+        ],
+        [
+          4294967299,
+          1
+        ],
+        [
+          4294967300,
+          1
+        ],
+        [
+          4294967301,
+          1
+        ],
+        [
+          4294967302,
+          1
+        ],
+        [
+          4294967303,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967289,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.273361090118435e-7,
+          "max_dvel": 1.0333346303112558e-6,
+          "max_dradius": 2.4655937413964324e-7,
+          "max_dazimuth": 8.216248614800747e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967290,
+          "claimed_steps": 2,
+          "min_newton_delta": 2,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.586497983877211e-7,
+          "max_dvel": 1.3501252731181423e-6,
+          "max_dradius": 2.994971195491303e-7,
+          "max_dazimuth": 7.018299621464053e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967291,
+          "claimed_steps": 3,
+          "min_newton_delta": 3,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.555888934668776e-7,
+          "max_dvel": 1.7705073561090102e-6,
+          "max_dradius": 3.8229490728625137e-7,
+          "max_dazimuth": 8.591043512140573e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967292,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.247672876859985e-7,
+          "max_dvel": 2.2542938144703997e-6,
+          "max_dradius": 4.932973224347492e-7,
+          "max_dazimuth": 1.0692133098899603e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967293,
+          "claimed_steps": 5,
+          "min_newton_delta": 5,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.0364755163548698e-6,
+          "max_dvel": 3.116981348565406e-6,
+          "max_dradius": 6.766648501521644e-7,
+          "max_dazimuth": 1.52813161191645e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967294,
+          "claimed_steps": 6,
+          "min_newton_delta": 6,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.4846784665200265e-6,
+          "max_dvel": 4.082784729001016e-6,
+          "max_dradius": 8.235031383474478e-7,
+          "max_dazimuth": 2.3135381628236473e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967295,
+          "claimed_steps": 7,
+          "min_newton_delta": 7,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.174050068262905e-6,
+          "max_dvel": 5.512028392926134e-6,
+          "max_dradius": 9.323579992503994e-7,
+          "max_dazimuth": 3.6069646682790335e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 7,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 3,
+          "max_dpos": 0.21447703320729178,
+          "max_dvel": 0.5248886853358716,
+          "max_dradius": 0.00005951530455927667,
+          "max_dazimuth": 0.392001979949407,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967297,
+          "claimed_steps": 9,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0001370265244601316,
+          "max_dvel": 0.00014327430824810758,
+          "max_dradius": 0.00006346714547877941,
+          "max_dazimuth": 0.00015952755890813464,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967298,
+          "claimed_steps": 10,
+          "min_newton_delta": 11,
+          "max_newton_delta": 18,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.00014362340550947488,
+          "max_dvel": 0.00015583221212003506,
+          "max_dradius": 0.0000641190244480283,
+          "max_dazimuth": 0.00016981610640964817,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967299,
+          "claimed_steps": 11,
+          "min_newton_delta": 13,
+          "max_newton_delta": 20,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0001459241057119907,
+          "max_dvel": 0.0001666400755654456,
+          "max_dradius": 0.00006741380375707706,
+          "max_dazimuth": 0.0001727865978660148,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967300,
+          "claimed_steps": 12,
+          "min_newton_delta": 15,
+          "max_newton_delta": 22,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.00016427894051997843,
+          "max_dvel": 0.00017798162333808944,
+          "max_dradius": 0.00007115445595695657,
+          "max_dazimuth": 0.00018497009227846917,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967301,
+          "claimed_steps": 13,
+          "min_newton_delta": 17,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.00018361953435494494,
+          "max_dvel": 0.00019748346143454813,
+          "max_dradius": 0.00007259168255391302,
+          "max_dazimuth": 0.00021246349546322207,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967302,
+          "claimed_steps": 14,
+          "min_newton_delta": 19,
+          "max_newton_delta": 26,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0001990851941744479,
+          "max_dvel": 0.00021555837180729955,
+          "max_dradius": 0.00007149184603028047,
+          "max_dazimuth": 0.0002344138953658259,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967303,
+          "claimed_steps": 15,
+          "min_newton_delta": 21,
+          "max_newton_delta": 28,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0002101798244914454,
+          "max_dvel": 0.00023277869460915042,
+          "max_dradius": 0.00006954042441520425,
+          "max_dazimuth": 0.0002500247870376171,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 23,
+          "max_newton_delta": 30,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0002279633870461738,
+          "max_dvel": 0.00024811789768993406,
+          "max_dradius": 0.00008094650449042007,
+          "max_dazimuth": 0.0002591065209451848,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, 4|4|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          4294967288,
+          4
+        ],
+        [
+          4294967292,
+          4
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967292,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.247672876859985e-7,
+          "max_dvel": 2.2542938144703997e-6,
+          "max_dradius": 4.932973224347492e-7,
+          "max_dazimuth": 1.0692133098899603e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 479,
+          "max_dpos": 0.7776505656678824,
+          "max_dvel": 1.9031395378755922,
+          "max_dradius": 0.00019440036403417515,
+          "max_dazimuth": 1.5680054649711965,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 18,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0009203068757568806,
+          "max_dvel": 0.0010094293787844429,
+          "max_dradius": 0.0003312509199110414,
+          "max_dazimuth": 0.0010639217723418248,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, 8|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          4294967288,
+          8
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 1024,
+          "max_dpos": 1.2512927252868915,
+          "max_dvel": 2.6951931791033283,
+          "max_dradius": 0.00029681833841055383,
+          "max_dazimuth": 3.1360233154074075,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 10,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 792,
+          "max_dpos": 0.0012813051268557442,
+          "max_dvel": 0.0015627760428767905,
+          "max_dradius": 0.00048820246099334774,
+          "max_dazimuth": 0.0014305456341094924,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, one 16-step batch, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 1,
+      "core_split": [
+        [
+          2147483640,
+          16
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.253677330650748e-6,
+          "max_dvel": 0.000012020689793041419,
+          "max_dradius": 1.5759793774439146e-6,
+          "max_dazimuth": 9.807551414109383e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, sixteen 1-step batches, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          2147483640,
+          1
+        ],
+        [
+          2147483641,
+          1
+        ],
+        [
+          2147483642,
+          1
+        ],
+        [
+          2147483643,
+          1
+        ],
+        [
+          2147483644,
+          1
+        ],
+        [
+          2147483645,
+          1
+        ],
+        [
+          2147483646,
+          1
+        ],
+        [
+          2147483647,
+          1
+        ],
+        [
+          2147483648,
+          1
+        ],
+        [
+          2147483649,
+          1
+        ],
+        [
+          2147483650,
+          1
+        ],
+        [
+          2147483651,
+          1
+        ],
+        [
+          2147483652,
+          1
+        ],
+        [
+          2147483653,
+          1
+        ],
+        [
+          2147483654,
+          1
+        ],
+        [
+          2147483655,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483641,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.376561926541596e-7,
+          "max_dvel": 9.116929174666059e-7,
+          "max_dradius": 2.474046068012825e-7,
+          "max_dazimuth": 6.635420604084175e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483642,
+          "claimed_steps": 2,
+          "min_newton_delta": 2,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.731762744400453e-7,
+          "max_dvel": 1.3905411099998275e-6,
+          "max_dradius": 3.2032953634075767e-7,
+          "max_dazimuth": 8.493528027564423e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483643,
+          "claimed_steps": 3,
+          "min_newton_delta": 3,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.315751527005098e-7,
+          "max_dvel": 1.829546878874333e-6,
+          "max_dradius": 4.0652940902496937e-7,
+          "max_dazimuth": 8.808916196478833e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483644,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.304712918946222e-7,
+          "max_dvel": 2.177278214474103e-6,
+          "max_dradius": 4.940858655544389e-7,
+          "max_dazimuth": 9.1250086153849e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483645,
+          "claimed_steps": 5,
+          "min_newton_delta": 5,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.0723812471017006e-6,
+          "max_dvel": 2.9644825910527886e-6,
+          "max_dradius": 6.881386775958731e-7,
+          "max_dazimuth": 1.376479754178206e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483646,
+          "claimed_steps": 6,
+          "min_newton_delta": 6,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.526753684177412e-6,
+          "max_dvel": 3.655074065921534e-6,
+          "max_dradius": 8.471321316649849e-7,
+          "max_dazimuth": 1.9971060050139045e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483647,
+          "claimed_steps": 7,
+          "min_newton_delta": 7,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.165628997970644e-6,
+          "max_dvel": 5.212140492332055e-6,
+          "max_dradius": 1.0339977943862877e-6,
+          "max_dazimuth": 3.336536721576522e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5322405098536165e-6,
+          "max_dvel": 5.943104062360726e-6,
+          "max_dradius": 1.1557747656709694e-6,
+          "max_dazimuth": 4.230607776989359e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483649,
+          "claimed_steps": 9,
+          "min_newton_delta": 11,
+          "max_newton_delta": 18,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.1784393024647293e-6,
+          "max_dvel": 7.236548548897698e-6,
+          "max_dradius": 1.2204922910097338e-6,
+          "max_dazimuth": 5.430358028135629e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483650,
+          "claimed_steps": 10,
+          "min_newton_delta": 13,
+          "max_newton_delta": 20,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.6125460478592006e-6,
+          "max_dvel": 7.964138331191434e-6,
+          "max_dradius": 1.3583384228521567e-6,
+          "max_dazimuth": 6.2768883486441496e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483651,
+          "claimed_steps": 11,
+          "min_newton_delta": 15,
+          "max_newton_delta": 22,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.229006664533255e-6,
+          "max_dvel": 9.184152899321046e-6,
+          "max_dradius": 1.4758744084630848e-6,
+          "max_dazimuth": 7.443928754291562e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483652,
+          "claimed_steps": 12,
+          "min_newton_delta": 17,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.877292541312348e-6,
+          "max_dvel": 0.00001022494189924738,
+          "max_dradius": 1.5450179109421924e-6,
+          "max_dazimuth": 8.38598843655447e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483653,
+          "claimed_steps": 13,
+          "min_newton_delta": 19,
+          "max_newton_delta": 26,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.4828922472358445e-6,
+          "max_dvel": 0.0000104278346334613,
+          "max_dradius": 1.5629243492742972e-6,
+          "max_dazimuth": 8.588525187924745e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483654,
+          "claimed_steps": 14,
+          "min_newton_delta": 21,
+          "max_newton_delta": 28,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.906983762594438e-6,
+          "max_dvel": 0.000010892080854439107,
+          "max_dradius": 1.5919470295333582e-6,
+          "max_dazimuth": 9.21433837408614e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483655,
+          "claimed_steps": 15,
+          "min_newton_delta": 23,
+          "max_newton_delta": 30,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.133974771814245e-6,
+          "max_dvel": 0.000011204831462778722,
+          "max_dradius": 1.5267050083034306e-6,
+          "max_dazimuth": 9.595985266841467e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.253677330650748e-6,
+          "max_dvel": 0.000012020689793041419,
+          "max_dradius": 1.5759793774439146e-6,
+          "max_dazimuth": 9.807551414109383e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, 4|4|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          2147483640,
+          4
+        ],
+        [
+          2147483644,
+          4
+        ],
+        [
+          2147483648,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483644,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.304712918946222e-7,
+          "max_dvel": 2.177278214474103e-6,
+          "max_dradius": 4.940858655544389e-7,
+          "max_dazimuth": 9.1250086153849e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5322405098536165e-6,
+          "max_dvel": 5.943104062360726e-6,
+          "max_dradius": 1.1557747656709694e-6,
+          "max_dazimuth": 4.230607776989359e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.253677330650748e-6,
+          "max_dvel": 0.000012020689793041419,
+          "max_dradius": 1.5759793774439146e-6,
+          "max_dazimuth": 9.807551414109383e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, 8|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          2147483640,
+          8
+        ],
+        [
+          2147483648,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5322405098536165e-6,
+          "max_dvel": 5.943104062360726e-6,
+          "max_dradius": 1.1557747656709694e-6,
+          "max_dazimuth": 4.230607776989359e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.253677330650748e-6,
+          "max_dvel": 0.000012020689793041419,
+          "max_dradius": 1.5759793774439146e-6,
+          "max_dazimuth": 9.807551414109383e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, one 16-step batch, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 1,
+      "core_split": [
+        [
+          1073741816,
+          16
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.63953825145808e-6,
+          "max_dvel": 0.000010648152081416246,
+          "max_dradius": 1.3057508578828703e-6,
+          "max_dazimuth": 8.805213506768439e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, sixteen 1-step batches, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          1073741816,
+          1
+        ],
+        [
+          1073741817,
+          1
+        ],
+        [
+          1073741818,
+          1
+        ],
+        [
+          1073741819,
+          1
+        ],
+        [
+          1073741820,
+          1
+        ],
+        [
+          1073741821,
+          1
+        ],
+        [
+          1073741822,
+          1
+        ],
+        [
+          1073741823,
+          1
+        ],
+        [
+          1073741824,
+          1
+        ],
+        [
+          1073741825,
+          1
+        ],
+        [
+          1073741826,
+          1
+        ],
+        [
+          1073741827,
+          1
+        ],
+        [
+          1073741828,
+          1
+        ],
+        [
+          1073741829,
+          1
+        ],
+        [
+          1073741830,
+          1
+        ],
+        [
+          1073741831,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741817,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.10447597246421e-7,
+          "max_dvel": 1.0817847290982748e-6,
+          "max_dradius": 2.307726425510026e-7,
+          "max_dazimuth": 6.847638873708206e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741818,
+          "claimed_steps": 2,
+          "min_newton_delta": 2,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.145253271778405e-7,
+          "max_dvel": 1.1693633295102332e-6,
+          "max_dradius": 2.917899399879076e-7,
+          "max_dazimuth": 7.29120751774559e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741819,
+          "claimed_steps": 3,
+          "min_newton_delta": 3,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.970265045937548e-7,
+          "max_dvel": 1.8526107813471106e-6,
+          "max_dradius": 4.0310091176110063e-7,
+          "max_dazimuth": 9.749021634419819e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741820,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.243199986336618e-7,
+          "max_dvel": 2.0507117575413234e-6,
+          "max_dradius": 4.6420634591815e-7,
+          "max_dazimuth": 1.0585210170610537e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741821,
+          "claimed_steps": 5,
+          "min_newton_delta": 5,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.0976088644074667e-6,
+          "max_dvel": 3.160020063603576e-6,
+          "max_dradius": 5.743393993729029e-7,
+          "max_dazimuth": 1.5440175582526194e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741822,
+          "claimed_steps": 6,
+          "min_newton_delta": 6,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.3747604835927626e-6,
+          "max_dvel": 3.391516043004191e-6,
+          "max_dradius": 7.852604791969142e-7,
+          "max_dazimuth": 2.0369742799175583e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741823,
+          "claimed_steps": 7,
+          "min_newton_delta": 7,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.8494299593592372e-6,
+          "max_dvel": 4.468701404590888e-6,
+          "max_dradius": 8.902736278182388e-7,
+          "max_dazimuth": 2.999881557386175e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.232281019042584e-6,
+          "max_dvel": 5.339920227762309e-6,
+          "max_dradius": 1.0279250890476987e-6,
+          "max_dazimuth": 3.6947654171726185e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741825,
+          "claimed_steps": 9,
+          "min_newton_delta": 11,
+          "max_newton_delta": 18,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.6280707324547017e-6,
+          "max_dvel": 5.63911435141689e-6,
+          "max_dradius": 1.1328981286418127e-6,
+          "max_dazimuth": 4.2335069547760895e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741826,
+          "claimed_steps": 10,
+          "min_newton_delta": 13,
+          "max_newton_delta": 20,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.339019300222657e-6,
+          "max_dvel": 6.733264062508509e-6,
+          "max_dradius": 1.3424717845156309e-6,
+          "max_dazimuth": 5.33640159128268e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741827,
+          "claimed_steps": 11,
+          "min_newton_delta": 15,
+          "max_newton_delta": 22,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.8028947573627516e-6,
+          "max_dvel": 7.679050785388445e-6,
+          "max_dradius": 1.2295650346771936e-6,
+          "max_dazimuth": 6.146304603049657e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741828,
+          "claimed_steps": 12,
+          "min_newton_delta": 17,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.5403811271698475e-6,
+          "max_dvel": 8.806024732489862e-6,
+          "max_dradius": 1.3470702139306567e-6,
+          "max_dazimuth": 7.389398892776455e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741829,
+          "claimed_steps": 13,
+          "min_newton_delta": 19,
+          "max_newton_delta": 26,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.751721438317649e-6,
+          "max_dvel": 9.130166536800635e-6,
+          "max_dradius": 1.4151955584074116e-6,
+          "max_dazimuth": 7.775872249204951e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741830,
+          "claimed_steps": 14,
+          "min_newton_delta": 21,
+          "max_newton_delta": 28,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.006306605477511e-6,
+          "max_dvel": 9.626878092915954e-6,
+          "max_dradius": 1.3445329637429282e-6,
+          "max_dazimuth": 8.229242538071446e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741831,
+          "claimed_steps": 15,
+          "min_newton_delta": 23,
+          "max_newton_delta": 30,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.115713378928966e-6,
+          "max_dvel": 0.000010005594888884737,
+          "max_dradius": 1.3677494441477478e-6,
+          "max_dazimuth": 8.423381785860329e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.63953825145808e-6,
+          "max_dvel": 0.000010648152081416246,
+          "max_dradius": 1.3057508578828703e-6,
+          "max_dazimuth": 8.805213506768439e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, 4|4|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          1073741816,
+          4
+        ],
+        [
+          1073741820,
+          4
+        ],
+        [
+          1073741824,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741820,
+          "claimed_steps": 4,
+          "min_newton_delta": 4,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.243199986336618e-7,
+          "max_dvel": 2.0507117575413234e-6,
+          "max_dradius": 4.6420634591815e-7,
+          "max_dazimuth": 1.0585210170610537e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.232281019042584e-6,
+          "max_dvel": 5.339920227762309e-6,
+          "max_dradius": 1.0279250890476987e-6,
+          "max_dazimuth": 3.6947654171726185e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.63953825145808e-6,
+          "max_dvel": 0.000010648152081416246,
+          "max_dradius": 1.3057508578828703e-6,
+          "max_dazimuth": 8.805213506768439e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, 8|8, moon nominal",
+      "moon_gm": 0.00001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          1073741816,
+          8
+        ],
+        [
+          1073741824,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 9,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.232281019042584e-6,
+          "max_dvel": 5.339920227762309e-6,
+          "max_dradius": 1.0279250890476987e-6,
+          "max_dazimuth": 3.6947654171726185e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 25,
+          "max_newton_delta": 32,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.63953825145808e-6,
+          "max_dvel": 0.000010648152081416246,
+          "max_dradius": 1.3057508578828703e-6,
+          "max_dazimuth": 8.805213506768439e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, one 16-step batch, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          4294967288,
+          8
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 15,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 22,
+          "max_dpos": 0.13035254823731715,
+          "max_dvel": 0.15330817010722003,
+          "max_dradius": 0.05747883725261016,
+          "max_dazimuth": 0.14029035204210505,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, sixteen 1-step batches, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          4294967288,
+          1
+        ],
+        [
+          4294967289,
+          1
+        ],
+        [
+          4294967290,
+          1
+        ],
+        [
+          4294967291,
+          1
+        ],
+        [
+          4294967292,
+          1
+        ],
+        [
+          4294967293,
+          1
+        ],
+        [
+          4294967294,
+          1
+        ],
+        [
+          4294967295,
+          1
+        ],
+        [
+          4294967296,
+          1
+        ],
+        [
+          4294967297,
+          1
+        ],
+        [
+          4294967298,
+          1
+        ],
+        [
+          4294967299,
+          1
+        ],
+        [
+          4294967300,
+          1
+        ],
+        [
+          4294967301,
+          1
+        ],
+        [
+          4294967302,
+          1
+        ],
+        [
+          4294967303,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967289,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.621143168539091e-7,
+          "max_dvel": 1.0806894213075572e-6,
+          "max_dradius": 2.817843405278353e-7,
+          "max_dazimuth": 7.504575814110126e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967290,
+          "claimed_steps": 2,
+          "min_newton_delta": 3,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.00178047037535e-7,
+          "max_dvel": 1.2641964090007548e-6,
+          "max_dradius": 3.0076217483188117e-7,
+          "max_dazimuth": 7.971114288629622e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967291,
+          "claimed_steps": 3,
+          "min_newton_delta": 5,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.240159819224437e-7,
+          "max_dvel": 1.7622869166417632e-6,
+          "max_dradius": 3.802102719330236e-7,
+          "max_dazimuth": 9.06546527623675e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967292,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.044000272541033e-7,
+          "max_dvel": 2.177345319607538e-6,
+          "max_dradius": 4.628368284187445e-7,
+          "max_dazimuth": 1.0640558483210327e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967293,
+          "claimed_steps": 5,
+          "min_newton_delta": 9,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.0729257235559314e-6,
+          "max_dvel": 3.1575315671450782e-6,
+          "max_dradius": 6.655055251325592e-7,
+          "max_dazimuth": 1.5128997610247552e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967294,
+          "claimed_steps": 6,
+          "min_newton_delta": 11,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.5390174836676877e-6,
+          "max_dvel": 4.063326265980755e-6,
+          "max_dradius": 8.266425990388626e-7,
+          "max_dazimuth": 2.3289339265986087e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967295,
+          "claimed_steps": 7,
+          "min_newton_delta": 13,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.1395040155126462e-6,
+          "max_dvel": 5.30532628435136e-6,
+          "max_dradius": 9.309306875371348e-7,
+          "max_dazimuth": 3.483637251555649e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 13,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.21440722984462213,
+          "max_dvel": 0.5245368727926317,
+          "max_dradius": 0.005947035131080969,
+          "max_dazimuth": 0.39167297070509877,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967297,
+          "claimed_steps": 9,
+          "min_newton_delta": 15,
+          "max_newton_delta": 17,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.011903278761919855,
+          "max_dvel": 0.01507036628197168,
+          "max_dradius": 0.006515499003944658,
+          "max_dazimuth": 0.013486709399207264,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967298,
+          "claimed_steps": 10,
+          "min_newton_delta": 17,
+          "max_newton_delta": 19,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.01252756951978998,
+          "max_dvel": 0.01693564105837546,
+          "max_dradius": 0.00683172403223109,
+          "max_dazimuth": 0.014379769743492421,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967299,
+          "claimed_steps": 11,
+          "min_newton_delta": 19,
+          "max_newton_delta": 21,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.014619338868178018,
+          "max_dvel": 0.0184799902091253,
+          "max_dradius": 0.007516530117841369,
+          "max_dazimuth": 0.014813777225805236,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967300,
+          "claimed_steps": 12,
+          "min_newton_delta": 21,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.01727564223075963,
+          "max_dvel": 0.02179430348137984,
+          "max_dradius": 0.00856148618447905,
+          "max_dazimuth": 0.018204541026224152,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967301,
+          "claimed_steps": 13,
+          "min_newton_delta": 23,
+          "max_newton_delta": 27,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.01981657598956241,
+          "max_dvel": 0.025193652552584826,
+          "max_dradius": 0.009502402134796917,
+          "max_dazimuth": 0.021422904057812886,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967302,
+          "claimed_steps": 14,
+          "min_newton_delta": 25,
+          "max_newton_delta": 30,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.022123327277586653,
+          "max_dvel": 0.0283156244324392,
+          "max_dradius": 0.010253922696451756,
+          "max_dazimuth": 0.024349712368258114,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967303,
+          "claimed_steps": 15,
+          "min_newton_delta": 27,
+          "max_newton_delta": 33,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.024983349801264,
+          "max_dvel": 0.031073676504160805,
+          "max_dradius": 0.010734736644794407,
+          "max_dazimuth": 0.026866879047290126,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 29,
+          "max_newton_delta": 36,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.029110066574566575,
+          "max_dvel": 0.033422836869264796,
+          "max_dradius": 0.01087509618500715,
+          "max_dazimuth": 0.029616876897660127,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, 4|4|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          4294967288,
+          4
+        ],
+        [
+          4294967292,
+          4
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967292,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.044000272541033e-7,
+          "max_dvel": 2.177345319607538e-6,
+          "max_dradius": 4.628368284187445e-7,
+          "max_dazimuth": 1.0640558483210327e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 15,
+          "max_dpos": 0.7777559064036029,
+          "max_dvel": 1.9019869176718023,
+          "max_dradius": 0.016835812072635403,
+          "max_dazimuth": 1.566843297308713,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 22,
+          "max_newton_delta": 24,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.09870013749386006,
+          "max_dvel": 0.11324524617581247,
+          "max_dradius": 0.04241532726872255,
+          "max_dazimuth": 0.10866400460537706,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 4294967288,
+      "label": "wrap 2^32-8, 8|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          4294967288,
+          8
+        ],
+        [
+          4294967296,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 4294967288,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967296,
+          "claimed_steps": 8,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 1024,
+          "max_dpos": 1.255885818113559,
+          "max_dvel": 2.6945893238192276,
+          "max_dradius": 0.02430208924679722,
+          "max_dazimuth": 3.1346393232479337,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 4294967304,
+          "claimed_steps": 16,
+          "min_newton_delta": 15,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 22,
+          "max_dpos": 0.13035254823731715,
+          "max_dvel": 0.15330817010722003,
+          "max_dradius": 0.05747883725261016,
+          "max_dazimuth": 0.14029035204210505,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, one 16-step batch, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 1,
+      "core_split": [
+        [
+          2147483640,
+          16
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 40,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.255363425533687e-6,
+          "max_dvel": 0.000011831460632517072,
+          "max_dradius": 1.4837192724437287e-6,
+          "max_dazimuth": 9.842326991194028e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, sixteen 1-step batches, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          2147483640,
+          1
+        ],
+        [
+          2147483641,
+          1
+        ],
+        [
+          2147483642,
+          1
+        ],
+        [
+          2147483643,
+          1
+        ],
+        [
+          2147483644,
+          1
+        ],
+        [
+          2147483645,
+          1
+        ],
+        [
+          2147483646,
+          1
+        ],
+        [
+          2147483647,
+          1
+        ],
+        [
+          2147483648,
+          1
+        ],
+        [
+          2147483649,
+          1
+        ],
+        [
+          2147483650,
+          1
+        ],
+        [
+          2147483651,
+          1
+        ],
+        [
+          2147483652,
+          1
+        ],
+        [
+          2147483653,
+          1
+        ],
+        [
+          2147483654,
+          1
+        ],
+        [
+          2147483655,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483641,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.937158746048529e-7,
+          "max_dvel": 9.247834659435141e-7,
+          "max_dradius": 2.2548262290644772e-7,
+          "max_dazimuth": 6.310305602497124e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483642,
+          "claimed_steps": 2,
+          "min_newton_delta": 3,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.323115936807073e-7,
+          "max_dvel": 1.2899036477874411e-6,
+          "max_dradius": 3.2918941850201833e-7,
+          "max_dazimuth": 7.892613993476516e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483643,
+          "claimed_steps": 3,
+          "min_newton_delta": 5,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.98718585297351e-7,
+          "max_dvel": 1.5796917823687439e-6,
+          "max_dradius": 3.668832672110156e-7,
+          "max_dazimuth": 8.412762224629944e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483644,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.847107759117919e-7,
+          "max_dvel": 2.2537415821101007e-6,
+          "max_dradius": 5.168921642928481e-7,
+          "max_dazimuth": 1.002188456666886e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483645,
+          "claimed_steps": 5,
+          "min_newton_delta": 9,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 9.973949017300217e-7,
+          "max_dvel": 2.7524645582760865e-6,
+          "max_dradius": 6.339045645065156e-7,
+          "max_dazimuth": 1.2847247425895603e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483646,
+          "claimed_steps": 6,
+          "min_newton_delta": 11,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.5913351099178355e-6,
+          "max_dvel": 3.696591598796175e-6,
+          "max_dradius": 8.552097923164581e-7,
+          "max_dazimuth": 2.10969587532972e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483647,
+          "claimed_steps": 7,
+          "min_newton_delta": 13,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.0684320263066677e-6,
+          "max_dvel": 5.0749060239529585e-6,
+          "max_dradius": 1.0720919125795092e-6,
+          "max_dazimuth": 3.2495780950547726e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 17,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5940056870330686e-6,
+          "max_dvel": 5.971241989835896e-6,
+          "max_dradius": 1.1229585029637335e-6,
+          "max_dazimuth": 4.2217112969922255e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483649,
+          "claimed_steps": 9,
+          "min_newton_delta": 17,
+          "max_newton_delta": 20,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.1749572003960856e-6,
+          "max_dvel": 7.194440621189377e-6,
+          "max_dradius": 1.2230250451272795e-6,
+          "max_dazimuth": 5.426606082714613e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483650,
+          "claimed_steps": 10,
+          "min_newton_delta": 19,
+          "max_newton_delta": 22,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.643690156542254e-6,
+          "max_dvel": 7.895278130519778e-6,
+          "max_dradius": 1.378844901256393e-6,
+          "max_dazimuth": 6.230949271657238e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483651,
+          "claimed_steps": 11,
+          "min_newton_delta": 21,
+          "max_newton_delta": 25,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.178660449371737e-6,
+          "max_dvel": 9.073496415925735e-6,
+          "max_dradius": 1.367207896230127e-6,
+          "max_dazimuth": 7.349727385363991e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483652,
+          "claimed_steps": 12,
+          "min_newton_delta": 23,
+          "max_newton_delta": 28,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.932672173121807e-6,
+          "max_dvel": 0.0000101687642167605,
+          "max_dradius": 1.5228951470991348e-6,
+          "max_dazimuth": 8.29674201074937e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483653,
+          "claimed_steps": 13,
+          "min_newton_delta": 25,
+          "max_newton_delta": 31,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.422828098801543e-6,
+          "max_dvel": 0.000010443779090038182,
+          "max_dradius": 1.5757688903716982e-6,
+          "max_dazimuth": 8.509117878308103e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483654,
+          "claimed_steps": 14,
+          "min_newton_delta": 27,
+          "max_newton_delta": 34,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.862493177897123e-6,
+          "max_dvel": 0.00001117836942056771,
+          "max_dradius": 1.551548561518068e-6,
+          "max_dazimuth": 9.164908527203863e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483655,
+          "claimed_steps": 15,
+          "min_newton_delta": 29,
+          "max_newton_delta": 37,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.14686711480702e-6,
+          "max_dvel": 0.000011598018107270986,
+          "max_dradius": 1.519027938434725e-6,
+          "max_dazimuth": 9.641957371631094e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 40,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.255363425533687e-6,
+          "max_dvel": 0.000011831460632517072,
+          "max_dradius": 1.4837192724437287e-6,
+          "max_dazimuth": 9.842326991194028e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, 4|4|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          2147483640,
+          4
+        ],
+        [
+          2147483644,
+          4
+        ],
+        [
+          2147483648,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483644,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.847107759117919e-7,
+          "max_dvel": 2.2537415821101007e-6,
+          "max_dradius": 5.168921642928481e-7,
+          "max_dazimuth": 1.002188456666886e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 17,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5940056870330686e-6,
+          "max_dvel": 5.971241989835896e-6,
+          "max_dradius": 1.1229585029637335e-6,
+          "max_dazimuth": 4.2217112969922255e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 40,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.255363425533687e-6,
+          "max_dvel": 0.000011831460632517072,
+          "max_dradius": 1.4837192724437287e-6,
+          "max_dazimuth": 9.842326991194028e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 2147483640,
+      "label": "control 2^31-8, 8|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          2147483640,
+          8
+        ],
+        [
+          2147483648,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 2147483640,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483648,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 17,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.5940056870330686e-6,
+          "max_dvel": 5.971241989835896e-6,
+          "max_dradius": 1.1229585029637335e-6,
+          "max_dazimuth": 4.2217112969922255e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 2147483656,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 40,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.255363425533687e-6,
+          "max_dvel": 0.000011831460632517072,
+          "max_dradius": 1.4837192724437287e-6,
+          "max_dazimuth": 9.842326991194028e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, one 16-step batch, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        16
+      ],
+      "dispatches_issued": 1,
+      "core_split": [
+        [
+          1073741816,
+          16
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 39,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.803798263285785e-6,
+          "max_dvel": 0.000010678724021536169,
+          "max_dradius": 1.4442560631877654e-6,
+          "max_dazimuth": 8.83711462007497e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, sixteen 1-step batches, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dispatches_issued": 16,
+      "core_split": [
+        [
+          1073741816,
+          1
+        ],
+        [
+          1073741817,
+          1
+        ],
+        [
+          1073741818,
+          1
+        ],
+        [
+          1073741819,
+          1
+        ],
+        [
+          1073741820,
+          1
+        ],
+        [
+          1073741821,
+          1
+        ],
+        [
+          1073741822,
+          1
+        ],
+        [
+          1073741823,
+          1
+        ],
+        [
+          1073741824,
+          1
+        ],
+        [
+          1073741825,
+          1
+        ],
+        [
+          1073741826,
+          1
+        ],
+        [
+          1073741827,
+          1
+        ],
+        [
+          1073741828,
+          1
+        ],
+        [
+          1073741829,
+          1
+        ],
+        [
+          1073741830,
+          1
+        ],
+        [
+          1073741831,
+          1
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741817,
+          "claimed_steps": 1,
+          "min_newton_delta": 1,
+          "max_newton_delta": 2,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.553922547161839e-7,
+          "max_dvel": 1.0244434975578623e-6,
+          "max_dradius": 2.121863877935226e-7,
+          "max_dazimuth": 7.531265939775267e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741818,
+          "claimed_steps": 2,
+          "min_newton_delta": 3,
+          "max_newton_delta": 4,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.043010235472634e-7,
+          "max_dvel": 1.1718071887385767e-6,
+          "max_dradius": 2.7680641767613423e-7,
+          "max_dazimuth": 7.987936525566397e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741819,
+          "claimed_steps": 3,
+          "min_newton_delta": 5,
+          "max_newton_delta": 6,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 6.461986431412094e-7,
+          "max_dvel": 1.711474202834611e-6,
+          "max_dradius": 3.961584831291276e-7,
+          "max_dazimuth": 9.522516464244291e-7,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741820,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.849879764530842e-7,
+          "max_dvel": 2.188409727498029e-6,
+          "max_dradius": 4.723133600892382e-7,
+          "max_dazimuth": 1.1543753877241159e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741821,
+          "claimed_steps": 5,
+          "min_newton_delta": 9,
+          "max_newton_delta": 10,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.0509849696304318e-6,
+          "max_dvel": 2.9673573329269424e-6,
+          "max_dradius": 5.871422712466767e-7,
+          "max_dazimuth": 1.6041288128931797e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741822,
+          "claimed_steps": 6,
+          "min_newton_delta": 11,
+          "max_newton_delta": 12,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.3185627955421123e-6,
+          "max_dvel": 3.343209905482068e-6,
+          "max_dradius": 8.001567043391944e-7,
+          "max_dazimuth": 2.0173298707071297e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741823,
+          "claimed_steps": 7,
+          "min_newton_delta": 13,
+          "max_newton_delta": 14,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 1.953932902638661e-6,
+          "max_dvel": 4.5746133628897905e-6,
+          "max_dradius": 8.489152506507835e-7,
+          "max_dazimuth": 2.9034894888368967e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.2194174323246813e-6,
+          "max_dvel": 5.238867866873494e-6,
+          "max_dradius": 1.0405156849468966e-6,
+          "max_dazimuth": 3.809741760729679e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741825,
+          "claimed_steps": 9,
+          "min_newton_delta": 17,
+          "max_newton_delta": 19,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.665464764582045e-6,
+          "max_dvel": 5.7272602699752364e-6,
+          "max_dradius": 1.1369008388051327e-6,
+          "max_dazimuth": 4.312956972007953e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741826,
+          "claimed_steps": 10,
+          "min_newton_delta": 19,
+          "max_newton_delta": 22,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.2887442742039446e-6,
+          "max_dvel": 6.712267422427937e-6,
+          "max_dradius": 1.3211251607136987e-6,
+          "max_dazimuth": 5.343426996873291e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741827,
+          "claimed_steps": 11,
+          "min_newton_delta": 21,
+          "max_newton_delta": 25,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 3.7655182624383067e-6,
+          "max_dvel": 7.670303471531961e-6,
+          "max_dradius": 1.3564824445921886e-6,
+          "max_dazimuth": 6.206845358569524e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741828,
+          "claimed_steps": 12,
+          "min_newton_delta": 23,
+          "max_newton_delta": 27,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.530933408086681e-6,
+          "max_dvel": 8.780983831247131e-6,
+          "max_dradius": 1.3913099013995733e-6,
+          "max_dazimuth": 7.374846282104386e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741829,
+          "claimed_steps": 13,
+          "min_newton_delta": 25,
+          "max_newton_delta": 30,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.770462852484361e-6,
+          "max_dvel": 9.179496391051622e-6,
+          "max_dradius": 1.4611066634362402e-6,
+          "max_dazimuth": 7.81073183109271e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741830,
+          "claimed_steps": 14,
+          "min_newton_delta": 27,
+          "max_newton_delta": 33,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 4.990079676259562e-6,
+          "max_dvel": 9.648156565991772e-6,
+          "max_dradius": 1.4610891818644944e-6,
+          "max_dazimuth": 8.218827481254465e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741831,
+          "claimed_steps": 15,
+          "min_newton_delta": 29,
+          "max_newton_delta": 36,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.160874357223739e-6,
+          "max_dvel": 0.000010085184200696887,
+          "max_dradius": 1.5325742093175165e-6,
+          "max_dazimuth": 8.510468770150936e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 39,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.803798263285785e-6,
+          "max_dvel": 0.000010678724021536169,
+          "max_dradius": 1.4442560631877654e-6,
+          "max_dazimuth": 8.83711462007497e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, 4|4|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        4,
+        4,
+        8
+      ],
+      "dispatches_issued": 3,
+      "core_split": [
+        [
+          1073741816,
+          4
+        ],
+        [
+          1073741820,
+          4
+        ],
+        [
+          1073741824,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741820,
+          "claimed_steps": 4,
+          "min_newton_delta": 7,
+          "max_newton_delta": 8,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 7.849879764530842e-7,
+          "max_dvel": 2.188409727498029e-6,
+          "max_dradius": 4.723133600892382e-7,
+          "max_dazimuth": 1.1543753877241159e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.2194174323246813e-6,
+          "max_dvel": 5.238867866873494e-6,
+          "max_dradius": 1.0405156849468966e-6,
+          "max_dazimuth": 3.809741760729679e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 39,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.803798263285785e-6,
+          "max_dvel": 0.000010680586520571381,
+          "max_dradius": 1.4442560631877654e-6,
+          "max_dazimuth": 8.83711462007497e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    },
+    {
+      "s0": 1073741816,
+      "label": "control 2^30-8, 8|8, moon G·m 1e-3",
+      "moon_gm": 0.001,
+      "schedule": [
+        8,
+        8
+      ],
+      "dispatches_issued": 2,
+      "core_split": [
+        [
+          1073741816,
+          8
+        ],
+        [
+          1073741824,
+          8
+        ]
+      ],
+      "checks": [
+        {
+          "tick": 1073741816,
+          "claimed_steps": 0,
+          "min_newton_delta": 0,
+          "max_newton_delta": 0,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 0.0,
+          "max_dvel": 0.0,
+          "max_dradius": 0.0,
+          "max_dazimuth": 0.0,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741824,
+          "claimed_steps": 8,
+          "min_newton_delta": 15,
+          "max_newton_delta": 16,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 2.2194174323246813e-6,
+          "max_dvel": 5.238867866873494e-6,
+          "max_dradius": 1.0405156849468966e-6,
+          "max_dazimuth": 3.809741760729679e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        },
+        {
+          "tick": 1073741832,
+          "claimed_steps": 16,
+          "min_newton_delta": 31,
+          "max_newton_delta": 39,
+          "tracers_short_of_claim": 0,
+          "max_dpos": 5.803798263285785e-6,
+          "max_dvel": 0.000010680586520571381,
+          "max_dradius": 1.4442560631877654e-6,
+          "max_dazimuth": 8.83711462007497e-6,
+          "nonfinite_gpu": 0,
+          "newton_failures_delta": 0,
+          "encounter_steps_delta": 0,
+          "enc_first_new": 0,
+          "enc_first_zero": 0
+        }
+      ]
+    }
+  ]
+}
