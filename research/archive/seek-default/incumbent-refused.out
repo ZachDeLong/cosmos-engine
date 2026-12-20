@@ -1,0 +1,6 @@
+[31;1mException: [0mC:\Users\zachd\cosmos-engine\scripts\qualify.ps1:66
+[36;1mLine |[0m
+[36;1m[36;1m  66 | [0m     [36;1mthrow "tracked files are modified; commit first (or pass -AllowDi[0m .
+[36;1m     | [31;1m     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[36;1m[31;1m[31;1m[36;1m     | [31;1mtracked files are modified; commit first (or pass -AllowDirty for an exploratory run)[0m
+[36;1m[31;1m[31;1m[36;1m[31;1m[0m

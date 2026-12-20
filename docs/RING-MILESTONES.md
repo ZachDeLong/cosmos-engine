@@ -44,6 +44,8 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 4. The upload-counter overflow across ring rebuilds in the qualification harness.
 5. Reliable per-process GPU memory instrumentation.
 
+**Milestone 4A result, 20 December 2026.** EXP-047 took up items 1, 2, 4 and 5 under a pre-registered protocol ([plan](MILESTONE-4A-PLAN.md), [results](validation/seek-performance-stage2.md)). Item 3 stayed excluded. The frozen seek path A′+A+B+D+F is fully qualified at 10k, 100k and 1M. **[ADR-033](../decisions/ADR-033.json) was accepted on 20 December 2026: all three scales are full-release configurations, superseding ADR-032's configuration**, and A′+A+B+D+F is the viewer's default seek path (`--seek-candidates incumbent` keeps the Milestone 3 path). The Milestone 3 boundaries still apply, and the confirmation's limits are recorded in ADR-033. The EXP-048 wrap defect stays open.
+
 The original plan below is kept unchanged.
 
 1. **Freeze a candidate.** Record source revision, build flags, device, driver, backend, units, fixture version, seed, input hash, kernel, timestep, run format and active interactions. Use separate output directories. Publish checksums, failure logs and a reproduction command with the package.

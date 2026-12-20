@@ -1,0 +1,32 @@
+{
+  "id": "ADR-033",
+  "title": "Release configuration after Milestone 4A: A′+A+B+D+F seek path, full release at 10k, 100k and 1M tracers on the qualified Windows RTX stack",
+  "date": "2026-12-20",
+  "status": "accepted",
+  "summary": "Apply EXP-047's pre-registered decision table to its Stage 2 confirmation. The frozen release candidate A′+A+B+D+F (A′ shared ephemeris window, A dispatch cap, B GPU tick-0 restore, D no intermediate drawable writes, F fused replay) is fully qualified for Milestone 4A at 10,000, 100,000 and 1,000,000 massless tracers. Every Milestone 3 gate passes at every scale, as do the exact A0 accuracy reproduction, V1–V8 (18/18 runs, 5,040 captures, 0 mismatches), O1–O6 and the new seek workloads seek-long, seek-cold and seek-compare2. All three scales therefore become full-release configurations, superseding ADR-032's configuration (100k full, 1M limited interactive, 10k limited). ADR-032's text is preserved. A′+A+B+D+F becomes the viewer's default seek path, and `--seek-candidates incumbent` keeps the Milestone 3 path for regression testing. Claims cover the ten-period smooth case on the RTX 5060 Ti, driver 621.47, Vulkan, 1080p at 360 Hz. Proposed by the EXP-047 protocol (9fb02ea), independently reviewed by Codex, and accepted by Zach on 20 December 2026 with every measured result, limit and deviation below kept.",
+  "rationale": "Milestone 3 left two published seek limits: 10k seek frames near 45 ms (K1) and 1M seek replay near 42 moon periods per second with a 130–180 ms frame per backward seek (K2). EXP-047 changed only how recorded batches are scheduled, dispatched and restored during seeks. Recorded boundaries, the record format, the frozen live kernel and every accuracy threshold are unchanged, and each candidate was bitwise-verified against the incumbent before any timing. Under the unchanged Milestone 3 release rule and the registered 4A decision table, measured on the archived Milestone 3 records and on blind confirmation records generated after the F1 freeze, the candidate passes everywhere. The same-day incumbent control reproduces both Milestone 3 failures on both record sets. Measured at confirmation (worst trial of five per cell): 1M seek-family seek-frame p95 (historical estimator H) 26.5–28.9 ms against a 33.3 ms limit; slowest median seek rate 149 periods/s (seek-compare2, two twins) and 422–436/s elsewhere, against 60/s; worst 1M backward-seek frame (aligned estimator G) 16.5 ms; 10k seek p95 3.2 ms; no seek-set frame over 100 ms; 0 landing mismatches and 0 steps after a cancel; O6 upload bytes equal the analytic model exactly in 180/180 trials; normal interactive p95 at most 3.26 ms; stress300 at 1M p95 5.16 ms. Incumbent control: 10k K1 fails in 3/3 on each set (p95 up to 44.4 ms), 1M K2 fails in 3/3 (about 45 periods/s).",
+  "alternatives": "Keep ADR-032 (100k full, 1M limited) and ship 4A as an option (rejected: the registered table qualifies all three scales, and the incumbent stays reachable by flag). Ship A′+A+B+D without F (the Amendment 2 control; it passed in development at 65 periods/s at 1M, a 5/s margin, and it was not the frozen candidate). Include C, verified keyframes (rejected in Stage 1: its rule-1 metric was not evaluable; not shipped, O5 reports why). Larger recorded batches (ADR-032 item 3; excluded, because regrouping changes bits and records). Fix the incumbent 2^32 wrap first (kept separate as EXP-048; no workload reaches it).",
+  "limits": "One machine and display: RTX 5060 Ti, driver 621.47, Ryzen 7 9700X, Windows 11, Vulkan, 1920×1080 AutoVsync at 360 Hz. Other hardware and refresh rates need separate qualification. Ten-period smooth case; edited epochs exploratory; A6/A8 long-horizon failures stand. EXP-044 accuracy is not re-measured but transfers through the bitwise gates and an exact A0 reproduction. Workload content: execution was independent, but the workload content largely was not. The confirmation records share the fixture, seed and scripted edit schedule with the development records (all 100 edit values identical, 92–96 of 100 on the same tick), and the archived Milestone 3 records at 100k and 1M are exact prefixes of the confirmation records. No generalization to other fixtures, seeds, edit schedules, tracer distributions or user-driven timelines is claimed. Margins: the 1M seek-family p95 is 4–7 ms below the 33.3 ms limit. A has no effect in the shipped configuration, because F's step budget governs; it ships switched on as frozen. The prediction that only F could clear 1M K2 failed: the A′+A+B+D control reached 65/s in development. The incumbent 2^32 wrap defect (EXP-048) is unfixed; no shipped workload reaches it. Deviations, all preserved: (1) the Stage 1 and Amendment 2 development timing ran without an effective GPU-idle gate (masked nvidia-smi exit 255; no development decision used the gate); the corrected gate ran for every confirmation trial. (2) D-S2-1: the pinned Stage 2 runner failed before any trial (absolute -OutDir; pwsh module path inherited by Windows PowerShell children). Untracked orchestration with the pinned arguments completed it, and two further stops outside any trial (Git's tar; a missing variable) were resumed. No frozen file changed. The defects are fixed in tracked code after confirmation (8c9e745), with regression tests. (3) Environment: pwsh 7.7.1 top level; every trial ran in Windows PowerShell 5.1.",
+  "revisit": "On any kernel, seek-scheduler, viewer or driver change; before any cross-hardware, other-refresh-rate or longer-duration claim; before claiming seek performance for other fixtures, seeds or edit schedules (that needs a new registered protocol with content-independent records); when EXP-048 fixes the 2^32 wrap (re-run V1–V8 and the seek workloads); and if a future default change would remove the incumbent override used for regression testing.",
+  "depends_on": [
+    "ADR-032",
+    "ADR-031",
+    "EXP-047",
+    "EXP-044",
+    "EXP-045"
+  ],
+  "evidence": [
+    "docs/validation/seek-performance-stage2.md",
+    "docs/validation/seek-performance-protocol.md",
+    "docs/validation/seek-performance-freeze.md",
+    "docs/validation/seek-default-promotion.md",
+    "research/archive/seek-default/"
+  ],
+  "commits": [
+    "ace3e5438604d39b75ff6350d4452910c9df043d",
+    "a250bf4f1b6d20cf9254e71cc673cd8bec156fc8",
+    "109318937934909877d4ce49e9158b7ed2cd1bb2",
+    "8c9e7450b3cb242ab4a29ca214450a4baf3fae9f",
+    "07b60d0df30f905886e498fb5e299272a7538cf2"
+  ]
+}
