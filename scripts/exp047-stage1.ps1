@@ -40,7 +40,8 @@ foreach ($c in $Configs) {
     # An empty argument would be dropped by Windows PowerShell 5.1, so the
     # incumbent simply omits -SeekCandidates.
     $cand = @()
-    if ($c -ne 'none') { $cand = @('-SeekCandidates', $c) }
+    # Combinations are named with '+' (A2+A+B+D); the viewer takes commas.
+    if ($c -ne 'none') { $cand = @('-SeekCandidates', ($c -replace '\+', ',')) }
     Wait-Idle
     "$(Get-Date -Format o) config $c start" | Add-Content $log
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Q, '-OutDir', (Join-Path $OutRoot "$tag\seek"),
