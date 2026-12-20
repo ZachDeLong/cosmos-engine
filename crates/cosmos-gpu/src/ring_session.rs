@@ -88,13 +88,48 @@ pub struct SeekBudget {
 }
 
 impl SeekCandidates {
+    /// The incumbent seek path (Milestone 3, e10a02c): every candidate off.
+    /// Kept for regression testing (`--seek-candidates incumbent`).
+    pub const INCUMBENT: Self = Self {
+        lean: false,
+        cap: false,
+        restore: false,
+        keyframes: false,
+        skip_draw: false,
+        fused: false,
+    };
+
+    /// A′+A+B+D+F: the configuration frozen at EXP-047 F1, fully qualified
+    /// for Milestone 4A at 10k, 100k and 1M tracers in Stage 2
+    /// (docs/validation/seek-performance-stage2.md) and adopted by ADR-033
+    /// as the viewer's default. A's cap is inactive under F (see
+    /// [`SeekCandidates::budget`]); C is not part of it.
+    pub const QUALIFIED: Self = Self {
+        lean: true,
+        cap: true,
+        restore: true,
+        keyframes: false,
+        skip_draw: true,
+        fused: true,
+    };
+
     /// Parse a comma-separated list of candidate IDs (`A'` or `A2` for A′;
-    /// `none` or empty for the incumbent).
+    /// `none`, `incumbent` or empty for the incumbent; `qualified` for
+    /// [`SeekCandidates::QUALIFIED`]).
     pub fn parse(s: &str) -> Result<Self, String> {
         let mut c = Self::default();
         for t in s.split(',').map(str::trim).filter(|t| !t.is_empty()) {
             match t {
-                "none" => {}
+                "none" | "incumbent" => {}
+                "qualified" => {
+                    let q = Self::QUALIFIED;
+                    c.lean |= q.lean;
+                    c.cap |= q.cap;
+                    c.restore |= q.restore;
+                    c.keyframes |= q.keyframes;
+                    c.skip_draw |= q.skip_draw;
+                    c.fused |= q.fused;
+                }
                 "A'" | "A′" | "A2" => c.lean = true,
                 "A" => c.cap = true,
                 "B" => c.restore = true,
@@ -173,7 +208,9 @@ impl SeekCandidates {
 }
 
 /// Process-wide candidates for rings built by [`GpuRing::for_record`] (set
-/// once by the viewer from `--seek-candidates`; unset = incumbent).
+/// once by the viewer: `--seek-candidates`, or [`SeekCandidates::QUALIFIED`]
+/// when the flag is absent, per ADR-033; unset, as in headless tools and
+/// tests, = incumbent).
 static DEFAULT_CANDIDATES: std::sync::OnceLock<SeekCandidates> = std::sync::OnceLock::new();
 
 /// Set the process-wide seek candidates (first call wins).
@@ -696,5 +733,28 @@ pub fn capture_keyframes(rings: &mut [&mut Session<GpuRing>]) {
         if let Some(ring) = r.playback_backend_mut() {
             ring.capture_keyframe(pos, mass);
         }
+    }
+}
+
+#[cfg(test)]
+mod seek_candidates_tests {
+    use super::SeekCandidates;
+
+    #[test]
+    fn qualified_is_the_frozen_release_candidate() {
+        // research/archive/EXP-047/freeze.json: --seek-candidates A2,A,B,D,F.
+        let frozen = SeekCandidates::parse("A2,A,B,D,F").unwrap();
+        assert_eq!(SeekCandidates::QUALIFIED, frozen);
+        assert_eq!(SeekCandidates::QUALIFIED.label(), "A′+A+B+D+F");
+        assert_eq!(SeekCandidates::parse("qualified").unwrap(), frozen);
+    }
+
+    #[test]
+    fn incumbent_spellings_turn_everything_off() {
+        for s in ["", "none", "incumbent"] {
+            assert_eq!(SeekCandidates::parse(s).unwrap(), SeekCandidates::INCUMBENT);
+        }
+        assert_eq!(SeekCandidates::INCUMBENT, SeekCandidates::default());
+        assert_eq!(SeekCandidates::INCUMBENT.label(), "incumbent");
     }
 }

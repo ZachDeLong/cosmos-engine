@@ -33,7 +33,8 @@ param(
     [string[]]$Workloads = @('live', 'playback', 'compare1', 'compare2', 'edited', 'seek', 'stress100', 'stress300'),
     [switch]$SkipAccuracy,
     [switch]$AllowDirty,
-    # EXP-047: seek candidates for every viewer process (empty = incumbent),
+    # EXP-047: seek candidates for every viewer process (empty = the
+    # viewer's default, A'+A+B+D+F since ADR-033; `incumbent` = Milestone 3),
     # a directory of existing record-N.cosmosrp to use instead of new prep
     # records, and one of record-long-N.cosmosrp for seek-long, seek-cold
     # and seek-evict.

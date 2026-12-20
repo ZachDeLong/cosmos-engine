@@ -162,6 +162,7 @@ fn parse_args() -> Args {
     let mut q_n = 1;
     let mut q_out = PathBuf::from("target/qualify/trial.json");
     let mut q_workload = None;
+    let mut seek_flag: Option<String> = None;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -233,9 +234,7 @@ fn parse_args() -> Args {
             }
             "--paused" => a.paused = true,
             "--seek-candidates" => {
-                let c = cosmos_gpu::ring_session::SeekCandidates::parse(&next(i))
-                    .expect("--seek-candidates A',A,B,C,D,F");
-                cosmos_gpu::ring_session::set_default_candidates(c);
+                seek_flag = Some(next(i));
                 i += 1;
             }
             "--compare" => a.compare = Some(false),
@@ -311,6 +310,7 @@ fn parse_args() -> Args {
         }
         i += 1;
     }
+    cosmos_gpu::ring_session::set_default_candidates(seek_candidates(seek_flag.as_deref()));
     if let Some(workload) = q_workload {
         assert!(
             !workload.needs_record() || a.replay.is_some(),
@@ -1480,6 +1480,18 @@ fn state_digest(state: &[[f32; 4]], moon_gm: f64) -> u64 {
     h
 }
 
+/// The viewer's seek configuration (ADR-033): `--seek-candidates LIST` when
+/// given (`incumbent` or `none` for the Milestone 3 path, kept for regression
+/// testing), otherwise A′+A+B+D+F, the configuration qualified for
+/// Milestone 4A by EXP-047.
+fn seek_candidates(flag: Option<&str>) -> cosmos_gpu::ring_session::SeekCandidates {
+    match flag {
+        Some(s) => cosmos_gpu::ring_session::SeekCandidates::parse(s)
+            .expect("--seek-candidates incumbent|qualified|A',A,B,C,D,F"),
+        None => cosmos_gpu::ring_session::SeekCandidates::QUALIFIED,
+    }
+}
+
 fn main() {
     PROCESS_START.get_or_init(Instant::now);
     let args = parse_args();
@@ -1490,5 +1502,32 @@ fn main() {
     let code = app.gfx.as_ref().map_or(0, |g| g.exit_code);
     if code != 0 {
         std::process::exit(code);
+    }
+}
+
+#[cfg(test)]
+mod seek_default_tests {
+    use super::seek_candidates;
+    use cosmos_gpu::ring_session::SeekCandidates;
+
+    #[test]
+    fn default_invocation_selects_the_qualified_configuration() {
+        let c = seek_candidates(None);
+        assert_eq!(c, SeekCandidates::parse("A2,A,B,D,F").unwrap());
+        assert_eq!(c.label(), "A′+A+B+D+F");
+    }
+
+    #[test]
+    fn explicit_override_selects_the_incumbent() {
+        assert_eq!(
+            seek_candidates(Some("incumbent")),
+            SeekCandidates::INCUMBENT
+        );
+        assert_eq!(seek_candidates(Some("none")), SeekCandidates::INCUMBENT);
+        assert_eq!(
+            seek_candidates(Some("A2,B")).label(),
+            "A′+B",
+            "any explicit list is taken as given"
+        );
     }
 }
