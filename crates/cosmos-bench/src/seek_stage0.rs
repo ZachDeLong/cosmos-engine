@@ -506,6 +506,116 @@ fn cost(out: &Path, scales: &[usize]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+// ------------------------------------------------------------ calibrate
+
+#[derive(Serialize)]
+struct CalRow {
+    tracers: usize,
+    mode: String,
+    steps_per_frame: u64,
+    /// Wall time to issue and complete one frame's batches (one-step
+    /// recorded batches), median and max of 9 after 2 warm-ups.
+    wall_ms_median: f64,
+    wall_ms_max: f64,
+    periods_per_s: f64,
+}
+
+/// EXP-047 Stage 1 development calibration (exploratory): wall time of one
+/// frame of one-step recorded batches replayed by each mode, headless.
+fn calibrate(out: &Path, scales: &[usize]) -> ExitCode {
+    use cosmos_gpu::ring::ReplayMode;
+    let ctx = match GpuContext::new() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("no Vulkan GPU: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (_, dt0) = fixture(16);
+    let moon_period = 2.0 * std::f64::consts::PI / (1.0f64 + 1e-5).sqrt();
+    let spp = moon_period / dt0;
+    let modes = [
+        ("incumbent", ReplayMode::default()),
+        (
+            "A′",
+            ReplayMode {
+                shared_window: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "D",
+            ReplayMode {
+                skip_draw: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "F",
+            ReplayMode {
+                fused: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "F+D",
+            ReplayMode {
+                fused: true,
+                skip_draw: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "A′+F+D",
+            ReplayMode {
+                shared_window: true,
+                fused: true,
+                skip_draw: true,
+            },
+        ),
+    ];
+    let mut rows = Vec::new();
+    for &n in scales {
+        let (sc, dt) = fixture(n);
+        let mut sim = ring(&ctx, &sc, dt);
+        for (name, mode) in modes {
+            for k in [16u64, 64, 256, 512, 1024, 2048, 4096] {
+                let incumbent_like = !mode.fused;
+                if incumbent_like && n >= 1_000_000 && k > 512 {
+                    continue;
+                }
+                let batches = vec![1u64; k as usize];
+                let mut v = Vec::new();
+                for rep in 0..11 {
+                    sync(&ctx);
+                    let t = Instant::now();
+                    sim.advance_batches(&ctx.client, &batches, mode, true);
+                    sync(&ctx);
+                    if rep >= 2 {
+                        v.push(t.elapsed().as_secs_f64() * 1e3);
+                    }
+                }
+                let med = median(&mut v.clone());
+                let row = CalRow {
+                    tracers: n,
+                    mode: name.into(),
+                    steps_per_frame: k,
+                    wall_ms_median: med,
+                    wall_ms_max: v.iter().copied().fold(0.0, f64::max),
+                    periods_per_s: k as f64 / spp / (med * 1e-3),
+                };
+                println!(
+                    "n={n} {name:>9} {k:>5} steps: {:.2} ms (max {:.2}), {:.0} periods/s",
+                    row.wall_ms_median, row.wall_ms_max, row.periods_per_s
+                );
+                rows.push(row);
+            }
+        }
+    }
+    write_json(out, &rows);
+    ExitCode::SUCCESS
+}
+
 pub fn run(args: &[String]) -> ExitCode {
     let usage = "usage: cosmos-bench seek-stage0 wrap|cost [--out PATH] [--scales N,N,...]";
     let Some(cmd) = args.first() else {
@@ -533,6 +643,10 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
     match cmd.as_str() {
+        "calibrate" => calibrate(
+            &out.unwrap_or_else(|| PathBuf::from("target/exp-047/stage1/calibrate.json")),
+            &scales,
+        ),
         "wrap" => wrap(&out.unwrap_or_else(|| PathBuf::from("target/exp-047/stage0/wrap.json"))),
         "cost" => cost(
             &out.unwrap_or_else(|| PathBuf::from("target/exp-047/stage0/cost.json")),

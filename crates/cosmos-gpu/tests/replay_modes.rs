@@ -215,3 +215,31 @@ fn snapshot_restore_and_checksum() {
     s.advance(c, 11);
     assert_eq!(bits(ctx, &s), bits(ctx, &fresh));
 }
+
+/// V8 negative control for A′: overwriting one ephemeris buffer in place
+/// between queued dispatches, with no sync and distinct contents per
+/// dispatch. Reported either way; equality means CubeCL's
+/// flush-before-write ordering held (and that this test cannot show a
+/// hazard), a mismatch means the test has detection power.
+#[test]
+fn in_place_window_negative_control() {
+    let Some(ctx) = context() else { return };
+    for n in [4096usize, 100_000] {
+        let mut a = ring(ctx, n);
+        let mut b = ring(ctx, n);
+        let mut batches = vec![1u64; 200];
+        batches.extend([3, 5, 8, 2, 1, 64]);
+        for &x in &batches {
+            a.advance(&ctx.client, x);
+        }
+        b.advance_in_place_window(&ctx.client, &batches);
+        let same = bits(ctx, &a) == bits(ctx, &b);
+        eprintln!(
+            "V8 negative control n={n}: in-place window equal to per-dispatch allocation: {same}"
+        );
+        assert!(
+            same,
+            "in-place ephemeris writes overtook queued dispatches at n={n}"
+        );
+    }
+}

@@ -565,6 +565,32 @@ impl RingSim {
         }
     }
 
+    /// Verification only (EXP-047 V8 negative control): the frozen kernel
+    /// once per batch, every dispatch's ephemeris written in place into one
+    /// persistent buffer with `client.write` and no ordering of our own. If
+    /// a write could overtake dispatches still queued, later windows would
+    /// replace earlier ones before they run. CubeCL submits the encoder's
+    /// queued work before every write (cubecl-wgpu 0.11.4
+    /// `compute/stream.rs`, `ScheduleTask::Write`), which is what makes A′'s
+    /// fresh-per-group windows safe as well.
+    #[doc(hidden)]
+    pub fn advance_in_place_window(&mut self, client: &Client, batches: &[u64]) {
+        let max = batches.iter().max().copied().unwrap_or(0) as usize + 1;
+        let buf = client.empty(max * 16);
+        for &b in batches {
+            let k0 = self.step;
+            let k1 = k0 + b;
+            let mut eph = polar_ephemeris(&self.two_body, k0, k1, self.dt);
+            eph.resize(max * 4, 0.0);
+            client.write(
+                &buf,
+                cubecl::bytes::Bytes::from_bytes_vec(f32::as_bytes(&eph).to_vec()),
+            );
+            self.launch_frozen(client, k0, k1, &buf, k0, max * 4);
+            self.step = k1;
+        }
+    }
+
     /// Replay one run of ordinary batches (see [`RingSim::advance_batches`]).
     fn replay_run(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
         let start = self.step;
