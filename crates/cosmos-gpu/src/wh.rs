@@ -63,7 +63,7 @@ impl Variant {
 
 /// Closest approach of linear relative motion d0 → d1, squared.
 #[cube]
-fn closest2(ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> f32 {
+pub(crate) fn closest2(ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> f32 {
     let ex = bx - ax;
     let ey = by - ay;
     let ez = bz - az;
@@ -247,12 +247,12 @@ pub fn wh_cartesian(
 }
 
 /// Radians per unit of a turn counter shifted right by 8 bits (2π / 2²⁴).
-const TURN24: f32 = std::f32::consts::TAU / 16_777_216.0;
-const PI32: f32 = std::f32::consts::PI;
+pub(crate) const TURN24: f32 = std::f32::consts::TAU / 16_777_216.0;
+pub(crate) const PI32: f32 = std::f32::consts::PI;
 
 /// Uniform-motion angle in [−π, π) from a u32 turn counter.
 #[cube]
-fn turn_angle(base: u32) -> f32 {
+pub(crate) fn turn_angle(base: u32) -> f32 {
     let shifted = (base + 2147483648u32) >> 8u32;
     f32::cast_from(shifted) * TURN24 - PI32
 }

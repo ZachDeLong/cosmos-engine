@@ -232,6 +232,12 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--paused" => a.paused = true,
+            "--seek-candidates" => {
+                let c = cosmos_gpu::ring_session::SeekCandidates::parse(&next(i))
+                    .expect("--seek-candidates A',A,B,C,D,F");
+                cosmos_gpu::ring_session::set_default_candidates(c);
+                i += 1;
+            }
             "--compare" => a.compare = Some(false),
             "--inspect" => a.inspect = true,
             "--until-finished" => a.until_finished = true,
@@ -927,7 +933,11 @@ impl Gfx {
                 limited: self.clock.limited,
                 work_ms: now.elapsed().as_secs_f64() * 1e3,
                 dispatches: self.clock.dispatches().saturating_sub(dispatches0),
-                seek_op: if rebuild_ms.is_some() { "rebuild" } else { "" },
+                seek_op: if rebuild_ms.is_some() {
+                    self.clock.last_seek_op.take().unwrap_or("rebuild")
+                } else {
+                    ""
+                },
                 op_ms: rebuild_ms.unwrap_or(0.0),
             });
         }
@@ -1006,6 +1016,7 @@ impl Gfx {
         struct Out<'a> {
             schema: &'a str,
             pid: u32,
+            seek_candidates: String,
             workload: qualify::Workload,
             trial: u32,
             tracers: usize,
@@ -1096,6 +1107,7 @@ impl Gfx {
         let out = Out {
             schema: "cosmos-viewer/qualify-trial/v1",
             pid: std::process::id(),
+            seek_candidates: cosmos_gpu::ring_session::default_candidates().label(),
             workload: q.plan.workload,
             trial: q.plan.trial,
             tracers: self.clock.n,

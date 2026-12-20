@@ -107,14 +107,25 @@ impl Comparison {
         }
     }
 
+    /// Return every twin to tick 0 from its own tick-0 copy (EXP-047 B),
+    /// or rebuild the twins if a ring keeps no copy.
+    pub fn rewind(&mut self, ctx: &GpuContext) -> Result<(), String> {
+        let mut all = true;
+        for s in self.runs_mut() {
+            all &= s.rewind().map_err(|e| e.to_string())?;
+        }
+        self.samples = None;
+        if all { Ok(()) } else { self.restart(ctx) }
+    }
+
     /// The same seek call the primary just made.
-    pub fn seek_toward(&mut self, target: u64, max_steps: u64, batch_cost: u64) {
+    pub fn seek_toward(&mut self, target: u64, b: cosmos_gpu::ring_session::SeekBudget) {
         if self.error.is_some() {
             return;
         }
         let mut err = None;
         for s in self.runs_mut() {
-            if let Err(e) = s.seek_toward_weighted(target, max_steps, batch_cost) {
+            if let Err(e) = s.seek_toward_capped(target, b.max_work, b.batch_cost, b.max_batches) {
                 err = Some(format!("twin seek failed: {e}"));
             }
         }
@@ -127,7 +138,14 @@ impl Comparison {
     /// comparison is opened mid-run).
     pub fn catch_up(&mut self, target: u64) {
         while !self.seek_done(target) && self.error.is_none() {
-            self.seek_toward(target, u64::MAX, 0);
+            self.seek_toward(
+                target,
+                cosmos_gpu::ring_session::SeekBudget {
+                    max_work: u64::MAX,
+                    batch_cost: 0,
+                    max_batches: u64::MAX,
+                },
+            );
         }
     }
 

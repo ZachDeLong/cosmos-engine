@@ -1,0 +1,217 @@
+//! EXP-047 replay modes (A′ shared ephemeris window, D skipped drawables,
+//! F fused batches) against the frozen kernel dispatched once per batch, and
+//! snapshot restore and checksums (B, C): every device buffer bit for bit.
+//!
+//! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
+
+use cosmos_core::scenario::ring_fixture;
+use cosmos_gpu::GpuContext;
+use cosmos_gpu::ring::{ReplayMode, RingSim};
+use cosmos_gpu::ring_session::hill_radius;
+use std::sync::OnceLock;
+
+fn context() -> Option<&'static GpuContext> {
+    static CTX: OnceLock<Option<GpuContext>> = OnceLock::new();
+    CTX.get_or_init(|| match GpuContext::new() {
+        Ok(c) => Some(c),
+        Err(e) if std::env::var_os("COSMOS_REQUIRE_GPU").is_some() => {
+            panic!("COSMOS_REQUIRE_GPU set but no GPU: {e}")
+        }
+        Err(_) => None,
+    })
+    .as_ref()
+}
+
+/// State, diagnostics, encounter minimum and drawable outputs as raw
+/// words, plus the CPU step and moon G·m bits.
+type Bits = (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>, (u64, u64));
+
+/// Every mutable device buffer as raw words, plus the CPU step and moon.
+fn bits(ctx: &GpuContext, s: &RingSim) -> Bits {
+    let c = &ctx.client;
+    let st: Vec<u32> = s
+        .read_state(c)
+        .iter()
+        .flatten()
+        .map(|x| x.to_bits())
+        .collect();
+    let (p, v) = s.read_outputs(c);
+    let out: Vec<u32> = p
+        .iter()
+        .chain(v.iter())
+        .flatten()
+        .map(|x| x.to_bits())
+        .collect();
+    let em: Vec<u32> = s.read_enc_min(c).iter().map(|x| x.to_bits()).collect();
+    (st, s.read_diag(c), em, out, (s.step, s.moon_gm().to_bits()))
+}
+
+/// The encounter radius is diagnostic only; 0.5 makes the encounter
+/// counters, first-encounter ticks and minimum distances non-trivial.
+fn ring(ctx: &GpuContext, n: usize) -> RingSim {
+    let sc = ring_fixture(n, 20261217, true);
+    let r = 0.5f64.max(3.0 * hill_radius(1e-5, 1.0));
+    RingSim::new(ctx, &sc, sc.period / 16.0, r).unwrap()
+}
+
+/// Groups of batches separated by moon edits (masses applied between).
+fn schedule() -> Vec<(Vec<u64>, Option<f64>)> {
+    let mut g1 = vec![1u64; 40];
+    g1.extend([2, 3, 5, 8, 64, 1, 1, 13]);
+    let g2 = vec![1024, 1, 1, 2];
+    let mut g3 = vec![1u64; 300];
+    g3.extend([700, 300, 25]);
+    vec![
+        (g1, Some(6e-5)),
+        (vec![3], Some(0.0)),
+        (g2, Some(3e-5)),
+        (g3, None),
+    ]
+}
+
+/// Start of a run: optionally next to the 2³² wrap (EXP-048: the incumbent
+/// skips the steps of a dispatch ending exactly there; replay modes must
+/// reproduce the incumbent's dispatches across it) and with tracer 0 given
+/// a radial residual velocity no drift can handle, so its first drift fails
+/// and fills it with NaN.
+fn start(ctx: &GpuContext, n: usize, near_wrap: bool) -> RingSim {
+    let c = &ctx.client;
+    let mut s = ring(ctx, n);
+    if near_wrap {
+        s.step = (1u64 << 32) - 1200;
+        s.advance(c, 1);
+    }
+    let (mut f, u) = s.gather(c, &[0]);
+    f[1] = 5.0;
+    s.scatter(c, &[0], &f, &u);
+    s
+}
+
+fn run(ctx: &GpuContext, n: usize, mode: Option<ReplayMode>) -> RingSim {
+    run_at(ctx, n, mode, false)
+}
+
+fn run_at(ctx: &GpuContext, n: usize, mode: Option<ReplayMode>, near_wrap: bool) -> RingSim {
+    let mut s = start(ctx, n, near_wrap);
+    for (g, edit) in schedule() {
+        match mode {
+            None => {
+                for b in g {
+                    s.advance(&ctx.client, b);
+                }
+            }
+            Some(m) => s.advance_batches(&ctx.client, &g, m, true),
+        }
+        if let Some(m) = edit {
+            s.set_moon_gm(m).unwrap();
+        }
+    }
+    s
+}
+
+#[test]
+fn replay_modes_match_per_batch_bitwise() {
+    let Some(ctx) = context() else { return };
+    for n in [4096usize, 100_000] {
+        let reference = run(ctx, n, None);
+        let want = bits(ctx, &reference);
+        let modes = [
+            (
+                "A′",
+                ReplayMode {
+                    shared_window: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "D",
+                ReplayMode {
+                    skip_draw: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "F",
+                ReplayMode {
+                    fused: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "D+F",
+                ReplayMode {
+                    fused: true,
+                    skip_draw: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "A′+D+F",
+                ReplayMode {
+                    shared_window: true,
+                    fused: true,
+                    skip_draw: true,
+                },
+            ),
+        ];
+        for (name, m) in modes {
+            let got = bits(ctx, &run(ctx, n, Some(m)));
+            assert_eq!(got.4, want.4, "{name} n={n}: step or moon");
+            assert!(got.0 == want.0, "{name} n={n}: state differs");
+            assert!(got.1 == want.1, "{name} n={n}: diagnostics differ");
+            assert!(got.2 == want.2, "{name} n={n}: encounter minimum differs");
+            assert!(got.3 == want.3, "{name} n={n}: drawable outputs differ");
+        }
+        // Encounters, a Newton failure and the non-finite flag were exercised.
+        let enc: u64 = want.1.chunks(8).map(|d| d[3] as u64).sum();
+        assert!(enc > 0, "no encounter steps at n={n}");
+        assert!(want.1[2] > 0 && want.1[5] == 1, "tracer 0 did not fail");
+        assert!(f32::from_bits(want.0[0]).is_nan());
+    }
+    // Across the 2³² wrap: batches reaching it go through the incumbent.
+    let n = 4096;
+    let want = bits(ctx, &run_at(ctx, n, None, true));
+    assert!(want.4.0 > 1u64 << 32, "schedule did not cross the wrap");
+    let all = ReplayMode {
+        shared_window: true,
+        fused: true,
+        skip_draw: true,
+    };
+    for m in [
+        ReplayMode {
+            fused: true,
+            ..Default::default()
+        },
+        all,
+    ] {
+        assert!(
+            bits(ctx, &run_at(ctx, n, Some(m), true)) == want,
+            "{m:?} across the wrap"
+        );
+    }
+}
+
+#[test]
+fn snapshot_restore_and_checksum() {
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let mut s = ring(ctx, 20_000);
+    s.advance(c, 37);
+    let at = bits(ctx, &s);
+    let snap = s.snapshot(c).unwrap();
+    let sum0 = s.checksum(c, &snap);
+    assert_eq!(sum0, s.checksum(c, &snap), "checksum not deterministic");
+    s.set_moon_gm(6e-5).unwrap();
+    s.advance(c, 50);
+    let later = s.snapshot(c).unwrap();
+    assert_ne!(sum0, s.checksum(c, &later));
+    s.restore(c, &snap);
+    assert_eq!(bits(ctx, &s), at, "restore differs");
+    assert_eq!(s.edits.len(), 0);
+    // Continuing after a restore equals continuing from the original.
+    let mut fresh = ring(ctx, 20_000);
+    fresh.advance(c, 37);
+    fresh.advance(c, 11);
+    s.advance(c, 11);
+    assert_eq!(bits(ctx, &s), bits(ctx, &fresh));
+}

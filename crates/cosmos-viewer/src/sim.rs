@@ -30,16 +30,11 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
-/// Seek work per frame in tracer-steps (about 14 ms at the measured
-/// 0.035 ns per tracer-step): 400 steps a frame at 1M tracers. A recorded
-/// batch is never split, so one longer batch can still take longer.
-pub const SEEK_TRACER_STEPS_PER_FRAME: u64 = 400_000_000;
-/// A dispatch's fixed cost in step-equivalents. Each batch rewrites the
-/// whole tracer state, so its cost scales with the tracer count like a step:
-/// replaying one-step recorded batches at 1M tracers took about 1.1 ms of
-/// wall time per batch against 0.035 ms per step (milestone 3 exploratory
-/// smoke, 18 December 2026; the earlier 11 came from device time only).
-pub const SEEK_BATCH_COST_STEPS: u64 = 31;
+// Seek budgets (incumbent and EXP-047 candidates) live in
+// `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
+// headless `cosmos-bench seek-verify`. The incumbent's: 400M tracer-steps a
+// frame (about 14 ms at 0.035 ns per tracer-step) and 31 step-equivalents
+// per recorded batch (each batch rewrites the whole state; milestone 3).
 
 /// A seek in progress (package B): whole recorded batches toward `target`,
 /// spread over frames. Edits are refused until it lands.
@@ -103,6 +98,8 @@ pub struct Clock {
     /// Wall time of the ring rebuild done by the last backward seek
     /// request, taken by the frame record (EXP-047 Stage 0).
     pub last_rebuild_ms: Option<f64>,
+    /// What that backward seek did: "rebuild" or "restore" (B).
+    pub last_seek_op: Option<&'static str>,
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -212,6 +209,7 @@ impl Clock {
             retired_upload_bytes: 0,
             retired_dispatches: 0,
             last_rebuild_ms: None,
+            last_seek_op: None,
             run,
         }
     }
@@ -330,14 +328,14 @@ impl Clock {
         }
     }
 
-    /// Seek steps per frame for this population.
-    /// Every ring stepped in lockstep (primary and twins) shares the budget.
-    pub fn seek_steps_per_frame(&self) -> u64 {
+    /// This frame's seek budget for this population and candidates.
+    /// Every ring stepped in lockstep (primary and twins) shares it.
+    pub fn seek_budget(&self) -> cosmos_gpu::ring_session::SeekBudget {
         let rings = 1 + self
             .compare
             .as_ref()
             .map_or(0, |c| 1 + c.unedited.is_some() as u64);
-        (SEEK_TRACER_STEPS_PER_FRAME / (self.n.max(1) as u64 * rings)).max(1)
+        cosmos_gpu::ring_session::default_candidates().budget(self.n, rings)
     }
 
     /// Start a seek to tick `k` of the replayed record: it lands on the last
@@ -359,20 +357,30 @@ impl Clock {
         let restarted = landing.tick < self.run.tick();
         if restarted {
             let rebuild_t = std::time::Instant::now();
-            self.retire_rings(true);
-            let replay = Arc::clone(self.run.player().expect("playback").replay());
-            let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map_err(|e| e.to_string())?;
-            self.run = run;
+            // B: restore the rings' own tick-0 copies; otherwise rebuild.
+            let rewound = self.run.rewind().map_err(|e| e.to_string())?;
+            if !rewound {
+                self.retire_rings(true);
+                let replay = Arc::clone(self.run.player().expect("playback").replay());
+                let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
+                    .map_err(|e| e.to_string())?;
+                self.run = run;
+            }
+            self.last_seek_op = Some(if rewound { "restore" } else { "rebuild" });
             self.summary = Summary {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             };
             self.summary_tick = 0;
-            if let Some(c) = self.compare.as_mut()
-                && let Err(e) = c.restart(ctx)
-            {
-                c.error = Some(e);
+            if let Some(c) = self.compare.as_mut() {
+                let r = if rewound {
+                    c.rewind(ctx)
+                } else {
+                    c.restart(ctx)
+                };
+                if let Err(e) = r {
+                    c.error = Some(e);
+                }
             }
             self.last_rebuild_ms = Some(rebuild_t.elapsed().as_secs_f64() * 1e3);
         }
@@ -586,12 +594,12 @@ impl Clock {
             s.frames += 1;
             let s = *s;
             let target = s.landing.tick;
-            let max = self.seek_steps_per_frame();
-            let result = self
-                .run
-                .seek_toward_weighted(target, max, SEEK_BATCH_COST_STEPS);
+            let b = self.seek_budget();
+            let result =
+                self.run
+                    .seek_toward_capped(target, b.max_work, b.batch_cost, b.max_batches);
             if let Some(c) = self.compare.as_mut() {
-                c.seek_toward(target, max, SEEK_BATCH_COST_STEPS);
+                c.seek_toward(target, b);
                 c.check_lockstep(self.run.tick());
             }
             let steps = match result {

@@ -1085,10 +1085,26 @@ impl Player {
         max_work: u64,
         batch_cost: u64,
     ) -> Vec<Action> {
+        self.seek_frame_capped(target, max_work, batch_cost, u64::MAX)
+    }
+
+    /// [`Player::seek_frame_weighted`] that also hands out at most
+    /// `max_batches` batches per call (EXP-047 candidate A: an explicit
+    /// per-frame dispatch budget). As with the work budget, one batch always
+    /// runs if it fits `target`. Where the batches land does not depend on
+    /// either budget.
+    pub fn seek_frame_capped(
+        &mut self,
+        target: u64,
+        max_work: u64,
+        batch_cost: u64,
+        max_batches: u64,
+    ) -> Vec<Action> {
         let max_steps = max_work;
         self.credit = 0;
         let mut out = Vec::new();
         let mut spent = 0u64;
+        let mut batches = 0u64;
         while let Some(ev) = self.replay.events.get(self.next) {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
@@ -1097,7 +1113,10 @@ impl Player {
                         break;
                     };
                     let cost = n.saturating_add(batch_cost);
-                    if end > target || (spent > 0 && spent.saturating_add(cost) > max_steps) {
+                    if end > target
+                        || (spent > 0
+                            && (spent.saturating_add(cost) > max_steps || batches >= max_batches))
+                    {
                         break;
                     }
                     out.push(Action::Advance {
@@ -1105,12 +1124,36 @@ impl Player {
                         steps: n,
                     });
                     spent = spent.saturating_add(cost);
+                    batches += 1;
                     self.tick = end;
                 }
             }
             self.next += 1;
         }
         out
+    }
+
+    /// Go back to tick zero with no credit, as a fresh player of the same
+    /// already-verified record (EXP-047 B: the backend restored its own
+    /// tick-0 state, so the fixture is not regenerated).
+    pub fn rewind(&mut self) {
+        self.next = 0;
+        self.tick = 0;
+        self.credit = 0;
+    }
+
+    /// Event index and tick, to restore with [`Player::set_position`]
+    /// (EXP-047 C keyframes).
+    pub fn position(&self) -> (usize, u64) {
+        (self.next, self.tick)
+    }
+
+    /// Resume at a position from [`Player::position`] of this record, with
+    /// no credit.
+    pub fn set_position(&mut self, (next, tick): (usize, u64)) {
+        self.next = next;
+        self.tick = tick;
+        self.credit = 0;
     }
 
     /// True once no further recorded batch ends at or before `target` and
