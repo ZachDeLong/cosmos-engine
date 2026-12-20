@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 47 records
+### [Experiments](#experiments), 48 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -51,6 +51,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps
+- [EXP-049](#exp-049) · **planned** · Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere
 
 ### [Architecture decisions](#architecture-decisions), 33 records
 
@@ -1161,7 +1162,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-007](#exp-007) · [EXP-010](#exp-010) · [EXP-014](#exp-014) · [ASM-005](#asm-005)
 
-**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [EXP-045](#exp-045) · [EXP-047](#exp-047)
+**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-049](#exp-049)
 
 **Evidence** [release-qualification-protocol.md](../docs/validation/release-qualification-protocol.md) · [release-qualification.md](../docs/validation/release-qualification.md) · [](../research/archive/EXP-044/)
 
@@ -1209,7 +1210,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-032](#adr-032) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
 
-**Used by** [ADR-033](#adr-033) · [EXP-048](#exp-048)
+**Used by** [ADR-033](#adr-033) · [EXP-048](#exp-048) · [EXP-049](#exp-049)
 
 **Evidence** [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-amendment-2.md](../docs/validation/seek-performance-amendment-2.md) · [seek-performance-amendment-2-results.md](../docs/validation/seek-performance-amendment-2-results.md) · [seek-performance-stage0.md](../docs/validation/seek-performance-stage0.md) · [seek-performance-stage1.md](../docs/validation/seek-performance-stage1.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [README.md](../research/archive/EXP-047/README.md) · [](../research/archive/EXP-047/stage0/) · [](../research/archive/EXP-047/stage1/) · [](../research/archive/EXP-047/amendment-2/) · [](../research/archive/EXP-047/config/) · [](../research/archive/EXP-047/selection/) · [](../research/archive/EXP-047/freeze/) · [freeze.json](../research/archive/EXP-047/freeze.json) · [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [](../research/archive/EXP-047/inputs/) · [](../research/archive/EXP-047/stage2/)
 
@@ -1233,9 +1234,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-031](#adr-031) · [EXP-047](#exp-047)
 
+**Used by** [EXP-049](#exp-049)
+
 **Evidence** [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [wrap.json](../research/archive/EXP-047/stage0/wrap.json)
 
 **Git** `878e16405d`
+
+### EXP-049
+
+**Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere** · 2026-12-20 · planned · [record](../research/experiments/EXP-049.json)
+
+**Result** Proposed protocol (docs/validation/phase-wrap-fix-protocol.md), awaiting architectural review; not registered, nothing implemented or run. Question: can the ring physics run every claimed step across a multiple of 2^32 and report an unambiguous first-encounter step beyond 2^32 steps, while every dispatch that does not touch the boundary stays bit-for-bit identical to the shipped build c29f913 (ADR-033)? Recommended design: W-K (wh_polar loops on the wrapping u32 count k1 - k0; host split unchanged), D-H (diagnostic word 7 = high word of the first-encounter step + 1, with a new khi uniform in wh_polar and wh_polar_replay; words 0-6 unchanged), guards on the unfixed research paths, a cross-build comparator against c29f913, and clock placement through the public RingSim::step plus a session-level validation hook. Criteria: R1-R3 (independent CPU f64 reference at 2^32-8, 2^32-1 and 2*2^32-8, with controls at 2^30-8 and 2^31-8; first encounter across the boundary; session paths in every seek mode); B1-B4 (bitwise identity with c29f913 outside the boundary, EXP-044 A0, replay digests, EXP-047 V1-V8); P1 (median device-time ratio <= 1.02 at 10k, 100k and 1M).
+
+**Why** EXP-048 found that a GPU dispatch ending at a multiple of 2^32 silently skips its steps, and that the first-encounter word collides with its sentinel there. Zach approved drafting a proper fix with diagnostic continuity and bitwise verification outside the boundary. It was kept out of EXP-047.
+
+**Alternatives** W-H, a host guard that refuses to reach a multiple of 2^32 (the fallback if W-K fails); W-K', the same loop in the fused replay kernel (not needed: fused runs never contain the boundary); D-M, documenting word 4 as mod 2^32 (leaves the sentinel ambiguity); D-64, two new diagnostic words (changes DIAG_U, or conflicts with the X-D kernel's word 6); a verbatim shader copy as comparator (could drift from what shipped).
+
+**Limits** Not registered: the A1-A5 choices and criteria are fixed only after the architectural review. One GPU, driver and CubeCL version; loop code generation could differ elsewhere. The experimental wh_x and lab kernels and GpuWh are guarded, not fixed. No workload reaches 2^32 steps; the boundary is reached through clock placement.
+
+**Revisit** At the architectural review (fix A1-A5, then register before any code); on any change to wh_polar, wh_polar_replay, RingSim::advance or the diagnostic layout before registration.
+
+**Design** preregistered. Not yet runnable: the harness (cosmos-bench seek-stage0 wrap, extended) is written after registration.
+
+**Depends on** [EXP-048](#exp-048) · [EXP-047](#exp-047) · [ADR-033](#adr-033) · [ADR-009](#adr-009) · [EXP-044](#exp-044)
+
+**Evidence** [phase-wrap-fix-protocol.md](../docs/validation/phase-wrap-fix-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
 
 ## Architecture decisions
 
@@ -1415,7 +1438,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048) · [EXP-049](#exp-049)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1896,6 +1919,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** On any kernel, seek-scheduler, viewer or driver change; before any cross-hardware, other-refresh-rate or longer-duration claim; before claiming seek performance for other fixtures, seeds or edit schedules (that needs a new registered protocol with content-independent records); when EXP-048 fixes the 2^32 wrap (re-run V1–V8 and the seek workloads); and if a future default change would remove the incumbent override used for regression testing.
 
 **Depends on** [ADR-032](#adr-032) · [ADR-031](#adr-031) · [EXP-047](#exp-047) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
+
+**Used by** [EXP-049](#exp-049)
 
 **Evidence** [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [seek-default-promotion.md](../docs/validation/seek-default-promotion.md) · [](../research/archive/seek-default/)
 
