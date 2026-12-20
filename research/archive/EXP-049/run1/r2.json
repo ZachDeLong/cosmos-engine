@@ -1,0 +1,156 @@
+{
+  "note": "EXP-049 R2 (registration addendum §2). N = 1,024, release fixture, nominal moon; radius 10 r0 makes every step an encounter, 1e-9 r0 none.",
+  "metadata": {
+    "git_commit": "5bd2be6537f86190f4bb6a021c78d56f5341cc81",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797804449
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "max_newton": 16,
+  "cases": [
+    {
+      "id": "R2-radius",
+      "pass": true,
+      "detail": "largest tracer-moon distance 1.849 < 10"
+    },
+    {
+      "id": "R2a single S=4294967294",
+      "pass": true,
+      "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+    },
+    {
+      "id": "R2a multi S=4294967294",
+      "pass": true,
+      "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+    },
+    {
+      "id": "R2a fused S=4294967294",
+      "pass": true,
+      "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+    },
+    {
+      "id": "R2a single S=4294967295",
+      "pass": true,
+      "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+    },
+    {
+      "id": "R2a multi S=4294967295",
+      "pass": true,
+      "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+    },
+    {
+      "id": "R2a fused S=4294967295",
+      "pass": true,
+      "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+    },
+    {
+      "id": "R2a single S=4294967296",
+      "pass": true,
+      "detail": "words [(0, 1)] (want (0, 1)), decoded [Some(4294967296)]"
+    },
+    {
+      "id": "R2a multi S=4294967296",
+      "pass": true,
+      "detail": "words [(0, 1)] (want (0, 1)), decoded [Some(4294967296)]"
+    },
+    {
+      "id": "R2a single S=4294967297",
+      "pass": true,
+      "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+    },
+    {
+      "id": "R2a multi S=4294967297",
+      "pass": true,
+      "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+    },
+    {
+      "id": "R2a fused S=4294967297",
+      "pass": true,
+      "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+    },
+    {
+      "id": "R2a single S=8589934590",
+      "pass": true,
+      "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+    },
+    {
+      "id": "R2a multi S=8589934590",
+      "pass": true,
+      "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+    },
+    {
+      "id": "R2a fused S=8589934590",
+      "pass": true,
+      "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+    },
+    {
+      "id": "R2a single S=8589934591",
+      "pass": true,
+      "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+    },
+    {
+      "id": "R2a multi S=8589934591",
+      "pass": true,
+      "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+    },
+    {
+      "id": "R2a fused S=8589934591",
+      "pass": true,
+      "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+    },
+    {
+      "id": "R2a single S=8589934592",
+      "pass": true,
+      "detail": "words [(0, 2)] (want (0, 2)), decoded [Some(8589934592)]"
+    },
+    {
+      "id": "R2a multi S=8589934592",
+      "pass": true,
+      "detail": "words [(0, 2)] (want (0, 2)), decoded [Some(8589934592)]"
+    },
+    {
+      "id": "R2a single S=8589934593",
+      "pass": true,
+      "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+    },
+    {
+      "id": "R2a multi S=8589934593",
+      "pass": true,
+      "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+    },
+    {
+      "id": "R2a fused S=8589934593",
+      "pass": true,
+      "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+    },
+    {
+      "id": "R2b/R2c all steps",
+      "pass": true,
+      "detail": "first Some(4294967289) held and the count matched after each of 32 steps"
+    },
+    {
+      "id": "R2d none",
+      "pass": true,
+      "detail": "first None held and the count matched after each of 32 steps"
+    },
+    {
+      "id": "R2e counter rollover",
+      "pass": true,
+      "detail": "seeded 4294967292: iteration sum, failures and encounter steps wrap as u32 (example tracer 0: 27 4294967292 12 from 31 0 16); first-encounter words unchanged"
+    },
+    {
+      "id": "R2f round trip",
+      "pass": true,
+      "detail": "1000008 values, unset decodes to none"
+    }
+  ],
+  "pass": true
+}

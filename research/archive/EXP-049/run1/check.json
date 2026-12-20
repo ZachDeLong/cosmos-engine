@@ -1,0 +1,1858 @@
+{
+ "schema": "exp049-check/v1",
+ "run": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058",
+ "steps": {
+  "build_fixed": 0,
+  "build_validation": 0,
+  "cmp_archive": 0,
+  "cmp_untar": 0,
+  "comparator_patch_check": 0,
+  "build_comparator": 0,
+  "feature_isolation": 1,
+  "g1_gpu": 0,
+  "g1_core": 0,
+  "n2": 0,
+  "r1_frozen": 0,
+  "r1_fixed": 0,
+  "r2": 0,
+  "r3_-2_incumbent": 0,
+  "r3_-2_A2": 0,
+  "r3_-2_D": 0,
+  "r3_-2_F": 0,
+  "r3_-2_qualified": 0,
+  "r3_0_incumbent": 0,
+  "r3_0_A2": 0,
+  "r3_0_D": 0,
+  "r3_0_F": 0,
+  "r3_0_qualified": 0,
+  "r3_3_incumbent": 0,
+  "r3_3_A2": 0,
+  "r3_3_D": 0,
+  "r3_3_F": 0,
+  "r3_3_qualified": 0,
+  "r3ref": 0,
+  "records_frozen_m3": 0,
+  "records_fixed_m3": 0,
+  "records_frozen_confirmation": 0,
+  "records_fixed_confirmation": 0,
+  "records_frozen_dev": 0,
+  "records_fixed_dev": 0,
+  "records_frozen_dev-long": 0,
+  "records_fixed_dev-long": 0,
+  "b2_accuracy": 0,
+  "b4_seek_verify": 0,
+  "b4_replay_modes": 0,
+  "b4_core": 0,
+  "p1_fixed_r1": 0,
+  "p1_frozen_r1": 0,
+  "p1_frozen_r2": 0,
+  "p1_fixed_r2": 0,
+  "p1_fixed_r3": 0,
+  "p1_frozen_r3": 0,
+  "p1_frozen_r4": 0,
+  "p1_fixed_r4": 0,
+  "p1_fixed_r5": 0,
+  "p1_frozen_r5": 0,
+  "p1_frozen_r6": 0,
+  "p1_fixed_r6": 0,
+  "p1_fixed_r7": 0,
+  "p1_frozen_r7": 0,
+  "p1_frozen_r8": 0,
+  "p1_fixed_r8": 0,
+  "p1_fixed_r9": 0,
+  "p1_frozen_r9": 0,
+  "p1_frozen_r10": 0,
+  "p1_fixed_r10": 0,
+  "p2_fixed_r1_10000": 0,
+  "p2_fixed_r1_1000000": 0,
+  "p2_frozen_r1_10000": 0,
+  "p2_frozen_r1_1000000": 0,
+  "p2_frozen_r2_10000": 0,
+  "p2_frozen_r2_1000000": 0,
+  "p2_fixed_r2_10000": 0,
+  "p2_fixed_r2_1000000": 0,
+  "p2_fixed_r3_10000": 0,
+  "p2_fixed_r3_1000000": 0,
+  "p2_frozen_r3_10000": 0,
+  "p2_frozen_r3_1000000": 0,
+  "gpu_minutes": 67.7,
+  "check": 0
+ },
+ "G1": {
+  "pass": false
+ },
+ "R1a": {
+  "pass": true,
+  "comparisons": 79,
+  "failures": [],
+  "precondition_failures": []
+ },
+ "R1b": {
+  "pass": true,
+  "checks": 260,
+  "worst_ratio_to_bound": 0.1171585247964531,
+  "failures": []
+ },
+ "R1c": {
+  "pass": true,
+  "checks": 668,
+  "moon_off_exact_via_R1a": true,
+  "failures": []
+ },
+ "R1d": {
+  "pass": true,
+  "checks": 1462,
+  "failures": []
+ },
+ "negative_controls": {
+  "N1": {
+   "fires": true,
+   "cases": [
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s4294967288-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s4294967288-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s1073741816-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s1073741816-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n1024-fix-heavy-s4294967288-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n1024-fix-heavy-s4294967288-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n1024-fix-heavy-s1073741816-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n1024-fix-heavy-s1073741816-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s4294967288-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s4294967288-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s1073741816-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s1073741816-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n100000-fix-heavy-s4294967288-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n100000-fix-heavy-s4294967288-ones16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n100000-fix-heavy-s1073741816-one16-n1skip",
+     "detected": true
+    },
+    {
+     "by": "R1b",
+     "run": "n100000-fix-heavy-s1073741816-ones16-n1skip",
+     "detected": true
+    }
+   ]
+  },
+  "N2": {
+   "fires": true,
+   "cases": [
+    {
+     "s0": 1073741816,
+     "schedule_len": 1,
+     "detected_by_R1b": true,
+     "max_dpos": 5.803798263285785e-06,
+     "bound": 5.8982197590830855e-05,
+     "R1c_descriptive": {
+      "it_sum_delta": [
+       31,
+       39
+      ],
+      "fails_delta_max": 0
+     }
+    },
+    {
+     "s0": 1073741816,
+     "schedule_len": 16,
+     "detected_by_R1b": true,
+     "max_dpos": 0.06553288128948853,
+     "bound": 5.8982197590830855e-05,
+     "R1c_descriptive": {
+      "it_sum_delta": [
+       31,
+       32
+      ],
+      "fails_delta_max": 0
+     }
+    },
+    {
+     "s0": 4294967272,
+     "schedule_len": 1,
+     "detected_by_R1b": true,
+     "max_dpos": 5.898219759083085e-06,
+     "bound": 5.8982197590830855e-05,
+     "R1c_descriptive": {
+      "it_sum_delta": [
+       31,
+       39
+      ],
+      "fails_delta_max": 0
+     }
+    },
+    {
+     "s0": 4294967272,
+     "schedule_len": 16,
+     "detected_by_R1b": true,
+     "max_dpos": 0.08787143740558968,
+     "bound": 5.8982197590830855e-05,
+     "R1c_descriptive": {
+      "it_sum_delta": [
+       30,
+       32
+      ],
+      "fails_delta_max": 0
+     }
+    }
+   ]
+  },
+  "N3": {
+   "fires": true,
+   "by_criterion": {
+    "R1a": {
+     "detected": 28,
+     "of": 28
+    },
+    "R1b": {
+     "detected": 56,
+     "of": 56
+    },
+    "R1c": {
+     "detected": 25,
+     "of": 56
+    }
+   }
+  },
+  "N4": {
+   "fires": true,
+   "cases": [
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s4294967288-one16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s4294967288-ones16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s1073741816-one16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n1024-ecc-off-s1073741816-ones16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s4294967288-one16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s4294967288-ones16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s1073741816-one16-n4extra",
+     "detected": true
+    },
+    {
+     "by": "R1a",
+     "run": "n100000-ecc-off-s1073741816-ones16-n4extra",
+     "detected": true
+    }
+   ]
+  }
+ },
+ "B1_offset_controls": {
+  "pass": true,
+  "compared": 786,
+  "differing": []
+ },
+ "R2": {
+  "pass": true,
+  "cases": [
+   {
+    "id": "R2-radius",
+    "pass": true,
+    "detail": "largest tracer-moon distance 1.849 < 10"
+   },
+   {
+    "id": "R2a single S=4294967294",
+    "pass": true,
+    "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+   },
+   {
+    "id": "R2a multi S=4294967294",
+    "pass": true,
+    "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+   },
+   {
+    "id": "R2a fused S=4294967294",
+    "pass": true,
+    "detail": "words [(4294967294, 0)] (want (4294967294, 0)), decoded [Some(4294967294)]"
+   },
+   {
+    "id": "R2a single S=4294967295",
+    "pass": true,
+    "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+   },
+   {
+    "id": "R2a multi S=4294967295",
+    "pass": true,
+    "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+   },
+   {
+    "id": "R2a fused S=4294967295",
+    "pass": true,
+    "detail": "words [(0, 0)] (want (0, 0)), decoded [Some(4294967295)]"
+   },
+   {
+    "id": "R2a single S=4294967296",
+    "pass": true,
+    "detail": "words [(0, 1)] (want (0, 1)), decoded [Some(4294967296)]"
+   },
+   {
+    "id": "R2a multi S=4294967296",
+    "pass": true,
+    "detail": "words [(0, 1)] (want (0, 1)), decoded [Some(4294967296)]"
+   },
+   {
+    "id": "R2a single S=4294967297",
+    "pass": true,
+    "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+   },
+   {
+    "id": "R2a multi S=4294967297",
+    "pass": true,
+    "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+   },
+   {
+    "id": "R2a fused S=4294967297",
+    "pass": true,
+    "detail": "words [(1, 1)] (want (1, 1)), decoded [Some(4294967297)]"
+   },
+   {
+    "id": "R2a single S=8589934590",
+    "pass": true,
+    "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+   },
+   {
+    "id": "R2a multi S=8589934590",
+    "pass": true,
+    "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+   },
+   {
+    "id": "R2a fused S=8589934590",
+    "pass": true,
+    "detail": "words [(4294967294, 1)] (want (4294967294, 1)), decoded [Some(8589934590)]"
+   },
+   {
+    "id": "R2a single S=8589934591",
+    "pass": true,
+    "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+   },
+   {
+    "id": "R2a multi S=8589934591",
+    "pass": true,
+    "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+   },
+   {
+    "id": "R2a fused S=8589934591",
+    "pass": true,
+    "detail": "words [(4294967295, 1)] (want (4294967295, 1)), decoded [Some(8589934591)]"
+   },
+   {
+    "id": "R2a single S=8589934592",
+    "pass": true,
+    "detail": "words [(0, 2)] (want (0, 2)), decoded [Some(8589934592)]"
+   },
+   {
+    "id": "R2a multi S=8589934592",
+    "pass": true,
+    "detail": "words [(0, 2)] (want (0, 2)), decoded [Some(8589934592)]"
+   },
+   {
+    "id": "R2a single S=8589934593",
+    "pass": true,
+    "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+   },
+   {
+    "id": "R2a multi S=8589934593",
+    "pass": true,
+    "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+   },
+   {
+    "id": "R2a fused S=8589934593",
+    "pass": true,
+    "detail": "words [(1, 2)] (want (1, 2)), decoded [Some(8589934593)]"
+   },
+   {
+    "id": "R2b/R2c all steps",
+    "pass": true,
+    "detail": "first Some(4294967289) held and the count matched after each of 32 steps"
+   },
+   {
+    "id": "R2d none",
+    "pass": true,
+    "detail": "first None held and the count matched after each of 32 steps"
+   },
+   {
+    "id": "R2e counter rollover",
+    "pass": true,
+    "detail": "seeded 4294967292: iteration sum, failures and encounter steps wrap as u32 (example tracer 0: 27 4294967292 12 from 31 0 16); first-encounter words unchanged"
+   },
+   {
+    "id": "R2f round trip",
+    "pass": true,
+    "detail": "1000008 values, unset decodes to none"
+   }
+  ]
+ },
+ "R3": {
+  "pass": true,
+  "seek_verify": [
+   {
+    "file": "edit-2-A2.json",
+    "offset": 4294966589,
+    "candidates": "A\u2032",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit-2-D.json",
+    "offset": 4294966589,
+    "candidates": "D",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit-2-F.json",
+    "offset": 4294966589,
+    "candidates": "F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 0,
+    "rebuilds": 334,
+    "mismatches": 0
+   },
+   {
+    "file": "edit-2-incumbent.json",
+    "offset": 4294966589,
+    "candidates": "incumbent",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit-2-qualified.json",
+    "offset": 4294966589,
+    "candidates": "A\u2032+A+B+D+F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 334,
+    "rebuilds": 0,
+    "mismatches": 0
+   },
+   {
+    "file": "edit0-A2.json",
+    "offset": 4294966591,
+    "candidates": "A\u2032",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit0-D.json",
+    "offset": 4294966591,
+    "candidates": "D",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit0-F.json",
+    "offset": 4294966591,
+    "candidates": "F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 0,
+    "rebuilds": 334,
+    "mismatches": 0
+   },
+   {
+    "file": "edit0-incumbent.json",
+    "offset": 4294966591,
+    "candidates": "incumbent",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit0-qualified.json",
+    "offset": 4294966591,
+    "candidates": "A\u2032+A+B+D+F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 334,
+    "rebuilds": 0,
+    "mismatches": 0
+   },
+   {
+    "file": "edit3-A2.json",
+    "offset": 4294966594,
+    "candidates": "A\u2032",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit3-D.json",
+    "offset": 4294966594,
+    "candidates": "D",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit3-F.json",
+    "offset": 4294966594,
+    "candidates": "F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 0,
+    "rebuilds": 334,
+    "mismatches": 0
+   },
+   {
+    "file": "edit3-incumbent.json",
+    "offset": 4294966594,
+    "candidates": "incumbent",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 33,
+    "rewinds": 0,
+    "rebuilds": 331,
+    "mismatches": 0
+   },
+   {
+    "file": "edit3-qualified.json",
+    "offset": 4294966594,
+    "candidates": "A\u2032+A+B+D+F",
+    "pass": true,
+    "runs": 3,
+    "captures": 882,
+    "cancels": 0,
+    "rewinds": 334,
+    "rebuilds": 0,
+    "mismatches": 0
+   }
+  ],
+  "item6": [
+   {
+    "s0": 4294966589,
+    "edit_at": 4294967294,
+    "max_dpos": 0.04271273699486556,
+    "bound": 0.41404423323892714,
+    "edits_mirrored": 5,
+    "pass": true
+   },
+   {
+    "s0": 4294966591,
+    "edit_at": 4294967296,
+    "max_dpos": 0.044200735883774545,
+    "bound": 0.43347207575319624,
+    "edits_mirrored": 5,
+    "pass": true
+   },
+   {
+    "s0": 4294966594,
+    "edit_at": 4294967299,
+    "max_dpos": 0.0434097419089381,
+    "bound": 0.4225588831031269,
+    "edits_mirrored": 5,
+    "pass": true
+   }
+  ]
+ },
+ "B1_records": {
+  "runs": [
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   }
+  ],
+  "checksum_frames": 14826,
+  "byte_compared_end_states": 48,
+  "B1_pass": true,
+  "B1_failures": [],
+  "B3_pass": false,
+  "B3_failures": [
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": null,
+    "frozen_live_match": null
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": null,
+    "frozen_live_match": null
+   }
+  ]
+ },
+ "B1": {
+  "pass": true
+ },
+ "B3": {
+  "pass": false
+ },
+ "B2": {
+  "pass": true
+ },
+ "B4": {
+  "pass": true,
+  "runs": 18,
+  "captures": 5040,
+  "mismatches": 0
+ },
+ "P1": {
+  "pass": false,
+  "cells": [
+   {
+    "cell": "10000-one-step",
+    "fixed_median_ms": 0.00128,
+    "frozen_median_ms": 0.0010240000000000002,
+    "ratio": 1.25,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": false
+   },
+   {
+    "cell": "10000-fused-1024",
+    "fixed_median_ms": 0.00128,
+    "frozen_median_ms": 0.0010240000000000002,
+    "ratio": 1.25,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": false
+   },
+   {
+    "cell": "100000-one-step",
+    "fixed_median_ms": 0.011519999999999999,
+    "frozen_median_ms": 0.011904,
+    "ratio": 0.9677419354838709,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "100000-fused-1024",
+    "fixed_median_ms": 4.006144,
+    "frozen_median_ms": 3.940608,
+    "ratio": 1.0166309361398038,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-one-step",
+    "fixed_median_ms": 0.400128,
+    "frozen_median_ms": 0.39961599999999997,
+    "ratio": 1.0012812299807816,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-fused-1024",
+    "fixed_median_ms": 52.279039999999995,
+    "frozen_median_ms": 51.622528,
+    "ratio": 1.0127175484315682,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-fused-241",
+    "fixed_median_ms": 12.335104,
+    "frozen_median_ms": 12.178688,
+    "ratio": 1.0128434195867404,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   }
+  ]
+ },
+ "P2": {
+  "pass": true,
+  "cells": [
+   {
+    "cell": "10000 seek",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.0387999999999997,
+     3.039
+    ],
+    "seek_rate": [
+     9172.66617552775,
+     9244.446852358857
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 live",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.0487,
+     3.0458
+    ],
+    "periods_per_s": [
+     1.0001218551122788,
+     1.0001217951089107
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 stress300",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.8184,
+     3.7653
+    ],
+    "periods_per_s": [
+     299.97977167345005,
+     300.0094754539092
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 seek-long",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     26.6774,
+     26.584400000000002
+    ],
+    "seek_rate": [
+     441.41596296045697,
+     442.9180526317526
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 seek-compare2",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.2028999999999996,
+     3.2104
+    ],
+    "seek_rate": [
+     154.71195505009604,
+     155.02873547188315
+    ],
+    "conditions": [],
+    "escalate": false
+   }
+  ],
+  "escalated": []
+ },
+ "harness_failures": [],
+ "classes": {
+  "physical_divergence_at_boundary": false,
+  "physical_divergence_outside_boundary": false,
+  "diagnostic_discrepancy": false,
+  "replay_failure": true,
+  "harness_failure": false,
+  "performance_regression": true,
+  "guard_failure": true
+ },
+ "decision": "Not adopted; EXP-048 stays open; W-H proposed instead."
+}

@@ -1,0 +1,20 @@
+diff --git "a/C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058\\comparator\\main.rs.orig" "b/C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058\\comparator\\main.rs.patched"
+index 7549478..81d7282 100644
+--- "a/C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058\\comparator\\main.rs.orig"
++++ "b/C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058\\comparator\\main.rs.patched"
+@@ -42,6 +42,7 @@ mod report;
+ mod seek_stage0;
+ mod seek_verify;
+ mod svg;
++mod wrapcmp;
+ 
+ use cosmos_core::Softening;
+ use cosmos_core::scenario;
+@@ -105,6 +106,7 @@ fn main() -> ExitCode {
+         Some("m2-cost") => m2cost::run(&args[1..]),
+         Some("qualify") => qualify::run(&args[1..]),
+         Some("seek-stage0") => seek_stage0::run(&args[1..]),
++        Some("wrapcmp") => wrapcmp::run(&args[1..]),
+         Some("seek-verify") => seek_verify::run(&args[1..]),
+         Some("freeze") => freeze::run(&args[1..]),
+         Some("encounter") => encounter::run(&args[1..]),

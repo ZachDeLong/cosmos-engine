@@ -1,0 +1,39 @@
+{
+    "schema":  "cosmos-qualify-run/v1",
+    "revision":  "5bd2be6537f86190f4bb6a021c78d56f5341cc81",
+    "dirty":  false,
+    "preregistered_settings":  false,
+    "started":  "2026-12-20T14:57:21.8827736-08:00",
+    "utc_offset_minutes":  -480,
+    "gpu":  "NVIDIA GeForce RTX 5060 Ti, 621.47, 16311 MiB",
+    "os":  "Microsoft Windows NT 10.0.26300.0",
+    "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "seek_candidates":  "",
+    "record_dir":  "research\\archive\\EXP-045\\inputs",
+    "long_record_dir":  "research\\archive\\EXP-047\\inputs",
+    "trials":  1,
+    "trial_seconds":  30,
+    "warmup_seconds":  10,
+    "prep_seconds":  60,
+    "scales":  [
+                   "1000000"
+               ],
+    "workloads":  [
+                      "live",
+                      "stress300",
+                      "seek-long",
+                      "seek-compare2"
+                  ],
+    "record_name":  "record-{0}.cosmosrp",
+    "viewer":  "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-viewer.exe",
+    "bench":  "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-bench.exe",
+    "no_build":  true,
+    "load_gate":  true,
+    "input_sums":  "",
+    "binaries_sha256":  {
+                            "viewer":  "63d9ecfe95cd0fbae4198cd381fc687418a8d329bbe9828d1e2e218d0023eafb",
+                            "bench":  "bbe010203864c20813f0f5109d308591ce59a9b6d4c17a77d9074f6eb516daed"
+                        },
+    "command":  "",
+    "sampler":  "nvidia-smi 100 ms: timestamp, utilization.gpu, memory.used, power.draw.instant (board), clocks.sm, temperature.gpu; process sampler 250 ms: working set, private bytes, CPU time"
+}

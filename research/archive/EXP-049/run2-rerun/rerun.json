@@ -1,0 +1,9 @@
+{
+  "base": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-049\\run\\5bd2be6537f8-20261220-140058",
+  "stages": [
+    "G1",
+    "B1B3",
+    "P1"
+  ],
+  "gpu_minutes_before": 67.7
+}

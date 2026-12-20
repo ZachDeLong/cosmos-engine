@@ -1,0 +1,175 @@
+{
+  "note": "EXP-049 N2: a harness copy of the fixed wh_polar without the closing half kick, against the fixed kernel on the same schedule and the CPU f64 reference (G·m 1e-3).",
+  "metadata": {
+    "git_commit": "5bd2be6537f86190f4bb6a021c78d56f5341cc81",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797804387
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "runs": [
+    {
+      "s0": 1073741816,
+      "schedule": [
+        16
+      ],
+      "faulty": false,
+      "max_dpos": 5.803798263285785e-6,
+      "max_dvel": 0.000010678724021536169,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 1073741816,
+      "schedule": [
+        16
+      ],
+      "faulty": true,
+      "max_dpos": 5.803798263285785e-6,
+      "max_dvel": 0.0037515760426655173,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 1073741816,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "faulty": false,
+      "max_dpos": 5.803798263285785e-6,
+      "max_dvel": 0.000010678724021536169,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 1073741816,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "faulty": true,
+      "max_dpos": 0.06553288128948853,
+      "max_dvel": 0.09055080290278524,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 32,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 4294967272,
+      "schedule": [
+        16
+      ],
+      "faulty": false,
+      "max_dpos": 5.898219759083085e-6,
+      "max_dvel": 0.000010772683672889248,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 4294967272,
+      "schedule": [
+        16
+      ],
+      "faulty": true,
+      "max_dpos": 5.898219759083085e-6,
+      "max_dvel": 0.005412259516733027,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 4294967272,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "faulty": false,
+      "max_dpos": 5.898219759083085e-6,
+      "max_dvel": 0.000010772683672889248,
+      "it_sum_delta_min": 31,
+      "it_sum_delta_max": 39,
+      "fails_delta_max": 0
+    },
+    {
+      "s0": 4294967272,
+      "schedule": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "faulty": true,
+      "max_dpos": 0.08787143740558968,
+      "max_dvel": 0.10260820222527554,
+      "it_sum_delta_min": 30,
+      "it_sum_delta_max": 32,
+      "fails_delta_max": 0
+    }
+  ]
+}

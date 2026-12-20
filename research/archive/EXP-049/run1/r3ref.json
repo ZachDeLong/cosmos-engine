@@ -1,0 +1,92 @@
+{
+  "note": "EXP-049 R3 item 6: rebased playback against the CPU f64 reference with edits mirrored.",
+  "metadata": {
+    "git_commit": "5bd2be6537f86190f4bb6a021c78d56f5341cc81",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797804666
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "record": "research\\archive\\EXP-045\\inputs\\record-10000.cosmosrp",
+  "runs": [
+    {
+      "s0": 4294966589,
+      "control": false,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.04271273699486556,
+      "max_dvel": 0.0575475444363268
+    },
+    {
+      "s0": 1073741117,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.041404423323892714,
+      "max_dvel": 0.05583938460051112
+    },
+    {
+      "s0": 2147482941,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.040651180126518686,
+      "max_dvel": 0.054629255328664875
+    },
+    {
+      "s0": 4294966591,
+      "control": false,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.044200735883774545,
+      "max_dvel": 0.05957950154827902
+    },
+    {
+      "s0": 1073741119,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.043347207575319624,
+      "max_dvel": 0.05831666886689574
+    },
+    {
+      "s0": 2147482943,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.037755729256060765,
+      "max_dvel": 0.05067419031005422
+    },
+    {
+      "s0": 4294966594,
+      "control": false,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.0434097419089381,
+      "max_dvel": 0.05817598882223169
+    },
+    {
+      "s0": 1073741122,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.040350373872308415,
+      "max_dvel": 0.05433993865554802
+    },
+    {
+      "s0": 2147482946,
+      "control": true,
+      "ticks": 1200,
+      "edits_mirrored": 5,
+      "max_dpos": 0.04225588831031269,
+      "max_dvel": 0.05650984668190294
+    }
+  ]
+}
