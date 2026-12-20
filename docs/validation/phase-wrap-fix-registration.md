@@ -1,6 +1,6 @@
 # EXP-049 · Registration addendum
 
-**Status: draft for final review, 20 December 2026. Not sealed, no code written.** This addendum registers EXP-049 under the sealed proposal [phase-wrap-fix-protocol.md](phase-wrap-fix-protocol.md) (`43efe0a`). It records Codex's architectural review of that proposal (A1–A5 and the additional validation requirements) and fixes every choice the proposal left open. Where this addendum and the proposal differ, this addendum governs. After Zach's final review, it is sealed and committed **before any implementation**. EXP-049 keeps its existing registration workflow; Research Infrastructure 2.0 will apply prospectively, not to this experiment.
+**Status: registered, 20 December 2026.** Sealed with Codex's final corrections (R1a, R1c, N2, B1, G1), before any implementation. This addendum registers EXP-049 under the sealed proposal [phase-wrap-fix-protocol.md](phase-wrap-fix-protocol.md) (`43efe0a`). It records Codex's architectural review of that proposal (A1–A5 and the additional validation requirements) and fixes every choice the proposal left open. Where this addendum and the proposal differ, this addendum governs. After Zach's final review, it is sealed and committed **before any implementation**. EXP-049 keeps its existing registration workflow; Research Infrastructure 2.0 will apply prospectively, not to this experiment.
 
 Comparator revision: `c29f913`, main after ADR-033. Branch: `claude/exp-049-wrap-fix`.
 
@@ -42,7 +42,7 @@ Sending that point to the unused (0, 0) therefore gives an injective map into al
 ### A3 · Guards
 
 - **Clock validation before mutation:**
-  - `RingSim::advance`, `advance_batches` and `dispatch` compute `step.checked_add(steps)` before any upload, launch or assignment, and return an error with the state untouched.
+  - `RingSim::advance` and `advance_batches` validate the **whole request** (the sum of all batches, with `checked_add` from the current step) before any upload, launch or assignment, and return an error with the state untouched. The session layer does the same for its batch, tick and timeline accounting before it calls the backend.
   - `advance` asserts 1 ≤ each dispatch ≤ `MAX_DISPATCH_STEPS`.
   - `replay_run` asserts that its run does not reach a multiple of 2³².
 - **Unfixed paths refuse before the earliest unsupported boundary**, S = 2³² − 1, the sentinel collision. Any dispatch on these paths with k1 ≥ 2³² − 1 returns an explicit error before mutation:
@@ -83,9 +83,9 @@ Offsets 2³² − 8, 2³² − 1, 2·2³² − 8 (boundary) and 2³⁰ − 8, 2�
 
 | ID | Check | Pass bound |
 |---|---|---|
-| R1a | **Exact step execution, bitwise.** With the moon's G·m = 0, the kicks are exactly zero and the drift does not depend on k, so state (δr, u, w, φ) after n claimed steps does not depend on the start offset or on the split. Each boundary run is compared with the same n steps at the 2³⁰ − 8 control. | Zero differing bits in state and in the Newton iteration counters, for every boundary offset and schedule, and for n ∈ {1, 2, 8, 16}. |
+| R1a | **Exact step execution, bitwise.** With the moon's G·m = 0, the kicks are exactly zero and the drift does not depend on k, so state (δr, u, w, φ) after n claimed steps does not depend on the start offset or on the split. Each boundary run is compared with the same n steps at the 2³⁰ − 8 control. **Population:** an eccentric population, the release fixture's positions with seeded tangential velocity factors in [0.9, 1.1] (e up to about 0.2), so that every drift changes the residual state. **Preconditions** (a failure of either is a harness failure): the boundary and control rings start from bitwise-identical state buffers, read back before the first step; and in a single-step control run, every tracer's state changes bitwise at every one of the 16 steps. | Zero differing bits in state and in the iteration sum, worst iteration count and failure counters, for every boundary offset and schedule, and for n ∈ {1, 2, 8, 16}. |
 | R1b | Moon on: EXP-047 W2 against the CPU f64 reference | Max \|Δr\| and \|Δv\| at most 10× the controls' maximum for the same schedule, N and moon. |
-| R1c | Counter continuity (W3): iteration sum, failures and encounter steps | Each boundary dispatch adds exactly what the same steps add in R1a's control, bitwise when the moon is off, and within the R1b bound when it is on. |
+| R1c | Counter continuity (W3), per counter | **Moon off:** exact, as R1a. **Moon on**, per tracer over each boundary run of n executed steps, against expectations justified independently of any GPU run: (i) failures add 0. This is justified because every tracer is bound at S₀ (negative specific energy in the CPU reference's state), so the residual drift's square-root argument stays positive and Newton converges within its limit, as in every control. (ii) The iteration sum adds between n and 16·n, because each converged drift takes 1 to `MAX_NEWTON` = 16 iterations, and the worst iteration count stays ≤ 16. (iii) Encounter steps add exactly n when the radius exceeds the largest tracer–moon distance (checked in the reference), and exactly 0 at 1e-9 r₀. Per-step iteration distributions are reported descriptively. |
 | R1d | Split (W4) | The GPU dispatch sequence equals `dispatches()`. |
 
 **Negative controls**, which must fire, or the run is a harness failure (§3):
@@ -93,7 +93,7 @@ Offsets 2³² − 8, 2³² − 1, 2·2³² − 8 (boundary) and 2³⁰ − 8, 2�
 | ID | Injected defect | Must be detected by |
 |---|---|---|
 | N1 | Skipped step: the harness claims n steps and dispatches n − 1 (moving `RingSim::step` by one without a dispatch) | R1a (differing state bits) and R1b at G·m 1e-3 |
-| N2 | Missing closing kick: a harness-only copy of the fixed kernel with the closing half kick removed, compiled into `cosmos-bench` and never into `cosmos-gpu` | R1b at G·m 1e-3 (bound exceeded) and R1c |
+| N2 | Missing closing kick: a harness-only copy of the fixed kernel with the closing half kick removed, compiled into `cosmos-bench` and never into `cosmos-gpu` | **R1b at G·m 1e-3** (bound exceeded: physical divergence). This is required. R1c's response is recorded descriptively, and counter divergence is not required. |
 | N3 | The real defect: the `c29f913` comparator build run at the boundary offsets | R1a, R1b and R1c, as EXP-048 reported |
 | N4 | Extra step: n + 1 dispatched while n are claimed | R1a |
 
@@ -125,16 +125,29 @@ Session at S₀ = 2³² − 600 on a recorded schedule that crosses the boundary
 
 | ID | Check | Pass bound |
 |---|---|---|
-| B1 | Cross-build identity (A4 coverage) | Zero differing bits in state, outputs, encounter minimum and **all eight diagnostic words**, with every checksum equal. |
+| B1 | Cross-build identity (A4 coverage) | Every checksum equal, and zero differing bytes in state, outputs, encounter minimum and **all eight diagnostic words** wherever raw buffers are compared. The two forms are reported separately (table below). |
 | B2 | EXP-044 A0 | `research/archive/EXP-044/accuracy.json` `gates` and `scales` reproduced exactly. |
 | B3 | Replay digests | The 12 records replay to their live digests in every B1 mode. |
 | B4 | EXP-047 V1–V8 | `seek-verify --cands A2,A,B,D,F --twins --require-live` on the 6 Stage 2 records, `replay_modes` and the core tests pass. |
+
+**B1 verification forms.** Checksum agreement and exhaustive byte equality are distinct claims. `checksum_live` is a 64-bit wrapping sum of bijectively mixed words: any single changed word changes it, but several changes can cancel. Checksum agreement is therefore reported as agreement, not as byte equality. Every planned capture is kept.
+
+| Checkpoint | Checksum | Exhaustive byte comparison |
+|---|---|---|
+| Every chunk end, 12 records × 5 modes, both builds | yes | no |
+| Record end at 10k and 100k, every mode | yes | yes: state, outputs, encounter minimum, diagnostics |
+| Record end at 1M, incumbent and A′+D+F modes | yes | yes |
+| Record end at 1M, A′, D and F modes | yes | no |
+| Offset controls (2³⁰ − 8, 2³¹ − 8), after every batch | yes | yes |
+| First checksum mismatch in any run, if one occurs (both builds) | yes | yes (classification) |
+
+The results report gives the count of each form per record, mode and scale.
 
 ### G · Guards
 
 | ID | Check | Pass bound |
 |---|---|---|
-| G1 | Each A3 guard, given a request that reaches S = 2³² − 1 (unfixed paths) or overflows u64 (all paths) | An explicit error is returned. Comparing buffers and step before and after the refused call shows nothing changed. |
+| G1 | Each A3 guard, given a request that reaches S = 2³² − 1 (unfixed paths) or overflows u64 (all paths). Validation covers **the whole requested operation before any part of it runs**: multi-batch `advance_batches` and the session's batch, tick and timeline accounting. Each guard is tested with **a valid prefix followed by an overflowing batch**, as well as with a single overflowing request. | An explicit error is returned, and nothing changed: the ring step, `checksum_live` of every buffer, the upload, analytic-upload and dispatch counters, and the session tick and timeline position are equal before and after the refused call. The valid prefix was not executed. |
 
 ### P · Cost
 

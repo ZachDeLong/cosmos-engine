@@ -51,7 +51,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps
-- [EXP-049](#exp-049) · **planned** · Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere
+- [EXP-049](#exp-049) · **in-progress** · Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere
 
 ### [Architecture decisions](#architecture-decisions), 33 records
 
@@ -1242,23 +1242,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-049
 
-**Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere** · 2026-12-20 · planned · [record](../research/experiments/EXP-049.json)
+**Proper fix of the EXP-048 2^32 wrap defect: wrapping-count loop, unambiguous first-encounter step, bitwise identity elsewhere** · 2026-12-20 · in-progress · [record](../research/experiments/EXP-049.json)
 
-**Result** Proposed protocol (docs/validation/phase-wrap-fix-protocol.md), awaiting architectural review; not registered, nothing implemented or run. Question: can the ring physics run every claimed step across a multiple of 2^32 and report an unambiguous first-encounter step beyond 2^32 steps, while every dispatch that does not touch the boundary stays bit-for-bit identical to the shipped build c29f913 (ADR-033)? Recommended design: W-K (wh_polar loops on the wrapping u32 count k1 - k0; host split unchanged), D-H (diagnostic word 7 = high word of the first-encounter step + 1, with a new khi uniform in wh_polar and wh_polar_replay; words 0-6 unchanged), guards on the unfixed research paths, a cross-build comparator against c29f913, and clock placement through the public RingSim::step plus a session-level validation hook. Criteria: R1-R3 (independent CPU f64 reference at 2^32-8, 2^32-1 and 2*2^32-8, with controls at 2^30-8 and 2^31-8; first encounter across the boundary; session paths in every seek mode); B1-B4 (bitwise identity with c29f913 outside the boundary, EXP-044 A0, replay digests, EXP-047 V1-V8); P1 (median device-time ratio <= 1.02 at 10k, 100k and 1M).
+**Result** Registered 20 December 2026: proposal docs/validation/phase-wrap-fix-protocol.md (sealed 43efe0a) and registration addendum docs/validation/phase-wrap-fix-registration.md (Codex's architectural review and final corrections; the addendum governs). Question: can the ring physics run every claimed step across a multiple of 2^32 and report an unambiguous first-encounter step beyond 2^32 steps, while every dispatch that does not touch the boundary stays bit-for-bit identical to the shipped build c29f913 (ADR-033)? Recommended design: W-K (wh_polar loops on the wrapping u32 count k1 - k0; host split unchanged), D-H (diagnostic word 7 = high word of the first-encounter step + 1, with a new khi uniform in wh_polar and wh_polar_replay; words 0-6 unchanged), guards on the unfixed research paths, a cross-build comparator against c29f913, and clock placement through the public RingSim::step plus a session-level validation hook. Criteria: R1-R3 (independent CPU f64 reference at 2^32-8, 2^32-1 and 2*2^32-8, with controls at 2^30-8 and 2^31-8; first encounter across the boundary; session paths in every seek mode); B1-B4 (bitwise identity with c29f913 outside the boundary, EXP-044 A0, replay digests, EXP-047 V1-V8); P1 (median device-time ratio <= 1.02 at 10k, 100k and 1M). Final design (addendum): W-K; the absolute high word in diagnostic word 7 with (MAX,0) unset and S = 2^32-1 encoded as (0,0), bijective on S in [1, 2^64-1], so ordinary diagnostic bytes are unchanged; whole-request overflow validation before mutation; guards on unfixed paths before 2^32-1; a cross-build comparator (c29f913 plus the dump harness only); session rebasing behind a validation feature. Added criteria: R1a bitwise moon-off step identity on an eccentric population with negative controls N1-N4; counter-specific R1c; R2a-f; R3 cancellation, restore, edits and twins; G1 with a valid prefix followed by an overflowing batch; P2 matched viewer checks with pre-declared escalation; failure classes. GPU ceiling 4 h.
 
 **Why** EXP-048 found that a GPU dispatch ending at a multiple of 2^32 silently skips its steps, and that the first-encounter word collides with its sentinel there. Zach approved drafting a proper fix with diagnostic continuity and bitwise verification outside the boundary. It was kept out of EXP-047.
 
 **Alternatives** W-H, a host guard that refuses to reach a multiple of 2^32 (the fallback if W-K fails); W-K', the same loop in the fused replay kernel (not needed: fused runs never contain the boundary); D-M, documenting word 4 as mod 2^32 (leaves the sentinel ambiguity); D-64, two new diagnostic words (changes DIAG_U, or conflicts with the X-D kernel's word 6); a verbatim shader copy as comparator (could drift from what shipped).
 
-**Limits** Not registered: the A1-A5 choices and criteria are fixed only after the architectural review. One GPU, driver and CubeCL version; loop code generation could differ elsewhere. The experimental wh_x and lab kernels and GpuWh are guarded, not fixed. No workload reaches 2^32 steps; the boundary is reached through clock placement.
+**Limits** One GPU, driver and CubeCL version; loop code generation could differ elsewhere. The experimental wh_x and lab kernels and GpuWh are guarded, not fixed. No workload reaches 2^32 steps; the boundary is reached through clock placement.
 
-**Revisit** At the architectural review (fix A1-A5, then register before any code); on any change to wh_polar, wh_polar_replay, RingSim::advance or the diagnostic layout before registration.
+**Revisit** On any change to wh_polar, wh_polar_replay, RingSim::advance or the diagnostic layout; at the results review (ADR-034 and closing EXP-048 need final architectural review).
 
-**Design** preregistered. Not yet runnable: the harness (cosmos-bench seek-stage0 wrap, extended) is written after registration.
+**Design** preregistered. Registered; the harness (cosmos-bench wrapcmp and seek-stage0 wrap extensions) is added by the implementation commit.
 
 **Depends on** [EXP-048](#exp-048) · [EXP-047](#exp-047) · [ADR-033](#adr-033) · [ADR-009](#adr-009) · [EXP-044](#exp-044)
 
-**Evidence** [phase-wrap-fix-protocol.md](../docs/validation/phase-wrap-fix-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
+**Evidence** [phase-wrap-fix-protocol.md](../docs/validation/phase-wrap-fix-protocol.md) · [phase-wrap-fix-registration.md](../docs/validation/phase-wrap-fix-registration.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
+
+**Git** `43efe0a5fb`
 
 ## Architecture decisions
 
