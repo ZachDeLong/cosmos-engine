@@ -32,6 +32,8 @@ pub const T1_MAX_FRAME_MS: f64 = 250.0;
 pub const T2_MIN_RATE: f64 = 10.0;
 /// A frame longer than this is counted as a stall (reported).
 pub const STALL_MS: f64 = 100.0;
+/// EXP-047 O6: seek upload bytes within this fraction of the analytic sum.
+pub const O6_UPLOAD_TOLERANCE: f64 = 0.01;
 
 #[derive(Deserialize, Clone, Copy)]
 struct Frame {
@@ -74,6 +76,9 @@ struct Counters {
     upload_bytes: u64,
     #[serde(default)]
     upload_wrapped: bool,
+    /// EXP-047 O6 analytic model over the same interval (absent before F1).
+    #[serde(default)]
+    analytic_upload_bytes: Option<u64>,
 }
 
 /// Upload differences above this are a wrapped counter (Milestone 3 seek
@@ -299,6 +304,13 @@ pub struct TrialOut {
     /// False if the viewer flagged a counter reset or the difference is
     /// implausible; `upload_bytes_per_s` is then not a measurement.
     pub upload_valid: bool,
+    /// EXP-047 O6: bytes uploaded in the window, the analytic model's
+    /// bytes over the same window, and |counted − analytic| / analytic.
+    pub upload_bytes: u64,
+    pub analytic_upload_bytes: Option<u64>,
+    pub upload_analytic_rel_err: Option<f64>,
+    /// The viewer process's exit code (`<trial>.exit`, EXP-047 runner).
+    pub exit_code: Option<i32>,
     pub dispatches_per_s: Option<f64>,
     pub gpu_proc_dedicated_mib_max: Option<f64>,
     pub gpu_proc_dedicated_mib_mean: Option<f64>,
@@ -437,6 +449,7 @@ fn trial_out(
     proc_: &[(f64, f64, f64, f64)],
     idle: &Idle,
     replay: Option<bool>,
+    exit_code: Option<i32>,
 ) -> TrialOut {
     let ms: Vec<f64> = t.frames.iter().map(|f| f.ms).collect();
     let steps: u64 = t.frames.iter().map(|f| f.steps).sum();
@@ -487,6 +500,13 @@ fn trial_out(
         upload_bytes_per_s: t.counters.upload_bytes as f64 / t.measured_s,
         upload_valid: !t.counters.upload_wrapped
             && t.counters.upload_bytes < UPLOAD_BYTES_IMPLAUSIBLE,
+        upload_bytes: t.counters.upload_bytes,
+        analytic_upload_bytes: t.counters.analytic_upload_bytes,
+        upload_analytic_rel_err: t
+            .counters
+            .analytic_upload_bytes
+            .map(|a| (t.counters.upload_bytes as f64 - a as f64).abs() / (a as f64).max(1.0)),
+        exit_code,
         dispatches_per_s: t
             .frames
             .iter()
@@ -533,6 +553,11 @@ fn trial_out(
         if let Some(e) = e {
             o.errors.push(format!("{what}: {e}"));
         }
+    }
+    // A trial fails its workload if the process exits nonzero (EXP-047
+    // protocol, "Missing values"); older runs wrote no exit file.
+    if let Some(c) = exit_code.filter(|&c| c != 0) {
+        o.errors.push(format!("viewer exited {c}"));
     }
     let healthy = o.errors.is_empty() && t.non_finite_tracers == 0;
     let mut c = BTreeMap::new();
@@ -596,6 +621,14 @@ fn trial_out(
             "K1 seek-frame p95 <= 33.3 ms".into(),
             o.seek_frame_ms_p95.is_some_and(|x| x <= K1_SEEK_P95_MS),
         );
+        // EXP-047: K1 must also pass under the aligned estimator G where the
+        // build records the aligned fields (not the incumbent control).
+        if t.frames.iter().any(|f| f.work_ms.is_some()) {
+            c.insert(
+                "K1 (G) aligned seek-frame p95 <= 33.3 ms".into(),
+                o.seek_attribution.as_ref().is_some_and(|a| a.k1_g_pass),
+            );
+        }
         c.insert(
             "K2 median seek rate >= 60 periods/s".into(),
             o.seek_rate_median.is_some_and(|x| x >= K2_MIN_SEEK_RATE),
@@ -669,6 +702,9 @@ struct ScaleVerdict {
 struct Results {
     schema: &'static str,
     revision: String,
+    /// EXP-047: "pass: pin <sha>" for a confirmatory run whose meta.json
+    /// matched the pin's freeze.json, else "not confirmatory".
+    freeze_check: String,
     trials_found: usize,
     idle_power_w: f64,
     idle_gpu_mem_mib: f64,
@@ -680,14 +716,35 @@ struct Results {
 }
 
 pub fn analyze(dir: &Path) -> ExitCode {
-    let meta: Meta = match std::fs::read_to_string(dir.join("meta.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+    let meta_text = std::fs::read_to_string(dir.join("meta.json")).ok();
+    let meta: Meta = match meta_text
+        .as_deref()
+        .and_then(|t| serde_json::from_str(t).ok())
     {
         Some(m) => m,
         None => {
             eprintln!("{}: missing or invalid meta.json", dir.display());
             return ExitCode::from(2);
+        }
+    };
+    // EXP-047 protocol "Freeze" step 5: a confirmatory run is scored only if
+    // its meta.json pin and blobs match the pin's freeze.json.
+    let meta_value: serde_json::Value = meta_text
+        .as_deref()
+        .and_then(|t| serde_json::from_str(t).ok())
+        .unwrap_or_default();
+    let freeze_check = match crate::freeze::repo_root(dir)
+        .and_then(|repo| crate::freeze::check_run_meta(&repo, &meta_value))
+    {
+        Ok(None) => "not confirmatory".to_string(),
+        Ok(Some(pin)) => format!("pass: pin {pin}"),
+        Err(e) if meta_value["exp047"].is_null() => format!("not confirmatory ({e})"),
+        Err(e) => {
+            eprintln!(
+                "{}: refusing to score a confirmatory run: {e}",
+                dir.display()
+            );
+            return ExitCode::from(3);
         }
     };
     let off = meta.utc_offset_minutes;
@@ -734,7 +791,10 @@ pub fn analyze(dir: &Path) -> ExitCode {
                             ))
                         })
                     });
-                let mut out = trial_out(&t, &gpu, &pr, &idle, replay);
+                let exit = std::fs::read_to_string(base.with_extension("exit"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<i32>().ok());
+                let mut out = trial_out(&t, &gpu, &pr, &idle, replay, exit);
                 if let Some((dmax, dmean, smax)) = gm {
                     out.gpu_proc_dedicated_mib_max = Some(dmax);
                     out.gpu_proc_dedicated_mib_mean = Some(dmean);
@@ -830,6 +890,7 @@ pub fn analyze(dir: &Path) -> ExitCode {
     let results = Results {
         schema: "cosmos-bench/qualify-results/v1",
         revision,
+        freeze_check,
         trials_found: trials.len(),
         idle_power_w: idle.power_w,
         idle_gpu_mem_mib: idle.mem_mib,

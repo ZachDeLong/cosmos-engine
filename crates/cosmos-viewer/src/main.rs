@@ -627,6 +627,7 @@ impl Gfx {
                 readback_bytes: self.clock.sync.readback_bytes,
                 upload_bytes: self.clock.upload_bytes(),
                 upload_wrapped: false,
+                analytic_upload_bytes: self.clock.analytic_upload_bytes(),
                 dispatches: self.clock.dispatches(),
                 steps: 0,
                 moon_periods: 0.0,

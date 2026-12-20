@@ -25,6 +25,7 @@ mod encounter_sundman;
 mod encounter_sym;
 mod encounter_v2;
 mod encounter_v3;
+mod freeze;
 mod gpu;
 mod gpu_wh;
 mod integrators;
@@ -105,6 +106,7 @@ fn main() -> ExitCode {
         Some("qualify") => qualify::run(&args[1..]),
         Some("seek-stage0") => seek_stage0::run(&args[1..]),
         Some("seek-verify") => seek_verify::run(&args[1..]),
+        Some("freeze") => freeze::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),
         Some("encounter-proto") => encounter_proto::run(&args[1..]),
         Some("lanes-f64") => lanes::explore_f64(PathBuf::from("baselines/phase2b-lanes-e1.json")),

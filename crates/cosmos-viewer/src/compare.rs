@@ -219,6 +219,14 @@ impl Comparison {
             .sum()
     }
 
+    /// EXP-047 O6: the twins' analytic upload bytes since they were built.
+    pub fn analytic_upload_bytes(&self) -> u64 {
+        std::iter::once(&self.control)
+            .chain(self.unedited.as_ref())
+            .map(|s| s.backend().analytic_upload_bytes)
+            .sum()
+    }
+
     /// Bytes uploaded to the twins' rings since they were built.
     pub fn upload_bytes(&self) -> u64 {
         std::iter::once(&self.control)

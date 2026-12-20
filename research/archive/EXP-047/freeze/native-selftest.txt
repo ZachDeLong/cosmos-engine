@@ -1,0 +1,12 @@
+PASS exit 0 returns 0 - got 0
+PASS exit 3 throws
+PASS -AllowFail returns the exit code - got 7
+PASS stderr with exit 0 is success and logged - got 0
+PASS native exit 5 does not stop a Stop-mode script (unchecked failures pass silently) - $LASTEXITCODE = 5
+PASS stderr on exit 0 throws under Stop when redirected (false failure)
+PASS cargo research failure throws
+PASS cargo research check exit code is its own - Invoke-Native 1, direct 1
+PASS qualify-4a rejects pin abc123 - exit 1
+PASS qualify-4a rejects pin E10A02C9CFDF45FF24DDED29597A363C13CC44B1 - exit 1
+PASS qualify-4a verify fails for an unknown pin - exit 1
+11/11 cases pass; log C:\Users\zachd\cosmos-engine\target\exp-047\native-selftest\20261220-034042

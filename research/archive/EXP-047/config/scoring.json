@@ -1,0 +1,74 @@
+{
+  "a0": "qualify accuracy reproduces the gates and scales objects of research/archive/EXP-044/accuracy.json exactly (metadata and adapter excluded)",
+  "estimators": {
+    "G": "aligned: each seeking frame's own interval, the next frame record's ms",
+    "H": "historical: each seeking frame's recorded ms (the interval ending as it starts), Milestone 3 unchanged",
+    "g_applies_to": "trials whose frames carry the EXP-047 work_ms field; the incumbent control has H only",
+    "k1_requires": [
+      "H",
+      "G"
+    ]
+  },
+  "load_gate": {
+    "attempts_before_trial_fails": 2,
+    "for_s": 5,
+    "gpu_util_below_pct": 15
+  },
+  "memory_limits": {
+    "B_bytes_per_tracer_per_ring": 84,
+    "C_cap_bytes": 536870912,
+    "other_persistent_bytes": 1048576
+  },
+  "release_rule": "unchanged from Milestone 3 (full: A0 and every N, K (H and G) and T workload passes all trials at the scale; limited: A0 and all five N workloads)",
+  "scales": [
+    10000,
+    100000,
+    1000000
+  ],
+  "schema": "cosmos-bench/exp047-scoring/v1",
+  "thresholds": {
+    "K1_seek_frame_p95_ms": 33.3,
+    "K2_min_median_seek_rate_periods_per_s": 60.0,
+    "K6_short_seek_ms": 1000.0,
+    "N1_frame_p95_ms": 16.7,
+    "N2_min_moon_periods_per_s": 0.1,
+    "O3_worst_backward_seek_frame_g_ms_at_1m": 33.3,
+    "O6_upload_relative_tolerance": 0.01,
+    "T1_max_frame_ms": 250.0,
+    "T2_min_moon_periods_per_s": 10.0,
+    "stall_ms": 100.0
+  },
+  "trials": {
+    "incumbent_control_seek_trials_per_scale_and_record": 3,
+    "per_workload_and_scale": 5,
+    "trial_s": 30,
+    "warmup_s": 10
+  },
+  "workloads": {
+    "milestone3": [
+      "live",
+      "playback",
+      "compare1",
+      "compare2",
+      "edited",
+      "seek",
+      "stress100",
+      "stress300"
+    ],
+    "new_seek": [
+      "seek-long",
+      "seek-cold",
+      "seek-compare2",
+      "seek-evict"
+    ],
+    "o5_only": [
+      "seek-evict"
+    ],
+    "seek_family_o1_o2": [
+      "seek",
+      "seek-long",
+      "seek-cold",
+      "seek-compare2"
+    ]
+  }
+}

@@ -193,6 +193,9 @@ pub struct Counters {
     /// The end value was below the start value (a counter reset): the
     /// difference is invalid and `upload_bytes` is 0 (EXP-047 O6).
     pub upload_wrapped: bool,
+    /// EXP-047 O6: the analytic model's bytes over the same interval
+    /// (`GpuRing::analytic_upload_bytes`), to compare with `upload_bytes`.
+    pub analytic_upload_bytes: u64,
     pub dispatches: u64,
     pub steps: u64,
     pub moon_periods: f64,
@@ -421,6 +424,10 @@ impl Driver {
                 .upload_bytes
                 .saturating_sub(self.start.upload_bytes),
             upload_wrapped: self.end.upload_bytes < self.start.upload_bytes,
+            analytic_upload_bytes: self
+                .end
+                .analytic_upload_bytes
+                .saturating_sub(self.start.analytic_upload_bytes),
             dispatches: self.end.dispatches.saturating_sub(self.start.dispatches),
             steps: self.end.steps.saturating_sub(self.start.steps),
             moon_periods: self.end.moon_periods - self.start.moon_periods,

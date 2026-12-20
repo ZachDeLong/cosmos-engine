@@ -8,7 +8,7 @@
 //! trajectories.
 
 use crate::context::{Client, GpuContext};
-use crate::ring::{ReplayMode, RingSim, Snapshot};
+use crate::ring::{FUSE_MAX_STEPS, ReplayMode, RingSim, Snapshot};
 use crate::wh::CUBE;
 use crate::wh_x::XCfg;
 use cosmos_core::replay::{Header, Kernel};
@@ -197,6 +197,92 @@ pub struct GpuRing {
     tick0: Option<Snapshot>,
     /// Verified keyframes (C).
     pub keyframes: Option<KeyframeCache>,
+    /// EXP-047 O6: the bytes this ring should have uploaded, from
+    /// [`expected_upload_bytes`] and [`expected_setup_bytes`]. Compared with
+    /// `sim.upload_bytes`, which counts at the write sites.
+    pub analytic_upload_bytes: u64,
+}
+
+/// EXP-047 O6, analytic upload model: bytes a new ring of `n` tracers
+/// uploads (state, parameters and encounter minimum as f32; clock and
+/// diagnostics as u32): 16 + 16 + 4 + 8 + 32 bytes per tracer, plus the
+/// one-entry ephemeris window (16 bytes) of the zero-step dispatch that
+/// writes the tick-0 drawables.
+pub fn expected_setup_bytes(n: u64) -> u64 {
+    76 * n + 16
+}
+
+/// EXP-047 O6, analytic upload model: bytes uploaded to replay `batches`
+/// from tick `start` in `mode`, derived from the replay rules rather than
+/// counted at the write sites. An ephemeris window covering `s` steps holds
+/// `s + 1` four-float entries (16 bytes each).
+///
+/// - Without a replay mode, every batch goes through `RingSim::advance`,
+///   whose dispatches are [`cosmos_core::replay::dispatches`].
+/// - Otherwise a batch of 0 steps, of more than [`FUSE_MAX_STEPS`], or one
+///   that reaches a multiple of 2³² does the same; every maximal run of other
+///   batches uploads either one shared window over the whole run (A′) or one
+///   window per dispatch (a dispatch is one batch, or with F consecutive
+///   batches up to [`FUSE_MAX_STEPS`] steps), plus 4 bytes per batch end
+///   when the replay kernel runs (F or D).
+pub fn expected_upload_bytes(start: u64, batches: &[u64], mode: ReplayMode) -> u64 {
+    let window = |steps: u64| 16 * (steps + 1);
+    let incumbent = |at: u64, steps: u64| -> u64 {
+        cosmos_core::replay::dispatches(at, steps)
+            .map(|d| d.map(|(_, s)| window(s)).sum())
+            .unwrap_or(0)
+    };
+    if mode == ReplayMode::default() {
+        let mut at = start;
+        let mut bytes = 0;
+        for &b in batches {
+            bytes += incumbent(at, b);
+            at += b;
+        }
+        return bytes;
+    }
+    const WRAP: u64 = 1 << 32;
+    let special = |at: u64, b: u64| b == 0 || b > FUSE_MAX_STEPS || at % WRAP + b >= WRAP;
+    let mut at = start;
+    let mut bytes = 0;
+    let mut run: Vec<u64> = Vec::new();
+    let flush = |run: &mut Vec<u64>, bytes: &mut u64| {
+        if run.is_empty() {
+            return;
+        }
+        let total: u64 = run.iter().sum();
+        if mode.shared_window {
+            *bytes += window(total);
+        } else {
+            let mut group = 0u64;
+            for &b in run.iter() {
+                if mode.fused && group > 0 && group + b <= FUSE_MAX_STEPS {
+                    group += b;
+                } else {
+                    if group > 0 {
+                        *bytes += window(group);
+                    }
+                    group = b;
+                }
+            }
+            *bytes += window(group);
+        }
+        if mode.fused || mode.skip_draw {
+            *bytes += 4 * run.len() as u64;
+        }
+        run.clear();
+    };
+    for &b in batches {
+        if special(at, b) {
+            flush(&mut run, &mut bytes);
+            bytes += incumbent(at, b);
+        } else {
+            run.push(b);
+        }
+        at += b;
+    }
+    flush(&mut run, &mut bytes);
+    bytes
 }
 
 /// Candidate C, frozen constants: the cache holds at most this many device
@@ -337,6 +423,7 @@ impl GpuRing {
             mode: ReplayMode::default(),
             tick0: None,
             keyframes: None,
+            analytic_upload_bytes: expected_setup_bytes(n),
         })
     }
 
@@ -484,11 +571,14 @@ impl RingBackend for GpuRing {
     type Error = GpuRingError;
 
     fn advance(&mut self, steps: u64) -> Result<(), GpuRingError> {
+        self.analytic_upload_bytes +=
+            expected_upload_bytes(self.sim.step, &[steps], ReplayMode::default());
         self.sim.advance(&self.client, steps);
         Ok(())
     }
 
     fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), GpuRingError> {
+        self.analytic_upload_bytes += expected_upload_bytes(self.sim.step, batches, self.mode);
         self.sim
             .advance_batches(&self.client, batches, self.mode, ends_frame);
         Ok(())

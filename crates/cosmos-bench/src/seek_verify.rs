@@ -492,7 +492,8 @@ fn verify_run(
 
 pub fn run(args: &[String]) -> ExitCode {
     let usage = "usage: cosmos-bench seek-verify --cands LIST --records A,B [--twins] \
-                 [--grid N] [--random N] [--seed S] [--out PATH]";
+                 [--grid N] [--random N] [--seed S] [--out PATH]\n\
+                 [--live-digests FILE.json] [--require-live]";
     let mut cands = None;
     let mut records: Vec<PathBuf> = Vec::new();
     let mut twins = false;
@@ -501,6 +502,11 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut seed = 47u64;
     let mut opts = KfOpts::default();
     let mut out = PathBuf::from("target/exp-047/stage1/verify.json");
+    // Stage 2: live end digests supplied by file name (the archived
+    // Milestone 3 records and the receipted confirmation records have no
+    // trial JSON beside them), and V3 required for every primary run.
+    let mut live_map: std::collections::BTreeMap<String, String> = Default::default();
+    let mut require_live = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_default();
@@ -519,6 +525,25 @@ pub fn run(args: &[String]) -> ExitCode {
             "--corrupt-every" => opts.corrupt_every = Some(val().parse().expect("K")),
             "--invalidate-every" => opts.invalidate_every = Some(val().parse().expect("K")),
             "--out" => out = PathBuf::from(val()),
+            "--live-digests" => {
+                let p = val();
+                let v: serde_json::Value = match std::fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                {
+                    Some(v) => v,
+                    None => {
+                        eprintln!("{p}: unreadable live digest map");
+                        return ExitCode::from(2);
+                    }
+                };
+                for (k, d) in v.as_object().into_iter().flatten() {
+                    if let Some(d) = d.as_str() {
+                        live_map.insert(k.clone(), d.to_string());
+                    }
+                }
+            }
+            "--require-live" => require_live = true,
             other => {
                 eprintln!("unknown argument {other}\n{usage}");
                 return ExitCode::from(2);
@@ -560,14 +585,22 @@ pub fn run(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        let live = path
+            .file_name()
+            .and_then(|f| live_map.get(&*f.to_string_lossy()).cloned())
+            .or_else(|| live_digest(path));
+        if require_live && live.is_none() {
+            eprintln!("{}: no live end digest (V3 required)", path.display());
+            return ExitCode::FAILURE;
+        }
         let mut set: Vec<(String, Arc<Replay>, Option<String>)> = Vec::new();
         if twins {
             let pair = Pair::new(replay).expect("twins");
-            set.push(("primary".into(), pair.primary, live_digest(path)));
+            set.push(("primary".into(), pair.primary, live.clone()));
             set.push(("control".into(), pair.control, None));
             set.push(("unedited".into(), pair.unedited, None));
         } else {
-            set.push(("primary".into(), Arc::new(replay), live_digest(path)));
+            set.push(("primary".into(), Arc::new(replay), live.clone()));
         }
         for (name, r, live) in set {
             let t = std::time::Instant::now();

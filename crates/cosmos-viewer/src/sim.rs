@@ -96,6 +96,8 @@ pub struct Clock {
     /// totals below never go backwards (EXP-047 Stage 0).
     pub retired_upload_bytes: u64,
     pub retired_dispatches: u64,
+    /// EXP-047 O6: analytic upload bytes of retired rings.
+    pub retired_analytic_upload_bytes: u64,
     /// Wall time of the ring rebuild done by the last backward seek
     /// request, taken by the frame record (EXP-047 Stage 0).
     pub last_rebuild_ms: Option<f64>,
@@ -213,6 +215,7 @@ impl Clock {
             sync: SyncStats::default(),
             retired_upload_bytes: 0,
             retired_dispatches: 0,
+            retired_analytic_upload_bytes: 0,
             last_rebuild_ms: None,
             last_seek_op: None,
             last_seek_source: None,
@@ -489,6 +492,18 @@ impl Clock {
             + self.compare.as_ref().map_or(0, |c| c.upload_bytes())
     }
 
+    /// EXP-047 O6: the bytes every ring this clock has driven should have
+    /// uploaded by the analytic model (`expected_upload_bytes`), monotonic
+    /// like [`Clock::upload_bytes`].
+    pub fn analytic_upload_bytes(&self) -> u64 {
+        self.retired_analytic_upload_bytes
+            + self.run.backend().analytic_upload_bytes
+            + self
+                .compare
+                .as_ref()
+                .map_or(0, |c| c.analytic_upload_bytes())
+    }
+
     /// GPU dispatches issued to every ring this clock has driven,
     /// monotonic like [`Clock::upload_bytes`].
     pub fn dispatches(&self) -> u64 {
@@ -502,9 +517,11 @@ impl Clock {
     fn retire_rings(&mut self, twins: bool) {
         self.retired_upload_bytes += self.sim().upload_bytes;
         self.retired_dispatches += self.sim().dispatches;
+        self.retired_analytic_upload_bytes += self.run.backend().analytic_upload_bytes;
         if twins && let Some(c) = self.compare.as_ref() {
             self.retired_upload_bytes += c.upload_bytes();
             self.retired_dispatches += c.dispatches();
+            self.retired_analytic_upload_bytes += c.analytic_upload_bytes();
         }
     }
 
@@ -594,6 +611,7 @@ impl Clock {
         if let Some(c) = self.compare.as_ref() {
             self.retired_upload_bytes += c.upload_bytes();
             self.retired_dispatches += c.dispatches();
+            self.retired_analytic_upload_bytes += c.analytic_upload_bytes();
         }
     }
 

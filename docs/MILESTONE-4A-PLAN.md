@@ -70,3 +70,5 @@
 - The historical frame estimator missed 8 of the 13 backward-seek stalls in each 1M trial.
 
 Candidate implementation waits for Zach's review of these findings.
+
+**Freeze F1 prepared on 20 December 2026** ([freeze](validation/seek-performance-freeze.md)). Zach approved freezing A′+A+B+D+F. F1 pins the release candidate, evaluator, scoring configuration, selection and decision scripts and runners in `research/archive/EXP-047/freeze.json`; A has no effect in it (F's budget governs), and the prediction that only F could clear 1M K2 failed (the control reached 65 periods/s). Found at F1: the development timing's GPU-idle gate never sampled (masked nvidia-smi failure), and the confirmation records may equal the development records in content at 100k and 1M. Confirmation records, F2 and Stage 2 wait for the externally recorded pin.

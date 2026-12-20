@@ -243,3 +243,75 @@ fn in_place_window_negative_control() {
         );
     }
 }
+
+/// EXP-047 O6: the analytic upload model equals the write-site counter for
+/// setup and for every call, in every replay mode, across edits, a 0-step
+/// batch, a batch over the fused cap and the 2³² wrap.
+#[test]
+fn analytic_upload_model_matches_counter() {
+    use cosmos_gpu::ring_session::{expected_setup_bytes, expected_upload_bytes};
+    let Some(ctx) = context() else { return };
+    let n = 4096;
+    assert_eq!(ring(ctx, n).upload_bytes, expected_setup_bytes(n as u64));
+    let modes = [
+        ReplayMode::default(),
+        ReplayMode {
+            shared_window: true,
+            fused: false,
+            skip_draw: false,
+        },
+        ReplayMode {
+            shared_window: false,
+            fused: false,
+            skip_draw: true,
+        },
+        ReplayMode {
+            shared_window: false,
+            fused: true,
+            skip_draw: false,
+        },
+        ReplayMode {
+            shared_window: false,
+            fused: true,
+            skip_draw: true,
+        },
+        ReplayMode {
+            shared_window: true,
+            fused: true,
+            skip_draw: false,
+        },
+        ReplayMode {
+            shared_window: true,
+            fused: false,
+            skip_draw: true,
+        },
+        ReplayMode {
+            shared_window: true,
+            fused: true,
+            skip_draw: true,
+        },
+    ];
+    let mut groups: Vec<Vec<u64>> = schedule().into_iter().map(|(g, _)| g).collect();
+    groups.push(vec![5, 0, 7, 2000, 3, 1024, 1, 900, 200]);
+    for near_wrap in [false, true] {
+        for m in modes {
+            let mut s = start(ctx, n, near_wrap);
+            for g in &groups {
+                let before = s.upload_bytes;
+                let want = expected_upload_bytes(s.step, g, m);
+                if m == ReplayMode::default() {
+                    for &b in g {
+                        s.advance(&ctx.client, b);
+                    }
+                } else {
+                    s.advance_batches(&ctx.client, g, m, true);
+                }
+                assert_eq!(
+                    s.upload_bytes - before,
+                    want,
+                    "mode {m:?} near_wrap {near_wrap} group {g:?}"
+                );
+            }
+        }
+    }
+}

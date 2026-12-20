@@ -1,0 +1,246 @@
+     Running unittests src\main.rs (target\release\build\cosmos-bench/5040ddafc9d70846\out\cosmos_bench-5040ddafc9d70846.exe)
+test encounter_abs::tests::facts_labels ... ok
+test encounter_abs::tests::clopper_pearson_matches_known_values ... ok
+test encounter_abs::tests::nearest_rank_percentiles ... ok
+test encounter_sym::tests::certificate_port_reproduces_the_verus_main_checks ... ok
+test qualify_analyze::tests::aligned_estimator_shifts_by_one_frame ... ok
+test encounter_abs::tests::cluster_bootstrap_widens_for_clustered_mismatches ... ok
+test encounter_sym::tests::corrector_port_reduces_far_field_error ... ok
+test encounter_sym::tests::observation_runs_on_a_fixture ... ok
+test encounter_sym::tests::bulk_loss_handles_unbound_and_ordinary_passes ... ok
+test encounter_sundman::tests::stage1_checks_run_on_a_pilot_fixture ... ok
+test freeze::tests::analyzer_meta_guard ... ok
+test freeze::tests::rejects_incorrect_pins ... ok
+test freeze::tests::pin_passes_and_receipt_confirms ... ok
+test freeze::tests::rejects_added_files_and_untracked_files ... ok
+test freeze::tests::rejects_altered_source_and_evaluator ... ok
+test freeze::tests::rejects_edited_freeze_and_scoring ... ok
+test freeze::tests::rejects_corrupted_receipts_and_inputs ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\replay_fresh.rs (target\release\build\cosmos-bench/3e8f049dc2135a7d\out\replay_fresh-3e8f049dc2135a7d.exe)
+test gpu_record_then_check_in_fresh_processes ... ok
+test cpu_record_then_check_in_fresh_processes ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\replay_pair.rs (target\release\build\cosmos-bench/9281b801dfee23bb\out\replay_pair-9281b801dfee23bb.exe)
+test primary_starting_massless_still_passes ... ok
+test pair_reads_a_run_file_and_refuses_bad_input ... ok
+test pair_cases_on_cpu ... ok
+test pair_cases_on_gpu ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running unittests src\lib.rs (target\release\build\cosmos-core/cf2e2ff3db83fa23\out\cosmos_core-cf2e2ff3db83fa23.exe)
+test detmath::tests::exact_cubes ... ok
+test hash::tests::fnv1a_reference_vector ... ok
+test hash::tests::sign_of_zero_matters ... ok
+test pair::tests::twins_of_edit12 ... ok
+test rng::tests::uniform_in_range ... ok
+test replay::tests::huge_event_count_is_refused_before_allocating ... ok
+test replay::tests::player_verifies_and_carries_credit ... ok
+test replay::tests::zero_tracers_are_refused ... ok
+test rng::tests::stream_is_frozen ... ok
+test session::tests::backend_sees_exactly_the_record ... ok
+test replay::tests::round_trip_and_receipt ... ok
+test rng::tests::same_seed_same_stream ... ok
+test replay::tests::dispatches_split_at_wrap ... ok
+test session::tests::failed_advance_halts_without_recording ... ok
+test scenario::tests::ring_tracers_in_annulus_relative_to_planet ... ok
+test session::tests::live_runs_cannot_seek ... ok
+test detmath::tests::matches_libm_within_two_ulp ... ok
+test scenario::tests::plummer_com_frame ... ok
+test session::tests::open_rejects_bad_files_before_building_and_leaves_the_running_session ... ok
+test session::tests::playback_reproduces_the_record_and_refuses_edits ... ok
+test scenario::tests::plummer_is_deterministic ... ok
+test session::tests::rejected_edits_change_nothing ... ok
+test session::tests::replayed_edit_failure_halts_playback ... ok
+test session::tests::seek_after_landing_plays_on_like_linear_playback ... ok
+test session::tests::unrecorded_runs_step_but_cannot_be_saved ... ok
+test timeline::tests::boundaries_markers_and_epochs ... ok
+test session::tests::capped_grouped_seek_equals_weighted_seek ... ok
+test timeline::tests::empty_record_has_one_boundary ... ok
+test vec3::tests::cross_is_right_handed ... ok
+test timeline::tests::landing_is_the_last_boundary_at_or_before ... ok
+test vec3::tests::norm_of_3_4_0 ... ok
+test session::tests::seek_equals_linear_playback_under_three_schedules ... ok
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\pair.rs (target\release\build\cosmos-core/c69d753a5d2ed3ce\out\pair-c69d753a5d2ed3ce.exe)
+test edit12_twins_by_hand ... ok
+test edit_to_zero_at_tick_zero_matches_its_own_control ... ok
+test split11_unedited_twin_is_the_primary ... ok
+test pause12_restart_without_net_change_still_differs_at_tick_zero ... ok
+test recorded_session_twins_match_hand_records ... ok
+test terminal_edit_is_removed_from_the_twin ... ok
+test twins_are_deterministic_and_survive_encoding ... ok
+test twins_share_tracer_identity ... ok
+test lockstep_reaches_the_same_ticks_one_batch_per_frame ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\replay.rs (target\release\build\cosmos-core/9d950e8a3b60d899\out\replay-9d950e8a3b60d899.exe)
+test dispatches_reject_u64_overflow_but_keep_32_bit_wrap ... ok
+test decode_rejects_malformed_bytes ... ok
+test layout_offsets_match_the_documented_format ... ok
+test framing_waits_then_consumes_each_batch_once ... ok
+test pause_case_records_paused_edits_without_phantom_steps ... ok
+test edit_case_has_one_edit_at_150_and_ends_at_400 ... ok
+test recorder_rejections_leave_state_unchanged ... ok
+test pause_frames_between_one_step_frames_change_nothing ... ok
+test phase_clock_wrap_splits_dispatches_not_batches ... ok
+test header_preserves_fixture_identity ... ok
+test replay_new_rejects_invalid_event_lists ... ok
+test off_by_one_control_differs_at_the_first_boundary ... ok
+test one_step_frames_consume_whole_150_and_250_batches ... ok
+test small_irregular_budgets_hand_out_exact_batches ... ok
+test playback_requires_the_recorded_timestep_bit_for_bit ... ok
+test split_case_preserves_every_batch ... ok
+test retained_credit_saturates_without_phantom_ticks ... ok
+test zero_tracers_are_rejected_everywhere ... ok
+test round_trip_preserves_events_and_batches ... ok
+test wrong_initial_hash_fails_before_simulation ... ok
+test irregular_frames_never_drop_edits_or_split_batches ... ok
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\replay_golden.rs (target\release\build\cosmos-core/3e095ee944b7c4a8\out\replay_golden-3e095ee944b7c4a8.exe)
+test listing_shows_exact_bits_and_ticks ... ok
+test golden_seed12_edit150_decodes_and_regenerates ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running unittests src\lib.rs (target\release\build\cosmos-gpu/347fd0977bd12b91\out\cosmos_gpu-347fd0977bd12b91.exe)
+test report::tests::edited_epochs_are_exploratory_and_every_number_is_labelled ... ok
+test report::tests::hill_radii_only_before_edits_with_a_massive_moon ... ok
+test report::tests::profile_summary_is_exploratory_and_counts_lane_bins ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\encounter_sync.rs (target\release\build\cosmos-gpu/680ea4348676333b\out\encounter_sync-680ea4348676333b.exe)
+test compaction_and_round_trip ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\feasibility.rs (target\release\build\cosmos-gpu/e93ae080df833f8f\out\feasibility-e93ae080df833f8f.exe)
+test draw_observes_compute_output_without_copies ... ok
+test gpu_all_pairs_matches_cpu_reference ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\lab.rs (target\release\build\cosmos-gpu/ce8a1adbd4783a93\out\lab-ce8a1adbd4783a93.exe)
+test all32_lab_reproduces_baseline_bitwise ... ok
+test all64_lab_matches_cpu_f64_wh ... ok
+test f64_transcendentals_match_cpu ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\profile.rs (target\release\build\cosmos-gpu/fd85d757eb9311ed\out\profile-fd85d757eb9311ed.exe)
+test edge_radii_land_in_the_same_slot_as_the_cpu_rule ... ok
+test histogram_matches_twin_1m_seed12 ... ok
+test histogram_matches_twin_100k_seed11 ... ok
+test histogram_matches_twin_1m_seed11 ... ok
+test histogram_matches_twin_100k_seed12 ... ok
+test histogram_matches_twin_512_seed12 ... ok
+test histogram_matches_twin_512_seed11 ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\reencode.rs (target\release\build\cosmos-gpu/de4933895113c891\out\reencode-de4933895113c891.exe)
+test polar_encode_refuses_non_planar_states ... ok
+test polar_encode_matches_polar_init_bitwise ... ok
+test reencode_round_trip_within_f32_precision ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\replay_modes.rs (target\release\build\cosmos-gpu/0e0c2a925ee8c9aa\out\replay_modes-0e0c2a925ee8c9aa.exe)
+test snapshot_restore_and_checksum ... ok
+test in_place_window_negative_control ... ok
+test analytic_upload_model_matches_counter ... ok
+test replay_modes_match_per_batch_bitwise ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\ring.rs (target\release\build\cosmos-gpu/0bdedfbaa13ba156\out\ring-0bdedfbaa13ba156.exe)
+test dispatch_splits_preserve_the_clock ... ok
+test moon_mass_edit_matches_cpu ... ok
+test reduced_diagnostics_report_failures_and_encounters ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\session.rs (target\release\build\cosmos-gpu/43436381e840bfad\out\session-43436381e840bfad.exe)
+test cpu_control_session_agrees_with_gpu_playback ... ok
+test seek_matches_linear_playback_bit_for_bit ... ok
+test flagged_run_then_paused_mass_change_and_removal ... ok
+test recorded_edit_run_matches_the_direct_path_and_replays_bit_for_bit ... ok
+test edit_boundary_leaves_tracers_unchanged ... ok
+test split_regression_survives_record_and_replay ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\wh.rs (target\release\build\cosmos-gpu/0e189e2332c3094e\out\wh-0e189e2332c3094e.exe)
+test close_encounter_is_flagged ... ok
+test representation_error_against_cpu_wh ... ok
+test unbound_tracer_is_reported ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\wh_x.rs (target\release\build\cosmos-gpu/701a5fb0f70bbf0f\out\wh_x-701a5fb0f70bbf0f.exe)
+test hi_lo_pairs_carry_f64_precision ... ok
+test all_off_reproduces_baseline_bitwise ... ok
+test candidates_stay_close_to_cpu_f64 ... ok
+test candidate_arithmetic_survives_the_driver ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running unittests src\lib.rs (target\release\build\cosmos-reference/9ff141dd6c96fdfa\out\cosmos_reference-9ff141dd6c96fdfa.exe)
+test comparison::tests::closest_approach_catches_flyby_between_endpoints ... ok
+test comparison::tests::steps_are_multiples_of_outputs ... ok
+test encounter::tests::deflection_formulas ... ok
+test encounter::tests::gauss_legendre_tableau_is_consistent ... ok
+test diagnostics::tests::acceptance_binary_invariants ... ok
+test encounter::tests::two_body_window_limits ... ok
+test forces::tests::inverse_square ... ok
+test forces::tests::plummer_softening_value ... ok
+test forces::tests::tracer_matches_massive_formula ... ok
+test forces::tests::sampled_targets_match_pairwise ... ok
+test guides::tests::aliases_are_separate_and_in_the_ring ... ok
+test guides::tests::labels_follow_the_state ... ok
+test guides::tests::physical_radii_are_the_lanes_table_bit_for_bit ... ok
+test guides::tests::state_machine ... ok
+test hybrid::tests::changeover_is_smooth_and_split_sums_to_the_full_force ... ok
+test hybrid::tests::conic_crossing_matches_bisection ... ok
+test hybrid::tests::gauss_legendre_tableaux_meet_order_conditions ... ok
+test hybrid::tests::forced_decisions_reproduce_each_branch ... ok
+test hybrid::tests::moon_centric_step_reverses ... ok
+test hybrid::tests::pre_facts_separate_invalid_unbound_and_close ... ok
+test hybrid::tests::step_classes_follow_facts ... ok
+test encounter::tests::gauss_legendre_follows_the_circular_pair ... ok
+test hybrid::tests::rejected_attempts_are_counted_and_selected ... ok
+test hybrid::tests::universal_drift_matches_elliptic_and_hyperbolic_motion ... ok
+test integrate::tests::leapfrog_cache_matches_fresh_eval ... ok
+test integrate::tests::leapfrog_is_time_reversible ... ok
+test kepler::tests::drift_matches_analytic_orbit ... ok
+test kepler::tests::drift_rejects_unbound ... ok
+test kepler::tests::kepler_equation_residual ... ok
+test kepler::tests::round_trip_initial_position ... ok
+test kepler::tests::state_round_trips ... ok
+test lanes::tests::circular_orbit_elements ... ok
+test lanes::tests::lane_finder_finds_injected_dip ... ok
+test lanes::tests::resonance_table_matches_protocol ... ok
+test lanes::tests::uniform_ring_has_unit_density ... ok
+test profile::tests::counters_round_trip_and_sum_to_n ... ok
+test profile::tests::agrees_with_the_protocol_f64_binning_on_the_f32_radius ... ok
+test profile::tests::edges_are_strictly_increasing_and_bracket_their_bins ... ok
+test replay::tests::preflight_accepts_ordinary_edits_and_rejects_unusable_masses ... ok
+test replay::tests::session_on_cpu_matches_direct_stepping_bit_for_bit ... ok
+test wh::tests::mass_edit_is_continuous ... ok
+test wh::tests::no_moon_is_exact_kepler ... ok
+test wh::tests::two_body_positions_reproduce_initial_state ... ok
+test encounter::tests::methods_follow_the_circular_pair ... ok
+test hybrid::tests::unflagged_steps_match_wh ... ok
+test encounter::tests::fixture_counts_match_the_protocol ... ok
+test encounter::tests::massless_moon_control_is_keplerian ... ok
+test hybrid::tests::sundman_fallback_reverses_and_agrees_with_bs ... ok
+test encounter::tests::jacobi_is_conserved_through_a_close_encounter ... ok
+test absorbing::tests::designed_passes_reach_their_periapse ... ok
+test encounter::tests::relative_frame_agrees_and_conserves ... ok
+test hybrid::tests::close_and_unbound_steps_are_recorded ... ok
+test profile::tests::edge_table_matches_f64_binning_for_every_f32_near_the_ring ... ok
+test hybrid::tests::gauss_legendre_fallback_reverses_and_agrees_with_bs ... ok
+test absorbing::tests::confirmation_generators_are_disjoint ... ok
+test encounter::tests::absorbing_surface_classifies_designed_passes ... ok
+test absorbing::tests::fx_is_one_unbound_fixture ... ok
+test absorbing::tests::populations_have_declared_sizes_and_radii ... ok
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\acceptance.rs (target\release\build\cosmos-reference/fceca962ab8365bf\out\acceptance-fceca962ab8365bf.exe)
+test integrator_comparison::close_encounter_is_flagged ... ok
+test circular_binary_matches_independent_calculation ... ok
+test circular_binary_plan_gates ... ok
+test eccentric_binary_converges_second_order ... ok
+test plummer_snapshot_is_reproducible_and_consistent ... ok
+test integrator_comparison::wisdom_holman_beats_leapfrog_at_equal_steps ... ok
+test integrator_comparison::wisdom_holman_converges_and_control_is_exact ... ok
+test ring_fixture_leapfrog_converges_to_rk4 ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests\pair.rs (target\release\build\cosmos-reference/6fdb23f9a0e5981f\out\pair-6fdb23f9a0e5981f.exe)
+test step_by_step_divergence_starts_the_step_after_the_edit ... ok
+test control_and_twin_diverge_one_batch_after_their_first_input ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running unittests src\main.rs (target\release\build\cosmos-viewer/c736922bf105e856\out\cosmos_viewer-c736922bf105e856.exe)
+test guides::tests::points_behind_the_camera_split_the_circle ... ok
+test hud::tests::unedited_run_shows_length_and_hill_units ... ok
+test hud::tests::no_minimum_yet_says_none ... ok
+test guides::tests::home_view_projects_the_guides_onto_the_screen ... ok
+test hud::tests::flagged_run_then_mass_change_and_removal_drop_hill_units ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
