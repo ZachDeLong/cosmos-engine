@@ -24,5 +24,5 @@
     "43efe0a5fb48184f52d08849338ba6196ed96478"
   ],
   "design": "preregistered",
-  "reproduce": "Registered; the harness (cosmos-bench wrapcmp and seek-stage0 wrap extensions) is added by the implementation commit."
+  "reproduce": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\exp049-run.ps1 (builds the fixed tree, the validation-feature bench and the c29f913 comparator with only the wrapcmp dump harness; runs G1, R with negative controls, B1/B3, B2, B4, P1, P2; then scripts/exp049_check.py)."
 }

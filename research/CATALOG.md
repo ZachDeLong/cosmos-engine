@@ -1254,7 +1254,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Revisit** On any change to wh_polar, wh_polar_replay, RingSim::advance or the diagnostic layout; at the results review (ADR-034 and closing EXP-048 need final architectural review).
 
-**Design** preregistered. Registered; the harness (cosmos-bench wrapcmp and seek-stage0 wrap extensions) is added by the implementation commit.
+**Design** preregistered. powershell -NoProfile -ExecutionPolicy Bypass -File scripts\exp049-run.ps1 (builds the fixed tree, the validation-feature bench and the c29f913 comparator with only the wrapcmp dump harness; runs G1, R with negative controls, B1/B3, B2, B4, P1, P2; then scripts/exp049_check.py).
 
 **Depends on** [EXP-048](#exp-048) · [EXP-047](#exp-047) · [ADR-033](#adr-033) · [ADR-009](#adr-009) · [EXP-044](#exp-044)
 

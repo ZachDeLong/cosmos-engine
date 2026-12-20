@@ -260,7 +260,11 @@ pub(crate) fn turn_angle(base: u32) -> f32 {
 /// Planar polar-residual f32 WH.
 /// `moon[e]` holds epoch `mbase + e`, so a dispatch needs only its own
 /// window of the ephemeris. Step indices wrap modulo 2³²; the turn clock
-/// `turn₀ + k·rate` is exact under that wrap.
+/// `turn₀ + k·rate` is exact under that wrap. The loop runs over the
+/// wrapping step count `k1 − k0`, so a dispatch ending at a multiple of 2³²
+/// (`k1` = 0) executes every step (EXP-049 W-K; EXP-048 was the defect).
+/// `khi` is the high word of the absolute step `k0`, for the first-encounter
+/// step in diagnostic words 4 and 7 (see [`encode_first_encounter`]).
 /// `state`: (δr, u, w, φ); `params`: (r₀, v_c, h = Δt v_c / r₀, 0);
 /// `clock`: (turn₀, turns per step) in u32 fixed point (2³² per turn).
 /// Writes Cartesian planet-centred `out_pos`/`out_vel` (drawable) at the end.
@@ -279,6 +283,7 @@ pub fn wh_polar(
     k0: u32,
     k1: u32,
     mbase: u32,
+    khi: u32,
     dt: f32,
     enc_r2: f32,
     nan: f32,
@@ -303,6 +308,7 @@ pub fn wh_polar(
         let mut enc_steps = diag[db + 3];
         let mut enc_first = diag[db + 4];
         let mut nonfinite = diag[db + 5];
+        let mut enc_hi = diag[db + 7];
         let mut emin = enc_min[i as usize];
 
         // Position at k0 and opening half kick.
@@ -323,16 +329,19 @@ pub fn wh_polar(
             ax = dx * g - moon[mb] * moon[mb + 3];
             ay = dy * g - moon[mb + 1] * moon[mb + 3];
         }
+        // Wrapping step count: k1 is 0 when the dispatch ends at 2³².
+        let steps = k1 - k0;
         let mut hk = 0.5f32 * dt / vc;
         // A dispatch with no steps only refreshes the drawable outputs: an
         // unmatched half kick would corrupt the state.
-        if k1 == k0 {
+        if steps == 0 {
             hk = 0.0f32;
         }
         u += (ax * c + ay * s) * hk;
         w += (ay * c - ax * s) * hk;
 
-        for k in k0..k1 {
+        for j in 0..steps {
+            let k = k0 + j;
             // Drift: residual Kepler advance by h (units r₀, v_c).
             let r1 = 1.0f32 + dr;
             let dv = 2.0f32 * w + w * w + u * u;
@@ -401,8 +410,22 @@ pub fn wh_polar(
                 let c2 = closest2(dx, dy, 0.0f32, nx, ny, 0.0f32);
                 if c2 < enc_r2 {
                     enc_steps += 1;
-                    if enc_first == 4294967295u32 {
-                        enc_first = k + 1;
+                    if enc_first == 4294967295u32 && enc_hi == 0u32 {
+                        // First encounter at absolute step S = k + 1 ≥ 1:
+                        // (S mod 2³², S / 2³²), except S = 2³² − 1 → (0, 0),
+                        // since (MAX, 0) means none.
+                        let lo = k + 1;
+                        let mut hi = khi;
+                        if lo < k0 {
+                            hi += 1u32;
+                        }
+                        if hi == 0u32 && lo == 4294967295u32 {
+                            enc_first = 0u32;
+                            enc_hi = 0u32;
+                        } else {
+                            enc_first = lo;
+                            enc_hi = hi;
+                        }
                     }
                 }
                 let q = f32::sqrt(c2);
@@ -421,7 +444,7 @@ pub fn wh_polar(
                 ay = dy * g - moon[mb + 1] * moon[mb + 3];
             }
             hk = dt / vc;
-            if k + 1 == k1 {
+            if j + 1 == steps {
                 hk = 0.5f32 * dt / vc;
             }
             u += (ax * c + ay * s) * hk;
@@ -448,6 +471,7 @@ pub fn wh_polar(
         diag[db + 3] = enc_steps;
         diag[db + 4] = enc_first;
         diag[db + 5] = nonfinite;
+        diag[db + 7] = enc_hi;
         enc_min[i as usize] = emin;
     }
 }
@@ -461,6 +485,38 @@ pub enum GpuWhError {
         tracer: usize,
     },
     Setup(String),
+    /// A request the step clock cannot take (EXP-049): the absolute step
+    /// would overflow u64, or a path without the wrap fix would reach
+    /// [`UNFIXED_FIRST_UNSUPPORTED_STEP`]. Refused before anything changed.
+    Clock(String),
+}
+
+/// The earliest step a kernel without the EXP-049 fix cannot handle: its
+/// first-encounter word collides with the "none" sentinel there, and its
+/// loop fails one step later at 2³². Guarded paths (`GpuWh`, `lab`, the
+/// experimental `wh_x` kernels) refuse any dispatch reaching it.
+pub const UNFIXED_FIRST_UNSUPPORTED_STEP: u64 = (1u64 << 32) - 1;
+
+/// EXP-049: the first-encounter step S (absolute, S ≥ 1, since a step is
+/// flagged after its drift, as `k + 1`) as diagnostic words (4, 7):
+/// (S mod 2³², S / 2³²), except S = 2³² − 1, which is (0, 0) because
+/// (`u32::MAX`, 0) means "no encounter". Bijective on S in [1, 2⁶⁴ − 1].
+pub fn encode_first_encounter(s: u64) -> (u32, u32) {
+    assert!(s >= 1, "first-encounter steps are one-based");
+    if s == (1u64 << 32) - 1 {
+        (0, 0)
+    } else {
+        (s as u32, (s >> 32) as u32)
+    }
+}
+
+/// Inverse of [`encode_first_encounter`]; `None` for (`u32::MAX`, 0).
+pub fn decode_first_encounter(w4: u32, w7: u32) -> Option<u64> {
+    match (w4, w7) {
+        (u32::MAX, 0) => None,
+        (0, 0) => Some((1u64 << 32) - 1),
+        (lo, hi) => Some(((hi as u64) << 32) | lo as u64),
+    }
 }
 
 /// Per-run numerical diagnostics over the whole population.
@@ -646,6 +702,13 @@ pub fn run(
     keep: Option<&[usize]>,
 ) -> Result<GpuWhResult, GpuWhError> {
     assert_eq!(n_steps % n_out, 0);
+    // EXP-049 A3: this path keeps u32 step indices without the wrap fix.
+    if n_steps >= UNFIXED_FIRST_UNSUPPORTED_STEP {
+        return Err(GpuWhError::Clock(format!(
+            "GpuWh runs at most {} steps (u32 indices, no wrap fix); asked for {n_steps}",
+            UNFIXED_FIRST_UNSUPPORTED_STEP - 1
+        )));
+    }
     let client = &ctx.client;
     let dt = total_time / n_steps as f64;
     let every = n_steps / n_out;
@@ -739,6 +802,7 @@ pub fn run(
             n as u32,
             k0,
             k1,
+            0,
             0,
             dt as f32,
             enc_r2,

@@ -17,6 +17,11 @@ cubecl-wgpu = "=0.11.4"
 cubecl-runtime = "=0.11.4"
 wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
 
+[features]
+# EXP-049 validation hooks (session rebasing at an arbitrary step, diagnostic
+# seeding). Enabled only through cosmos-bench's `validation` feature, never
+# by the viewer.
+validation = []
 
 [lints]
 workspace = true

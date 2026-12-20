@@ -42,6 +42,9 @@ mod report;
 mod seek_stage0;
 mod seek_verify;
 mod svg;
+mod wrapcmp;
+#[cfg(feature = "validation")]
+mod wrapval;
 
 use cosmos_core::Softening;
 use cosmos_core::scenario;
@@ -105,6 +108,9 @@ fn main() -> ExitCode {
         Some("m2-cost") => m2cost::run(&args[1..]),
         Some("qualify") => qualify::run(&args[1..]),
         Some("seek-stage0") => seek_stage0::run(&args[1..]),
+        Some("wrapcmp") => wrapcmp::run(&args[1..]),
+        #[cfg(feature = "validation")]
+        Some("wrapval") => wrapval::run(&args[1..]),
         Some("seek-verify") => seek_verify::run(&args[1..]),
         Some("freeze") => freeze::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),

@@ -112,6 +112,11 @@ fn capture(ctx: &GpuContext, s: &Session<GpuRing>) -> Capture {
     }
 }
 
+/// EXP-049 R3: every ring this run builds (rebuilds included) is re-based
+/// at this absolute step (validation builds only).
+#[cfg(feature = "validation")]
+static OFFSET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
 fn play(
     ctx: &GpuContext,
     replay: &Arc<Replay>,
@@ -119,7 +124,13 @@ fn play(
 ) -> Result<Session<GpuRing>, String> {
     Session::play(Arc::clone(replay), |r, sc| {
         cosmos_reference::replay::preflight(r, &sc).map_err(GpuRingError)?;
-        GpuRing::for_record_with(ctx, r.header(), &sc, c)
+        #[allow(unused_mut)]
+        let mut g = GpuRing::for_record_with(ctx, r.header(), &sc, c)?;
+        #[cfg(feature = "validation")]
+        if let Some(&s0) = OFFSET.get() {
+            g.rebase_for_validation(s0)?;
+        }
+        Ok(g)
     })
     .map_err(|e| e.to_string())
 }
@@ -289,6 +300,9 @@ struct Report {
     metadata: metadata::Metadata,
     adapter: String,
     candidates: String,
+    /// EXP-049 R3: the absolute step every ring was re-based at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<u64>,
     grid: usize,
     random: usize,
     seed: u64,
@@ -544,6 +558,11 @@ pub fn run(args: &[String]) -> ExitCode {
                 }
             }
             "--require-live" => require_live = true,
+            #[cfg(feature = "validation")]
+            "--offset" => {
+                let s0: u64 = val().parse().expect("--offset S0");
+                OFFSET.set(s0).expect("one offset");
+            }
             other => {
                 eprintln!("unknown argument {other}\n{usage}");
                 return ExitCode::from(2);
@@ -589,6 +608,9 @@ pub fn run(args: &[String]) -> ExitCode {
             .file_name()
             .and_then(|f| live_map.get(&*f.to_string_lossy()).cloned())
             .or_else(|| live_digest(path));
+        // A re-based run (EXP-049 R3) has no live digest to match.
+        #[cfg(feature = "validation")]
+        let live = if OFFSET.get().is_some() { None } else { live };
         if require_live && live.is_none() {
             eprintln!("{}: no live end digest (V3 required)", path.display());
             return ExitCode::FAILURE;
@@ -652,6 +674,10 @@ pub fn run(args: &[String]) -> ExitCode {
         metadata: metadata::collect(),
         adapter: ctx.adapter_summary(),
         candidates: cands.label(),
+        #[cfg(feature = "validation")]
+        offset: OFFSET.get().copied(),
+        #[cfg(not(feature = "validation"))]
+        offset: None,
         grid,
         random,
         seed,

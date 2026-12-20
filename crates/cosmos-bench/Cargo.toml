@@ -15,5 +15,9 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = "=0.10.9"
 
+[features]
+# EXP-049 harness: `cargo build -p cosmos-bench --features validation`.
+validation = ["cosmos-gpu/validation"]
+
 [lints]
 workspace = true

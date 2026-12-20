@@ -551,7 +551,14 @@ impl LabSim {
     }
 
     pub fn advance(&mut self, client: &Client, steps: u64) {
-        assert!(self.step + steps < (1u64 << 32));
+        // EXP-049 A3: no wrap fix here; refuse before the sentinel step.
+        assert!(
+            self.step
+                .checked_add(steps)
+                .is_some_and(|k1| k1 < crate::wh::UNFIXED_FIRST_UNSUPPORTED_STEP),
+            "lab ring: step {} + {steps} reaches the unsupported 2^32 boundary",
+            self.step
+        );
         self.dispatch(client, steps);
     }
 

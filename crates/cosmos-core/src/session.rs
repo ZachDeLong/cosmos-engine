@@ -569,6 +569,18 @@ impl<B: RingBackend> Session<B> {
     }
 }
 
+/// A group of batches whose end tick overflows u64 (start, saturated total).
+struct DispatchOverflow(u64, u64);
+
+impl From<DispatchOverflow> for ReplayError {
+    fn from(e: DispatchOverflow) -> Self {
+        ReplayError::DispatchOverflow {
+            start: e.0,
+            steps: e.1,
+        }
+    }
+}
+
 /// [`apply`], with each run of consecutive advances handed to the backend as
 /// one [`RingBackend::advance_batches`] call.
 fn apply_grouped<B: RingBackend>(
@@ -606,12 +618,22 @@ fn apply_grouped<B: RingBackend>(
                     j += 1;
                 }
                 let ends_frame = last_advance.is_some_and(|l| l < j);
+                // EXP-049 A3: the session's own accounting for the whole
+                // group is checked before the backend runs any of it.
+                let end = group
+                    .iter()
+                    .try_fold(start, |t, &b| t.checked_add(b))
+                    .ok_or(DispatchOverflow(
+                        start,
+                        group.iter().fold(0u64, |a, &b| a.saturating_add(b)),
+                    ))
+                    .map_err(|e| SessionError::Replay(e.into()))?;
                 if let Err(err) = backend.advance_batches(&group, ends_frame) {
                     *halted = Some(format!("replayed batches from tick {start} failed: {err}"));
                     return Err(SessionError::Backend(err));
                 }
-                let steps: u64 = group.iter().sum();
-                *tick = start + steps;
+                let steps: u64 = end - start;
+                *tick = end;
                 done.steps += steps;
                 done.batches += group.len() as u64;
                 i = j;
@@ -645,13 +667,17 @@ fn apply<B: RingBackend>(
             }
             Action::Advance { start, steps } => {
                 debug_assert_eq!(start, *tick);
+                // EXP-049 A3: checked before the backend runs.
+                let end = start.checked_add(steps).ok_or(SessionError::Replay(
+                    ReplayError::DispatchOverflow { start, steps },
+                ))?;
                 if let Err(err) = backend.advance(steps) {
                     *halted = Some(format!(
                         "replayed batch of {steps} steps from tick {start} failed: {err}"
                     ));
                     return Err(SessionError::Backend(err));
                 }
-                *tick = start + steps;
+                *tick = end;
                 done.steps += steps;
                 done.batches += 1;
             }
@@ -718,6 +744,62 @@ mod tests {
                 ..Default::default()
             })
         })
+    }
+
+    /// EXP-049 G1: the session refuses a group whose end tick overflows
+    /// before the backend runs any of it (a valid prefix followed by an
+    /// overflowing batch), and leaves its accounting untouched.
+    #[test]
+    fn overflowing_group_is_refused_before_the_backend() {
+        let start = u64::MAX - 5;
+        for grouped in [true, false] {
+            let mut log = Log::default();
+            let mut halted = None;
+            let mut tick = start;
+            let mut mass = 1e-5;
+            let mut done = Frame::default();
+            let actions = vec![
+                Action::Advance { start, steps: 3 },
+                Action::Advance {
+                    start: start + 3,
+                    steps: 10,
+                },
+            ];
+            let r = if grouped {
+                apply_grouped(
+                    &mut log,
+                    &mut halted,
+                    &mut tick,
+                    &mut mass,
+                    actions,
+                    &mut done,
+                )
+            } else {
+                // `apply` runs batch by batch: the valid prefix runs, the
+                // overflowing batch is refused before the backend sees it.
+                apply(
+                    &mut log,
+                    &mut halted,
+                    &mut tick,
+                    &mut mass,
+                    actions,
+                    &mut done,
+                )
+            };
+            assert!(matches!(
+                r,
+                Err(SessionError::Replay(ReplayError::DispatchOverflow { .. }))
+            ));
+            assert!(halted.is_none());
+            if grouped {
+                assert!(log.calls.is_empty(), "no batch of the group ran");
+                assert_eq!(tick, start);
+                assert_eq!(done, Frame::default());
+            } else {
+                assert_eq!(log.calls, vec![Event::Advance(3)]);
+                assert_eq!(tick, start + 3);
+            }
+        }
     }
 
     #[test]

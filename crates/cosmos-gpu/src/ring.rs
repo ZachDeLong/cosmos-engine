@@ -15,8 +15,8 @@
 use crate::context::{Client, GpuContext};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
 use crate::wh::{
-    CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, upload_f32,
-    upload_u32, wh_polar,
+    CUBE, DIAG_U, GpuWhError, UNFIXED_FIRST_UNSUPPORTED_STEP, arg, decode_first_encounter,
+    polar_ephemeris, polar_init, read_f32, read_u32, upload_f32, upload_u32, wh_polar,
 };
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
@@ -236,6 +236,11 @@ pub struct ReplayMode {
 /// Most steps one fused replay dispatch takes (the EXP-046 TDR limit).
 pub const FUSE_MAX_STEPS: u64 = 1024;
 
+/// The u32 phase clock's period and the most steps one dispatch takes, as
+/// in `cosmos_core::replay::dispatches`.
+const PHASE_WRAP: u64 = cosmos_core::replay::PHASE_CLOCK_WRAP;
+const MAX_DISPATCH: u64 = cosmos_core::replay::MAX_DISPATCH_STEPS;
+
 /// Device copies of a ring's mutable buffers plus its CPU fields at one
 /// step (EXP-047 B tick-0 snapshot and C keyframes).
 pub struct Snapshot {
@@ -418,16 +423,45 @@ impl RingSim {
 
     /// Advance `steps` physics steps in as few dispatches as the 2³² step
     /// wrap allows. Results are identical to one long run up to f32
-    /// rounding of the split half kicks.
+    /// rounding of the split half kicks. Panics, before changing anything,
+    /// on a request [`RingSim::try_advance`] refuses.
     pub fn advance(&mut self, client: &Client, steps: u64) {
+        self.try_advance(client, steps).expect("RingSim::advance");
+    }
+
+    /// [`RingSim::advance`], refusing with [`GpuWhError::Clock`] and no
+    /// change when the step would overflow, or when an experimental kernel
+    /// (no wrap fix) would reach [`UNFIXED_FIRST_UNSUPPORTED_STEP`].
+    pub fn try_advance(&mut self, client: &Client, steps: u64) -> Result<(), GpuWhError> {
+        self.check_request(steps)?;
         let mut left = steps;
         while left > 0 {
-            let lo = self.step % (1 << 32);
-            let room = (1u64 << 32) - lo;
-            let now = left.min(room).min(u32::MAX as u64 / 2);
+            let lo = self.step % PHASE_WRAP;
+            let room = PHASE_WRAP - lo;
+            let now = left.min(room).min(MAX_DISPATCH);
+            assert!((1..=MAX_DISPATCH).contains(&now));
             self.dispatch(client, now);
             left -= now;
         }
+        Ok(())
+    }
+
+    /// EXP-049 A3: validate a whole request of `total` steps from the
+    /// current step before any of it runs.
+    fn check_request(&self, total: u64) -> Result<u64, GpuWhError> {
+        let end = self.step.checked_add(total).ok_or_else(|| {
+            GpuWhError::Clock(format!(
+                "step {} + {total} overflows the u64 step clock",
+                self.step
+            ))
+        })?;
+        if self.kernel.is_some() && end >= UNFIXED_FIRST_UNSUPPORTED_STEP {
+            return Err(GpuWhError::Clock(format!(
+                "experimental kernel (no wrap fix): step {} + {total} reaches {}",
+                self.step, UNFIXED_FIRST_UNSUPPORTED_STEP
+            )));
+        }
+        Ok(end)
     }
 
     fn dispatch(&mut self, client: &Client, steps: u64) {
@@ -515,6 +549,7 @@ impl RingSim {
             k0 as u32,
             k1 as u32,
             mbase as u32,
+            (k0 >> 32) as u32,
             self.dt as f32,
             r2,
             f32::NAN,
@@ -536,6 +571,29 @@ impl RingSim {
         mode: ReplayMode,
         draw_last: bool,
     ) {
+        self.try_advance_batches(client, batches, mode, draw_last)
+            .expect("RingSim::advance_batches");
+    }
+
+    /// [`RingSim::advance_batches`], validating the whole request (the sum
+    /// of every batch) before any batch runs (EXP-049 A3).
+    pub fn try_advance_batches(
+        &mut self,
+        client: &Client,
+        batches: &[u64],
+        mode: ReplayMode,
+        draw_last: bool,
+    ) -> Result<(), GpuWhError> {
+        let total = batches
+            .iter()
+            .try_fold(0u64, |a, &b| a.checked_add(b))
+            .ok_or_else(|| GpuWhError::Clock("batch total overflows u64".into()))?;
+        self.check_request(total)?;
+        self.run_batches(client, batches, mode, draw_last);
+        Ok(())
+    }
+
+    fn run_batches(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
         if mode == ReplayMode::default() || self.kernel.is_some() {
             for &b in batches {
                 self.advance(client, b);
@@ -594,6 +652,9 @@ impl RingSim {
     /// Replay one run of ordinary batches (see [`RingSim::advance_batches`]).
     fn replay_run(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
         let start = self.step;
+        // A run never reaches a multiple of 2³² (those batches go through
+        // `advance`), so its u32 ticks do not wrap (EXP-049).
+        assert!(start % PHASE_WRAP + batches.iter().sum::<u64>() < PHASE_WRAP);
         // Dispatch plan: (first batch, batch count, steps).
         let mut plan: Vec<(usize, usize, u64)> = Vec::new();
         for (bi, &b) in batches.iter().enumerate() {
@@ -684,6 +745,7 @@ impl RingSim {
             first as u32,
             nb as u32,
             mbase as u32,
+            (k0 >> 32) as u32,
             self.dt as f32,
             r2,
             f32::NAN,
@@ -982,10 +1044,64 @@ impl RingSim {
 
     /// Raw per-tracer diagnostics, [`DIAG_U`] words each: Newton iteration
     /// sum, worst iteration count, failures, encounter steps, first
-    /// encounter step (u32, `u32::MAX` = none) and the non-finite flag.
-    /// Blocking readback; verification and instrumentation only.
+    /// encounter step (low word; `u32::MAX` with word 7 = 0 means none),
+    /// the non-finite flag, word 6 (experimental X-D fallbacks) and word 7
+    /// (first-encounter high word, EXP-049; see
+    /// [`crate::wh::decode_first_encounter`]). Blocking readback;
+    /// verification and instrumentation only.
     pub fn read_diag(&self, client: &Client) -> Vec<u32> {
         read_u32(client, &self.diag, self.n * DIAG_U)
+    }
+
+    /// EXP-049 R2e: overwrite the diagnostic buffer (validation builds
+    /// only).
+    #[cfg(feature = "validation")]
+    #[doc(hidden)]
+    pub fn write_diag_for_validation(&mut self, client: &Client, diag: &[u32]) {
+        assert_eq!(diag.len(), self.n * DIAG_U);
+        let h = upload_u32(client, diag);
+        let dst = self.diag.clone();
+        self.copy(client, &h, &dst, self.n * DIAG_U);
+    }
+
+    /// EXP-049 N2: the ring's device buffers (state, params, clock, diag,
+    /// encounter minimum, out_pos, out_vel) for a harness-only kernel
+    /// (validation builds only).
+    #[cfg(feature = "validation")]
+    #[doc(hidden)]
+    pub fn handles_for_validation(&self) -> [Handle; 7] {
+        [
+            self.state.clone(),
+            self.params.clone(),
+            self.clock.clone(),
+            self.diag.clone(),
+            self.emin.clone(),
+            self.out_pos.clone(),
+            self.out_vel.clone(),
+        ]
+    }
+
+    /// EXP-049 A5: move a fresh ring's clock to step `s0` and rewrite the
+    /// drawable outputs there with a zero-step dispatch (validation builds
+    /// only). The turn clock and ephemeris follow the absolute step.
+    #[cfg(feature = "validation")]
+    #[doc(hidden)]
+    pub fn place_for_validation(&mut self, client: &Client, s0: u64) {
+        assert!(
+            self.step == 0 && self.edits.is_empty(),
+            "place a fresh ring only"
+        );
+        self.step = s0;
+        self.dispatch(client, 0);
+    }
+
+    /// Absolute first-encounter step per tracer (EXP-049), `None` if the
+    /// tracer has not met the moon. Blocking readback; validation only.
+    pub fn first_encounter_steps(&self, client: &Client) -> Vec<Option<u64>> {
+        self.read_diag(client)
+            .chunks(DIAG_U)
+            .map(|d| decode_first_encounter(d[4], d[7]))
+            .collect()
     }
 
     /// Per-tracer closest approach to the moon (blocking readback).

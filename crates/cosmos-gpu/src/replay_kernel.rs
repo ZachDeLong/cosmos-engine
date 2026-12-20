@@ -34,7 +34,10 @@ pub const WORD_CUBE: u32 = 256;
 /// Polar WH over the recorded batches ending at `ends[eoff..eoff + nb]`
 /// (absolute steps as u32), starting at `k0`. `moon[e]` holds epoch `mbase + e`.
 /// With `draw`, writes the drawable outputs after the last batch.
-/// Same buffer layouts as `wh_polar`.
+/// Same buffer layouts as `wh_polar`; `khi` is the high word of the
+/// absolute step `k0` (first-encounter encoding, EXP-049). A run never
+/// reaches a multiple of 2³² (`RingSim::advance_batches` routes such
+/// batches to `wh_polar`).
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn wh_polar_replay(
@@ -52,6 +55,7 @@ pub fn wh_polar_replay(
     eoff: u32,
     nb: u32,
     mbase: u32,
+    khi: u32,
     dt: f32,
     enc_r2: f32,
     nan: f32,
@@ -77,6 +81,7 @@ pub fn wh_polar_replay(
         let mut enc_steps = diag[db + 3];
         let mut enc_first = diag[db + 4];
         let mut nonfinite = diag[db + 5];
+        let mut enc_hi = diag[db + 7];
         let mut emin = enc_min[i as usize];
 
         let mut c = 0.0f32;
@@ -179,8 +184,20 @@ pub fn wh_polar_replay(
                     let c2 = closest2(dx, dy, 0.0f32, nx, ny, 0.0f32);
                     if c2 < enc_r2 {
                         enc_steps += 1;
-                        if enc_first == 4294967295u32 {
-                            enc_first = k + 1;
+                        if enc_first == 4294967295u32 && enc_hi == 0u32 {
+                            // As `wh_polar` (EXP-049 encoding).
+                            let lo = k + 1;
+                            let mut hi = khi;
+                            if lo < k0 {
+                                hi += 1u32;
+                            }
+                            if hi == 0u32 && lo == 4294967295u32 {
+                                enc_first = 0u32;
+                                enc_hi = 0u32;
+                            } else {
+                                enc_first = lo;
+                                enc_hi = hi;
+                            }
                         }
                     }
                     let q = f32::sqrt(c2);
@@ -231,6 +248,7 @@ pub fn wh_polar_replay(
         diag[db + 3] = enc_steps;
         diag[db + 4] = enc_first;
         diag[db + 5] = nonfinite;
+        diag[db + 7] = enc_hi;
         enc_min[i as usize] = emin;
     }
 }
