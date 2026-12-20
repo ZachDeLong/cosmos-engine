@@ -70,7 +70,9 @@ $preregistered = ($Trials -eq 5 -and $TrialSeconds -eq 30 -and $WarmupSeconds -e
 if (-not $OutDir) {
     $OutDir = "target\qualify\{0}-{1}" -f $rev.Substring(0, 12), (Get-Date -Format 'yyyyMMdd-HHmmss')
 }
-$Out = Join-Path $Root $OutDir
+Import-Module (Join-Path $PSScriptRoot 'exp047-native.psm1') -Force
+# An absolute -OutDir is used as given (EXP-047 deviation D-S2-1).
+$Out = Resolve-RunPath -Root $Root -Path $OutDir
 if (Test-Path $Out) { throw "$Out exists; use a fresh directory" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Log = Join-Path $Out 'qualify.log'
@@ -81,7 +83,6 @@ if (-not $Bench) { $Bench = Join-Path $Root 'target\release\cosmos-bench.exe' }
 $Smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
 $failures = New-Object System.Collections.Generic.List[string]
 
-Import-Module (Join-Path $PSScriptRoot 'exp047-native.psm1') -Force
 function Invoke-Logged([string]$Exe, [string[]]$ArgList, [string]$LogBase) {
     # Own exit code, no pipeline (exp047-native.psm1).
     return Invoke-Native -Exe $Exe -ArgList $ArgList -LogBase $LogBase -AllowFail

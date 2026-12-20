@@ -42,6 +42,9 @@ function Say([string]$m) {
 }
 
 Import-Module (Join-Path $PSScriptRoot 'exp047-native.psm1') -Force
+# Child runners start in Windows PowerShell 5.1 by its System32 path with
+# its own module path, and the incumbent export is unpacked with Windows'
+# tar.exe (Get-WindowsPowerShell, Get-SystemTar; EXP-047 deviation D-S2-1).
 # Invoke-Native from the module, with each call logged here.
 function Run-Native([string]$Exe, [string[]]$ArgList, [string]$LogBase, [switch]$AllowFail, [string]$WorkDir = '') {
     $code = Invoke-Native -Exe $Exe -ArgList $ArgList -LogBase $LogBase -AllowFail -WorkDir $WorkDir
@@ -168,7 +171,7 @@ switch ($Step) {
             '-Trials', '5', '-SeekCandidates', $RC, '-RecordDir', 'research\archive\EXP-045\inputs', '-LongRecordDir', $Inputs,
             '-LoadGate', '-InputSums', (Join-Path $Run 'input-sums.json'), '-FreezeMeta', (Join-Path $Run 'freeze-meta.json'),
             '-NoBuild', '-Strict')
-        $steps.rc = Run-Native (Get-Command powershell).Source $rcArgs (Join-Path $Run 'rc-runner')
+        $steps.rc = Run-Native (Get-WindowsPowerShell) $rcArgs (Join-Path $Run 'rc-runner')
 
         # Same-day incumbent control: e10a02c exported (not checked out) and
         # built --locked in its own target directory; its viewer runs the
@@ -180,7 +183,7 @@ switch ($Step) {
         New-Item -ItemType Directory -Force (Join-Path $inc 'src') | Out-Null
         $tar = Join-Path $inc 'src.tar'
         Run-Native 'git' @('archive', '--format=tar', '-o', $tar, $Incumbent) (Join-Path $Run 'incumbent\archive') | Out-Null
-        Run-Native 'tar' @('-xf', $tar, '-C', (Join-Path $inc 'src')) (Join-Path $Run 'incumbent\untar') | Out-Null
+        Run-Native (Get-SystemTar) @('-xf', $tar, '-C', (Join-Path $inc 'src')) (Join-Path $Run 'incumbent\untar') | Out-Null
         # Built from inside the export so its own rust-toolchain.toml and
         # .cargo/config.toml apply.
         Run-Native 'cargo' @('build', '--release', '--locked', '-p', 'cosmos-viewer',
@@ -199,7 +202,7 @@ switch ($Step) {
                 '-Workloads', 'seek', '-Trials', '3', '-SkipAccuracy', '-RecordDir', $set.dir, '-Viewer', $incViewer, '-Bench', $Bench,
                 '-NoBuild', '-LoadGate', '-InputSums', (Join-Path $Run 'input-sums.json'), '-FreezeMeta', (Join-Path $Run 'control-meta.json'), '-Strict')
             if ($set.pattern) { $a += @('-RecordName', $set.pattern) }
-            $steps["control_$($set.name)"] = Run-Native (Get-Command powershell).Source $a (Join-Path $Run "control-$($set.name)-runner")
+            $steps["control_$($set.name)"] = Run-Native (Get-WindowsPowerShell) $a (Join-Path $Run "control-$($set.name)-runner")
         }
 
         # Scoring under the frozen rules.

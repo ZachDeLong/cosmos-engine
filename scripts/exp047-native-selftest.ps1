@@ -49,7 +49,12 @@ Case 'native exit 5 does not stop a Stop-mode script (unchecked failures pass si
 # on exit 0.
 $threw = $false
 try { & $cmd /c 'echo warn 1>&2 & exit 0' 2>&1 | Out-Null } catch { $threw = $true }
-Case 'stderr on exit 0 throws under Stop when redirected (false failure)' $threw
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    Case 'stderr on exit 0 throws under Stop when redirected (false failure)' $threw
+} else {
+    # PowerShell 7 does not turn native stderr into errors; the hazard is 5.1's.
+    Write-Host "INFO stderr on exit 0 under Stop when redirected: threw=$threw (Windows PowerShell 5.1 throws)"
+}
 
 # 6. A real tool failure propagates: cargo research with a bad subcommand.
 $threw = $false
@@ -64,8 +69,56 @@ $direct = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 Case 'cargo research check exit code is its own' ($c -eq $direct) "Invoke-Native $c, direct $direct"
 
+$ps = Get-WindowsPowerShell
+
+# Regression cases for EXP-047 deviation D-S2-1 (the pinned Stage 2 runner's
+# orchestration defects). Run this script under both shells:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\exp047-native-selftest.ps1
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\exp047-native-selftest.ps1
+Write-Host "host: $($PSVersionTable.PSEdition) $($PSVersionTable.PSVersion)"
+
+# R1. Absolute paths are used as given; relative paths join the root.
+$abs = Join-Path $tmp 'abs-out'
+Case 'Resolve-RunPath keeps an absolute path' ((Resolve-RunPath -Root $Root -Path $abs) -eq [System.IO.Path]::GetFullPath($abs))
+Case 'Resolve-RunPath joins a relative path to the root' ((Resolve-RunPath -Root $Root -Path 'target\x') -eq (Join-Path $Root 'target\x'))
+
+# R2. qualify.ps1 with an absolute -OutDir writes there (it stops at once on a
+# missing viewer binary, after creating the directory and its log).
+$qOut = Join-Path $tmp 'qualify-abs'
+$c = Invoke-Native $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'qualify.ps1'),
+    '-OutDir', $qOut, '-NoBuild', '-AllowDirty', '-Viewer', (Join-Path $tmp 'no-such-viewer.exe')) (Join-Path $tmp 'qualify-abs-run') -AllowFail
+$qLog = Join-Path $qOut 'qualify.log'
+Case 'qualify.ps1 honours an absolute -OutDir' (($c -ne 0) -and (Test-Path $qLog) -and ((Get-Content -Raw (Join-Path $tmp 'qualify-abs-run.log')) -match 'missing binary')) "exit $c (missing viewer, as intended)"
+
+# R3. A Windows PowerShell child started through Invoke-Native runs 5.1
+# cmdlets (Get-FileHash) whichever shell this is. From pwsh, this failed
+# before the module-path fix.
+$probe = Join-Path $tmp 'probe.txt'
+[System.IO.File]::WriteAllText($probe, 'probe')
+$c = Invoke-Native $ps @('-NoProfile', '-Command', "`$h = (Get-FileHash -Algorithm SHA256 '$probe').Hash; if (`$PSVersionTable.PSEdition -ne 'Desktop' -or -not `$h) { exit 9 }; exit 0") (Join-Path $tmp 'child-5.1') -AllowFail
+Case 'Windows PowerShell child runs Get-FileHash' ($c -eq 0) "exit $c"
+if ($PSVersionTable.PSEdition -eq 'Core') {
+    # For the record: the same child, started with pwsh's module path left in place.
+    $p = Start-Process -FilePath $ps -ArgumentList @('-NoProfile', '-Command', "try { Get-FileHash '$probe' -ErrorAction Stop | Out-Null; exit 0 } catch { exit 9 }") -NoNewWindow -PassThru -Wait `
+        -RedirectStandardOutput (Join-Path $tmp 'child-raw.out') -RedirectStandardError (Join-Path $tmp 'child-raw.log')
+    Write-Host "INFO without the fix, a 5.1 child of pwsh running Get-FileHash exits $($p.ExitCode)"
+}
+
+# R4. Windows tar unpacks a git archive into an absolute drive-letter path.
+$tarFile = Join-Path $tmp 'probe.tar'
+Invoke-Native 'git' @('archive', '--format=tar', '-o', $tarFile, 'HEAD', '--', 'scripts/exp047-native.psm1') (Join-Path $tmp 'git-archive') | Out-Null
+$untar = Join-Path $tmp 'untar'
+New-Item -ItemType Directory -Force $untar | Out-Null
+$c = Invoke-Native (Get-SystemTar) @('-xf', $tarFile, '-C', $untar) (Join-Path $tmp 'untar') -AllowFail
+Case 'Get-SystemTar extracts to an absolute path' (($c -eq 0) -and (Test-Path (Join-Path $untar 'scripts\exp047-native.psm1'))) "exit $c, $(Get-SystemTar)"
+$gitTar = Join-Path ${env:ProgramFiles} 'Git\usr\bin\tar.exe'
+if (Test-Path $gitTar) {
+    New-Item -ItemType Directory -Force (Join-Path $tmp 'untar-git') | Out-Null
+    $g = Invoke-Native $gitTar @('-xf', $tarFile, '-C', (Join-Path $tmp 'untar-git')) (Join-Path $tmp 'untar-git') -AllowFail
+    Write-Host "INFO Git's tar with the same drive-letter arguments exits $g"
+}
+
 # 8. qualify-4a.ps1 refuses malformed pins with a nonzero exit, before building.
-$ps = (Get-Command powershell).Source
 $q = Join-Path $PSScriptRoot 'qualify-4a.ps1'
 foreach ($bad in @('abc123', 'E10A02C9CFDF45FF24DDED29597A363C13CC44B1')) {
     $c = Invoke-Native $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $q, '-Step', 'verify', '-Pin', $bad) (Join-Path $tmp "q4a-$bad") -AllowFail
@@ -76,7 +129,9 @@ foreach ($bad in @('abc123', 'E10A02C9CFDF45FF24DDED29597A363C13CC44B1')) {
 $c = Invoke-Native $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $q, '-Step', 'verify', '-Pin', '0123456789abcdef0123456789abcdef01234567') (Join-Path $tmp 'q4a-unknown') -AllowFail
 Case 'qualify-4a verify fails for an unknown pin' ($c -ne 0) "exit $c"
 
-# 10. With the real pin, verify passes (only when -Pin is given).
+# 10. With the real pin, verify passes (only when -Pin is given, on a tree that
+# still matches it: after ADR-033 the frozen files changed, so check out the
+# pin or F2 to repeat this case).
 if ($Pin) {
     $c = Invoke-Native $ps @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $q, '-Step', 'verify', '-Pin', $Pin) (Join-Path $tmp 'q4a-pin') -AllowFail
     Case "qualify-4a verify passes for pin $Pin" ($c -eq 0) "exit $c"
