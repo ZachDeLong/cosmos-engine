@@ -104,15 +104,11 @@ Analysis corrections made after the data were seen (disclosed; both make the rul
 1. The first scoring pass checked rule 2 with the analyzer's K1 (H only); the protocol requires K1 under H and G, which turned F's rule 2 from pass to fail.
 2. The first scoring pass compared C's warm backward seeks with *all* incumbent backward seeks (unpaired: 349 ms against 134 ms, most incumbent ones going to tick 0); the registered intent compares the same seeks, which the incumbent's windows do not contain.
 
-**Outcome kept as recorded.** F failed the registered standalone non-regression rule and C remains unselected; Amendment 2 (protocol, committed before any further measurement) evaluates B+F and the extended combination A′+A+B+D+F against the original combination A′+A+B+D as matched control, without changing this record.
-
 **Consequence.** By the fixed combination rule the release candidate would be A′+A+B+D, which leaves 1M K2 near D's 59 periods/s: on these data 1M stays limited (prediction 4: only F clears K2). The combination has not been built: this is reported to Zach first because it decides the 1M outcome and rests on the two corrections above.
 
 ## A′ ordering argument (V8)
 
 The V8 negative control (`in_place_window_negative_control`) overwrote one persistent ephemeris buffer with `client.write` between queued dispatches with distinct contents and no synchronisation of our own. It matched per-dispatch allocation bit for bit at 4,096 and 100,000 tracers, so **the test shows no hazard and its detection power is not demonstrated**. The reason is in CubeCL itself: `ScheduleTask::Write` in cubecl-wgpu 0.11.4 (`src/compute/stream.rs`, "It is important to flush before writing…") submits every encoder command queued so far before issuing `queue.write_buffer`, and wgpu applies a queued write before the commands of the next submission only. A write can therefore never overtake a dispatch issued before it. A′ as built does not even rely on this: it never writes into a buffer a queued dispatch reads; each group's window is a new allocation from CubeCL's pool, which hands memory back only when its handles are dropped and the work using it is complete. Per the protocol, **A′ needs this argument reviewed by Zach before it can be selected.**
-
-**Review (19 December 2026, Amendment 2):** Zach reviewed and accepted this argument for the pinned implementation. The fresh-per-group allocation is recorded as a deviation from the protocol's proposed persistent, region-partitioned design, and the V8 detection-power caveat stands.
 
 ## Deviations and interpretations
 
