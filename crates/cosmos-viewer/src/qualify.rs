@@ -36,6 +36,16 @@ pub enum Workload {
     Edited,
     /// Repeated timeline seeks over a recorded run, some cancelled.
     Seek,
+    /// EXP-047: the seek cycle over a 10-minute record.
+    SeekLong,
+    /// EXP-047: the seek cycle with every keyframe dropped before each seek
+    /// (tick 0 kept).
+    SeekCold,
+    /// EXP-047: the seek cycle with the control and unedited twin open.
+    SeekCompare2,
+    /// EXP-047: seeded random seeks with the keyframe cache capped at two
+    /// keyframes per ring.
+    SeekEvict,
     /// Live recorded run at 100 moon periods per second.
     Stress100,
     /// Live recorded run at 300 moon periods per second (slider maximum).
@@ -51,6 +61,10 @@ impl Workload {
             "compare2" => Self::Compare2,
             "edited" => Self::Edited,
             "seek" => Self::Seek,
+            "seek-long" => Self::SeekLong,
+            "seek-cold" => Self::SeekCold,
+            "seek-compare2" => Self::SeekCompare2,
+            "seek-evict" => Self::SeekEvict,
             "stress100" => Self::Stress100,
             "stress300" => Self::Stress300,
             _ => return None,
@@ -58,9 +72,14 @@ impl Workload {
     }
 
     pub fn needs_record(self) -> bool {
+        matches!(self, Self::Playback | Self::Compare1 | Self::Compare2) || self.is_seek()
+    }
+
+    /// Every workload driven by the seek script.
+    pub fn is_seek(self) -> bool {
         matches!(
             self,
-            Self::Playback | Self::Compare1 | Self::Compare2 | Self::Seek
+            Self::Seek | Self::SeekLong | Self::SeekCold | Self::SeekCompare2 | Self::SeekEvict
         )
     }
 
@@ -68,7 +87,7 @@ impl Workload {
     pub fn compare(self) -> Option<bool> {
         match self {
             Self::Compare1 => Some(false),
-            Self::Compare2 => Some(true),
+            Self::Compare2 | Self::SeekCompare2 => Some(true),
             _ => None,
         }
     }
@@ -256,7 +275,7 @@ impl Driver {
         let w = self.plan.workload;
         cam.goal.yaw += (0.15 * dt) as f32;
         clock.speed = w.speed();
-        if w != Workload::Seek {
+        if !w.is_seek() {
             clock.paused = false;
         }
         self.t += dt;
@@ -283,7 +302,7 @@ impl Driver {
                 self.next_edit += 1;
             }
         }
-        if w == Workload::Seek {
+        if w.is_seek() {
             return self.seek_script(clock);
         }
         Request::None
@@ -304,9 +323,17 @@ impl Driver {
                 }
                 if let Some(tl) = &clock.timeline {
                     let from = tl.landing(rec.from_tick).tick;
-                    let span = rec
-                        .landed_tick
-                        .abs_diff(if rec.restarted { 0 } else { from });
+                    // The replayed span starts at the seek's actual source:
+                    // tick 0 after a rebuild or restore, the current tick,
+                    // or a keyframe (EXP-047 K2).
+                    let source =
+                        clock
+                            .last_seek_source
+                            .unwrap_or(if rec.restarted { 0 } else { from });
+                    rec.source_tick = source;
+                    rec.cold = source == 0 || source == from;
+                    rec.restarted = source < from || (rec.restarted && source == 0);
+                    let span = rec.landed_tick.abs_diff(source);
                     rec.moon_periods = span as f64 * clock.dt() / moon_period();
                 }
                 self.seeks.push(rec.clone());
@@ -328,13 +355,29 @@ impl Driver {
         let Some(tl) = &clock.timeline else {
             return Request::None;
         };
-        let f = SEEK_CYCLE[self.seek_n % SEEK_CYCLE.len()];
-        let target = (f * tl.final_tick as f64).round() as u64;
+        let target = if self.plan.workload == Workload::SeekEvict {
+            // Seeded random targets (seed 47 and the trial number).
+            let mut x = (47u64 ^ (self.plan.trial as u64) << 32) ^ (self.seek_n as u64 + 1);
+            x = x.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            x ^= x >> 31;
+            x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            x ^= x >> 29;
+            x % (tl.final_tick + 1)
+        } else {
+            let f = SEEK_CYCLE[self.seek_n % SEEK_CYCLE.len()];
+            (f * tl.final_tick as f64).round() as u64
+        };
         // Nothing to do if already there; take the next target.
         let landing = tl.landing(target).tick;
         self.seek_n += 1;
         if landing == tick {
             return Request::None;
+        }
+        if self.plan.workload == Workload::SeekCold {
+            clock.invalidate_keyframes();
+        }
+        if self.plan.workload == Workload::SeekEvict && self.seek_n == 1 {
+            clock.cap_keyframes_per_ring(2);
         }
         self.seek_open = Some((
             SeekRec {

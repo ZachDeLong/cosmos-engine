@@ -77,7 +77,7 @@ impl Comparison {
         })
     }
 
-    fn runs_mut(&mut self) -> impl Iterator<Item = &mut Session<GpuRing>> {
+    pub fn runs_mut(&mut self) -> impl Iterator<Item = &mut Session<GpuRing>> {
         std::iter::once(&mut self.control).chain(self.unedited.as_mut())
     }
 

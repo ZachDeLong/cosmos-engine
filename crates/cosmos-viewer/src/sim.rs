@@ -18,6 +18,7 @@ use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
+use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
@@ -98,8 +99,12 @@ pub struct Clock {
     /// Wall time of the ring rebuild done by the last backward seek
     /// request, taken by the frame record (EXP-047 Stage 0).
     pub last_rebuild_ms: Option<f64>,
-    /// What that backward seek did: "rebuild" or "restore" (B).
+    /// What that backward seek did: "rebuild", "restore" (B) or
+    /// "keyframe" (C).
     pub last_seek_op: Option<&'static str>,
+    /// Tick the last requested seek replays from (0, the current tick or a
+    /// keyframe), for the K2 replayed span.
+    pub last_seek_source: Option<u64>,
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -210,6 +215,7 @@ impl Clock {
             retired_dispatches: 0,
             last_rebuild_ms: None,
             last_seek_op: None,
+            last_seek_source: None,
             run,
         }
     }
@@ -354,9 +360,33 @@ impl Clock {
             Some(s) => s.resume,
             None => !self.paused,
         };
-        let restarted = landing.tick < self.run.tick();
+        let op_t = std::time::Instant::now();
+        // C: start from the newest verified keyframe all rings hold, if it
+        // saves replay; a keyframe that fails verification forces tick 0.
+        let kf = if cosmos_gpu::ring_session::default_candidates().keyframes {
+            let mut rings: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+            if let Some(c) = self.compare.as_mut() {
+                rings.extend(c.runs_mut());
+            }
+            cosmos_gpu::ring_session::restore_common_keyframe(&mut rings, landing.tick)?
+        } else {
+            KeyframeOutcome::Unused
+        };
+        let restarted = match kf {
+            KeyframeOutcome::Restored(t) => {
+                self.last_seek_op = Some("keyframe");
+                self.last_rebuild_ms = Some(op_t.elapsed().as_secs_f64() * 1e3);
+                self.last_seek_source = Some(t);
+                false
+            }
+            KeyframeOutcome::NeedsReset => true,
+            KeyframeOutcome::Unused => landing.tick < self.run.tick(),
+        };
+        if !matches!(kf, KeyframeOutcome::Restored(_)) {
+            self.last_seek_source = Some(if restarted { 0 } else { self.run.tick() });
+        }
         if restarted {
-            let rebuild_t = std::time::Instant::now();
+            let rebuild_t = op_t;
             // B: restore the rings' own tick-0 copies; otherwise rebuild.
             let rewound = self.run.rewind().map_err(|e| e.to_string())?;
             if !rewound {
@@ -422,6 +452,7 @@ impl Clock {
         }
         self.retire_compare();
         self.compare = Some(c);
+        self.set_keyframe_caps();
         self.landed = true;
         Ok(())
     }
@@ -475,6 +506,86 @@ impl Clock {
             self.retired_upload_bytes += c.upload_bytes();
             self.retired_dispatches += c.dispatches();
         }
+    }
+
+    /// C: invalidate every ring's keyframes and share the byte cap among
+    /// the rings now open (after a comparison opens or closes).
+    pub fn set_keyframe_caps(&mut self) {
+        let rings = 1 + self
+            .compare
+            .as_ref()
+            .map_or(0, |c| 1 + c.unedited.is_some() as u64);
+        let cap = cosmos_gpu::ring_session::KF_CAP_BYTES / rings;
+        let mut all: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+        if let Some(c) = self.compare.as_mut() {
+            all.extend(c.runs_mut());
+        }
+        for s in all {
+            if let Some(k) = s.playback_backend_mut().and_then(|r| r.keyframes.as_mut()) {
+                k.invalidate();
+                k.set_cap(cap);
+            }
+        }
+    }
+
+    fn all_runs_mut(&mut self) -> Vec<&mut Session<GpuRing>> {
+        let mut all: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+        if let Some(c) = self.compare.as_mut() {
+            all.extend(c.runs_mut());
+        }
+        all
+    }
+
+    /// C: drop every ring's keyframes except tick 0 (seek-cold workload).
+    pub fn invalidate_keyframes(&mut self) {
+        for s in self.all_runs_mut() {
+            if let Some(k) = s.playback_backend_mut().and_then(|r| r.keyframes.as_mut()) {
+                k.invalidate();
+            }
+        }
+    }
+
+    /// C: cap every ring's cache at tick 0 plus `n` keyframes (seek-evict).
+    pub fn cap_keyframes_per_ring(&mut self, n: u64) {
+        for s in self.all_runs_mut() {
+            if let Some(r) = s.playback_backend_mut() {
+                let each = r.sim.snapshot_bytes();
+                if let Some(k) = r.keyframes.as_mut() {
+                    k.set_cap(each * (1 + n));
+                }
+            }
+        }
+    }
+
+    /// C keyframe counters summed over the rings, and device bytes held by
+    /// tick-0 snapshots and keyframes (B, C), for the trial record.
+    pub fn keyframe_report(&self) -> (Option<cosmos_gpu::ring_session::KeyframeStats>, u64) {
+        let mut runs: Vec<&Session<GpuRing>> = vec![&self.run];
+        if let Some(c) = self.compare.as_ref() {
+            runs.push(&c.control);
+            if let Some(u) = c.unedited.as_ref() {
+                runs.push(u);
+            }
+        }
+        let mut sum: Option<cosmos_gpu::ring_session::KeyframeStats> = None;
+        let mut bytes = 0;
+        for s in runs {
+            let r = s.backend();
+            bytes += r.snapshot_bytes();
+            if let Some(k) = r.keyframes.as_ref() {
+                let t = sum.get_or_insert_with(Default::default);
+                t.captures += k.stats.captures;
+                t.restores += k.stats.restores;
+                t.checks += k.stats.checks;
+                t.check_failures += k.stats.check_failures;
+                t.evictions += k.stats.evictions;
+                t.invalidations += k.stats.invalidations;
+                t.bytes += k.stats.bytes;
+                t.peak_bytes += k.stats.peak_bytes;
+                bytes += k.stats.bytes.saturating_sub(r.sim.snapshot_bytes());
+            }
+        }
+        (sum, bytes)
     }
 
     /// Count the comparison's rings as retired before it is closed or
@@ -601,6 +712,13 @@ impl Clock {
             if let Some(c) = self.compare.as_mut() {
                 c.seek_toward(target, b);
                 c.check_lockstep(self.run.tick());
+            }
+            if cosmos_gpu::ring_session::default_candidates().keyframes && result.is_ok() {
+                let mut rings: Vec<&mut Session<GpuRing>> = vec![&mut self.run];
+                if let Some(c) = self.compare.as_mut() {
+                    rings.extend(c.runs_mut());
+                }
+                cosmos_gpu::ring_session::capture_keyframes(&mut rings);
             }
             let steps = match result {
                 Ok(f) => f.steps,

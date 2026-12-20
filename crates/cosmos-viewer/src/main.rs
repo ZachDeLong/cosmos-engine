@@ -995,6 +995,7 @@ impl Gfx {
         if actions.close_compare {
             self.clock.retire_compare();
             self.clock.compare = None;
+            self.clock.set_keyframe_caps();
         }
         if actions.export_report {
             let path = PathBuf::from(format!("{}.report.json", self.display.run_path.trim()));
@@ -1017,6 +1018,9 @@ impl Gfx {
             schema: &'a str,
             pid: u32,
             seek_candidates: String,
+            keyframes: Option<cosmos_gpu::ring_session::KeyframeStats>,
+            snapshot_keyframe_bytes: u64,
+            copy_bytes: u64,
             workload: qualify::Workload,
             trial: u32,
             tracers: usize,
@@ -1108,6 +1112,9 @@ impl Gfx {
             schema: "cosmos-viewer/qualify-trial/v1",
             pid: std::process::id(),
             seek_candidates: cosmos_gpu::ring_session::default_candidates().label(),
+            keyframes: self.clock.keyframe_report().0,
+            snapshot_keyframe_bytes: self.clock.keyframe_report().1,
+            copy_bytes: self.clock.sim().copy_bytes,
             workload: q.plan.workload,
             trial: q.plan.trial,
             tracers: self.clock.n,

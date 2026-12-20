@@ -61,6 +61,9 @@ struct Seek {
     cancelled: bool,
     steps_after_cancel: u64,
     in_window: bool,
+    /// EXP-047 (absent in Milestone 3 files).
+    #[serde(default)]
+    cold: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -329,6 +332,13 @@ pub struct TrialOut {
     pub seek_restarts: usize,
     pub landing_mismatches: usize,
     pub steps_after_cancel: u64,
+    /// EXP-047: completed seeks that replayed from tick 0 or the current
+    /// tick (cold) or from a keyframe (warm), and their median wall times.
+    pub seeks_cold: usize,
+    pub seeks_warm: usize,
+    pub seek_cold_ms_median: Option<f64>,
+    pub seek_warm_ms_median: Option<f64>,
+    pub seek_cold_rate_median: Option<f64>,
     // Stress.
     pub replay_digest_match: Option<bool>,
     pub checks: BTreeMap<String, bool>,
@@ -534,7 +544,7 @@ fn trial_out(
             o.moon_periods_per_s >= N2_MIN_RATE,
         );
         c.insert("N3 no errors, lockstep kept, no non-finite".into(), healthy);
-    } else if w == "seek" {
+    } else if w.starts_with("seek") {
         o.seek_attribution = Some(seek_attribution(&t.frames));
         let ws: Vec<&Seek> = t.seeks.iter().filter(|s| s.in_window).collect();
         o.seeks_in_window = ws.len();
@@ -557,6 +567,20 @@ fn trial_out(
             .map(|s| s.wall_ms)
             .collect();
         o.short_seek_ms_max = short.iter().copied().reduce(f64::max);
+        let done: Vec<&&Seek> = ws.iter().filter(|s| !s.cancelled).collect();
+        let cold: Vec<&&&Seek> = done.iter().filter(|s| s.cold != Some(false)).collect();
+        let warm: Vec<&&&Seek> = done.iter().filter(|s| s.cold == Some(false)).collect();
+        o.seeks_cold = cold.len();
+        o.seeks_warm = warm.len();
+        o.seek_cold_ms_median = median(&cold.iter().map(|s| s.wall_ms).collect::<Vec<_>>());
+        o.seek_warm_ms_median = median(&warm.iter().map(|s| s.wall_ms).collect::<Vec<_>>());
+        o.seek_cold_rate_median = median(
+            &cold
+                .iter()
+                .filter(|s| s.moon_periods >= 1.0)
+                .map(|s| s.moon_periods / (s.wall_ms * 1e-3))
+                .collect::<Vec<_>>(),
+        );
         o.cancels = ws.iter().filter(|s| s.cancelled).count();
         o.seek_restarts = ws.iter().filter(|s| s.restarted).count();
         o.landing_mismatches = ws

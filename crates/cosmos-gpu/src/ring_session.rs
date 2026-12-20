@@ -13,7 +13,7 @@ use crate::wh::CUBE;
 use crate::wh_x::XCfg;
 use cosmos_core::replay::{Header, Kernel};
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
-use cosmos_core::session::RingBackend;
+use cosmos_core::session::{RingBackend, Session};
 use std::fmt;
 
 /// Hill radius of a moon of G·m `gm_moon` at `distance` from the planet;
@@ -184,8 +184,105 @@ pub struct GpuRing {
     g: f64,
     /// Replay mode for grouped seek batches (A′, D, F).
     pub mode: ReplayMode,
-    /// Tick-0 snapshot (B).
+    /// Tick-0 snapshot (B, or C's pinned entry).
     tick0: Option<Snapshot>,
+    /// Verified keyframes (C).
+    pub keyframes: Option<KeyframeCache>,
+}
+
+/// Candidate C, frozen constants: the cache holds at most this many device
+/// bytes across all rings (tick 0 included), keyframes are at least
+/// [`KF_MIN_MOON_PERIODS`] of record apart and, at 1M tracers and above,
+/// captured at most once per [`KF_MIN_WALL_S_LARGE`] of wall time.
+/// Eviction: tick 0 pinned, then least recently restored or captured.
+pub const KF_CAP_BYTES: u64 = 512 << 20;
+pub const KF_MIN_MOON_PERIODS: f64 = 10.0;
+pub const KF_MIN_WALL_S_LARGE: f64 = 2.0;
+pub const KF_LARGE_TRACERS: usize = 1_000_000;
+
+/// Keyframe counters for reporting (EXP-047 O5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct KeyframeStats {
+    pub captures: u64,
+    pub restores: u64,
+    pub checks: u64,
+    pub check_failures: u64,
+    pub evictions: u64,
+    pub invalidations: u64,
+    pub bytes: u64,
+    pub peak_bytes: u64,
+}
+
+struct Keyframe {
+    snap: Snapshot,
+    pos: (usize, u64),
+    moon_mass: f64,
+    checksum: u64,
+    used: u64,
+}
+
+/// One ring's verified keyframes (EXP-047 C). Every keyframe is a device
+/// copy taken at a recorded boundary of a faithful replay, with a checksum
+/// of its words; a restore re-checks the stored copy and the restored
+/// buffers before the player resumes there.
+pub struct KeyframeCache {
+    entries: Vec<Keyframe>,
+    pub cap_bytes: u64,
+    bytes_each: u64,
+    clock: u64,
+    last_capture: Option<std::time::Instant>,
+    pub stats: KeyframeStats,
+}
+
+impl KeyframeCache {
+    fn new(bytes_each: u64) -> Self {
+        Self {
+            entries: Vec::new(),
+            cap_bytes: KF_CAP_BYTES,
+            bytes_each,
+            clock: 0,
+            last_capture: None,
+            stats: KeyframeStats::default(),
+        }
+    }
+
+    /// Ticks held (besides the pinned tick 0).
+    pub fn ticks(&self) -> Vec<u64> {
+        self.entries.iter().map(|e| e.pos.1).collect()
+    }
+
+    fn account(&mut self) {
+        self.stats.bytes = self.bytes_each * (1 + self.entries.len() as u64);
+        self.stats.peak_bytes = self.stats.peak_bytes.max(self.stats.bytes);
+    }
+
+    /// Set the byte cap (shared across rings) and evict to fit.
+    pub fn set_cap(&mut self, cap: u64) {
+        self.cap_bytes = cap;
+        self.evict();
+    }
+
+    fn evict(&mut self) {
+        while !self.entries.is_empty()
+            && self.bytes_each * (1 + self.entries.len() as u64) > self.cap_bytes
+        {
+            let lru = (0..self.entries.len())
+                .min_by_key(|&i| self.entries[i].used)
+                .unwrap();
+            self.entries.swap_remove(lru);
+            self.stats.evictions += 1;
+        }
+        self.account();
+    }
+
+    /// Drop every keyframe except tick 0 (the record, twins or ring changed).
+    pub fn invalidate(&mut self) {
+        if !self.entries.is_empty() {
+            self.stats.invalidations += 1;
+        }
+        self.entries.clear();
+        self.account();
+    }
 }
 
 impl GpuRing {
@@ -230,6 +327,7 @@ impl GpuRing {
             g,
             mode: ReplayMode::default(),
             tick0: None,
+            keyframes: None,
         })
     }
 
@@ -237,10 +335,103 @@ impl GpuRing {
     /// a device snapshot of the tick-0 state.
     pub fn with_candidates(mut self, c: SeekCandidates) -> Self {
         self.mode = c.replay_mode();
-        if c.restore && self.sim.step == 0 {
+        if (c.restore || c.keyframes) && self.sim.step == 0 {
             self.tick0 = self.sim.snapshot(&self.client);
         }
+        if c.keyframes && self.tick0.is_some() {
+            let mut k = KeyframeCache::new(self.sim.snapshot_bytes());
+            k.account();
+            self.keyframes = Some(k);
+        }
         self
+    }
+
+    /// C: whether a keyframe is due at the current tick: none held within
+    /// [`KF_MIN_MOON_PERIODS`] of it (tick 0 counts), and for large rings
+    /// none captured in the last [`KF_MIN_WALL_S_LARGE`].
+    pub fn keyframe_due(&self) -> bool {
+        let Some(k) = &self.keyframes else {
+            return false;
+        };
+        let min = (KF_MIN_MOON_PERIODS * cosmos_reference::comparison::moon_period() / self.sim.dt)
+            .ceil() as u64;
+        let t = self.sim.step;
+        if t < min || k.entries.iter().any(|e| e.pos.1.abs_diff(t) < min) {
+            return false;
+        }
+        !(self.sim.n >= KF_LARGE_TRACERS
+            && k.last_capture
+                .is_some_and(|l| l.elapsed().as_secs_f64() < KF_MIN_WALL_S_LARGE))
+    }
+
+    /// C: capture a keyframe of the current state at player position `pos`
+    /// with `moon_mass` in effect, then evict to the cap.
+    pub fn capture_keyframe(&mut self, pos: (usize, u64), moon_mass: f64) {
+        debug_assert_eq!(pos.1, self.sim.step);
+        let Some(snap) = self.sim.snapshot(&self.client) else {
+            return;
+        };
+        let checksum = self.sim.checksum(&self.client, &snap);
+        let Some(k) = self.keyframes.as_mut() else {
+            return;
+        };
+        k.clock += 1;
+        k.entries.push(Keyframe {
+            snap,
+            pos,
+            moon_mass,
+            checksum,
+            used: k.clock,
+        });
+        k.stats.captures += 1;
+        k.last_capture = Some(std::time::Instant::now());
+        k.evict();
+    }
+
+    /// C: put the ring back at keyframe `tick` after verifying the stored
+    /// copy and the restored buffers against the capture checksum. Returns
+    /// the position and moon mass to resume at, or `None` (keyframe absent
+    /// or failed; a failed one is discarded and the ring is then not at
+    /// any recorded state, so the caller must restore or rebuild it).
+    pub fn restore_keyframe(&mut self, tick: u64) -> Option<((usize, u64), f64)> {
+        let k = self.keyframes.as_mut()?;
+        let i = k.entries.iter().position(|e| e.pos.1 == tick)?;
+        let e = k.entries.swap_remove(i);
+        k.stats.checks += 1;
+        if self.sim.checksum(&self.client, &e.snap) != e.checksum {
+            let k = self.keyframes.as_mut().unwrap();
+            k.stats.check_failures += 1;
+            k.account();
+            return None;
+        }
+        self.sim.restore(&self.client, &e.snap);
+        let ok = self.sim.checksum_live(&self.client) == e.checksum;
+        let k = self.keyframes.as_mut().unwrap();
+        k.stats.checks += 1;
+        if !ok {
+            k.stats.check_failures += 1;
+            k.account();
+            return None;
+        }
+        k.clock += 1;
+        k.stats.restores += 1;
+        let out = (e.pos, e.moon_mass);
+        k.entries.push(Keyframe { used: k.clock, ..e });
+        k.account();
+        Some(out)
+    }
+
+    /// Verification test only (V5): corrupt one bit of keyframe `tick`.
+    pub fn corrupt_keyframe(&mut self, tick: u64, buf: usize, bit: u32) -> bool {
+        let Some(k) = self.keyframes.as_ref() else {
+            return false;
+        };
+        let Some(e) = k.entries.iter().find(|e| e.pos.1 == tick) else {
+            return false;
+        };
+        self.sim
+            .corrupt_snapshot_word(&self.client, &e.snap, buf, bit);
+        true
     }
 
     /// Device bytes held by the tick-0 snapshot (B).
@@ -312,5 +503,99 @@ impl RingBackend for GpuRing {
             .map_err(|e| GpuRingError(format!("moon edit: {e:?}")))?;
         self.sim.encounter_radius = self.hill_factor * hill_radius(gm, r);
         Ok(())
+    }
+}
+
+/// What [`restore_common_keyframe`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyframeOutcome {
+    /// Every ring now replays from this keyframe tick.
+    Restored(u64),
+    /// No keyframe helps; nothing changed.
+    Unused,
+    /// A keyframe failed verification part way: some rings are at no
+    /// recorded state, so every ring must go back to tick 0 (rewind or
+    /// rebuild) before the seek replays.
+    NeedsReset,
+}
+
+/// C: before a seek to `landing`, move every ring (primary first, then
+/// twins, all in lockstep) to the newest keyframe all of them hold that
+/// lies after the source the seek would otherwise replay from (the current
+/// tick if not past `landing`, else tick 0) and at or before `landing`.
+/// Each restore is verified ([`GpuRing::restore_keyframe`]); a failed one
+/// is discarded and the next older common keyframe is tried.
+pub fn restore_common_keyframe(
+    rings: &mut [&mut Session<GpuRing>],
+    landing: u64,
+) -> Result<KeyframeOutcome, String> {
+    let Some(first) = rings.first() else {
+        return Ok(KeyframeOutcome::Unused);
+    };
+    let current = first.tick();
+    let source = if current <= landing { current } else { 0 };
+    let mut common: Option<Vec<u64>> = None;
+    for r in rings.iter() {
+        let t = r
+            .backend()
+            .keyframes
+            .as_ref()
+            .map(KeyframeCache::ticks)
+            .unwrap_or_default();
+        common = Some(match common {
+            None => t,
+            Some(c) => c.into_iter().filter(|x| t.contains(x)).collect(),
+        });
+    }
+    let mut ticks: Vec<u64> = common
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|&t| t > source && t <= landing)
+        .collect();
+    ticks.sort_unstable_by(|a, b| b.cmp(a));
+    let mut touched = false;
+    for t in ticks {
+        let mut all = true;
+        for r in rings.iter_mut() {
+            let Some(ring) = r.playback_backend_mut() else {
+                return Err("keyframes need a playback".into());
+            };
+            touched = true;
+            match ring.restore_keyframe(t) {
+                Some((pos, mass)) => {
+                    r.restore_position(pos, mass, |_| Ok(true))
+                        .map_err(|e| e.to_string())?;
+                }
+                None => {
+                    all = false;
+                    break;
+                }
+            }
+        }
+        if all {
+            return Ok(KeyframeOutcome::Restored(t));
+        }
+    }
+    Ok(if touched {
+        KeyframeOutcome::NeedsReset
+    } else {
+        KeyframeOutcome::Unused
+    })
+}
+
+/// C: after a seek frame, capture a keyframe in every ring if the primary
+/// says one is due (all rings are at the same tick).
+pub fn capture_keyframes(rings: &mut [&mut Session<GpuRing>]) {
+    let due = rings.first().is_some_and(|r| r.backend().keyframe_due());
+    if !due {
+        return;
+    }
+    for r in rings.iter_mut() {
+        let Some((pos, mass)) = r.playback_position() else {
+            continue;
+        };
+        if let Some(ring) = r.playback_backend_mut() {
+            ring.capture_keyframe(pos, mass);
+        }
     }
 }

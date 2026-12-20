@@ -741,6 +741,39 @@ impl RingSim {
     /// bijective position-dependent mixes per buffer, combined on the CPU).
     /// Blocking: reads back 8 bytes per buffer.
     pub fn checksum(&self, client: &Client, s: &Snapshot) -> u64 {
+        self.checksum_of(client, &s.bufs)
+    }
+
+    /// [`RingSim::checksum`] of the ring's live buffers (equal to a
+    /// snapshot's checksum exactly when their words are equal).
+    pub fn checksum_live(&self, client: &Client) -> u64 {
+        let live = [
+            self.state.clone(),
+            self.diag.clone(),
+            self.emin.clone(),
+            self.out_pos.clone(),
+            self.out_vel.clone(),
+        ];
+        self.checksum_of(client, &live)
+    }
+
+    /// Verification test only (EXP-047 V5): flip bit `bit` of word 0 of
+    /// buffer `buf` (0 state, 1 diagnostics, 2 encounter minimum, 3–4
+    /// outputs) of a stored snapshot.
+    pub fn corrupt_snapshot_word(&self, client: &Client, s: &Snapshot, buf: usize, bit: u32) {
+        let w0 = read_u32(client, &s.bufs[buf], 1)[0] ^ (1u32 << (bit % 32));
+        let one = upload_u32(client, &[w0]);
+        copy_words::launch(
+            client,
+            CubeCount::Static(1, 1, 1),
+            CubeDim::new_1d(WORD_CUBE),
+            arg(&one, 1),
+            arg(&s.bufs[buf], 1),
+            1u32,
+        );
+    }
+
+    fn checksum_of(&self, client: &Client, bufs: &[Handle; 5]) -> u64 {
         let w = self.snapshot_words();
         let mut h = cosmos_core::hash::StableHasher::default();
         for k in 0..5 {
@@ -751,7 +784,7 @@ impl RingSim {
                 client,
                 CubeCount::Static(groups, 1, 1),
                 CubeDim::new_1d(WORD_CUBE),
-                arg(&s.bufs[k], w[k]),
+                arg(&bufs[k], w[k]),
                 arg(&sums, 2),
                 w[k] as u32,
                 stride,

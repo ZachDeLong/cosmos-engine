@@ -501,6 +501,64 @@ impl<B: RingBackend> Session<B> {
         }
     }
 
+    /// Playback only: the player's position and the moon mass in effect,
+    /// to resume with [`Session::restore_position`] (EXP-047 C keyframes).
+    pub fn playback_position(&self) -> Option<((usize, u64), f64)> {
+        match &self.state {
+            State::Playback {
+                player, moon_mass, ..
+            } => Some((player.position(), *moon_mass)),
+            _ => None,
+        }
+    }
+
+    /// Playback only: the backend, to copy its state into a keyframe. The
+    /// caller must not step or edit it (that would leave the record).
+    pub fn playback_backend_mut(&mut self) -> Option<&mut B> {
+        match self.state {
+            State::Playback { .. } => Some(&mut self.backend),
+            _ => None,
+        }
+    }
+
+    /// Playback only: let `restore` put the backend back into the state it
+    /// had at `pos` (from [`Session::playback_position`] of this record);
+    /// if it reports success, the player resumes there with `moon_mass`.
+    /// `Ok(false)` from `restore` must leave the backend unchanged.
+    pub fn restore_position<F>(
+        &mut self,
+        pos: (usize, u64),
+        moon_mass: f64,
+        restore: F,
+    ) -> Result<bool, SessionError<B::Error>>
+    where
+        F: FnOnce(&mut B) -> Result<bool, B::Error>,
+    {
+        self.check_running()?;
+        match &mut self.state {
+            State::Playback {
+                player,
+                tick,
+                moon_mass: m,
+            } => {
+                let ok = match restore(&mut self.backend) {
+                    Ok(ok) => ok,
+                    Err(e) => {
+                        self.halted = Some(format!("restoring a keyframe failed: {e}"));
+                        return Err(SessionError::Backend(e));
+                    }
+                };
+                if ok {
+                    player.set_position(pos);
+                    *tick = pos.1;
+                    *m = moon_mass;
+                }
+                Ok(ok)
+            }
+            _ => Err(SessionError::NotPlayback),
+        }
+    }
+
     /// True when a playback has reached the last boundary at or before
     /// `target` with its edits applied (always true for a live run).
     pub fn seek_done(&self, target: u64) -> bool {

@@ -24,7 +24,10 @@ use cosmos_core::rng::Rng;
 use cosmos_core::session::Session;
 use cosmos_core::timeline::Timeline;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::ring_session::{GpuRing, GpuRingError, SeekCandidates};
+use cosmos_gpu::ring_session::{
+    GpuRing, GpuRingError, KeyframeOutcome, KeyframeStats, SeekCandidates, capture_keyframes,
+    restore_common_keyframe,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -131,17 +134,95 @@ struct Driver<'a> {
     rewinds: u64,
     rebuilds: u64,
     frames: u64,
+    /// C test options: byte cap per ring, corrupt the best keyframe before
+    /// every k-th seek, invalidate before every k-th seek.
+    kf_cap: Option<u64>,
+    corrupt_every: Option<u64>,
+    invalidate_every: Option<u64>,
+    seeks: u64,
+    keyframe_restores: u64,
+    corruptions: u64,
+    resets: u64,
 }
 
 impl Driver<'_> {
+    fn new_session(&mut self) -> Result<(), String> {
+        self.session = play(self.ctx, &self.replay, self.cands)?;
+        self.apply_cap();
+        Ok(())
+    }
+
+    fn apply_cap(&mut self) {
+        if let Some(cap) = self.kf_cap
+            && let Some(k) = self
+                .session
+                .playback_backend_mut()
+                .and_then(|r| r.keyframes.as_mut())
+        {
+            k.set_cap(cap);
+        }
+    }
+
+    fn keyframe_stats(&self) -> Option<KeyframeStats> {
+        self.session.backend().keyframes.as_ref().map(|k| k.stats)
+    }
     /// Seek to `landing` (a recorded boundary), stopping after
     /// `cancel_after` frames if still running. Returns the tick reached.
     fn seek(&mut self, landing: u64, cancel_after: Option<u64>) -> Result<u64, String> {
-        if landing < self.session.tick() {
+        self.seeks += 1;
+        let mut reset = landing < self.session.tick();
+        if self.cands.keyframes {
+            if self
+                .invalidate_every
+                .is_some_and(|k| self.seeks.is_multiple_of(k))
+                && let Some(c) = self
+                    .session
+                    .playback_backend_mut()
+                    .and_then(|r| r.keyframes.as_mut())
+            {
+                c.invalidate();
+            }
+            if self
+                .corrupt_every
+                .is_some_and(|k| self.seeks.is_multiple_of(k))
+            {
+                // Corrupt the keyframe the restore will pick (newest after
+                // the seek's own source), so every injection is exercised.
+                let current = self.session.tick();
+                let source = if current <= landing { current } else { 0 };
+                let ring = self.session.playback_backend_mut().unwrap();
+                let best = ring
+                    .keyframes
+                    .as_ref()
+                    .map(|k| k.ticks())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|&t| t <= landing && t > source)
+                    .max();
+                if let Some(t) = best {
+                    let buf = (self.seeks % 5) as usize;
+                    if ring.corrupt_keyframe(t, buf, (self.seeks * 7 % 32) as u32) {
+                        self.corruptions += 1;
+                    }
+                }
+            }
+            match restore_common_keyframe(&mut [&mut self.session], landing)? {
+                KeyframeOutcome::Restored(_) => {
+                    self.keyframe_restores += 1;
+                    reset = false;
+                }
+                KeyframeOutcome::NeedsReset => {
+                    self.resets += 1;
+                    reset = true;
+                }
+                KeyframeOutcome::Unused => {}
+            }
+        }
+        if reset {
             if self.session.rewind().map_err(|e| e.to_string())? {
                 self.rewinds += 1;
             } else {
-                self.session = play(self.ctx, &self.replay, self.cands)?;
+                self.new_session()?;
                 self.rebuilds += 1;
             }
         }
@@ -152,6 +233,9 @@ impl Driver<'_> {
             self.session
                 .seek_toward_capped(landing, b.max_work, b.batch_cost, b.max_batches)
                 .map_err(|e| e.to_string())?;
+            if self.cands.keyframes {
+                capture_keyframes(&mut [&mut self.session]);
+            }
             frames += 1;
             self.frames += 1;
             if cancel_after.is_some_and(|c| frames >= c) {
@@ -179,6 +263,10 @@ struct RunReport {
     v1_landings: usize,
     v2_seeks: usize,
     v2_cancels: usize,
+    keyframe_restores: u64,
+    keyframe_resets: u64,
+    injected_corruptions: u64,
+    keyframes: Option<KeyframeStats>,
     rewinds: u64,
     rebuilds: u64,
     frames: u64,
@@ -189,6 +277,9 @@ struct RunReport {
     final_digest: String,
     live_digest: Option<String>,
     v3_live_match: Option<bool>,
+    /// A one-bit change injected into the candidate's state at the end was
+    /// reported as a state mismatch (and nothing else changed).
+    power_check_detected: bool,
     pass: bool,
 }
 
@@ -215,6 +306,14 @@ fn live_digest(record: &Path) -> Option<String> {
         .and_then(|d| d["digest"].as_str().map(str::to_string))
 }
 
+/// Keyframe test options (C, V5).
+#[derive(Clone, Copy, Default)]
+struct KfOpts {
+    kf_cap: Option<u64>,
+    corrupt_every: Option<u64>,
+    invalidate_every: Option<u64>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn verify_run(
     ctx: &GpuContext,
@@ -226,6 +325,7 @@ fn verify_run(
     random: usize,
     seed: u64,
     live: Option<String>,
+    opts: KfOpts,
 ) -> Result<RunReport, String> {
     let tl = Timeline::new(&replay);
     let n = replay.header().tracers;
@@ -253,7 +353,15 @@ fn verify_run(
         rewinds: 0,
         rebuilds: 0,
         frames: 0,
+        kf_cap: opts.kf_cap,
+        corrupt_every: opts.corrupt_every,
+        invalidate_every: opts.invalidate_every,
+        seeks: 0,
+        keyframe_restores: 0,
+        corruptions: 0,
+        resets: 0,
     };
+    drv.apply_cap();
     // V1: every edit boundary and the boundaries either side, evenly spaced
     // boundaries and the final tick, ascending, then a descending pass of
     // every fourth (backward seeks: B's restore or a rebuild).
@@ -311,7 +419,21 @@ fn verify_run(
         caps.push(capture(ctx, &drv.session));
         rep.v2_seeks += 1;
     }
+    // Detection power: flip the lowest bit of one state word of the
+    // candidate at its last capture tick; that capture must mismatch.
+    {
+        let c = &ctx.client;
+        let sim = &drv.session.backend().sim;
+        let (mut f, u) = sim.gather(c, &[0]);
+        f[1] = f32::from_bits(f[1].to_bits() ^ 1);
+        sim.scatter(c, &[0], &f, &u);
+    }
+    let injected = capture(ctx, &drv.session);
     rep.candidate_captures = caps.len();
+    rep.keyframe_restores = drv.keyframe_restores;
+    rep.keyframe_resets = drv.resets;
+    rep.injected_corruptions = drv.corruptions;
+    rep.keyframes = drv.keyframe_stats();
     rep.rewinds = drv.rewinds;
     rep.rebuilds = drv.rebuilds;
     rep.frames = drv.frames;
@@ -354,9 +476,15 @@ fn verify_run(
             }
         }
     }
+    let w = &want[&injected.tick];
+    rep.power_check_detected = injected.state != w.state && injected.diag == w.diag;
     rep.v3_live_match = live.map(|d| d == rep.final_digest);
     let ref_final = want[&tl.final_tick].state_digest;
-    rep.pass = rep.mismatches.is_empty()
+    // V5: every injected corruption must have been caught.
+    let caught = rep.keyframes.map_or(0, |k| k.check_failures);
+    rep.pass = rep.power_check_detected
+        && rep.mismatches.is_empty()
+        && caught >= rep.injected_corruptions
         && rep.v3_live_match != Some(false)
         && ref_final == final_cap.state_digest;
     Ok(rep)
@@ -371,6 +499,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut grid = 64usize;
     let mut random = 200usize;
     let mut seed = 47u64;
+    let mut opts = KfOpts::default();
     let mut out = PathBuf::from("target/exp-047/stage1/verify.json");
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -382,6 +511,13 @@ pub fn run(args: &[String]) -> ExitCode {
             "--grid" => grid = val().parse().expect("--grid N"),
             "--random" => random = val().parse().expect("--random N"),
             "--seed" => seed = val().parse().expect("--seed S"),
+            "--kf-cap-mib" => opts.kf_cap = Some(val().parse::<u64>().expect("MiB") << 20),
+            "--kf-cap-keyframes" => {
+                // Set per run below from the ring's snapshot size.
+                opts.kf_cap = Some(u64::MAX - val().parse::<u64>().expect("N"))
+            }
+            "--corrupt-every" => opts.corrupt_every = Some(val().parse().expect("K")),
+            "--invalidate-every" => opts.invalidate_every = Some(val().parse().expect("K")),
             "--out" => out = PathBuf::from(val()),
             other => {
                 eprintln!("unknown argument {other}\n{usage}");
@@ -435,10 +571,18 @@ pub fn run(args: &[String]) -> ExitCode {
         }
         for (name, r, live) in set {
             let t = std::time::Instant::now();
-            match verify_run(&ctx, path, &name, r, cands, grid, random, seed, live) {
+            let mut o = opts;
+            if let Some(c) = o.kf_cap.filter(|&c| c > u64::MAX - 1000) {
+                // --kf-cap-keyframes N: tick 0 plus N keyframes of this ring.
+                let n = r.header().tracers;
+                let each = n * 84;
+                o.kf_cap = Some(each * (1 + (u64::MAX - c)));
+            }
+            match verify_run(&ctx, path, &name, r, cands, grid, random, seed, live, o) {
                 Ok(rep) => {
                     println!(
-                        "{} {} n={}: {} captures (V1 {}, V2 {} with {} cancels), {} rewinds, {} rebuilds; \
+                        "{} {} n={}: {} captures (V1 {}, V2 {} with {} cancels), {} rewinds, {} rebuilds, \
+                         {} keyframe restores, {} resets, {} corruptions, kf {:?}; \
                          mismatches {:?}; final {} live {:?} → {} ({:.0} s)",
                         path.display(),
                         name,
@@ -449,6 +593,10 @@ pub fn run(args: &[String]) -> ExitCode {
                         rep.v2_cancels,
                         rep.rewinds,
                         rep.rebuilds,
+                        rep.keyframe_restores,
+                        rep.keyframe_resets,
+                        rep.injected_corruptions,
+                        rep.keyframes,
                         rep.mismatches,
                         rep.final_digest,
                         rep.live_digest,

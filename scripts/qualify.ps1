@@ -21,7 +21,14 @@ param(
     [string[]]$Scales = @('10000', '100000', '1000000'),
     [string[]]$Workloads = @('live', 'playback', 'compare1', 'compare2', 'edited', 'seek', 'stress100', 'stress300'),
     [switch]$SkipAccuracy,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    # EXP-047: seek candidates for every viewer process (empty = incumbent),
+    # a directory of existing record-N.cosmosrp to use instead of new prep
+    # records, and one of record-long-N.cosmosrp for seek-long, seek-cold
+    # and seek-evict.
+    [string]$SeekCandidates = '',
+    [string]$RecordDir = '',
+    [string]$LongRecordDir = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -38,7 +45,8 @@ if ($dirty -and -not $AllowDirty) {
     throw "tracked files are modified; commit first (or pass -AllowDirty for an exploratory run)"
 }
 $preregistered = ($Trials -eq 5 -and $TrialSeconds -eq 30 -and $WarmupSeconds -eq 10 -and $PrepSeconds -eq 60 -and
-    ($Scales -join ',') -eq '10000,100000,1000000' -and $Workloads.Count -eq 8 -and -not $SkipAccuracy -and -not $dirty)
+    ($Scales -join ',') -eq '10000,100000,1000000' -and $Workloads.Count -eq 8 -and -not $SkipAccuracy -and -not $dirty -and
+    -not $SeekCandidates -and -not $RecordDir -and -not $LongRecordDir)
 if (-not $OutDir) {
     $OutDir = "target\qualify\{0}-{1}" -f $rev.Substring(0, 12), (Get-Date -Format 'yyyyMMdd-HHmmss')
 }
@@ -67,6 +75,7 @@ $meta = [ordered]@{
     gpu = "$gpu"
     os = [System.Environment]::OSVersion.VersionString
     rustc = (rustc --version)
+    seek_candidates = $SeekCandidates; record_dir = $RecordDir; long_record_dir = $LongRecordDir
     trials = $Trials; trial_seconds = $TrialSeconds; warmup_seconds = $WarmupSeconds; prep_seconds = $PrepSeconds
     scales = $Scales; workloads = $Workloads
     command = $MyInvocation.Line
@@ -129,13 +138,22 @@ Say "idle baseline sampled"
 $Prep = Join-Path $Out 'prep'
 New-Item -ItemType Directory -Force $Prep | Out-Null
 $records = @{}
+$longRecords = @{}
 foreach ($n in $Scales) {
+    if ($LongRecordDir) { $longRecords[$n] = Join-Path $LongRecordDir "record-long-$n.cosmosrp" }
+    if ($RecordDir) {
+        $records[$n] = Join-Path $RecordDir "record-$n.cosmosrp"
+        Say "record N=$n from $($records[$n])"
+        continue
+    }
     $base = Join-Path $Prep "record-$n"
     $code = Invoke-Viewer @('--tracers', "$n", '--qualify', 'edited', '--warmup-seconds', '0',
         '--trial-seconds', "$PrepSeconds", '--qualify-out', "$base.json") $base
     $records[$n] = "$base.cosmosrp"
     Say "prep record N=$n exit $code"
 }
+$candArgs = @()
+if ($SeekCandidates) { $candArgs = @('--seek-candidates', $SeekCandidates) }
 
 # Trials, interleaved by round so drift spreads over every workload.
 for ($k = 1; $k -le $Trials; $k++) {
@@ -147,9 +165,12 @@ for ($k = 1; $k -le $Trials; $k++) {
             $argList = @('--tracers', "$n", '--qualify', $w, '--trial', "$k",
                 '--warmup-seconds', "$WarmupSeconds", '--trial-seconds', "$TrialSeconds",
                 '--qualify-out', "$base.json")
-            if ($w -in @('playback', 'compare1', 'compare2', 'seek')) {
-                $argList += @('--replay', $records[$n])
-                if ($w -eq 'seek') { $argList += '--paused' }
+            $argList += $candArgs
+            if ($w -in @('playback', 'compare1', 'compare2') -or $w -like 'seek*') {
+                $rec = $records[$n]
+                if ($w -in @('seek-long', 'seek-cold', 'seek-evict')) { $rec = $longRecords[$n] }
+                $argList += @('--replay', $rec)
+                if ($w -like 'seek*') { $argList += '--paused' }
             }
             $code = Invoke-Viewer $argList $base
             Say "round $k N=$n $w exit $code"
