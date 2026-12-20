@@ -1,0 +1,11 @@
+2026-12-19T23:50:17.5355643-08:00  revision 668b2488aca41cf83623591382fdc30ac7e9c57d dirty=False preregistered-settings=False
+2026-12-19T23:50:48.6538585-08:00  idle baseline sampled
+2026-12-19T23:50:48.6583581-08:00  record N=1000000 from research\archive\EXP-047\stage0\dev-inputs\record-1000000.cosmosrp
+2026-12-19T23:51:30.2254713-08:00  round 1 N=1000000 playback exit 0
+2026-12-19T23:52:12.0114007-08:00  round 1 N=1000000 compare2 exit 0
+2026-12-19T23:52:53.5260878-08:00  round 2 N=1000000 playback exit 0
+2026-12-19T23:53:35.2996051-08:00  round 2 N=1000000 compare2 exit 0
+2026-12-19T23:54:16.8275549-08:00  round 3 N=1000000 playback exit 0
+2026-12-19T23:54:58.6134240-08:00  round 3 N=1000000 compare2 exit 0
+2026-12-19T23:54:58.9048734-08:00  analyze exit 0
+2026-12-19T23:54:59.0034182-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\stage1\timing\B+F\smoke
