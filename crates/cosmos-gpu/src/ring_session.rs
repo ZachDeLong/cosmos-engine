@@ -69,9 +69,14 @@ pub const CAP_FRAME_US: f64 = 16_000.0;
 pub const CAP_HOST_US: f64 = 35.0;
 pub const CAP_DEVICE_US_PER_MTRACER: f64 = 467.0;
 
-/// Candidate F: steps one frame's fused seek dispatches may take, per
-/// ring: the incumbent tracer-step budget, and at most this many steps
-/// (calibrated in Stage 1, see `FUSED_*` notes in the Stage 1 report).
+/// Candidate F: steps one frame's fused seek dispatches may take. Target
+/// wall time per frame, divided by the cost of one fused step: the larger
+/// of a latency floor and a per-tracer cost, calibrated in EXP-047 Stage 1
+/// (`seek-stage0 calibrate`, one-step batches, headless: 1.3 µs per step at
+/// 10k, 6.2 at 100k, 55 at 1M), at most [`FUSED_MAX_STEPS_PER_FRAME`].
+pub const FUSED_FRAME_US: f64 = 14_000.0;
+pub const FUSED_STEP_US_FLOOR: f64 = 1.4;
+pub const FUSED_STEP_US_PER_MTRACER: f64 = 58.0;
 pub const FUSED_MAX_STEPS_PER_FRAME: u64 = 4096;
 
 /// How one frame's seek is budgeted for `Session::seek_toward_capped`.
@@ -138,8 +143,10 @@ impl SeekCandidates {
         let tracer_steps = n.max(1) as u64 * rings.max(1);
         let work = (SEEK_TRACER_STEPS_PER_FRAME / tracer_steps).max(1);
         if self.fused {
+            let per = FUSED_STEP_US_FLOOR.max(FUSED_STEP_US_PER_MTRACER * n as f64 / 1e6);
+            let steps = (FUSED_FRAME_US / (per * rings.max(1) as f64)).floor().max(1.0) as u64;
             return SeekBudget {
-                max_work: work.min(FUSED_MAX_STEPS_PER_FRAME),
+                max_work: steps.min(FUSED_MAX_STEPS_PER_FRAME),
                 batch_cost: 0,
                 max_batches: u64::MAX,
             };

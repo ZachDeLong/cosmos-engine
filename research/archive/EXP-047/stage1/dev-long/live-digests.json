@@ -1,0 +1,41 @@
+{
+  "10000": {
+    "end_digests": [
+      {
+        "run": "primary",
+        "digest": "0xb26c641c2b6a94c2",
+        "tick": 23536
+      }
+    ],
+    "measured_s": 600.0019704,
+    "viewer_binary": "cosmos-viewer built at 3c9fccd (copied before Stage 1 edits); git fields in the trial JSON reflect the checkout when each recording finished",
+    "frames": 213846,
+    "multi_step_frames": 9
+  },
+  "100000": {
+    "end_digests": [
+      {
+        "run": "primary",
+        "digest": "0x97869a5311cee5ea",
+        "tick": 23536
+      }
+    ],
+    "measured_s": 600.0003759,
+    "viewer_binary": "cosmos-viewer built at 3c9fccd (copied before Stage 1 edits); git fields in the trial JSON reflect the checkout when each recording finished",
+    "frames": 215970,
+    "multi_step_frames": 0
+  },
+  "1000000": {
+    "end_digests": [
+      {
+        "run": "primary",
+        "digest": "0xd80c9a4b02aaeaf8",
+        "tick": 23536
+      }
+    ],
+    "measured_s": 600.0011534,
+    "viewer_binary": "cosmos-viewer built at 3c9fccd (copied before Stage 1 edits); git fields in the trial JSON reflect the checkout when each recording finished",
+    "frames": 215856,
+    "multi_step_frames": 1
+  }
+}
