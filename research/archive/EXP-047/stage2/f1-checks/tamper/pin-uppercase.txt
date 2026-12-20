@@ -1,0 +1,2 @@
+FAIL pin is a full 40-hex commit SHA — "ACE3E5438604D39B75FF6350D4452910C9DF043D"
+freeze verify: FAIL (["pin is a full 40-hex commit SHA"])

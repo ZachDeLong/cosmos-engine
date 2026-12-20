@@ -1,0 +1,27 @@
+2026-12-20T05:01:33.5141912-08:00  cargo build --release --locked -p cosmos-viewer -p cosmos-bench -> exit 0
+2026-12-20T05:01:33.9992364-08:00  cosmos-bench.exe freeze verify --pin ace3e5438604d39b75ff6350d4452910c9df043d --stage records --meta-out C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\freeze-meta.json -> exit 0
+2026-12-20T05:01:34.0082976-08:00    PASS pin is a full 40-hex commit SHA - ace3e5438604d39b75ff6350d4452910c9df043d
+2026-12-20T05:01:34.0129743-08:00    PASS pin names a commit
+2026-12-20T05:01:34.0165931-08:00    PASS tree clean, no untracked unignored files
+2026-12-20T05:01:34.0213610-08:00    PASS pin is an ancestor of HEAD
+2026-12-20T05:01:34.0256818-08:00    PASS pin contains freeze.json - 7d714590309936f7a156191b6865602e9885de2d
+2026-12-20T05:01:34.0298437-08:00    PASS freeze.json at HEAD equals the pin's - HEAD Some("7d714590309936f7a156191b6865602e9885de2d")
+2026-12-20T05:01:34.0337184-08:00    PASS freeze.json schema - "cosmos-bench/exp047-freeze/v1"
+2026-12-20T05:01:34.0375187-08:00    PASS HEAD's tree equals the pin's (no change before the confirmation records)
+2026-12-20T05:01:34.0419414-08:00    PASS every blob in freeze.json matches HEAD - 280 files; mismatched []
+2026-12-20T05:01:34.0454644-08:00    PASS every file under the pinned roots is in freeze.json - []
+2026-12-20T05:01:34.0499288-08:00    PASS compiled constants equal freeze.json's
+2026-12-20T05:01:34.0538848-08:00    PASS scoring.json equals the compiled scoring configuration - research/archive/EXP-047/config/scoring.json
+2026-12-20T05:01:34.0581455-08:00    PASS reused Milestone 3 inputs match their SHA-256 - []
+2026-12-20T05:01:34.0617848-08:00    freeze verify: PASS (13 checks)
+2026-12-20T05:11:35.1045937-08:00  cosmos-viewer.exe --tracers 10000 --qualify edited --warmup-seconds 0 --trial-seconds 600 --qualify-out C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-10000.json -> exit 0
+2026-12-20T05:11:35.7695162-08:00  cosmos-bench.exe freeze live --trial C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-10000.json --out research\archive\EXP-047\inputs\record-long-10000.cosmosrp.live.json -> exit 0
+2026-12-20T05:11:35.7849046-08:00  record N=10000 -> research\archive\EXP-047\inputs\record-long-10000.cosmosrp (frame data deleted unread)
+2026-12-20T05:21:36.9291221-08:00  cosmos-viewer.exe --tracers 100000 --qualify edited --warmup-seconds 0 --trial-seconds 600 --qualify-out C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-100000.json -> exit 0
+2026-12-20T05:21:37.4555927-08:00  cosmos-bench.exe freeze live --trial C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-100000.json --out research\archive\EXP-047\inputs\record-long-100000.cosmosrp.live.json -> exit 0
+2026-12-20T05:21:37.4669028-08:00  record N=100000 -> research\archive\EXP-047\inputs\record-long-100000.cosmosrp (frame data deleted unread)
+2026-12-20T05:31:38.5314344-08:00  cosmos-viewer.exe --tracers 1000000 --qualify edited --warmup-seconds 0 --trial-seconds 600 --qualify-out C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-1000000.json -> exit 0
+2026-12-20T05:31:39.0598147-08:00  cosmos-bench.exe freeze live --trial C:\Users\zachd\cosmos-engine\target\exp-047\confirm-records\20261220-050132\record-1000000.json --out research\archive\EXP-047\inputs\record-long-1000000.cosmosrp.live.json -> exit 0
+2026-12-20T05:31:39.0716901-08:00  record N=1000000 -> research\archive\EXP-047\inputs\record-long-1000000.cosmosrp (frame data deleted unread)
+2026-12-20T05:31:39.6390142-08:00  cosmos-bench.exe freeze receipt --pin ace3e5438604d39b75ff6350d4452910c9df043d --binaries C:\Users\zachd\cosmos-engine\target\release\cosmos-viewer.exe,C:\Users\zachd\cosmos-engine\target\release\cosmos-bench.exe --started 2026-12-20T05:01:34.0668275-08:00 -> exit 0
+2026-12-20T05:31:39.6432425-08:00  receipt written: research\archive\EXP-047\inputs\receipt.json. Commit research\archive\EXP-047\inputs\ alone as F2 (its diff from F1 must touch nothing else).

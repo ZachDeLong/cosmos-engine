@@ -1,0 +1,15 @@
+PASS pin is a full 40-hex commit SHA — ace3e5438604d39b75ff6350d4452910c9df043d
+PASS pin names a commit
+PASS tree clean, no untracked unignored files
+PASS pin is an ancestor of HEAD
+PASS pin contains freeze.json — 7d714590309936f7a156191b6865602e9885de2d
+PASS freeze.json at HEAD equals the pin's — HEAD Some("7d714590309936f7a156191b6865602e9885de2d")
+PASS freeze.json schema — "cosmos-bench/exp047-freeze/v1"
+PASS diff from the pin is a subset of research/archive/EXP-047/inputs/ — []
+PASS every blob in freeze.json matches HEAD — 280 files; mismatched []
+PASS every file under the pinned roots is in freeze.json — []
+PASS compiled constants equal freeze.json's
+PASS scoring.json equals the compiled scoring configuration — research/archive/EXP-047/config/scoring.json
+PASS reused Milestone 3 inputs match their SHA-256 — []
+PASS input receipt matches every confirmation input
+freeze verify: PASS (14 checks)

@@ -1,0 +1,21 @@
+2026-12-20T05:32:27.2720669-08:00  cargo build --release --locked -p cosmos-viewer -p cosmos-bench -> exit 0
+2026-12-20T05:32:28.0120032-08:00  cosmos-bench.exe freeze verify --pin ace3e5438604d39b75ff6350d4452910c9df043d --stage confirm --meta-out C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\freeze-meta.json -> exit 0
+2026-12-20T05:32:28.0233729-08:00    PASS pin is a full 40-hex commit SHA — ace3e5438604d39b75ff6350d4452910c9df043d
+2026-12-20T05:32:28.0274652-08:00    PASS pin names a commit
+2026-12-20T05:32:28.0311432-08:00    PASS tree clean, no untracked unignored files
+2026-12-20T05:32:28.0349701-08:00    PASS pin is an ancestor of HEAD
+2026-12-20T05:32:28.0384680-08:00    PASS pin contains freeze.json — 7d714590309936f7a156191b6865602e9885de2d
+2026-12-20T05:32:28.0424146-08:00    PASS freeze.json at HEAD equals the pin's — HEAD Some("7d714590309936f7a156191b6865602e9885de2d")
+2026-12-20T05:32:28.0460584-08:00    PASS freeze.json schema — "cosmos-bench/exp047-freeze/v1"
+2026-12-20T05:32:28.0497136-08:00    PASS diff from the pin is a subset of research/archive/EXP-047/inputs/ — []
+2026-12-20T05:32:28.0535710-08:00    PASS every blob in freeze.json matches HEAD — 280 files; mismatched []
+2026-12-20T05:32:28.0569831-08:00    PASS every file under the pinned roots is in freeze.json — []
+2026-12-20T05:32:28.0607044-08:00    PASS compiled constants equal freeze.json's
+2026-12-20T05:32:28.0642759-08:00    PASS scoring.json equals the compiled scoring configuration — research/archive/EXP-047/config/scoring.json
+2026-12-20T05:32:28.0681724-08:00    PASS reused Milestone 3 inputs match their SHA-256 — []
+2026-12-20T05:32:28.0718599-08:00    PASS input receipt matches every confirmation input
+2026-12-20T05:32:28.0758887-08:00    freeze verify: PASS (14 checks)
+2026-12-20T05:32:39.4277497-08:00  cargo test --release --locked -p cosmos-gpu --test replay_modes -> exit 0
+2026-12-20T05:32:40.1023382-08:00  cargo test --release --locked -p cosmos-core -> exit 0
+2026-12-20T05:39:43.1846400-08:00  cosmos-bench.exe seek-verify --cands A2,A,B,D,F --twins --records research/archive/EXP-045/inputs/record-10000.cosmosrp,research/archive/EXP-045/inputs/record-100000.cosmosrp,research/archive/EXP-045/inputs/record-1000000.cosmosrp,research/archive/EXP-047/inputs/record-long-10000.cosmosrp,research/archive/EXP-047/inputs/record-long-100000.cosmosrp,research/archive/EXP-047/inputs/record-long-1000000.cosmosrp --live-digests C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\live-digests.json --require-live --out C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\verify\verify.json -> exit 0
+2026-12-20T05:41:04.5184781-08:00  powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\zachd\cosmos-engine\scripts\qualify.ps1 -OutDir C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc -Workloads live,playback,compare1,compare2,edited,seek,stress100,stress300,seek-long,seek-cold,seek-compare2,seek-evict -Trials 5 -SeekCandidates A2,A,B,D,F -RecordDir research\archive\EXP-045\inputs -LongRecordDir research\archive\EXP-047\inputs -LoadGate -InputSums C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\input-sums.json -FreezeMeta C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\freeze-meta.json -NoBuild -Strict -> exit 1

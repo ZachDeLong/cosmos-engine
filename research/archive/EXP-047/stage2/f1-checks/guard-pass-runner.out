@@ -1,0 +1,6 @@
+2026-12-20T03:49:17.9619459-08:00  revision ace3e5438604d39b75ff6350d4452910c9df043d dirty=False preregistered-settings=False
+2026-12-20T03:49:48.3790472-08:00  idle baseline sampled
+2026-12-20T03:49:48.3850563-08:00  record N=10000 from research\archive\EXP-047\stage0\dev-inputs\record-10000.cosmosrp
+2026-12-20T03:50:05.2505716-08:00  round 1 N=10000 seek exit 0
+2026-12-20T03:50:06.4048069-08:00  analyze exit 0
+2026-12-20T03:50:06.4343268-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-047\f1-checks\guard-pass

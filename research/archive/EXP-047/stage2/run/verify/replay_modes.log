@@ -1,0 +1,3 @@
+   Compiling cosmos-gpu v0.1.0 (C:\Users\zachd\cosmos-engine\crates\cosmos-gpu)
+    Finished `release` profile [optimized] target(s) in 10.04s
+     Running tests\replay_modes.rs (target\release\build\cosmos-gpu/c68835ae7c51335e\out\replay_modes-c68835ae7c51335e.exe)

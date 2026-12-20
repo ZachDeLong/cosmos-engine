@@ -1,0 +1,6 @@
+2026-12-20T05:39:43.6092070-08:00  revision a250bf4f1b6d20cf9254e71cc673cd8bec156fc8 dirty=False preregistered-settings=False
+2026-12-20T05:40:13.8658856-08:00  idle baseline sampled
+2026-12-20T05:40:13.8763378-08:00  record N=10000 from research\archive\EXP-045\inputs\record-10000.cosmosrp
+2026-12-20T05:40:13.8818580-08:00  record N=100000 from research\archive\EXP-045\inputs\record-100000.cosmosrp
+2026-12-20T05:40:13.8863679-08:00  record N=1000000 from research\archive\EXP-045\inputs\record-1000000.cosmosrp
+2026-12-20T05:41:04.4684746-08:00  round 1 N=10000 live exit 1

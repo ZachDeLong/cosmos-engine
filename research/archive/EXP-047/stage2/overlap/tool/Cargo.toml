@@ -1,0 +1,11 @@
+[package]
+name = "exp047-overlap"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cosmos-core = { path = "C:/Users/zachd/cosmos-engine/crates/cosmos-core" }
+serde_json = "1"
+
+[workspace]

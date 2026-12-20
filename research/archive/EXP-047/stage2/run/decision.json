@@ -1,0 +1,236 @@
+{
+  "schema": "exp047-stage2-decision/v1",
+  "run": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-047\\stage2\\a250bf4f1b6d-20261220-053219",
+  "pin": "ace3e5438604d39b75ff6350d4452910c9df043d",
+  "freeze_check": "pass: pin ace3e5438604d39b75ff6350d4452910c9df043d",
+  "revision": "a250bf4f1b6d20cf9254e71cc673cd8bec156fc8",
+  "A0": {
+    "pass": true,
+    "detail": "gates and scales identical"
+  },
+  "V": {
+    "replay_modes_exit": 0,
+    "core_tests_exit": 0,
+    "seek_verify_exit": 0,
+    "runs": 18,
+    "runs_passing": 18,
+    "primary_v3_live_match": 6,
+    "primaries": 6,
+    "captures": 5040,
+    "cancels": 231,
+    "pass": true
+  },
+  "milestone3_rule": {
+    "10000": {
+      "normal": true,
+      "seek_k_h_and_g": true,
+      "stress": true,
+      "limited_release": true,
+      "full_release": true
+    },
+    "100000": {
+      "normal": true,
+      "seek_k_h_and_g": true,
+      "stress": true,
+      "limited_release": true,
+      "full_release": true
+    },
+    "1000000": {
+      "normal": true,
+      "seek_k_h_and_g": true,
+      "stress": true,
+      "limited_release": true,
+      "full_release": true
+    }
+  },
+  "objectives": {
+    "10000": {
+      "O1": {
+        "pass": true,
+        "failures": []
+      },
+      "O3": {
+        "stall_failures": [],
+        "pass": true
+      },
+      "O4": {
+        "pass": true,
+        "k3_k4_failures": [],
+        "t4": true,
+        "v": true
+      },
+      "O5": {
+        "pass": true,
+        "c_shipped": false,
+        "reason": "C was not selected in Stage 1 (rule 1 not evaluable when paired by target) and is not in the release candidate; Stage 1 evidence: docs/validation/seek-performance-stage1.md and research/archive/EXP-047/stage1/.",
+        "seek_evict_landing_mismatches": 0,
+        "seek_evict_trials": 5
+      },
+      "O6": {
+        "pass": true,
+        "wrapped_or_invalid": [],
+        "outside_tolerance": [],
+        "max_rel_err": 0
+      },
+      "new_seek_workloads": {
+        "seek-long": true,
+        "seek-cold": true,
+        "seek-compare2": true
+      }
+    },
+    "100000": {
+      "O3": {
+        "stall_failures": [],
+        "pass": true
+      },
+      "O4": {
+        "pass": true,
+        "k3_k4_failures": [],
+        "t4": true,
+        "v": true
+      },
+      "O5": {
+        "pass": true,
+        "c_shipped": false,
+        "reason": "C was not selected in Stage 1 (rule 1 not evaluable when paired by target) and is not in the release candidate; Stage 1 evidence: docs/validation/seek-performance-stage1.md and research/archive/EXP-047/stage1/.",
+        "seek_evict_landing_mismatches": 0,
+        "seek_evict_trials": 5
+      },
+      "O6": {
+        "pass": true,
+        "wrapped_or_invalid": [],
+        "outside_tolerance": [],
+        "max_rel_err": 0
+      },
+      "new_seek_workloads": {
+        "seek-long": true,
+        "seek-cold": true,
+        "seek-compare2": true
+      }
+    },
+    "1000000": {
+      "O2": {
+        "pass": true,
+        "failures": []
+      },
+      "O3": {
+        "stall_failures": [],
+        "worst_backward_seek_frame_g_ms": 16.4602,
+        "pass": true
+      },
+      "O4": {
+        "pass": true,
+        "k3_k4_failures": [],
+        "t4": true,
+        "v": true
+      },
+      "O5": {
+        "pass": true,
+        "c_shipped": false,
+        "reason": "C was not selected in Stage 1 (rule 1 not evaluable when paired by target) and is not in the release candidate; Stage 1 evidence: docs/validation/seek-performance-stage1.md and research/archive/EXP-047/stage1/.",
+        "seek_evict_landing_mismatches": 0,
+        "seek_evict_trials": 5
+      },
+      "O6": {
+        "pass": true,
+        "wrapped_or_invalid": [],
+        "outside_tolerance": [],
+        "max_rel_err": 0
+      },
+      "new_seek_workloads": {
+        "seek-long": true,
+        "seek-cold": true,
+        "seek-compare2": true
+      }
+    }
+  },
+  "decision": {
+    "10000": {
+      "decision": "Fully qualified for Milestone 4A.",
+      "failed_objectives": [],
+      "failed_new_seek_workloads": []
+    },
+    "100000": {
+      "decision": "Fully qualified for Milestone 4A.",
+      "failed_objectives": [],
+      "failed_new_seek_workloads": []
+    },
+    "1000000": {
+      "decision": "Fully qualified for Milestone 4A.",
+      "failed_objectives": [],
+      "failed_new_seek_workloads": []
+    }
+  },
+  "incumbent_control": {
+    "archived": [
+      {
+        "tracers": 10000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "trial 1: K1 seek-frame p95 <= 33.3 ms",
+          "trial 2: K1 seek-frame p95 <= 33.3 ms",
+          "trial 3: K1 seek-frame p95 <= 33.3 ms",
+          "only 3 of 5 trials"
+        ]
+      },
+      {
+        "tracers": 100000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "only 3 of 5 trials"
+        ]
+      },
+      {
+        "tracers": 1000000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "trial 1: K2 median seek rate >= 60 periods/s",
+          "trial 2: K2 median seek rate >= 60 periods/s",
+          "trial 3: K2 median seek rate >= 60 periods/s",
+          "only 3 of 5 trials"
+        ]
+      }
+    ],
+    "confirmation": [
+      {
+        "tracers": 10000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "trial 1: K1 seek-frame p95 <= 33.3 ms",
+          "trial 2: K1 seek-frame p95 <= 33.3 ms",
+          "trial 3: K1 seek-frame p95 <= 33.3 ms",
+          "only 3 of 5 trials"
+        ]
+      },
+      {
+        "tracers": 100000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "only 3 of 5 trials"
+        ]
+      },
+      {
+        "tracers": 1000000,
+        "workload": "seek",
+        "trials": 3,
+        "pass_all": false,
+        "failed_checks": [
+          "trial 1: K2 median seek rate >= 60 periods/s",
+          "trial 2: K2 median seek rate >= 60 periods/s",
+          "trial 3: K2 median seek rate >= 60 periods/s",
+          "only 3 of 5 trials"
+        ]
+      }
+    ]
+  }
+}

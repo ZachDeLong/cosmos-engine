@@ -1,0 +1,6 @@
+PASS pin is a full 40-hex commit SHA — 263889fdf6108401c314cb60cfd7abbfe463b98e
+PASS pin names a commit
+PASS tree clean, no untracked unignored files
+PASS pin is an ancestor of HEAD
+FAIL pin contains freeze.json — research/archive/EXP-047/freeze.json
+freeze verify: FAIL (["pin contains freeze.json"])

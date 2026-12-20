@@ -1,0 +1,263 @@
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:75 char:1
++ New-Item -ItemType Directory -Force $Out | Out-Null
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+Get-FileHash : The term 'Get-FileHash' is not recognized as the name of a cmdlet, function, script file, or operable 
+program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:152 char:45
++     binaries_sha256 = [ordered]@{ viewer = (Get-FileHash $Viewer -Alg ...
++                                             ~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-FileHash:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+Cannot index into a null array.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:157 char:94
++ ... n).PSObject.Properties | ForEach-Object { $meta[$_.Name] = $_.Value }
++                                               ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : NullArray
+ 
+Cannot index into a null array.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:157 char:94
++ ... n).PSObject.Properties | ForEach-Object { $meta[$_.Name] = $_.Value }
++                                               ~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : NullArray
+ 
+Exception calling "WriteAllText" with "3" argument(s): "The given path's format is not supported."
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:160 char:1
++ [System.IO.File]::WriteAllText((Join-Path $Out 'meta.json'), ($meta | ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : NotSupportedException
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:216 char:1
++ New-Item -ItemType Directory -Force $Prep | Out-Null
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:241 char:13
++             New-Item -ItemType Directory -Force $dir | Out-Null
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\exp047-native.psm1:22 char:17
++     if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-Content : Cannot find path 'C:\Users\zachd\cosmos-engine\C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4
+f1b6d-20261220-053219\rc\loadgate.out' because it does not exist.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:25
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++                         ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\...rc\loadgate.out:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
+You cannot call a method on a null-valued expression.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:13
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : InvokeMethodOnNull
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\exp047-native.psm1:22 char:17
++     if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-Content : Cannot find path 'C:\Users\zachd\cosmos-engine\C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4
+f1b6d-20261220-053219\rc\loadgate.out' because it does not exist.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:25
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++                         ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\...rc\loadgate.out:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
+You cannot call a method on a null-valued expression.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:13
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : InvokeMethodOnNull
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\exp047-native.psm1:22 char:17
++     if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-Content : Cannot find path 'C:\Users\zachd\cosmos-engine\C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4
+f1b6d-20261220-053219\rc\loadgate.out' because it does not exist.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:25
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++                         ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\...rc\loadgate.out:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
+You cannot call a method on a null-valued expression.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:13
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : InvokeMethodOnNull
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\exp047-native.psm1:22 char:17
++     if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-Content : Cannot find path 'C:\Users\zachd\cosmos-engine\C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4
+f1b6d-20261220-053219\rc\loadgate.out' because it does not exist.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:25
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++                         ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\...rc\loadgate.out:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
+You cannot call a method on a null-valued expression.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:13
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : InvokeMethodOnNull
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\exp047-native.psm1:22 char:17
++     if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-Content : Cannot find path 'C:\Users\zachd\cosmos-engine\C:\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4
+f1b6d-20261220-053219\rc\loadgate.out' because it does not exist.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:25
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++                         ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\...rc\loadgate.out:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
+You cannot call a method on a null-valued expression.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:124 char:13
++             $u = [int]((Get-Content "$gl.out" | Select-Object -First  ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : InvokeMethodOnNull
+ 
+Exception calling "WriteAllLines" with "3" argument(s): "The given path's format is not supported."
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:200 char:5
++     [System.IO.File]::WriteAllLines("$Base.proc.csv", $proc.ToArray() ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : NotSupportedException
+ 
+Exception calling "WriteAllText" with "3" argument(s): "The given path's format is not supported."
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:202 char:53
++ ...   [System.IO.File]::WriteAllText("$Base.exit", "$($p.ExitCode)", $Utf ...
++                                                       ~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : NotSupportedException
+ 
+Add-Content : Could not open the alternate data stream 
+'\Users\zachd\cosmos-engine\target\exp-047\stage2\a250bf4f1b6d-20261220-053219\rc\qualify.log' of the file 
+'C:\Users\zachd\cosmos-engine\C'.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:77 char:83
++ ... rmat o)  $m"; Write-Host $line; Add-Content -Path $Log -Value $line }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\zachd\cosmos-engine\C:String) [Add-Content], FileNotFoundExcep 
+   tion
+    + FullyQualifiedErrorId : GetContentWriterFileNotFoundError,Microsoft.PowerShell.Commands.AddContentCommand
+ 
+New-Item : The given path's format is not supported.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:241 char:13
++             New-Item -ItemType Directory -Force $dir | Out-Null
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [New-Item], NotSupportedException
+    + FullyQualifiedErrorId : System.NotSupportedException,Microsoft.PowerShell.Commands.NewItemCommand
+ 
+Get-FileHash : The term 'Get-FileHash' is not recognized as the name of a cmdlet, function, script file, or operable 
+program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:105 char:11
++     $h = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
++           ~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-FileHash:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+input research/archive/EXP-045/inputs/record-10000.cosmosrp SHA-256  differs from 
+00d92b63a5b5dbb47fb7b10215b33143601736d1007ea8e278c5020cdff8409f
+At C:\Users\zachd\cosmos-engine\scripts\qualify.ps1:106 char:31
++ ... ms[$key]) { throw "input $key SHA-256 $h differs from $($sums[$key])" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (input research/...8c5020cdff8409f:String) [], RuntimeException
+    + FullyQualifiedErrorId : input research/archive/EXP-045/inputs/record-10000.cosmosrp SHA-256  differs from 00d92b 
+   63a5b5dbb47fb7b10215b33143601736d1007ea8e278c5020cdff8409f
+ 

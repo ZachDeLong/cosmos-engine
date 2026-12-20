@@ -1,0 +1,3 @@
+PASS pin is a full 40-hex commit SHA — 58afea0a0a0506af17435b874c6262ca93069b45
+FAIL pin names a commit — object type tree
+freeze verify: FAIL (["pin names a commit"])

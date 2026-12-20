@@ -1,0 +1,24 @@
+opening run file research\archive\EXP-047\stage0\dev-inputs\record-10000.cosmosrp…
+seek to tick 2344 lands at 2344
+seek to tick 2344 landed at 2344 in 18 ms over 1 frames (2344 steps, 10000 tracers)
+seek to tick 0 lands at 0
+seek to tick 0 landed at 0 in 3 ms over 1 frames (0 steps, replayed from the fixture, 10000 tracers)
+seek to tick 1172 lands at 1172
+seek to tick 1172 landed at 1172 in 4 ms over 1 frames (1172 steps, 10000 tracers)
+seek to tick 586 lands at 586
+seek to tick 586 landed at 586 in 3 ms over 1 frames (586 steps, replayed from the fixture, 10000 tracers)
+seek to tick 2344 lands at 2344
+seek to tick 2344 landed at 2344 in 3 ms over 1 frames (1758 steps, 10000 tracers)
+seek to tick 1758 lands at 1758
+seek to tick 1758 landed at 1758 in 4 ms over 1 frames (1758 steps, replayed from the fixture, 10000 tracers)
+seek to tick 2344 lands at 2344
+seek to tick 2344 landed at 2344 in 1 ms over 1 frames (586 steps, 10000 tracers)
+seek to tick 0 lands at 0
+seek to tick 0 landed at 0 in 0 ms over 1 frames (0 steps, replayed from the fixture, 10000 tracers)
+seek to tick 1172 lands at 1172
+seek to tick 1172 landed at 1172 in 1 ms over 1 frames (1172 steps, 10000 tracers)
+seek to tick 586 lands at 586
+seek to tick 586 landed at 586 in 1 ms over 1 frames (586 steps, replayed from the fixture, 10000 tracers)
+seek to tick 2344 lands at 2344
+seek to tick 2344 landed at 2344 in 1 ms over 1 frames (1758 steps, 10000 tracers)
+qualify: wrote C:\Users\zachd\cosmos-engine\target\exp-047\f1-checks\guard-pass\trials\10000\seek\trial-1.json
