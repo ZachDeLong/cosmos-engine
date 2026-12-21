@@ -813,7 +813,7 @@ impl Gfx {
         let mut actions = hud::Actions::default();
         let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
         let edits = self.clock.sim().edits.len();
-        let out = self.egui_ctx.run_ui(raw, |ui| {
+        let mut out = self.egui_ctx.run_ui(raw, |ui| {
             if self.display.show_guides {
                 let px = (size.0 as f32, size.1 as f32);
                 let aliases = self.display.show_aliases;
@@ -829,10 +829,12 @@ impl Gfx {
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
         let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
-        for (id, deltas) in &out.textures_delta.set {
-            for delta in deltas {
+        // Drained, not just read: egui's debug builds panic if a texture
+        // update is still listed when the output is dropped.
+        for (id, deltas) in out.textures_delta.set.drain() {
+            for delta in &deltas {
                 self.egui_renderer
-                    .update_texture(&self.ctx.device, &self.ctx.queue, *id, delta);
+                    .update_texture(&self.ctx.device, &self.ctx.queue, id, delta);
             }
         }
         let screen = egui_wgpu::ScreenDescriptor {
@@ -915,8 +917,8 @@ impl Gfx {
         if let Some(e) = self.enc.as_mut() {
             e.record(real_dt, self.renderer.gpu_render_ms);
         }
-        for id in &out.textures_delta.free {
-            self.egui_renderer.free_texture(id);
+        for id in out.textures_delta.free.drain() {
+            self.egui_renderer.free_texture(&id);
         }
         drop((pos, vel));
         self.window.pre_present_notify();
