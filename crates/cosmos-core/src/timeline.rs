@@ -12,7 +12,7 @@
 
 use crate::replay::{Event, MassEdit, Replay};
 
-/// An edit on the timeline. `epoch` counts edits applied so far including
+/// An edit or a moon move on the timeline. `epoch` counts edits applied so far including
 /// this one (epoch 0 is the fixture moon before any edit).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Marker {
@@ -20,6 +20,9 @@ pub struct Marker {
     pub epoch: u32,
     pub before: f64,
     pub after: f64,
+    /// The moon was moved to an orbit of this radius (`before` and `after`
+    /// are then both the mass in effect).
+    pub moved_to: Option<f64>,
 }
 
 /// Where a seek lands.
@@ -69,7 +72,20 @@ impl Timeline {
                     epoch: markers.len() as u32 + 1,
                     before,
                     after,
+                    moved_to: None,
                 }),
+                Event::Move(m) => {
+                    let mass = markers
+                        .last()
+                        .map_or(replay.header().moon_mass, |k: &Marker| k.after);
+                    markers.push(Marker {
+                        tick: m.tick,
+                        epoch: markers.len() as u32 + 1,
+                        before: mass,
+                        after: mass,
+                        moved_to: Some(m.radius()),
+                    });
+                }
             }
         }
         Self {
@@ -103,6 +119,13 @@ impl Timeline {
             0 => self.initial_mass,
             e => self.markers[e as usize - 1].after,
         }
+    }
+
+    /// Whether the moon has been moved by boundary `tick`.
+    pub fn moved_at(&self, tick: u64) -> bool {
+        self.markers
+            .iter()
+            .any(|m| m.tick <= tick && m.moved_to.is_some())
     }
 
     /// Previous and next edit ticks strictly around `tick`, for marker

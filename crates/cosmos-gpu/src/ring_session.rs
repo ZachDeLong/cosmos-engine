@@ -5,13 +5,15 @@
 //! around a moon-mass edit (resize the diagnostic encounter radius to the
 //! new Hill radius), so the viewer and the headless replay check share one
 //! code path. The encounter radius feeds diagnostics only, never the
-//! trajectories.
+//! trajectories, until the moon is moved: from then on it is also the radius
+//! within which tracers are removed (ADR-037).
 
 use crate::context::{Client, GpuContext};
 use crate::ring::{FUSE_MAX_STEPS, ReplayMode, RingSim, Snapshot};
 use crate::wh::CUBE;
 use crate::wh_x::XCfg;
-use cosmos_core::replay::{Header, Kernel};
+use cosmos_core::Vec3;
+use cosmos_core::replay::{Header, Kernel, MoonMove};
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::{RingBackend, Session};
 use std::fmt;
@@ -664,6 +666,19 @@ impl RingBackend for GpuRing {
             .set_moon_gm(gm)
             .map_err(|e| GpuRingError(format!("moon edit: {e:?}")))?;
         self.sim.encounter_radius = self.hill_factor * hill_radius(gm, r);
+        self.sim.reset_closest(&self.client);
+        Ok(())
+    }
+
+    fn move_moon(&mut self, m: &MoonMove) -> Result<(), GpuRingError> {
+        self.sim
+            .move_moon(
+                Vec3::new(m.pos[0], m.pos[1], 0.0),
+                Vec3::new(m.vel[0], m.vel[1], 0.0),
+            )
+            .map_err(|e| GpuRingError(format!("moon move: {e:?}")))?;
+        self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), m.radius());
+        self.sim.reset_closest(&self.client);
         Ok(())
     }
 }

@@ -8,7 +8,9 @@
 //! Physical resonances are solid amber circles with their label at the
 //! nearest point of the circle. Timestep aliases are thin dashed blue
 //! circles named by (j, k), with one legend line saying they are integrator
-//! artefacts. Both are hidden while the moon is massless.
+//! artefacts. Both are hidden while the moon is massless and once it has
+//! been moved. This module also draws the orbit offered while the moon is
+//! being dragged (ADR-037).
 
 use cosmos_reference::guides::{self, GuideSet, Kind, Validity};
 use egui::{Align2, Color32, FontId, Pos2, Shape, Stroke};
@@ -61,8 +63,9 @@ impl Overlay {
     }
 
     /// Paint for a run at timestep `dt` whose moon has `moon_mass` after
-    /// `edits` applied edits. `view_proj` is the scene camera; `size_px` the
-    /// surface size in pixels.
+    /// `edits` applied edits (`moved` if one of them put it on another
+    /// orbit). `view_proj` is the scene camera; `size_px` the surface size in
+    /// pixels.
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
         &mut self,
@@ -70,13 +73,14 @@ impl Overlay {
         dt: f64,
         moon_mass: f64,
         edits: usize,
+        moved: bool,
         with_aliases: bool,
         view_proj: Mat4,
         size_px: (f32, f32),
         clip: Option<egui::Rect>,
     ) {
         self.refresh(dt);
-        let v = guides::validity(moon_mass, edits);
+        let v = guides::validity(moon_mass, edits, moved);
         let shown = self.set.shown(v, with_aliases);
         if shown.is_empty() {
             return;
@@ -151,6 +155,59 @@ impl Overlay {
                 ALIAS_TEXT,
             );
         }
+    }
+}
+
+/// The moon being dragged: its new circular orbit through `pos`, the band of
+/// half-width `limit` around that orbit from which tracers would be removed,
+/// and where the moon would be put.
+pub fn paint_drag(
+    ctx: &egui::Context,
+    pos: [f64; 2],
+    limit: f64,
+    view_proj: Mat4,
+    size_px: (f32, f32),
+) {
+    const BAND: Color32 = Color32::from_rgba_premultiplied(70, 40, 12, 70);
+    const LINE: Color32 = Color32::from_rgb(240, 200, 130);
+    let ppp = ctx.pixels_per_point();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let r = pos[0].hypot(pos[1]);
+    let ring = |r: f64| circle(view_proj, r as f32, size_px, ppp);
+    if limit > 0.0 {
+        let (inner, outer) = (ring((r - limit).max(0.0)), ring(r + limit));
+        let mut mesh = egui::Mesh::default();
+        for (a, b) in inner.windows(2).zip(outer.windows(2)) {
+            if let ([Some(a0), Some(a1)], [Some(b0), Some(b1)]) = (a, b) {
+                let i = mesh.vertices.len() as u32;
+                for p in [a0, a1, b0, b1] {
+                    mesh.colored_vertex(*p, BAND);
+                }
+                mesh.add_triangle(i, i + 1, i + 2);
+                mesh.add_triangle(i + 1, i + 3, i + 2);
+            }
+        }
+        painter.add(Shape::mesh(mesh));
+    }
+    for run in runs(&ring(r)) {
+        painter.add(Shape::line(run.clone(), Stroke::new(3.4, HALO)));
+        painter.add(Shape::line(run, Stroke::new(1.5, LINE)));
+    }
+    if let Some(p) = project(view_proj, pos[0] as f32, pos[1] as f32, size_px, ppp) {
+        painter.circle(p, 8.0, LINE.gamma_multiply(0.55), Stroke::new(1.5, LINE));
+        let text = if limit > 0.0 {
+            format!("orbit radius {r:.3} · shaded: tracers removed")
+        } else {
+            format!("orbit radius {r:.3} · massless moon, removes nothing")
+        };
+        backed_text(
+            &painter,
+            p - egui::vec2(0.0, 14.0),
+            Align2::CENTER_BOTTOM,
+            &text,
+            FontId::proportional(12.0),
+            TEXT,
+        );
     }
 }
 

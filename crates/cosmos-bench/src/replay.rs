@@ -43,6 +43,7 @@ use cosmos_core::replay::{
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::ring::PARKED_X;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_reference::replay::{CpuRing, preflight};
 use serde::{Deserialize, Serialize};
@@ -237,9 +238,16 @@ impl Probe for GpuRing {
 
 impl Probe for CpuRing {
     fn probe(&self) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+        // Removed tracers read as they do from the GPU (ADR-037).
+        let shown = |q: &[cosmos_core::Vec3], removed: [f64; 2]| {
+            q.iter()
+                .zip(&self.removed)
+                .map(|(q, gone)| if *gone { removed } else { [q.x, q.y] })
+                .collect()
+        };
         (
-            self.wh.r.iter().map(|q| [q.x, q.y]).collect(),
-            self.wh.v.iter().map(|q| [q.x, q.y]).collect(),
+            shown(&self.wh.r, [PARKED_X as f64, 0.0]),
+            shown(&self.wh.v, [0.0, 1.0]),
         )
     }
 }
@@ -261,6 +269,9 @@ pub(crate) struct Diff {
     pub(crate) max_rel_pos: f64,
     pub(crate) bitwise: bool,
     pub(crate) non_finite: bool,
+    /// Tracers removed near a moved moon in only one of the two runs; they
+    /// count against `bitwise` but not in the maxima.
+    pub(crate) removed_in_one: usize,
 }
 
 impl std::fmt::Display for Diff {
@@ -272,6 +283,13 @@ impl std::fmt::Display for Diff {
         )?;
         if self.non_finite {
             write!(f, ", NON-FINITE values")?;
+        }
+        if self.removed_in_one > 0 {
+            write!(
+                f,
+                ", {} tracers removed in one run only",
+                self.removed_in_one
+            )?;
         }
         Ok(())
     }
@@ -297,11 +315,16 @@ pub(crate) fn diff(a: &Boundary, b: &Boundary, r0: &[f64]) -> Diff {
         {
             d.non_finite = true;
         }
+        d.bitwise &= same(pa, pb) && same(va, vb);
+        let gone = [pa, pb].map(|p| p[0] == PARKED_X as f64);
+        if gone[0] != gone[1] {
+            d.removed_in_one += 1;
+            continue;
+        }
         let dp = norm(pa, pb);
         d.max_abs_pos = d.max_abs_pos.max(dp);
         d.max_abs_vel = d.max_abs_vel.max(norm(va, vb));
         d.max_rel_pos = d.max_rel_pos.max(dp / r0[i]);
-        d.bitwise &= same(pa, pb) && same(va, vb);
     }
     d
 }
@@ -738,6 +761,7 @@ fn schedules(replay: &Replay, checks: &mut Checks) {
                     }
                 }
                 Event::Edit(m) => Action::Edit(m),
+                Event::Move(m) => Action::Move(m),
             })
             .collect()
     };
@@ -838,7 +862,7 @@ fn rejection<B: Probe>(
     b[0] = b'X';
     bad.push(("bad magic", b));
     let mut b = good.to_vec();
-    b[8..12].copy_from_slice(&2u32.to_le_bytes());
+    b[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
     bad.push(("unknown format version", b));
     let mut b = good.to_vec();
     let h = replay.header().initial_hash;
@@ -861,6 +885,11 @@ fn rejection<B: Probe>(
             let mut b = good.to_vec();
             put(&mut b, events_at + 25, (-1e-5f64).to_bits());
             bad.push(("negative mass", b));
+        }
+        Some(Event::Move(_)) => {
+            let mut b = good.to_vec();
+            put(&mut b, events_at + 17, f64::NAN.to_bits());
+            bad.push(("non-finite moon position", b));
         }
         None => {}
     }

@@ -20,7 +20,7 @@
 //! The receipt is copied unchanged: it says which build and device made the
 //! primary, not where a twin was replayed.
 
-use crate::replay::{Event, MassEdit, Replay, ReplayError};
+use crate::replay::{Event, MassEdit, MoonMove, Replay, ReplayError};
 use std::sync::Arc;
 
 /// Which twin of a primary run.
@@ -121,14 +121,17 @@ pub fn boundaries(replay: &Replay) -> Vec<u64> {
 }
 
 /// The first tick at which two runs of the same fixture receive different
-/// inputs: their edits at that boundary differ (in count, order or mass
-/// bits). Advances are compared separately ([`same_boundaries`]).
+/// inputs: their edits or moon moves at that boundary differ (in count,
+/// order or bits). Advances are compared separately ([`same_boundaries`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputDifference {
     pub tick: u64,
     /// Edits each run applies at that tick, in order.
     pub edits_a: Vec<MassEdit>,
     pub edits_b: Vec<MassEdit>,
+    /// Moon moves each run applies at that tick, in order.
+    pub moves_a: Vec<MoonMove>,
+    pub moves_b: Vec<MoonMove>,
     /// Moon mass in effect after the boundary in each run.
     pub mass_a: f64,
     pub mass_b: f64,
@@ -139,28 +142,59 @@ impl InputDifference {
     /// only because the moon's orbit restarted at this tick.
     pub fn restart_only(&self) -> bool {
         self.mass_a.to_bits() == self.mass_b.to_bits()
+            && self.moves_a.is_empty()
+            && self.moves_b.is_empty()
     }
 }
 
-/// Edits grouped by tick, in record order, with the mass after each group.
-fn edit_groups(r: &Replay) -> Vec<(u64, Vec<MassEdit>, f64)> {
-    let mut out: Vec<(u64, Vec<MassEdit>, f64)> = Vec::new();
-    for e in r.edits() {
-        match out.last_mut() {
-            Some((t, v, m)) if *t == e.tick => {
-                v.push(e);
-                *m = e.after;
+/// Edits and moves grouped by tick, in record order, with the mass after
+/// each group.
+fn edit_groups(r: &Replay) -> Vec<(u64, Vec<Event>, f64)> {
+    let mut out: Vec<(u64, Vec<Event>, f64)> = Vec::new();
+    let mut mass = r.header().moon_mass;
+    for e in r.events() {
+        let tick = match e {
+            Event::Advance(_) => continue,
+            Event::Edit(m) => {
+                mass = m.after;
+                m.tick
             }
-            _ => out.push((e.tick, vec![e], e.after)),
+            Event::Move(m) => m.tick,
+        };
+        match out.last_mut() {
+            Some((t, v, m)) if *t == tick => {
+                v.push(*e);
+                *m = mass;
+            }
+            _ => out.push((tick, vec![*e], mass)),
         }
     }
     out
 }
 
-fn same_edit(a: &MassEdit, b: &MassEdit) -> bool {
-    a.tick == b.tick
-        && a.before.to_bits() == b.before.to_bits()
-        && a.after.to_bits() == b.after.to_bits()
+fn same_edit(a: &Event, b: &Event) -> bool {
+    let bits = |v: [f64; 2]| v.map(f64::to_bits);
+    match (a, b) {
+        (Event::Edit(a), Event::Edit(b)) => {
+            a.tick == b.tick && bits([a.before, a.after]) == bits([b.before, b.after])
+        }
+        (Event::Move(a), Event::Move(b)) => {
+            a.tick == b.tick && bits(a.pos) == bits(b.pos) && bits(a.vel) == bits(b.vel)
+        }
+        _ => false,
+    }
+}
+
+fn split(v: Vec<Event>) -> (Vec<MassEdit>, Vec<MoonMove>) {
+    let (mut edits, mut moves) = (Vec::new(), Vec::new());
+    for e in v {
+        match e {
+            Event::Edit(m) => edits.push(m),
+            Event::Move(m) => moves.push(m),
+            Event::Advance(_) => {}
+        }
+    }
+    (edits, moves)
 }
 
 /// Where `a` and `b` first receive different edits, or `None` if their
@@ -198,10 +232,13 @@ pub fn first_input_difference(a: &Replay, b: &Replay) -> Option<InputDifference>
         }
         let same = ea.len() == eb.len() && ea.iter().zip(&eb).all(|(x, y)| same_edit(x, y));
         if !same {
+            let ((edits_a, moves_a), (edits_b, moves_b)) = (split(ea), split(eb));
             return Some(InputDifference {
                 tick,
-                edits_a: ea,
-                edits_b: eb,
+                edits_a,
+                edits_b,
+                moves_a,
+                moves_b,
                 mass_a: ma,
                 mass_b: mb,
             });
@@ -256,6 +293,23 @@ mod tests {
             first_input_difference(&p.primary, &p.control).unwrap().tick,
             0
         );
+        assert_eq!(first_input_difference(&p.primary, &p.primary), None);
+    }
+
+    #[test]
+    fn twins_drop_moon_moves() {
+        let mut r = Recorder::new(Header::ring(12, 16).unwrap(), Receipt::default()).unwrap();
+        r.advance(150).unwrap();
+        r.move_moon([0.7, 0.0]).unwrap();
+        r.advance(250).unwrap();
+        let p = Pair::new(r.replay()).unwrap();
+        for t in [&p.control, &p.unedited] {
+            assert_eq!(t.moves().count(), 0);
+            assert!(same_boundaries(t, &p.primary));
+        }
+        let d = first_input_difference(&p.primary, &p.unedited).unwrap();
+        assert_eq!((d.tick, d.moves_a.len(), d.moves_b.len()), (150, 1, 0));
+        assert!(!d.restart_only(), "a move is more than a restart");
         assert_eq!(first_input_difference(&p.primary, &p.primary), None);
     }
 }

@@ -15,8 +15,8 @@
 use crate::context::{Client, GpuContext};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
 use crate::wh::{
-    CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, upload_f32,
-    upload_u32, wh_polar,
+    CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, turn_angle,
+    upload_f32, upload_u32, wh_polar,
 };
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
@@ -30,7 +30,7 @@ pub const REDUCE: u32 = 256;
 
 /// Per-tracer diagnostics → one record per tracer:
 /// [failures, failed tracers, non-finite, encounter steps, encounter tracers,
-///  max Newton iterations, min moon distance (f32 bits), 0].
+///  max Newton iterations, min moon distance (f32 bits), removed].
 #[cube(launch)]
 pub fn diag_records(diag: &[u32], emin: &[f32], rec: &mut [u32], n: u32) {
     let i = ABSOLUTE_POS as u32;
@@ -55,12 +55,12 @@ pub fn diag_records(diag: &[u32], emin: &[f32], rec: &mut [u32], n: u32) {
         rec[r + 5] = diag[d + 1];
         // Positive floats order like their bit patterns.
         rec[r + 6] = u32::reinterpret(emin[i as usize]);
-        rec[r + 7] = 0;
+        rec[r + 7] = diag[d + 7];
     }
 }
 
-/// Reduce `count` records to one per cube: sums in slots 0–4, max in 5,
-/// min in 6.
+/// Reduce `count` records to one per cube: sums in slots 0–4 and 7, max in
+/// 5, min in 6.
 #[cube(launch)]
 pub fn reduce_records(input: &[u32], out: &mut [u32], count: u32) {
     let i = ABSOLUTE_POS as u32;
@@ -91,6 +91,8 @@ pub fn reduce_records(input: &[u32], out: &mut [u32], count: u32) {
                 let v = sh[a + k] + sh[b + k];
                 sh[a + k] = v;
             }
+            let gone = sh[a + 7] + sh[b + 7];
+            sh[a + 7] = gone;
             let mx = sh[b + 5];
             if mx > sh[a + 5] {
                 sh[a + 5] = mx;
@@ -107,6 +109,91 @@ pub fn reduce_records(input: &[u32], out: &mut [u32], count: u32) {
         for s in 0..8u32 {
             let k = s as usize;
             out[o + k] = sh[k];
+        }
+    }
+}
+
+/// Drawable x of a removed tracer (its y is 0).
+pub const PARKED_X: f32 = 1.0e6;
+
+/// Removal pass (ADR-037): a tracer whose closest approach since the last
+/// change of the moon is below `limit` is removed for the rest of the run.
+/// Its state becomes NaN and its diagnostics a fixed value, with word 7 set,
+/// so it is counted as removed and not as a numerical failure. Tracers
+/// already removed are rewritten, which makes the result independent of how
+/// the steps before it were batched. The drawable position is far outside any
+/// view, because NaN vertices are undefined.
+#[cube(launch)]
+pub fn remove_close(
+    state: &mut [f32],
+    diag: &mut [u32],
+    emin: &mut [f32],
+    out_pos: &mut [f32],
+    out_vel: &mut [f32],
+    n: u32,
+    limit: f32,
+    nan: f32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let d = (i * 8) as usize;
+        let mut gone = diag[d + 7];
+        if emin[i as usize] < limit {
+            gone = 1u32;
+        }
+        if gone > 0u32 {
+            let b = (i * 4) as usize;
+            for k in 0..4u32 {
+                let j = k as usize;
+                state[b + j] = nan;
+                out_pos[b + j] = 0.0f32;
+                out_vel[b + j] = 0.0f32;
+            }
+            out_pos[b] = 1.0e6f32; // PARKED_X
+            out_pos[b + 3] = 1.0f32;
+            out_vel[b + 1] = 1.0f32;
+            for k in 0..8u32 {
+                diag[d + k as usize] = 0u32;
+            }
+            diag[d + 4] = 4294967295u32;
+            diag[d + 7] = 1u32;
+            emin[i as usize] = f32::MAX;
+        }
+    }
+}
+
+/// Start the closest approaches again at the tracers' present distances from
+/// a moon at (`mx`, `my`) that has just changed. The present distance counts
+/// because a tracer almost under a dropped moon can fail its first solve, and
+/// `wh_polar` measures nothing on a failed step. `limit` 0 means no massive
+/// moon, so nothing to measure.
+#[cube(launch)]
+pub fn reset_closest(
+    state: &[f32],
+    params: &[f32],
+    clock: &[u32],
+    emin: &mut [f32],
+    n: u32,
+    k: u32,
+    mx: f32,
+    my: f32,
+    limit: f32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let b = (i * 4) as usize;
+        let c = (i * 2) as usize;
+        emin[i as usize] = f32::MAX;
+        if limit > 0.0 {
+            let th = turn_angle(clock[c] + k * clock[c + 1]) + state[b + 3];
+            let r = params[b] * (1.0f32 + state[b]);
+            let dx = mx - r * f32::cos(th);
+            let dy = my - r * f32::sin(th);
+            let q = f32::sqrt(dx * dx + dy * dy);
+            // Not for the NaN state of a removed tracer.
+            if q < f32::MAX {
+                emin[i as usize] = q;
+            }
         }
     }
 }
@@ -197,7 +284,10 @@ pub fn scatter_records(
     }
 }
 
-/// Population-wide numerical diagnostics, cumulative since (re)start.
+/// Population-wide numerical diagnostics, cumulative since (re)start. Once
+/// the moon has been moved, `min_moon_distance` covers the tracers that are
+/// left since the moon last changed, and the other counts leave out removed
+/// tracers.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Summary {
     pub newton_failures: u64,
@@ -208,14 +298,20 @@ pub struct Summary {
     pub newton_max: u32,
     /// Closest approach of any tracer to the moon (∞ without a moon).
     pub min_moon_distance: f64,
+    /// The moon has been moved, so close tracers are removed (ADR-037).
+    pub moon_moved: bool,
+    pub removed_tracers: u64,
 }
 
-/// A moon-mass edit as applied: at which step, from and to which G·m.
+/// A moon-mass edit or move as applied: at which step, from and to which
+/// G·m (equal for a move).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edit {
     pub step: u64,
     pub gm_before: f64,
     pub gm_after: f64,
+    /// The new orbit's radius, when this is a move (ADR-037).
+    pub moved_to: Option<f64>,
 }
 
 /// How [`RingSim::advance_batches`] replays recorded batches (EXP-047).
@@ -244,6 +340,7 @@ pub struct Snapshot {
     pub two_body: TwoBody,
     pub edits: Vec<Edit>,
     pub encounter_radius: f64,
+    moon_moved: bool,
 }
 
 pub struct RingSim {
@@ -253,6 +350,9 @@ pub struct RingSim {
     pub two_body: TwoBody,
     pub edits: Vec<Edit>,
     pub encounter_radius: f64,
+    /// Set by the first [`RingSim::move_moon`]: from then on every batch is
+    /// followed by [`remove_close`].
+    moon_moved: bool,
     /// Total steps and dispatches since start.
     pub dispatches: u64,
     state: Handle,
@@ -303,6 +403,7 @@ impl RingSim {
             two_body,
             edits: Vec::new(),
             encounter_radius,
+            moon_moved: false,
             dispatches: 0,
             state: upload_f32(client, &st),
             params: upload_f32(client, &pa),
@@ -355,6 +456,7 @@ impl RingSim {
             two_body,
             edits: Vec::new(),
             encounter_radius,
+            moon_moved: false,
             dispatches: 0,
             state: upload_f32(client, &init.state),
             params: upload_f32(client, &init.params),
@@ -412,8 +514,86 @@ impl RingSim {
             step: self.step,
             gm_before: before,
             gm_after: gm,
+            moved_to: None,
         });
         Ok(())
+    }
+
+    /// Whether the moon has been moved in this run.
+    pub fn moon_moved(&self) -> bool {
+        self.moon_moved
+    }
+
+    /// Place the moon at `r` moving at `v`, both relative to the planet, at
+    /// the current step boundary (ADR-037). Tracer states are untouched, but
+    /// from now on tracers that pass within the encounter radius are
+    /// removed. The caller sets that radius for the new orbit and then calls
+    /// [`RingSim::reset_closest`].
+    pub fn move_moon(&mut self, r: Vec3, v: Vec3) -> Result<(), GpuWhError> {
+        if self.kernel.is_some() {
+            return Err(GpuWhError::Setup(
+                "the moon cannot be moved with a candidate kernel".into(),
+            ));
+        }
+        self.two_body = self
+            .two_body
+            .with_relative(self.time(), r, v)
+            .map_err(|e| GpuWhError::Setup(format!("{e:?}")))?;
+        let gm = self.moon_gm();
+        self.edits.push(Edit {
+            step: self.step,
+            gm_before: gm,
+            gm_after: gm,
+            moved_to: Some(r.norm()),
+        });
+        self.moon_moved = true;
+        Ok(())
+    }
+
+    /// After a move, start the closest approaches again for a changed moon.
+    /// The old limit was already applied after the last batch. Does nothing
+    /// before the first move, so runs without one are unchanged.
+    pub fn reset_closest(&mut self, client: &Client) {
+        if !self.moon_moved {
+            return;
+        }
+        let moon = self.moon_relative(self.time());
+        let limit = self.encounter_radius;
+        reset_closest::launch(
+            client,
+            CubeCount::Static((self.n as u32).div_ceil(CUBE), 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&self.state, self.n * 4),
+            arg(&self.params, self.n * 4),
+            arg(&self.clock, self.n * 2),
+            arg(&self.emin, self.n),
+            self.n as u32,
+            self.step as u32,
+            moon.x as f32,
+            moon.y as f32,
+            limit as f32,
+        );
+        self.dispatches += 1;
+    }
+
+    fn remove_close(&mut self, client: &Client) {
+        if !self.moon_moved {
+            return;
+        }
+        remove_close::launch(
+            client,
+            CubeCount::Static((self.n as u32).div_ceil(CUBE), 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&self.state, self.n * 4),
+            arg(&self.diag, self.n * DIAG_U),
+            arg(&self.emin, self.n),
+            arg(&self.out_pos, self.n * 4),
+            arg(&self.out_vel, self.n * 4),
+            self.n as u32,
+            self.encounter_radius as f32,
+            f32::NAN,
+        );
+        self.dispatches += 1;
     }
 
     /// Advance `steps` physics steps in as few dispatches as the 2³² step
@@ -436,6 +616,9 @@ impl RingSim {
             let now = left.min(room).min(u32::MAX as u64 / 2);
             self.dispatch(client, now);
             left -= now;
+        }
+        if steps > 0 {
+            self.remove_close(client);
         }
         Ok(())
     }
@@ -601,6 +784,7 @@ impl RingSim {
             }
             let last_run = j == batches.len();
             self.replay_run(client, &batches[i..j], mode, draw_last && last_run);
+            self.remove_close(client);
             i = j;
         }
     }
@@ -775,6 +959,7 @@ impl RingSim {
             two_body: self.two_body,
             edits: self.edits.clone(),
             encounter_radius: self.encounter_radius,
+            moon_moved: self.moon_moved,
         })
     }
 
@@ -796,6 +981,7 @@ impl RingSim {
         self.two_body = s.two_body;
         self.edits.clone_from(&s.edits);
         self.encounter_radius = s.encounter_radius;
+        self.moon_moved = s.moon_moved;
     }
 
     /// Device bytes a [`Snapshot`] of this ring holds.
@@ -904,6 +1090,8 @@ impl RingSim {
             } else {
                 min as f64
             },
+            moon_moved: self.moon_moved,
+            removed_tracers: r[7] as u64,
         }
     }
 
@@ -1022,7 +1210,8 @@ impl RingSim {
 
     /// Raw per-tracer diagnostics, [`DIAG_U`] words each: Newton iteration
     /// sum, worst iteration count, failures, encounter steps, first
-    /// encounter step (u32, `u32::MAX` = none) and the non-finite flag.
+    /// encounter step (u32, `u32::MAX` = none), the non-finite flag, polynomial
+    /// fallbacks (X-D only) and the removed flag (ADR-037).
     /// Blocking readback; verification and instrumentation only.
     pub fn read_diag(&self, client: &Client) -> Vec<u32> {
         read_u32(client, &self.diag, self.n * DIAG_U)

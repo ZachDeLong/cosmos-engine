@@ -67,5 +67,5 @@ The original plan below is kept unchanged.
 ## Decisions held outside this schedule
 
 - Keep adaptive reconstruction closed under [ADR-030](../decisions/ADR-030.json). Keep game design and world persistence parked.
-- Keep [ADR-029](../decisions/ADR-029.json) deferred. No automatic EXP-043, solver promotion or moon dragging. Preserve the untouched confirmation population.
+- Keep [ADR-029](../decisions/ADR-029.json) deferred. No automatic EXP-043, solver promotion or unlabelled moon dragging ([ADR-037](../decisions/ADR-037.json) allows a labelled mode). Preserve the untouched confirmation population.
 - A stage 3 interacting-particle patch can begin planning after reproducible replay. It needs a separate model, reference and conservation accounting. The one-million figure always names the massless workload.

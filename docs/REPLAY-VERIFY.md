@@ -114,7 +114,8 @@ cargo run --release --locked -p cosmos-bench -- replay dump --file crates/cosmos
 
 - **Scope.** Nothing here measures accuracy beyond the two existing fixtures, performance, or cross-device determinism. The GPU numbers come only from the Windows run.
 - **Fixtures.** Records describe only the standard ring with a moon (`ring_fixture`, generator version 1) and the frozen `wh_polar` kernel.
-- **No checksum.** Format version 1 has none. A corrupted receipt byte, or a corrupted mass in the last edit, decodes as a different valid record. Seed and count corruption is caught by the hash check. A later format version could add a checksum.
+- **Format versions.** A file that moves the moon is format 2 ([ADR-037](../decisions/ADR-037.json)). All others are format 1. Builds from before ADR-037 refuse format 2.
+- **No checksum.** Neither format has one. A corrupted receipt byte, or a corrupted mass in the last edit, decodes as a different valid record. Seed and count corruption is caught by the hash check. A later format version could add a checksum.
 - **Large batches.** Faithful playback never splits a recorded batch. A record made headlessly with very large batches can stall a viewer frame while one batch runs.
 - **Event limit.** A live viewer run records one event per stepping frame, and recording stops at 16,777,216 events: about 4.8 hours at 960 fps. The run then stops stepping and edits are refused, with a visible message; save it and reset.
 - **Replay ends at the record.** A finished replay stays at its final tick. Reset starts a new recorded run; continuing a loaded run is not implemented.
