@@ -1,0 +1,25 @@
+{
+  "id": "EXP-050",
+  "title": "Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels",
+  "date": "2026-12-20",
+  "status": "in-progress",
+  "summary": "Registered 20 December 2026: docs/validation/phase-wrap-guard-protocol.md (Codex approved the architecture at ee98802 with final corrections, which this version incorporates). Question: can every product path refuse, before any state change, recording or GPU submission, a request that would reach tick 2^32-1, and leave the session usable? Recordable runs must stay inspectable, saveable and rewindable; unrecordable runs inspectable, with their existing restrictions. The shipped kernels and every ordinary result must stay bit-for-bit those of c29f913. Mitigation, not resolution: the kernels keep the EXP-048 defects. Design: last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit, before recorder, player and backend), the ring (defence in depth) and the research paths. The viewer clamps to the limit, pauses and shows a message. EXP-049's host-side guards are reused; EXP-049's shaders are not. MAX_EVENTS (2^24 events) stays unchanged and is distinguished from L; at 360 Hz a recording reaches MAX_EVENTS first. Criteria: K1/K2 kernel identity (source, and compiled WGSL under matched dispatch schedules), K2-refusal and KN; G1 actual-boundary refusal at L headless, with GN; G2 end-to-end recovery in a validation-only viewer with a reduced effective limit (genuine recording from tick 0, save, fresh-process reopen in the validation and release viewers, deterministic replay, seeks, twins, unrecorded run); B1-B4; P1 (<= 1.02, D3 slope) and P2 (EXP-049 escalation). GPU ceiling 3.5 h.",
+  "rationale": "EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.",
+  "alternatives": "EXP-049 requalification (blocked by P1); epoch-specialized execution (preferred future resolution, with reopening conditions in the protocol section 7); a recording-format expansion (out of scope).",
+  "limits": "Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps.",
+  "revisit": "At the results review (ADR-035 and EXP-048's status need final architectural review); on any of the reopening conditions in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
+  "depends_on": [
+    "EXP-048",
+    "ADR-033",
+    "ADR-009"
+  ],
+  "evidence": [
+    "docs/validation/phase-wrap-guard-protocol.md",
+    "docs/validation/phase-wrap-defect.md"
+  ],
+  "commits": [
+    "ee98802cc8953c70ec40ec4415c6fd7bf435ad48"
+  ],
+  "design": "preregistered",
+  "reproduce": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\exp050-run.ps1 (added with the implementation)."
+}

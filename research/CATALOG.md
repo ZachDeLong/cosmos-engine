@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 47 records
+### [Experiments](#experiments), 48 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -51,6 +51,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps
+- [EXP-050](#exp-050) · **in-progress** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
 ### [Architecture decisions](#architecture-decisions), 33 records
 
@@ -1233,9 +1234,33 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-031](#adr-031) · [EXP-047](#exp-047)
 
+**Used by** [EXP-050](#exp-050)
+
 **Evidence** [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [wrap.json](../research/archive/EXP-047/stage0/wrap.json)
 
 **Git** `878e16405d`
+
+### EXP-050
+
+**Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels** · 2026-12-20 · in-progress · [record](../research/experiments/EXP-050.json)
+
+**Result** Registered 20 December 2026: docs/validation/phase-wrap-guard-protocol.md (Codex approved the architecture at ee98802 with final corrections, which this version incorporates). Question: can every product path refuse, before any state change, recording or GPU submission, a request that would reach tick 2^32-1, and leave the session usable? Recordable runs must stay inspectable, saveable and rewindable; unrecordable runs inspectable, with their existing restrictions. The shipped kernels and every ordinary result must stay bit-for-bit those of c29f913. Mitigation, not resolution: the kernels keep the EXP-048 defects. Design: last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit, before recorder, player and backend), the ring (defence in depth) and the research paths. The viewer clamps to the limit, pauses and shows a message. EXP-049's host-side guards are reused; EXP-049's shaders are not. MAX_EVENTS (2^24 events) stays unchanged and is distinguished from L; at 360 Hz a recording reaches MAX_EVENTS first. Criteria: K1/K2 kernel identity (source, and compiled WGSL under matched dispatch schedules), K2-refusal and KN; G1 actual-boundary refusal at L headless, with GN; G2 end-to-end recovery in a validation-only viewer with a reduced effective limit (genuine recording from tick 0, save, fresh-process reopen in the validation and release viewers, deterministic replay, seeks, twins, unrecorded run); B1-B4; P1 (<= 1.02, D3 slope) and P2 (EXP-049 escalation). GPU ceiling 3.5 h.
+
+**Why** EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.
+
+**Alternatives** EXP-049 requalification (blocked by P1); epoch-specialized execution (preferred future resolution, with reopening conditions in the protocol section 7); a recording-format expansion (out of scope).
+
+**Limits** Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps.
+
+**Revisit** At the results review (ADR-035 and EXP-048's status need final architectural review); on any of the reopening conditions in protocol section 7; on any change to the step clock, RingSim::advance or the record format.
+
+**Design** preregistered. powershell -NoProfile -ExecutionPolicy Bypass -File scripts\exp050-run.ps1 (added with the implementation).
+
+**Depends on** [EXP-048](#exp-048) · [ADR-033](#adr-033) · [ADR-009](#adr-009)
+
+**Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
+
+**Git** `ee98802cc8`
 
 ## Architecture decisions
 
@@ -1415,7 +1440,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048) · [EXP-050](#exp-050)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1896,6 +1921,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** On any kernel, seek-scheduler, viewer or driver change; before any cross-hardware, other-refresh-rate or longer-duration claim; before claiming seek performance for other fixtures, seeds or edit schedules (that needs a new registered protocol with content-independent records); when EXP-048 fixes the 2^32 wrap (re-run V1–V8 and the seek workloads); and if a future default change would remove the incumbent override used for regression testing.
 
 **Depends on** [ADR-032](#adr-032) · [ADR-031](#adr-031) · [EXP-047](#exp-047) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
+
+**Used by** [EXP-050](#exp-050)
 
 **Evidence** [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [seek-default-promotion.md](../docs/validation/seek-default-promotion.md) · [](../research/archive/seek-default/)
 
