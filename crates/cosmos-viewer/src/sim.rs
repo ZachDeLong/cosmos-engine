@@ -849,6 +849,23 @@ pub fn limit_message(limit: u64, mode: Mode) -> String {
     )
 }
 
+/// Body of the on-screen limit notification (EXP-050 addendum 1): short,
+/// and only actions this kind of session has.
+pub fn limit_notice(limit: u64, mode: Mode) -> String {
+    let what = match mode {
+        Mode::Recording => {
+            "The run is paused and intact. Save it to keep it; open the saved file to \
+             rewind or seek. Reset simulation starts a new run."
+        }
+        Mode::Unrecorded(_) => {
+            "The run is paused and intact, and you can still inspect it. It is not \
+             recorded, so it cannot be saved or rewound. Reset simulation starts a new run."
+        }
+        Mode::Playback => "The run is paused and intact. Rewind or seek on the timeline.",
+    };
+    format!("Step {limit} is the last step this version supports. {what}")
+}
+
 fn build_for_record(
     ctx: &GpuContext,
     r: &cosmos_core::replay::Replay,

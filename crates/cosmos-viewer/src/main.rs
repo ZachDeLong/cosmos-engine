@@ -87,6 +87,9 @@ pub struct Args {
     pub enc_trials: usize,
     pub enc_trial_s: f64,
     pub bench_out: PathBuf,
+    /// EXP-050 addendum 1: the visibility check's negative control.
+    #[cfg(feature = "validation")]
+    pub hide_limit_notice: bool,
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
     pub radial: bool,
@@ -154,6 +157,8 @@ fn parse_args() -> Args {
         script_cancels: Vec::new(),
         window: None,
         inspect: false,
+        #[cfg(feature = "validation")]
+        hide_limit_notice: false,
         qualify: None,
         until_finished: false,
     };
@@ -308,6 +313,8 @@ fn parse_args() -> Args {
             }
             // EXP-050 G2, validation builds only: lower the last supported
             // tick for this process (the same production guard refuses there).
+            #[cfg(feature = "validation")]
+            "--validation-hide-limit-notice" => a.hide_limit_notice = true,
             #[cfg(feature = "validation")]
             "--validation-limit" => {
                 let n = next(i).parse().expect("--validation-limit TICK");
@@ -535,6 +542,8 @@ impl App {
                     .unwrap_or_else(|| hud::Display::default().run_path),
                 adapter: adapter.clone(),
                 inspect: self.args.inspect,
+                #[cfg(feature = "validation")]
+                hide_limit_notice: self.args.hide_limit_notice,
                 ..Default::default()
             },
             stats,
