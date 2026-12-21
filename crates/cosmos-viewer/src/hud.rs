@@ -1416,7 +1416,11 @@ mod tests {
                 )),
                 ..Default::default()
             };
-            out = Some(ctx.run_ui(raw, |ui| f(ui.ctx())));
+            let mut o = ctx.run_ui(raw, |ui| f(ui.ctx()));
+            // Nothing is rendered here, and egui's debug builds panic if
+            // texture updates are dropped unhandled.
+            o.textures_delta.clear();
+            out = Some(o);
         }
         out.unwrap()
     }
