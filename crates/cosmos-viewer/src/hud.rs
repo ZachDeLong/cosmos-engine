@@ -7,6 +7,7 @@ use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
 use cosmos_gpu::ring::Summary;
 use cosmos_reference::comparison::moon_period;
+use cosmos_reference::guides::{self, GuideSet, MoonOrbit, Validity};
 use cosmos_reference::lanes;
 use egui::{Color32, RichText};
 
@@ -187,6 +188,20 @@ fn changes(items: impl Iterator<Item = Option<f64>>) -> String {
     s
 }
 
+/// Why no resonance guide is drawn after a move, if none is. `q` is the
+/// moon's mass ratio.
+fn moved_guides_note(moved: Option<MoonOrbit>, q: f64) -> Option<&'static str> {
+    let orbit = moved?;
+    match guides::validity(q * RING_PLANET_MASS, 1, moved) {
+        Validity::MovedOrbit => GuideSet::for_orbit(orbit.a, q)
+            .physical
+            .is_empty()
+            .then_some("Hidden: 2:1, 3:2 and 4:3 all fall outside the ring for this moon orbit."),
+        _ if q > 0.0 => Some("Hidden: they need a circular moon orbit."),
+        _ => Some("Hidden: the moon is massless."),
+    }
+}
+
 /// What a timeline marker did.
 fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
     match m.moved_to {
@@ -233,7 +248,7 @@ fn removed_line(
         left = layout.telemetry.map_or(left, |r| r.right());
         right = layout.controls.map_or(right, |r| r.left());
     }
-    let room = (right - left - 2.0 * (MARGIN + PAD)).clamp(150.0, 460.0);
+    let room = (right - left - 2.0 * (MARGIN + PAD)).clamp(90.0, 460.0);
     egui::Area::new(egui::Id::unique("removed-tracers"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_TOP)
@@ -252,6 +267,59 @@ fn removed_line(
         })
         .response
         .rect
+}
+
+/// What EXP-044 qualified (docs/validation/release-qualification.md): ten
+/// outputs of 39 steps, called ten moon periods there, for the unedited ring
+/// at one seed, three tracer counts and one GPU.
+const QUALIFIED_TICKS: u64 = 390;
+const QUALIFIED_SEED: u64 = 20_261_217;
+const QUALIFIED_TRACERS: [usize; 3] = [10_000, 100_000, 1_000_000];
+const QUALIFIED_GPU: &str = "RTX 5060 Ti";
+
+/// Whether the shipped path was qualified for this seed, count and GPU.
+fn is_qualified_setup(seed: u64, tracers: usize, shipped_kernel: bool, adapter: &str) -> bool {
+    shipped_kernel
+        && seed == QUALIFIED_SEED
+        && QUALIFIED_TRACERS.contains(&tracers)
+        && adapter.contains(QUALIFIED_GPU)
+}
+
+/// The Accuracy row: what is known about the accuracy of the run at `tick`,
+/// and whether that is less than EXP-044 established.
+fn accuracy_text(
+    qualified_setup: bool,
+    tick: u64,
+    edits: usize,
+    moved: bool,
+) -> (&'static str, bool) {
+    if moved {
+        ("exploratory: moon moved, no accuracy claim", true)
+    } else if edits > 0 {
+        ("exploratory: edited run, no accuracy claim", true)
+    } else if !qualified_setup {
+        ("not qualified for this seed, tracer count or GPU", true)
+    } else if tick > QUALIFIED_TICKS {
+        (
+            "past the qualified 10 moon periods, no accuracy claim",
+            true,
+        )
+    } else {
+        ("qualified to 10 moon periods, p99 error < 0.1%", false)
+    }
+}
+
+/// Hover text of the Accuracy row: the exact scope.
+fn accuracy_scope() -> String {
+    format!(
+        "EXP-044 compared the shipped GPU path with a much finer integration, for {} sampled tracers \
+         over 10 moon periods (to step {QUALIFIED_TICKS}). At every check 99% of them were within \
+         0.1% of their starting radius of the right position.\n\n\
+         It covers the unedited ring with seed {QUALIFIED_SEED}, at 10,000, 100,000 and 1,000,000 \
+         tracers, on an {QUALIFIED_GPU}. Longer runs, runs with a mass edit or a moved moon, and \
+         other seeds, counts and GPUs carry no accuracy claim.",
+        grouped(1024)
+    )
 }
 
 /// One line describing the run: recording, replay progress or why not.
@@ -430,6 +498,7 @@ fn hovers(numbers: &[Number]) -> Hovers {
         "Simulated",
         "tick × Δt / T_moon: state, not a measurement".into(),
     );
+    h.insert("Accuracy", accuracy_scope());
     h.insert(
         "Speed",
         "presentation rate; it sets frame budgets and never enters the record".into(),
@@ -498,6 +567,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let sim = clock.sim();
     let sum = &clock.summary;
     let moved = sim.moon_moved();
+    let guides_note = moved_guides_note(clock.moved_orbit(), sim.moon_gm() / RING_PLANET_MASS);
     let screen = ctx.content_rect();
     let floor = d.layout.floor(screen);
     let left_floor = d.layout.inspection.map_or(floor, |r| r.top()).min(floor);
@@ -589,6 +659,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     "Simulated",
                     mono(format!("{:.3} starting-moon periods", clock.moon_periods_elapsed())),
                 );
+                let setup = is_qualified_setup(clock.seed, sim.n, clock.kernel.is_none(), &d.adapter);
+                let (acc, less) = accuracy_text(setup, clock.run.tick(), sim.edits.len(), moved);
+                let acc = mono(acc);
+                row(&hv, ui, "Accuracy", if less { acc.color(WARN) } else { acc });
                 let speed = if clock.paused {
                     RichText::new("paused").monospace().color(DIM)
                 } else if clock.limited {
@@ -769,15 +843,18 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbit");
             ui.add_enabled(
-                !moved,
+                guides_note.is_none(),
                 egui::Checkbox::new(&mut d.show_guides, "Resonance guides"),
-            )
-            .on_disabled_hover_text(
-                "Hidden: they are predicted for the moon's starting orbit, and the moon has been moved.",
             );
+            if let Some(note) = guides_note {
+                ui.label(RichText::new(note).color(DIM).small());
+            }
             ui.add_enabled(
                 d.show_guides && !moved,
                 egui::Checkbox::new(&mut d.show_aliases, "Timestep aliases (integrator artefacts)"),
+            )
+            .on_disabled_hover_text(
+                "Needs the resonance guides. Hidden once the moon has been moved: they are only worked out for its starting orbit.",
             );
             ui.add_space(4.0);
             ui.label(
@@ -1644,7 +1721,12 @@ mod tests {
         };
         let mut clock = Clock::new(&gpu, 4096, 12, None, None);
         clock.run.frame(100).unwrap();
-        let st = Stats::default();
+        // The widest telemetry row, and 1280x720 at 125% display scaling.
+        let st = Stats {
+            physics_ms_per_step: Some(1.001),
+            ..Default::default()
+        };
+        let sizes = SIZES.into_iter().chain([(1024.0, 576.0)]);
         for moved in [false, true] {
             if moved {
                 clock.pending_move = Some([0.7, 0.0]);
@@ -1655,7 +1737,7 @@ mod tests {
                 clock.summary = clock.sim().summary(&gpu.client);
                 assert!(clock.summary.removed_tracers > 0);
             }
-            for size in SIZES {
+            for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
                 for show_hud in [true, false] {
@@ -1684,6 +1766,103 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn accuracy_row_claims_only_what_was_qualified() {
+        // The range is EXP-044's: ten outputs of 39 steps, inside ten periods.
+        let dt = cosmos_core::replay::Header::ring(QUALIFIED_SEED, 1)
+            .unwrap()
+            .dt;
+        let periods = QUALIFIED_TICKS as f64 * dt / moon_period();
+        assert!((9.9..=10.0).contains(&periods), "{periods}");
+
+        let gpu = "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)";
+        for n in QUALIFIED_TRACERS {
+            assert!(is_qualified_setup(QUALIFIED_SEED, n, true, gpu));
+        }
+        assert!(!is_qualified_setup(
+            QUALIFIED_SEED + 1,
+            1_000_000,
+            true,
+            gpu
+        ));
+        assert!(!is_qualified_setup(QUALIFIED_SEED, 999_999, true, gpu));
+        assert!(!is_qualified_setup(QUALIFIED_SEED, 1_000_000, false, gpu));
+        assert!(!is_qualified_setup(
+            QUALIFIED_SEED,
+            1_000_000,
+            true,
+            "Apple M4"
+        ));
+
+        let claims = |s, t, e, m| accuracy_text(s, t, e, m).0.starts_with("qualified");
+        assert!(claims(true, 0, 0, false) && claims(true, QUALIFIED_TICKS, 0, false));
+        assert!(!claims(true, QUALIFIED_TICKS + 1, 0, false));
+        assert!(!claims(false, 0, 0, false));
+        // An edited run is exploratory at any tick, a moved one says why.
+        for t in [0, QUALIFIED_TICKS + 1] {
+            for (e, m, word) in [(1, false, "edited run"), (1, true, "moon moved")] {
+                let (text, less) = accuracy_text(true, t, e, m);
+                assert!(less && text.starts_with("exploratory") && text.contains(word));
+            }
+        }
+    }
+
+    /// The row is on screen at both sizes, live, and follows the run: inside
+    /// the range, past it, after a mass edit and after a move.
+    #[test]
+    fn accuracy_row_is_visible_and_follows_the_run() {
+        let Ok(gpu) = GpuContext::new() else {
+            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+            return;
+        };
+        let mut clock = Clock::new(&gpu, 10_000, QUALIFIED_SEED, None, None);
+        let mut d = Display {
+            adapter: format!("a {QUALIFIED_GPU}"),
+            ..Default::default()
+        };
+        for stage in [
+            "qualified to 10",
+            "past the qualified 10",
+            "edited run",
+            "moon moved",
+        ] {
+            match stage {
+                "past the qualified 10" => {
+                    clock.run.frame(QUALIFIED_TICKS + 1).unwrap();
+                }
+                "edited run" => clock.pending_gm = Some(2e-5),
+                "moon moved" => clock.pending_move = Some([0.7, 0.0]),
+                _ => {}
+            }
+            clock.plan(0.0);
+            assert!(clock.error.is_none(), "{:?}", clock.error);
+            for size in SIZES {
+                let ctx = egui::Context::default();
+                style(&ctx);
+                let out = frames(&ctx, size, |c| {
+                    ui(c, &mut clock, &mut d, &Stats::default());
+                });
+                let (left, right) = (d.layout.telemetry.unwrap(), d.layout.controls.unwrap());
+                assert!(!left.intersects(right), "{size:?}");
+                let row = readable(&out, left);
+                assert!(
+                    row.iter().any(|(t, _)| t.contains(stage)),
+                    "{stage} at {size:?}: {row:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_reason_is_given_when_a_move_leaves_no_guide() {
+        let at = |a, e, q| moved_guides_note(Some(MoonOrbit { a, e }), q);
+        assert_eq!(moved_guides_note(None, 1e-5), None);
+        assert_eq!(at(0.9, 0.0, 1e-5), None);
+        assert!(at(0.6, 0.0, 1e-5).unwrap().contains("outside the ring"));
+        assert!(at(0.9, 0.2, 1e-5).unwrap().contains("circular"));
+        assert!(at(0.9, 0.0, 0.0).unwrap().contains("massless"));
     }
 
     #[test]

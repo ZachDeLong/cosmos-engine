@@ -48,7 +48,7 @@ Inside 1 r_H the answer is meaningless. Outside 3 r_H the typical error is under
 ## On screen
 
 - After the first drop, a permanent line: **"Exploratory: 152,310 tracers removed near the moon (15.2%)."** Hover text gives the rule and says real tracers would scatter.
-- Resonance guides hide after a drop, because they assume the original orbit.
+- Resonance guides follow the moon's current circular orbit after a drop, and only those that fall inside the ring (0.55 to 0.85) are drawn. With the moon inside about 0.67, none of 2:1, 3:2 and 4:3 does. They mark where a resonance is, not a predicted lane. Timestep aliases stay hidden. (Until 21 December 2026 all guides were hidden after a drop.)
 - Speed stays in *starting-moon* periods, and the label says so. A moon at 0.7 orbits in 0.59 of one.
 
 ## Checks

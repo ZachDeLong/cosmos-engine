@@ -865,7 +865,7 @@ impl Gfx {
         let mut actions = hud::Actions::default();
         let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
         let edits = self.clock.sim().edits.len();
-        let moved = self.clock.sim().moon_moved();
+        let moved = self.clock.moved_orbit();
         let drag = self.drag.filter(|d| d.started).map(|d| {
             let r = d.pos[0].hypot(d.pos[1]);
             let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;

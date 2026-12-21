@@ -22,6 +22,7 @@ use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
+use cosmos_reference::guides::MoonOrbit;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -300,6 +301,14 @@ impl Clock {
 
     pub fn dt(&self) -> f64 {
         self.sim().dt
+    }
+
+    /// The moon's present orbit, once it has been moved in this run.
+    pub fn moved_orbit(&self) -> Option<MoonOrbit> {
+        let o = self.sim().two_body.orbit;
+        self.sim()
+            .moon_moved()
+            .then_some(MoonOrbit { a: o.a, e: o.e })
     }
 
     pub fn is_playback(&self) -> bool {
