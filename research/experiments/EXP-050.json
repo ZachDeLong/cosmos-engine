@@ -7,7 +7,7 @@
   "rationale": "EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.",
   "alternatives": "EXP-049 requalification (blocked by P1); epoch-specialized execution (preferred future resolution, with reopening conditions in the protocol section 7); a recording-format expansion (out of scope).",
   "limits": "Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps. G2 was judged from process logs, reports and screenshots, not by hand. P2 never reaches the limit, so it does not measure the HUD with the message showing.",
-  "revisit": "At review: whether to register an addendum for a visible limit message (suggested scope in the results document); on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
+  "revisit": "Corrective addendum 1 (docs/validation/phase-wrap-guard-addendum-1.md, registered 20 December 2026) covers a visible limit notification; run 1's failed verdict stands. Also on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
   "depends_on": [
     "EXP-048",
     "ADR-033",
@@ -22,7 +22,8 @@
     "research/archive/EXP-050/run1/check.json",
     "research/archive/EXP-050/run1/g2/limit-10000.png",
     "research/archive/EXP-050/run1/g2/limit-1000000.png",
-    "research/archive/EXP-050/run1/SHA256SUMS.txt"
+    "research/archive/EXP-050/run1/SHA256SUMS.txt",
+    "docs/validation/phase-wrap-guard-addendum-1.md"
   ],
   "commits": [
     "ee98802cc8953c70ec40ec4415c6fd7bf435ad48",

@@ -1252,13 +1252,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Limits** Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps. G2 was judged from process logs, reports and screenshots, not by hand. P2 never reaches the limit, so it does not measure the HUD with the message showing.
 
-**Revisit** At review: whether to register an addendum for a visible limit message (suggested scope in the results document); on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.
+**Revisit** Corrective addendum 1 (docs/validation/phase-wrap-guard-addendum-1.md, registered 20 December 2026) covers a visible limit notification; run 1's failed verdict stands. Also on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.
 
 **Design** preregistered. pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/exp050-run.ps1, then scripts/exp050_check.py and an inspection of the g2/limit-*.png screenshots. Archive: scripts/exp050_archive.py.
 
 **Depends on** [EXP-048](#exp-048) · [ADR-033](#adr-033) · [ADR-009](#adr-009)
 
-**Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [README.md](../research/archive/EXP-050/README.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [limit-10000.png](../research/archive/EXP-050/run1/g2/limit-10000.png) · [limit-1000000.png](../research/archive/EXP-050/run1/g2/limit-1000000.png) · [SHA256SUMS.txt](../research/archive/EXP-050/run1/SHA256SUMS.txt)
+**Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [README.md](../research/archive/EXP-050/README.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [limit-10000.png](../research/archive/EXP-050/run1/g2/limit-10000.png) · [limit-1000000.png](../research/archive/EXP-050/run1/g2/limit-1000000.png) · [SHA256SUMS.txt](../research/archive/EXP-050/run1/SHA256SUMS.txt) · [phase-wrap-guard-addendum-1.md](../docs/validation/phase-wrap-guard-addendum-1.md)
 
 **Git** `ee98802cc8` → `5c70e0f517` → `f246f06674`
 
