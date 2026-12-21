@@ -86,10 +86,19 @@ def carry(a):
 
 
 def scan(a):
-    has = lambda p: FLAG in open(p, "rb").read()
-    out = {"marker": FLAG.decode(), "release_has": has(a.release), "validation_has": has(a.validation)}
-    out["pass"] = not out["release_has"]
-    out["control_fires"] = out["validation_has"]
+    # Deviation A1: the compiler stores a compared-only flag in 16-byte
+    # pieces, so look for its first and last 16 bytes, and ask the viewers.
+    pieces = [FLAG[:16], FLAG[-16:]]
+    has = lambda p: [x in open(p, "rb").read() for x in pieces]
+
+    def unknown(exe):
+        r = subprocess.run([exe, FLAG.decode(), "--bogus"], capture_output=True, text=True, timeout=30)
+        return re.findall(r"unknown argument (\S+)", r.stderr)
+    out = {"marker": FLAG.decode(), "pieces": [x.decode() for x in pieces],
+           "release_has": has(a.release), "validation_has": has(a.validation),
+           "release_refuses": unknown(a.release), "validation_refuses": unknown(a.validation)}
+    out["pass"] = not any(out["release_has"]) and out["release_refuses"] == [FLAG.decode()]
+    out["control_fires"] = all(out["validation_has"]) and out["validation_refuses"] == ["--bogus"]
     dump(a.out, out)
     print("scan:", out)
     return 0
