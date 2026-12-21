@@ -896,7 +896,7 @@ impl Gfx {
         let mut actions = hud::Actions::default();
         let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
         let edits = self.clock.sim().edits.len();
-        let moved = self.clock.sim().moon_moved();
+        let moved = self.clock.moved_orbit();
         let drag = self.drag.as_ref().filter(|d| d.started).map(|d| {
             let push = d.flick.push(flick_time(), d.pos, moon_mass);
             let m = MoonMove::thrown(0, d.pos, push, moon_mass);
