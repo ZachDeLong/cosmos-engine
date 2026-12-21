@@ -6,6 +6,22 @@ Proposed sequence, 18 December 2026 · [Architecture review](validation/architec
 
 Advance when the evidence is ready. Reorder or split the work when a new finding changes the priority. Track progress by the next passing demonstration. The current build has live controls and screenshots. It does not yet provide this workflow. No solver change is required to begin.
 
+## Next: the sandbox (21 December 2026)
+
+Zach's direction: **sandbox first.** The viewer is the product. `cosmos-bench` and the study records remain the research tool, in the same repo, on the same physics and run files. New physics is built when it makes the sandbox better.
+
+1. **Throw the moon.** Forward orbits only, exploratory. Design pending.
+2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch.
+   - Split the work into several dispatches. One dispatch stops at about 8.4 million, and 10 million refuses to start.
+   - Draw tracers straight into the image on the GPU instead of one sprite each, with brightness that adjusts to the count.
+   - Cut memory per tracer, now about 108 bytes.
+   - Run files stop at 16,777,216 tracers, so the format limit must rise.
+   - Starting point: 8.38 million ran at about 60 fps, with 1.2 ms per physics step, 6.7 ms drawing and slowest frames of 40 to 70 ms. This was one rough try on an RTX 5060 Ti with other work running. It is not a qualified result.
+3. **Sandbox release.** A downloadable build, presets, clear limits on screen and the REBOUND comparison.
+4. **Collisions and self-gravity** in a small patch, with its own model, reference and particle count.
+
+The encounter solver stays parked until something needs it.
+
 ## Milestone 1 · Save and replay a real experiment
 
 | Order | Owner | Deliverable | Exit check |
