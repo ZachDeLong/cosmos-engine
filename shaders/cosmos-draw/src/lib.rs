@@ -117,6 +117,10 @@ pub fn ring_vs(
 
     let intensity = frame.p1.x;
     let mut rgb = Vec3::new(0.86, 0.89, 1.0);
+    // Marked: the tracer has passed close to a moved moon (ADR-038).
+    if v.w > 0.5 {
+        rgb = Vec3::new(1.0, 0.56, 0.30);
+    }
     if frame.p1.y > 0.5 {
         // Measured radial velocity as a fraction of orbital speed.
         let speed = (v.x * v.x + v.y * v.y).sqrt();

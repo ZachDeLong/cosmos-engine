@@ -84,8 +84,8 @@ const EDIT_151_EXPECTED: [Ev; 3] = [
 use cosmos_core::ForceModel;
 use cosmos_core::hash::state_hash;
 use cosmos_core::replay::{
-    Action, Event, Header, Kernel, MassEdit, MoonMove, Player, Receipt, Recorder, Replay,
-    ReplayError, dispatches,
+    Action, CloseRule, Event, Header, Kernel, MassEdit, MoonMove, Player, Receipt, Recorder,
+    Replay, ReplayError, dispatches,
 };
 use cosmos_core::scenario::ring_fixture;
 
@@ -706,8 +706,8 @@ fn decode_rejects_malformed_bytes() {
     assert_eq!(decode(&b), Err(ReplayError::BadMagic));
 
     let mut b = good.clone();
-    b[off::VERSION..off::VERSION + 4].copy_from_slice(&3u32.to_le_bytes());
-    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(3)));
+    b[off::VERSION..off::VERSION + 4].copy_from_slice(&4u32.to_le_bytes());
+    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(4)));
 
     // Version 2 is only for records that move the moon.
     let mut b = good.clone();
@@ -1102,7 +1102,7 @@ fn retained_credit_saturates_without_phantom_ticks() {
     }
 }
 
-/// ADR-037: a record with a move is version 2; its layout, round trip and
+/// ADR-038: a record with a move is version 3; its layout, round trip and
 /// the refusals a damaged or hand-made file must get.
 #[test]
 fn moon_moves_round_trip_and_bad_ones_are_refused() {
@@ -1115,7 +1115,7 @@ fn moon_moves_round_trip_and_bad_ones_are_refused() {
     r.advance(200).unwrap();
     let r = r.replay();
     let good = r.encode();
-    assert_eq!(good[off::VERSION], 2);
+    assert_eq!(good[off::VERSION], 3);
     let back = Replay::decode(&good).unwrap();
     assert_eq!(back, r);
     assert_eq!(back.encode(), good);
@@ -1158,7 +1158,7 @@ fn moon_moves_round_trip_and_bad_ones_are_refused() {
         (1, 1.5),
         (2, f64::INFINITY),
         (3, -m.vel[1]),
-        (3, m.vel[1] * 1.001),
+        (3, m.vel[1] * 1.5),
     ] {
         let mut b = good.clone();
         put_u64(&mut b, at + 17 + 8 * k, bad.to_bits());
@@ -1178,6 +1178,39 @@ fn moon_moves_round_trip_and_bad_ones_are_refused() {
             recorder(12).move_moon(p).unwrap();
         }
     }
+    // Version 2 has the same layout, circular orbits only, and its own rule
+    // for close tracers. It survives a round trip as version 2.
+    let mut b = good.clone();
+    b[off::VERSION] = 2;
+    let old = Replay::decode(&b).unwrap();
+    assert!(old.moves().all(|m| m.close == CloseRule::Remove));
+    assert_eq!((old.format_version(), old.encode()), (2, b.clone()));
+    assert_ne!(old, r);
+    put_u64(&mut b, at + 17 + 8 * 3, (m.vel[1] * 1.001).to_bits());
+    assert!(matches!(
+        Replay::decode(&b),
+        Err(ReplayError::InvalidMove { seq: 1, .. })
+    ));
+    b[off::VERSION] = 3;
+    let thrown = Replay::decode(&b).unwrap();
+    assert!(thrown.moves().next().unwrap().thrown_range(MOON).is_some());
+    // One record cannot use both rules, and a file says 2 or 3 only with a
+    // move in it.
+    let mut late = m;
+    late.tick = r.final_tick();
+    let mixed = [old.events(), &[Event::Move(late)]].concat();
+    assert!(matches!(
+        Replay::new(*r.header(), mixed, Receipt::default()),
+        Err(ReplayError::InvalidMove { .. })
+    ));
+    for v in [2, 3] {
+        let mut b = recorder(12).replay().encode();
+        b[off::VERSION] = v;
+        assert_eq!(
+            Replay::decode(&b),
+            Err(ReplayError::HeaderMismatch("format version"))
+        );
+    }
     assert!(
         Replay::new(
             *r.header(),
@@ -1186,4 +1219,90 @@ fn moon_moves_round_trip_and_bad_ones_are_refused() {
         )
         .is_err()
     );
+}
+
+/// Orbit about planet and moon through `pos` at `vel`: semi-major axis,
+/// eccentricity and angular momentum, by the textbook formulas.
+fn orbit(pos: [f64; 2], vel: [f64; 2], mass: f64) -> (f64, f64, f64) {
+    let mu = 1.0 + mass;
+    let energy = 0.5 * (vel[0] * vel[0] + vel[1] * vel[1]) - mu / pos[0].hypot(pos[1]);
+    let l = pos[0] * vel[1] - pos[1] * vel[0];
+    let e2: f64 = 1.0 + 2.0 * energy * l * l / (mu * mu);
+    (-mu / (2.0 * energy), e2.max(0.0).sqrt(), l)
+}
+
+/// Design check 3 of ADR-038: the record refuses what a throw may not do.
+#[test]
+fn the_record_refuses_throws_it_does_not_allow() {
+    let v = ((1.0 + MOON) / 0.7f64).sqrt();
+    let mut r = recorder(12);
+    r.advance(10).unwrap();
+    let before = r.replay();
+    for (what, pos, vel) in [
+        ("backward", [0.7, 0.0], [0.0, -v]),
+        ("radial", [0.7, 0.0], [0.5, 0.0]),
+        ("escaping", [0.7, 0.0], [0.0, 1.5 * v]),
+        ("eccentricity 0.31", [0.7, 0.0], [0.0, 1.31f64.sqrt() * v]),
+        (
+            "pericentre 0.44",
+            [0.7, 0.0],
+            [0.0, (2.0 * 0.44 / 1.14f64).sqrt() * v],
+        ),
+        ("at 1.01", [1.01, 0.0], [0.0, 1.0]),
+        ("at 0.44", [0.44, 0.0], [0.0, 1.6]),
+        ("infinite", [0.7, 0.0], [0.0, f64::INFINITY]),
+        ("not a number", [0.7, 0.0], [f64::NAN, v]),
+    ] {
+        let e = r.place_moon(pos, vel);
+        assert!(
+            matches!(e, Err(ReplayError::InvalidMove { seq: 1, .. })),
+            "{what}: {e:?}"
+        );
+        assert_eq!(r.replay(), before, "{what}");
+    }
+    for (pos, vel) in [
+        ([0.7, 0.0], [0.0, 1.299f64.sqrt() * v]),
+        ([0.7, 0.0], [0.0, (2.0 * 0.46 / 1.16f64).sqrt() * v]),
+    ] {
+        r.place_moon(pos, vel).unwrap();
+    }
+}
+
+/// Any flick from any allowed place gives a recordable orbit, a gentle one is
+/// not scaled, and a hard one ends on a limit rather than short of it.
+#[test]
+fn every_flick_gives_an_orbit_that_fits() {
+    let mut scaled = 0;
+    for i in 0..60 {
+        for r in [0.45, 0.5, 0.7, 0.95, 1.0] {
+            for (k, speed) in [1e-3, 0.02, 0.3, 2.0, 1e6].into_iter().enumerate() {
+                let (a, b) = (i as f64 * 0.7, i as f64 * 1.3 + k as f64);
+                let pos = [r * a.cos(), r * a.sin()];
+                let push = [speed * b.cos(), speed * b.sin()];
+                let m = MoonMove::thrown(0, pos, push, MOON);
+                recorder(12).place_moon(m.pos, m.vel).unwrap();
+                let (a, e, l) = orbit(m.pos, m.vel, MOON);
+                let near = a * (1.0 - e);
+                assert!(l > 0.0 && e < 0.3 + 1e-6 && near > 0.45 - 1e-6);
+                let (a2, e2) = m.shape(MOON).unwrap();
+                assert!((a - a2).abs() < 1e-9 && (e - e2).abs() < 1e-6);
+                let c = MoonMove::circular(0, pos, MOON).vel;
+                let got = [m.vel[0] - c[0], m.vel[1] - c[1]];
+                // Never turned, only shortened.
+                let along = (got[0] * push[0] + got[1] * push[1]) / speed;
+                assert!((got[0].hypot(got[1]) - along).abs() < 1e-9 && along <= speed * 1.001);
+                if along < 0.999 * speed {
+                    scaled += 1;
+                    assert!(e > 0.3 - 1e-6 || near < 0.45 + 1e-6, "{pos:?} {push:?}");
+                }
+            }
+        }
+    }
+    assert!(scaled > 500, "{scaled}");
+    // Letting go while still is exactly a drag, and so is nonsense.
+    let c = MoonMove::circular(3, [0.7, 0.1], MOON);
+    for push in [[0.0; 2], [f64::NAN, 0.1], [0.1, f64::INFINITY]] {
+        assert_eq!(MoonMove::thrown(3, [0.7, 0.1], push, MOON), c);
+    }
+    assert_eq!(c.thrown_range(MOON), None);
 }

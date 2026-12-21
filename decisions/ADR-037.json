@@ -2,7 +2,7 @@
   "id": "ADR-037",
   "title": "Allow moon dragging as a labelled exploratory mode",
   "date": "2026-12-21",
-  "status": "accepted",
+  "status": "superseded",
   "summary": "The moon can be dragged to a new circular orbit (radius 0.45 to 1.0) in a recorded live run. From the first move on, a tracer that comes within 3 Hill radii of the moon is removed for the rest of the run. The screen says the run is exploratory and how many tracers were removed. Moves are recorded and replay exactly. wh_polar, the default solver and runs without a move are unchanged. Zach approved the design (docs/MOON-DRAG.md) on 21 December 2026; Claude wrote and built it.",
   "rationale": "Dragging was to stay off until an encounter solver passed, and none has. In the Tier 2 note, the typical error outside 3 Hill radii was under 0.1% of the real change in orbit size over 20 starting-moon periods, while inside 1 Hill radius the answer was meaningless. Removing close tracers keeps the unresolved part off the screen instead of drawing it as if it were right.",
   "alternatives": "Wait for a solver, which has no date. Draw close tracers unresolved, which shows wrong motion as if it were real. Only flag them, which is easy to miss. Allow throwing or eccentric orbits, left for a later version.",

@@ -11,7 +11,7 @@
 
 use crate::ring::Summary;
 use crate::ring_session::hill_radius;
-use cosmos_core::replay::{Header, Replay};
+use cosmos_core::replay::{CloseRule, Header, Replay};
 use cosmos_core::scenario::RING_MOON_A;
 use cosmos_core::timeline::Timeline;
 use cosmos_reference::lanes;
@@ -107,9 +107,13 @@ pub struct EditOut {
     pub epoch: u32,
     pub mass_before: f64,
     pub mass_after: f64,
-    /// Radius of the moon's new orbit, when this is a move (ADR-037).
+    /// Where the moon was put, when this is a move: its distance from the
+    /// planet, which is also the radius of a circular orbit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_to_radius: Option<f64>,
+    /// Nearest and farthest distance of a thrown moon's orbit (ADR-038).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thrown_range: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -162,6 +166,7 @@ impl RunInfo {
                     mass_before: m.before,
                     mass_after: m.after,
                     moved_to_radius: m.moved_to,
+                    thrown_range: m.thrown,
                 })
                 .collect(),
             recorded_revision: replay.receipt().revision.clone(),
@@ -292,11 +297,15 @@ pub fn ring_numbers(
         Status::Unknown
     };
     let sample = format!("seed {}, all {} tracers", header.seed, header.tracers);
-    let moved = sum.moon_moved;
-    let since = if moved {
-        "this GPU ring since tick 0, leaving out tracers removed near the moved moon"
-    } else {
-        "this GPU ring since tick 0 (a seek back replays from the fixture)"
+    let moved = sum.close_rule.is_some();
+    let since = match sum.close_rule {
+        Some(CloseRule::Remove) => {
+            "this GPU ring since tick 0, leaving out tracers removed near the moved moon"
+        }
+        Some(CloseRule::Mark) => {
+            "this GPU ring since tick 0, leaving out tracers lost after passing close to the moved moon"
+        }
+        None => "this GPU ring since tick 0 (a seek back replays from the fixture)",
     };
     let lab = |observable: &str, comparator: &str, status: Status| Label {
         observable: observable.into(),
@@ -389,7 +398,7 @@ pub fn ring_numbers(
             ),
         },
     ];
-    if moved {
+    if sum.close_rule == Some(CloseRule::Remove) {
         out.push(Number {
             key: "removed_tracers",
             name: "Removed tracers",
@@ -404,6 +413,35 @@ pub fn ring_numbers(
                 Status::Exploratory,
             ),
         });
+    }
+    if sum.close_rule == Some(CloseRule::Mark) {
+        let factor = header.encounter_hill_factor;
+        for (key, name, count, observable) in [
+            (
+                "marked_tracers",
+                "Tracers that passed close",
+                sum.marked_tracers,
+                format!(
+                    "tracers that have come within {factor} R_Hill of the moon since it was first moved, including lost ones (ADR-038); their exact paths are not reliable"
+                ),
+            ),
+            (
+                "lost_tracers",
+                "Lost tracers",
+                sum.lost_tracers,
+                format!(
+                    "of the tracers that came within {factor} R_Hill of the moved moon, those whose orbit became unbound or whose solve failed; they are no longer shown"
+                ),
+            ),
+        ] {
+            out.push(Number {
+                key,
+                name,
+                value: Value::Count(count),
+                unit: "tracers",
+                label: lab(&observable, "none", Status::Exploratory),
+            });
+        }
     }
     let d = sum.min_moon_distance;
     out.push(Number {
@@ -458,12 +496,31 @@ pub const MODEL_LIMITS: &[&str] = &[
     "Development timings are not release floors (milestone 3).",
 ];
 
-/// Further limits of a run in which the moon was moved (ADR-037).
-pub const MOVE_LIMITS: &[&str] = &[
+/// Further limits of a format 2 run, in which moving the moon removes tracers
+/// (ADR-037).
+pub const REMOVE_LIMITS: &[&str] = &[
     "The moon was moved by hand (exploratory, ADR-037). From the first move on, tracers that come within the encounter radius are removed. The cleared lane shows that rule; it is not a prediction of a gap.",
     "Removed tracers are missing from the radial profiles and are counted there as non-finite.",
     "This run file is format 2, because it moves the moon.",
 ];
+
+/// Further limits of a run in which the moon was moved or thrown and close
+/// tracers are marked (ADR-038).
+pub const MARK_LIMITS: &[&str] = &[
+    "The moon was moved or thrown by hand (exploratory, ADR-038). Tracers that come within the encounter radius after that stay in the ring and are marked. Their close passes are not resolved, so their exact paths are not reliable.",
+    "In an exploratory f64 comparison (research/notes/moon-throw.md) this method scattered close tracers about a third too weakly, and the ring's density was off by 2 to 10.5% in its worst radial bin after 20 moon periods.",
+    "Lost tracers are missing from the radial profiles and are counted there as non-finite.",
+    "This run file is format 3, because it moves the moon.",
+];
+
+/// The further limits that go with a run's [`CloseRule`].
+pub fn move_limits(rule: Option<CloseRule>) -> &'static [&'static str] {
+    match rule {
+        None => &[],
+        Some(CloseRule::Remove) => REMOVE_LIMITS,
+        Some(CloseRule::Mark) => MARK_LIMITS,
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Report {
@@ -496,15 +553,19 @@ impl Report {
     ) -> Self {
         let timeline = Timeline::new(replay);
         let epoch = timeline.epoch_at(tick);
+        let rule = replay.moves().next().map(|m| m.close);
         for p in profiles.iter_mut().filter(|p| timeline.moved_at(p.tick)) {
-            p.label.observable.push_str(
-                "; tracers removed near the moved moon are missing from the bins and counted as non-finite",
-            );
+            p.label.observable.push_str(match rule {
+                Some(CloseRule::Mark) => {
+                    "; tracers lost after passing close to the moved moon are missing from the bins and counted as non-finite"
+                }
+                _ => {
+                    "; tracers removed near the moved moon are missing from the bins and counted as non-finite"
+                }
+            });
         }
         let mut limits = MODEL_LIMITS.to_vec();
-        if replay.moves().next().is_some() {
-            limits.extend(MOVE_LIMITS);
-        }
+        limits.extend(move_limits(rule));
         Self {
             schema: SCHEMA,
             generated_by: generated_by.into(),
@@ -587,35 +648,61 @@ mod tests {
     }
 
     #[test]
-    fn only_a_run_with_a_move_reports_removed_tracers() {
-        use cosmos_core::replay::{Receipt, Recorder};
+    fn a_run_with_a_move_reports_what_its_rule_does() {
+        use cosmos_core::replay::{Event, MoonMove, Receipt};
         let h = Header::ring(12, 512).unwrap();
-        let mut r = Recorder::new(h, Receipt::default()).unwrap();
-        r.advance(100).unwrap();
         let hist = RadialHistogram::empty();
-        let make = |r: &Recorder, sum: &Summary| {
-            let replay = r.replay();
+        let make = |m: Option<MoonMove>, sum: &Summary| {
+            let mut events = vec![Event::Advance(100)];
+            events.extend(m.map(Event::Move));
+            let replay = Replay::new(h, events, Receipt::default()).unwrap();
             let n = ring_numbers(&h, 100, 0, 1e-5, sum, 0);
             let p = profile_out(&h, 0, 100, &hist, &hist, None);
             Report::new("test", &replay, "x", "m".into(), 100, n, vec![p])
         };
-        let plain = format!("{:?}", make(&r, &Summary::default()));
-        assert!(
-            !plain.contains("removed") && !plain.contains("moved_to"),
-            "{plain}"
-        );
-        r.move_moon([0.7, 0.0]).unwrap();
+        let plain = format!("{:?}", make(None, &Summary::default()));
+        for word in ["removed", "moved_to", "lost", "thrown"] {
+            // Fields that are absent from the output print as `None`.
+            let shown = plain.replace("moved_to_radius: None", "");
+            assert!(!shown.contains(word), "{word}: {plain}");
+        }
+        let count = |rep: &Report, key: &str| {
+            let n = rep.numbers.iter().find(|n| n.key == key)?;
+            assert_eq!(n.label.status, Status::Exploratory);
+            Some(n.value.clone())
+        };
+        let thrown = MoonMove::thrown(100, [0.7, 0.0], [0.0, 0.1], 1e-5);
+        let [near, far] = thrown.thrown_range(1e-5).unwrap();
+        assert!((near - 0.7).abs() < 1e-9 && far > 0.8);
         let sum = Summary {
-            moon_moved: true,
+            close_rule: Some(CloseRule::Mark),
+            marked_tracers: 77,
+            lost_tracers: 5,
+            ..Default::default()
+        };
+        let rep = make(Some(thrown), &sum);
+        assert_eq!(count(&rep, "marked_tracers"), Some(Value::Count(77)));
+        assert_eq!(count(&rep, "lost_tracers"), Some(Value::Count(5)));
+        assert_eq!(count(&rep, "removed_tracers"), None);
+        assert_eq!(rep.run.edits[0].moved_to_radius, Some(0.7));
+        assert_eq!(rep.run.edits[0].thrown_range, Some([near, far]));
+        assert_eq!(rep.limits.len(), MODEL_LIMITS.len() + MARK_LIMITS.len());
+        assert!(rep.profiles[0].label.observable.contains("lost"));
+
+        let old = MoonMove {
+            close: CloseRule::Remove,
+            ..MoonMove::circular(100, [0.7, 0.0], 1e-5)
+        };
+        let sum = Summary {
+            close_rule: Some(CloseRule::Remove),
             removed_tracers: 77,
             ..Default::default()
         };
-        let rep = make(&r, &sum);
-        let n = rep.numbers.iter().find(|n| n.key == "removed_tracers");
-        assert_eq!(n.unwrap().value, Value::Count(77));
-        assert_eq!(n.unwrap().label.status, Status::Exploratory);
-        assert_eq!(rep.run.edits[0].moved_to_radius, Some(0.7));
-        assert_eq!(rep.limits.len(), MODEL_LIMITS.len() + MOVE_LIMITS.len());
+        let rep = make(Some(old), &sum);
+        assert_eq!(count(&rep, "removed_tracers"), Some(Value::Count(77)));
+        assert_eq!(count(&rep, "marked_tracers"), None);
+        assert_eq!(rep.run.edits[0].thrown_range, None);
+        assert_eq!(rep.limits.len(), MODEL_LIMITS.len() + REMOVE_LIMITS.len());
         assert!(rep.profiles[0].label.observable.contains("removed"));
     }
 }

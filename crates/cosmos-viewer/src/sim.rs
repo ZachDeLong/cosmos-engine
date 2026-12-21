@@ -68,8 +68,10 @@ pub struct Clock {
     /// True when the last frame hit the step budget.
     pub limited: bool,
     pub pending_gm: Option<f64>,
-    /// Where to place the moon at the next step boundary (ADR-037).
-    pub pending_move: Option<[f64; 2]>,
+    /// Where to let the moon go at the next step boundary, and the velocity
+    /// to add to the circular one: zero after a drag (ADR-037), the flick's
+    /// after a throw (ADR-038).
+    pub pending_move: Option<([f64; 2], [f64; 2])>,
     pub summary: Summary,
     /// Tick at which `summary` was reduced.
     pub summary_tick: u64,
@@ -337,12 +339,12 @@ impl Clock {
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
             }
         }
-        if let Some(pos) = self.pending_move.take() {
+        if let Some((pos, push)) = self.pending_move.take() {
             if self.seek.is_some() {
                 self.error = Some("moon move refused: a seek is in progress".into());
                 return 0;
             }
-            match self.run.move_moon(pos) {
+            match self.run.throw_moon(pos, push) {
                 Ok(_) => {
                     // Show the moon exactly where it was put.
                     self.owed = 0.0;

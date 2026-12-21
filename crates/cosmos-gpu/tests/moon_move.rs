@@ -1,12 +1,14 @@
-//! Moving the moon (ADR-037, exploratory): the removal pass, its replay by
-//! every path a run can take, and the removed set against the f64 method.
+//! Moving and throwing the moon (ADR-037, ADR-038, exploratory): what happens
+//! to tracers that pass close, its replay by every path a run can take, and
+//! the marked set and ring density against the f64 method.
 //!
 //! None of this is an accuracy claim about close passes. It checks that the
 //! rule is applied as stated and that a run with moves is reproducible.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
-use cosmos_core::replay::{Header, Receipt, Replay};
+use cosmos_core::Vec3;
+use cosmos_core::replay::{CloseRule, Event, Header, MoonMove, Receipt, Replay};
 use cosmos_core::session::{RingBackend, Session, SessionError};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError, SeekCandidates};
@@ -54,134 +56,270 @@ fn words(s: &Session<GpuRing>) -> u64 {
     s.backend().sim.checksum_live(s.backend().client())
 }
 
-fn removed(s: &Session<GpuRing>) -> Vec<bool> {
-    let d = s.backend().sim.read_diag(s.backend().client());
-    d.chunks(8).map(|w| w[7] == 1).collect()
+/// Word 7 of each tracer: 0, or 1 marked or removed, or 2 lost.
+fn close_words(ring: &GpuRing) -> Vec<u32> {
+    let d = ring.sim.read_diag(ring.client());
+    d.chunks(8).map(|w| w[7]).collect()
 }
 
-/// Two moves and a mass edit, in batches of several lengths.
-fn busy_run(ctx: &GpuContext) -> (Session<GpuRing>, Vec<(u64, u64)>) {
-    let mut s = record(ctx, 12, 4096);
+/// `r` as a format 2 file would hold it: circular moves that remove tracers.
+fn as_format_2(r: &Replay) -> Replay {
+    let mut mass = r.header().moon_mass;
+    let events = r.events().iter().map(|e| match *e {
+        Event::Move(m) => Event::Move(MoonMove {
+            close: CloseRule::Remove,
+            ..MoonMove::circular(m.tick, m.pos, mass)
+        }),
+        Event::Edit(m) => {
+            mass = m.after;
+            Event::Edit(m)
+        }
+        e => e,
+    });
+    let events = events.collect();
+    let r = Replay::new(*r.header(), events, r.receipt().clone()).unwrap();
+    assert_eq!(r.format_version(), 2);
+    Replay::decode(&r.encode()).unwrap()
+}
+
+/// The device words after every advance of `r`, one recorded batch at a time
+/// on a bare ring.
+fn step_through(ctx: &GpuContext, r: &Replay) -> Vec<(u64, u64)> {
+    let mut ring = GpuRing::for_record(ctx, r.header(), &r.scenario().unwrap()).unwrap();
     let mut seen = Vec::new();
-    let mut go = |s: &mut Session<GpuRing>, batches: &[u64]| {
+    for e in r.events() {
+        match *e {
+            Event::Advance(n) => {
+                ring.advance(n).unwrap();
+                seen.push((ring.sim.step, ring.sim.checksum_live(ring.client())));
+            }
+            Event::Edit(m) => ring.set_moon_mass(m.after).unwrap(),
+            Event::Move(m) => ring.move_moon(&m).unwrap(),
+        }
+    }
+    seen
+}
+
+/// A drag, a mass edit, a throw and another drag, in batches of several
+/// lengths.
+fn busy_run(ctx: &GpuContext) -> Session<GpuRing> {
+    let mut s = record(ctx, 12, 4096);
+    let go = |s: &mut Session<GpuRing>, batches: &[u64]| {
         for &b in batches {
             s.frame(b).unwrap();
-            seen.push((s.tick(), words(s)));
         }
     };
     go(&mut s, &[100, 1, 49]);
     s.move_moon([0.7, 0.0]).unwrap();
     go(&mut s, &[1; 40]);
     go(&mut s, &[160]);
-    s.edit_moon_mass(6e-5).unwrap();
+    s.edit_moon_mass(3e-4).unwrap();
     go(&mut s, &[7, 193]);
-    s.move_moon([0.0, -0.62]).unwrap();
+    s.throw_moon([0.0, -0.62], [0.2, 0.3]).unwrap();
     go(&mut s, &[50, 3, 147]);
-    (s, seen)
+    s.move_moon([-0.8, 0.1]).unwrap();
+    go(&mut s, &[90, 10]);
+    s
 }
 
+/// Design check 2, small: every path a replay can take, for both rules.
 #[test]
 fn a_run_with_moves_replays_to_the_same_words_by_every_path() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let (live, seen) = busy_run(ctx);
-    let end = words(&live);
-    let sum = live.backend().sim.summary(live.backend().client());
-    assert!(sum.moon_moved && sum.removed_tracers > 0);
-    assert_eq!(
-        sum.removed_tracers as usize,
-        removed(&live).iter().filter(|g| **g).count()
-    );
-    let r = Arc::new(Replay::decode(&live.encode().unwrap()).unwrap());
-    assert_eq!(r.moves().count(), 2);
+    let live = busy_run(ctx);
+    let new = Replay::decode(&live.encode().unwrap()).unwrap();
+    let old = as_format_2(&new);
+    for r in [new, old] {
+        let r = Arc::new(r);
+        let rule = r.moves().next().unwrap().close;
+        assert_eq!(r.moves().count(), 3);
+        let seen = step_through(ctx, &r);
+        let end = seen.last().unwrap().1;
 
-    // One-step frames.
-    let mut p = play(ctx, &r, SeekCandidates::INCUMBENT);
-    while !p.is_finished() {
-        p.frame(1).unwrap();
-    }
-    assert_eq!(words(&p), end);
-    assert_eq!(p.backend().sim.summary(p.backend().client()), sum);
+        // One-step frames.
+        let mut p = play(ctx, &r, SeekCandidates::INCUMBENT);
+        while !p.is_finished() {
+            p.frame(1).unwrap();
+        }
+        assert_eq!(words(&p), end);
+        let sum = p.backend().sim.summary(p.backend().client());
+        let w = close_words(p.backend());
+        let count = |k: u32| w.iter().filter(|x| **x == k).count() as u64;
+        assert_eq!(sum.close_rule, Some(rule));
+        match rule {
+            CloseRule::Remove => {
+                assert!(sum.removed_tracers > 0 && count(2) == 0);
+                assert_eq!(sum.removed_tracers, count(1));
+                assert_eq!((sum.marked_tracers, sum.lost_tracers), (0, 0));
+            }
+            CloseRule::Mark => {
+                assert_eq!(words(&live), end);
+                assert_eq!(live.backend().sim.summary(live.backend().client()), sum);
+                assert!(count(1) > 0 && count(2) > 0, "{sum:?}");
+                assert_eq!(sum.marked_tracers, count(1) + count(2));
+                assert_eq!((sum.removed_tracers, sum.lost_tracers), (0, count(2)));
+            }
+        }
 
-    // Seeks, in the shipped configuration (batches fused between events) and
-    // the plain one: every recorded boundary without an event at it, forward
-    // and then back past both moves.
-    let events: Vec<u64> = vec![150, 350, 550];
-    let mut ticks: Vec<(u64, u64)> = seen
-        .into_iter()
-        .filter(|(t, _)| !events.contains(t) && (*t < 151 || *t > 185))
-        .collect();
-    ticks.extend(ticks.clone().into_iter().rev());
-    for c in [SeekCandidates::QUALIFIED, SeekCandidates::INCUMBENT] {
-        let mut p = play(ctx, &r, c);
-        for &(t, want) in &ticks {
-            if t < p.tick() && !p.rewind().unwrap() {
-                p = play(ctx, &r, c);
+        // Seeks, in the shipped configuration (batches fused between events)
+        // and the plain one: every recorded boundary without an event at it,
+        // forward and then back past every event.
+        let events: Vec<u64> = vec![150, 350, 550, 750];
+        let mut ticks: Vec<(u64, u64)> = seen
+            .into_iter()
+            .filter(|(t, _)| !events.contains(t) && (*t < 151 || *t > 185))
+            .collect();
+        ticks.extend(ticks.clone().into_iter().rev());
+        for c in [SeekCandidates::QUALIFIED, SeekCandidates::INCUMBENT] {
+            let mut p = play(ctx, &r, c);
+            for &(t, want) in &ticks {
+                if t < p.tick() && !p.rewind().unwrap() {
+                    p = play(ctx, &r, c);
+                }
+                while !p.seek_done(t) {
+                    p.seek_toward_capped(t, 4096, 0, u64::MAX).unwrap();
+                }
+                assert_eq!(p.tick(), t);
+                assert_eq!(words(&p), want, "{rule:?}, {} at tick {t}", c.label());
             }
-            while !p.seek_done(t) {
-                p.seek_toward_capped(t, 4096, 0, u64::MAX).unwrap();
-            }
-            assert_eq!(p.tick(), t);
-            assert_eq!(words(&p), want, "{} at tick {t}", c.label());
         }
     }
 }
 
+fn same_bits(x: &[[f32; 4]], y: &[[f32; 4]]) -> bool {
+    x.iter()
+        .zip(y)
+        .all(|(p, q)| p.map(f32::to_bits) == q.map(f32::to_bits))
+}
+
+/// The two rules side by side on one ring each: they start with the first
+/// move, flag the same tracers, and differ only in what becomes of them.
 #[test]
-fn removal_starts_with_the_first_move_and_is_not_a_numerical_failure() {
+fn both_rules_start_with_the_first_move_and_flag_the_same_tracers() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let mut s = record(ctx, 12, 4096);
-    s.frame(200).unwrap();
-    // A massive moon at 1.0 flags tracers at the outer edge; without a move
-    // they are only flagged.
-    s.edit_moon_mass(3e-4).unwrap();
-    s.frame(400).unwrap();
-    let c = s.backend().client().clone();
-    let a = s.backend().sim.summary(&c);
-    assert!(a.encounter_tracers > 0, "the setup must flag someone");
-    assert!(!a.moon_moved && a.removed_tracers == 0);
-    assert!(removed(&s).iter().all(|g| !g));
+    let (h, sc) = Header::ring_scenario(12, 4096).unwrap();
+    let mut rings =
+        [CloseRule::Remove, CloseRule::Mark].map(|_| GpuRing::for_record(ctx, &h, &sc).unwrap());
+    let c = rings[0].client().clone();
+    let limit = 3.0 * 0.7 * (1e-5f64 / 3.0).cbrt();
+    for (ring, rule) in rings.iter_mut().zip([CloseRule::Remove, CloseRule::Mark]) {
+        ring.advance(200).unwrap();
+        // A massive moon at 1.0 flags tracers at the outer edge; without a
+        // move they are only counted.
+        ring.set_moon_mass(3e-4).unwrap();
+        ring.advance(400).unwrap();
+        let a = ring.sim.summary(&c);
+        assert!(a.encounter_tracers > 0, "the setup must flag someone");
+        assert!(a.close_rule.is_none() && a.removed_tracers + a.marked_tracers == 0);
+        assert!(close_words(ring).iter().all(|w| *w == 0));
 
-    s.edit_moon_mass(1e-5).unwrap();
-    let state = s.backend().sim.read_state(&c);
-    let failed_before = a.failed_tracers;
-    s.move_moon([0.7, 0.0]).unwrap();
-    let same = |x: &[[f32; 4]], y: &[[f32; 4]]| {
-        x.iter()
-            .zip(y)
-            .all(|(p, q)| p.map(f32::to_bits) == q.map(f32::to_bits))
-    };
-    assert!(same(&state, &s.backend().sim.read_state(&c)));
-    // The closest approach starts at the present distance.
-    let (p, _) = s.backend().sim.read_outputs(&c);
-    let d = p
-        .iter()
-        .map(|p| (p[0] as f64 - 0.7).hypot(p[1] as f64))
-        .fold(f64::INFINITY, f64::min);
-    let got = s.backend().sim.summary(&c).min_moon_distance;
-    assert!((got - d).abs() < 1e-6, "{got} vs {d}");
-    s.frame(400).unwrap();
-    let b = s.backend().sim.summary(&c);
-    assert!(b.removed_tracers > 0);
-    assert!(b.failed_tracers <= failed_before, "{b:?}");
-    let limit = s.backend().sim.encounter_radius;
-    assert!((limit - 3.0 * 0.7 * (1e-5f64 / 3.0).cbrt()).abs() < 1e-15);
-    assert!(b.min_moon_distance >= limit * (1.0 - 1e-6));
-    let (pos, _) = s.backend().sim.read_outputs(&c);
-    let state = s.backend().sim.read_state(&c);
-    for ((g, p), st) in removed(&s).iter().zip(&pos).zip(&state) {
-        assert!(p.iter().all(|x| x.is_finite()) || !g);
-        if *g {
-            assert!(st.iter().all(|x| x.is_nan()) && p[0] > 1e5);
+        ring.set_moon_mass(1e-5).unwrap();
+        let state = ring.sim.read_state(&c);
+        let m = MoonMove {
+            close: rule,
+            ..MoonMove::circular(600, [0.7, 0.0], 1e-5)
+        };
+        ring.move_moon(&m).unwrap();
+        assert!(same_bits(&state, &ring.sim.read_state(&c)));
+        // The closest approach starts at the present distance.
+        let (p, _) = ring.sim.read_outputs(&c);
+        let d = p
+            .iter()
+            .map(|p| (p[0] as f64 - 0.7).hypot(p[1] as f64))
+            .fold(f64::INFINITY, f64::min);
+        let got = ring.sim.summary(&c).min_moon_distance;
+        assert!((got - d).abs() < 1e-6, "{got} vs {d}");
+        ring.advance(400).unwrap();
+        let b = ring.sim.summary(&c);
+        assert!(b.failed_tracers <= a.failed_tracers, "{b:?}");
+        assert!((ring.sim.encounter_radius - limit).abs() < 1e-15);
+    }
+    let [gone, marked] = [&rings[0], &rings[1]].map(close_words);
+    assert!(gone.contains(&1) && gone.contains(&0));
+    assert_eq!(gone, marked.iter().map(|w| *w.min(&1)).collect::<Vec<_>>());
+    assert!(rings[0].sim.summary(&c).min_moon_distance >= limit * (1.0 - 1e-6));
+    assert!(rings[1].sim.summary(&c).min_moon_distance < limit);
+
+    let out = [&rings[0], &rings[1]].map(|r| (r.sim.read_state(&c), r.sim.read_outputs(&c)));
+    for i in 0..gone.len() {
+        let [(st0, (p0, v0)), (st1, (p1, v1))] = &out;
+        if gone[i] == 1 {
+            assert!(st0[i].iter().all(|x| x.is_nan()) && p0[i][0] > 1e5);
+        } else {
+            // Untouched tracers do not depend on the rule.
+            assert!(same_bits(&st0[i..=i], &st1[i..=i]) && same_bits(&p0[i..=i], &p1[i..=i]));
+            assert!(same_bits(&v0[i..=i], &v1[i..=i]));
+        }
+        // The ring shader reads this mark.
+        assert_eq!(v1[i][3], if marked[i] == 1 { 1.0 } else { 0.0 });
+        if marked[i] == 1 {
+            assert!(st1[i].iter().all(|x| x.is_finite()) && p1[i][0].abs() < 1e5);
         }
     }
 
-    // A massless moon removes nobody else, and nobody comes back.
-    s.edit_moon_mass(0.0).unwrap();
-    let set = removed(&s);
-    s.frame(400).unwrap();
-    assert_eq!(removed(&s), set);
+    // A massless moon flags nobody else, and nobody comes back.
+    for (ring, set) in rings.iter_mut().zip([gone, marked]) {
+        ring.set_moon_mass(0.0).unwrap();
+        ring.advance(400).unwrap();
+        let now = close_words(ring);
+        assert!(now.iter().zip(&set).all(|(a, b)| (*a > 0) == (*b > 0)));
+    }
+}
+
+/// The marking pass changes no trajectory: a marked ring and one stepped by
+/// the plain kernel along the same thrown moon end with the same bits.
+#[test]
+fn marking_changes_no_trajectory() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(12, 4096).unwrap();
+    let mut a = GpuRing::for_record(ctx, &h, &sc).unwrap();
+    let mut b = GpuRing::for_record(ctx, &h, &sc).unwrap();
+    let c = a.client().clone();
+    let m = MoonMove::thrown(0, [0.7, 0.0], [0.1, 0.1], 1e-5);
+    a.move_moon(&m).unwrap();
+    let (r, v) = (
+        Vec3::new(m.pos[0], m.pos[1], 0.0),
+        Vec3::new(m.vel[0], m.vel[1], 0.0),
+    );
+    b.sim.two_body = b.sim.two_body.with_relative(0.0, r, v).unwrap();
+    for _ in 0..8 {
+        a.advance(50).unwrap();
+        b.advance(50).unwrap();
+    }
+    let w = close_words(&a);
+    assert!(w.iter().filter(|w| **w == 1).count() > 100);
+    let (sa, sb) = (a.sim.read_state(&c), b.sim.read_state(&c));
+    for i in 0..w.len() {
+        assert!(w[i] == 2 || same_bits(&sa[i..=i], &sb[i..=i]), "tracer {i}");
+    }
+}
+
+/// The encounter radius of a thrown moon is taken at its farthest point,
+/// capped at 1, and stays right after a mass edit.
+#[test]
+fn encounter_radius_is_taken_at_the_far_point() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let mut s = record(ctx, 12, 64);
+    let hill = |mass: f64| 3.0 * (mass / 3.0).cbrt();
+    for (pos, speed, far) in [
+        // Let go at the nearest point: far = r (1 + e) / (1 - e).
+        ([0.6, 0.0], 1.1f64.sqrt(), 0.6 * 1.1 / 0.9),
+        ([0.0, 0.9], 1.2f64.sqrt(), 1.0),
+        ([0.7, 0.0], 1.0, 0.7),
+    ] {
+        s.edit_moon_mass(1e-5).unwrap();
+        let c = MoonMove::circular(0, pos, 1e-5).vel;
+        s.place_moon(pos, c.map(|v| v * speed)).unwrap();
+        let near = |a: f64, b: f64| assert!((a / b - 1.0).abs() < 1e-4, "{a} vs {b}");
+        near(s.backend().sim.encounter_radius, far * hill(1e-5));
+        s.frame(17).unwrap();
+        s.edit_moon_mass(2e-5).unwrap();
+        near(s.backend().sim.encounter_radius, far * hill(2e-5));
+    }
 }
 
 #[test]
@@ -194,22 +332,33 @@ fn a_refused_move_leaves_the_ring_and_record_unchanged() {
     for pos in [[0.44, 0.0], [1.01, 0.0], [f64::NAN, 0.7]] {
         assert!(matches!(s.move_moon(pos), Err(SessionError::Replay(_))));
     }
+    // Design check 3: backward, too eccentric, too close, not finite.
+    for vel in [
+        [0.0, -1.195],
+        [0.0, 1.4],
+        [0.0, 1.0],
+        [0.0, f64::INFINITY],
+        [f64::NAN, 1.195],
+    ] {
+        let e = s.place_moon([0.7, 0.0], vel);
+        assert!(matches!(e, Err(SessionError::Replay(_))), "{vel:?}");
+    }
     assert_eq!((words(&s), s.encode().unwrap()), (w, r));
     assert!(!s.backend().sim.moon_moved() && s.backend().sim.edits.is_empty());
 
     let (h, sc) = Header::ring_scenario(12, 512).unwrap();
     let k = XCfg::parse("X-D").unwrap();
     let mut ring = GpuRing::new(ctx, &sc, h.dt, 3.0, Some(k)).unwrap();
-    let m = cosmos_core::replay::MoonMove::circular(0, [0.7, 0.0], 1e-5);
+    let m = MoonMove::circular(0, [0.7, 0.0], 1e-5);
     assert!(ring.move_moon(&m).is_err());
     assert!(!ring.sim.moon_moved());
 }
 
 /// A tracer almost under the dropped moon gets so large a first kick that its
 /// solve fails and no closest approach is measured on that step. It must
-/// still be removed, not counted as a numerical failure.
+/// still be lost, not counted as a numerical failure.
 #[test]
-fn tracers_under_the_dropped_moon_are_removed_not_failed() {
+fn tracers_under_the_dropped_moon_are_lost_not_failed() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let mut s = record(ctx, 12, 1_000_000);
@@ -226,67 +375,98 @@ fn tracers_under_the_dropped_moon_are_removed_not_failed() {
                 "{pos:?}, mass {mass:e}, tick {}: {sum:?}",
                 s.tick()
             );
-            assert!(sum.removed_tracers > 0);
+            assert!(sum.marked_tracers > sum.lost_tracers);
         }
     }
+    let sum = s.backend().sim.summary(s.backend().client());
+    assert!(sum.lost_tracers > 0, "{sum:?}");
 }
 
-/// Design check 4: the removed set against f64 at 10,000 tracers. Over 1%
-/// disagreement means stop and look.
+/// Design check 4 of ADR-038: on the GPU at 10,000 tracers, the marked set
+/// differs from the f64 method's by under 1%, and no radial bin of the ring
+/// by more than 10%. The moons are those of `research/notes/moon-throw.md`
+/// (part 2) and the drags checked for ADR-037. Bins are 0.02 wide from 0.50
+/// to 0.90, as in the note, where f64 has at least 100 tracers.
 #[test]
-fn removed_set_matches_the_f64_method() {
+fn marked_set_and_density_match_the_f64_method() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    for (r, mass, steps) in [
-        (0.7, 1e-5, 785),
-        (0.7, 1e-4, 785),
-        (0.7, 1e-6, 785),
-        (0.6, 1e-5, 785),
-        (0.85, 1e-5, 785),
+    let n = 10_000usize;
+    let mut worst = Vec::new();
+    for (a, e, mass) in [
+        (0.7, 0.0, 1e-5),
+        (0.7, 0.0, 1e-4),
+        (0.7, 0.0, 1e-6),
+        (0.6, 0.0, 1e-5),
+        (0.85, 0.0, 1e-5),
+        (0.7, 0.2, 1e-5),
+        (0.643, 0.3, 1e-5),
+        (0.7, 0.2, 1e-6),
+        (0.8, 0.3, 1e-4),
+        (0.7, 0.1, 3e-4),
     ] {
-        let n = 10_000u64;
-        let (header, sc) = Header::ring_scenario(12, n).unwrap();
-        let mut gpu = record(ctx, 12, n);
+        let (header, sc) = Header::ring_scenario(12, n as u64).unwrap();
+        let mut gpu = record(ctx, 12, n as u64);
         let mut cpu = Session::record(
             CpuRing::new(&sc, header.dt).unwrap(),
             header,
             Receipt::default(),
         )
         .unwrap();
-        let mass_bits = header.moon_mass.to_bits();
+        // Let go at the nearest point.
+        let r: f64 = a * (1.0 - e);
+        let v = ((1.0 + mass) * (1.0 + e) / r).sqrt();
         gpu.frame(40).unwrap();
         cpu.frame(40).unwrap();
-        if f64::to_bits(mass) != mass_bits {
-            gpu.edit_moon_mass(mass).unwrap();
-            cpu.edit_moon_mass(mass).unwrap();
-        }
-        gpu.move_moon([r, 0.0]).unwrap();
-        cpu.move_moon([r, 0.0]).unwrap();
-        gpu.frame(steps).unwrap();
-        cpu.frame(steps).unwrap();
-        let g = removed(&gpu);
-        let c = &cpu.backend().removed;
-        let count = |v: &[bool]| v.iter().filter(|x| **x).count();
-        let differ = g.iter().zip(c).filter(|(a, b)| a != b).count();
+        gpu.edit_moon_mass(mass).unwrap();
+        cpu.edit_moon_mass(mass).unwrap();
+        gpu.place_moon([r, 0.0], [0.0, v]).unwrap();
+        cpu.place_moon([r, 0.0], [0.0, v]).unwrap();
+        // Twenty starting-moon periods.
+        gpu.frame(785).unwrap();
+        cpu.frame(785).unwrap();
+        let g = close_words(gpu.backend());
+        let cpu = cpu.backend();
+        let lost = |i: usize| cpu.gone(i);
+        let differ = (0..n)
+            .filter(|&i| (g[i] > 0) != cpu.passed_close[i])
+            .count();
+        let lost_differ = (0..n).filter(|&i| (g[i] == 2) != lost(i)).count();
         let (pos, _) = gpu.backend().sim.read_outputs(gpu.backend().client());
-        let mut err: Vec<f64> = (0..n as usize)
-            .filter(|&i| !g[i] && !c[i])
-            .map(|i| {
-                let q = cpu.backend().wh.r[i];
-                (pos[i][0] as f64 - q.x).hypot(pos[i][1] as f64 - q.y) / q.norm()
-            })
-            .collect();
-        err.sort_by(f64::total_cmp);
+        let bins = |radius: &dyn Fn(usize) -> f64| {
+            let mut h = [0i64; 20];
+            for i in 0..n {
+                let k = ((radius(i) - 0.5) / 0.02).floor();
+                if (0.0..20.0).contains(&k) {
+                    h[k as usize] += 1;
+                }
+            }
+            h
+        };
+        let hg = bins(&|i| (pos[i][0] as f64).hypot(pos[i][1] as f64));
+        let hc = bins(&|i| cpu.wh.r[i].norm());
+        let off = hg
+            .iter()
+            .zip(&hc)
+            .filter(|(_, c)| **c >= 100)
+            .map(|(g, c)| (g - c).abs() as f64 / *c as f64)
+            .fold(0.0, f64::max);
         println!(
-            "moon at {r}, mass {mass:e}, {steps} steps: removed GPU {} f64 {}, disagree {differ} ({:.3}%); kept tracers |GPU - f64|/r median {:.1e}, p99 {:.1e}, max {:.1e}",
-            count(&g),
-            count(c),
+            "a {a}, e {e}, mass {mass:e}: marked GPU {} f64 {}, disagree {differ} ({:.3}%); lost GPU {} f64 {}, disagree {lost_differ}; worst bin {:.1}%",
+            g.iter().filter(|w| **w > 0).count(),
+            cpu.passed_close.iter().filter(|x| **x).count(),
             100.0 * differ as f64 / n as f64,
-            err[err.len() / 2],
-            err[err.len() * 99 / 100],
-            err[err.len() - 1],
+            g.iter().filter(|w| **w == 2).count(),
+            (0..n).filter(|&i| lost(i)).count(),
+            100.0 * off,
         );
-        assert!((differ as f64) < 0.01 * n as f64);
-        assert!(count(&g) > 0);
+        assert!(g.iter().any(|w| *w > 0));
+        worst.push((a, e, mass, differ as f64 / n as f64, off));
+    }
+    for (a, e, mass, differ, off) in worst {
+        assert!(
+            differ < 0.01 && off <= 0.10,
+            "a {a}, e {e}, mass {mass:e}: marked sets differ by {differ}, worst bin by {off}"
+        );
     }
 }

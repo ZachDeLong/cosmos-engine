@@ -37,6 +37,8 @@ Faster passes are sampled by fewer steps, so the error grows with eccentricity. 
 
 **So:** the ring's overall shape is right to about 10%. Scattering is about a third too weak, and individual close paths are wrong. Removal is far worse, including for the circular drag already shipped.
 
-**What it does not show.** The GPU's f32 kernel, which this did not run. Patterns around the ring, because only radial density was compared. Several throws in one run. The eccentricity limit was picked after seeing part 1; the 0.643/0.3 corner was then tested in part 2. The reference is converged except inside about 0.1 r_H (64 against 256 substeps).
+**On the GPU** (added after the build, 10,000 tracers, 20 starting-moon periods, limits set in the design before the run). The f32 kernel marks the same tracers as the f64 16-step method: at most 1 in 10,000 differed in ten setups, five drags and five throws. The worst 0.02-wide radial bin differed by 0.5–2.7% at masses up to 10⁻⁵, 6.3–6.8% at 10⁻⁴ and 8.5% at 3×10⁻⁴. The limits were 1% and 10%. Lost tracers do not match one by one (at 3×10⁻⁴: 967 on the GPU, 895 in f64, 458 different), because close passes amplify rounding. This compares the two precisions, not either with the truth. Test: `marked_set_and_density_match_the_f64_method`.
 
-**Next.** Build the mode in the design. No Tier 3 study: nothing here supports an accuracy claim.
+**What it does not show.** Anything past 100 periods: in one 1,800-period run at 10⁻⁵, 12% of the ring was lost, and nobody has checked that number. Patterns around the ring, because only radial density was compared. Several throws in one run. The eccentricity limit was picked after seeing part 1; the 0.643/0.3 corner was then tested in part 2. The reference is converged except inside about 0.1 r_H (64 against 256 substeps).
+
+**Next.** The mode is built ([ADR-038](../../decisions/ADR-038.json)). No Tier 3 study: nothing here supports an accuracy claim.

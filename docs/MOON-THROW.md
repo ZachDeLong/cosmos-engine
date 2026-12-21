@@ -1,6 +1,6 @@
 # Throwing the moon, and keeping scattered tracers
 
-Design · 21 December 2026 · Claude · **Proposed, not built.** Tier 1 work with one Tier 2 note (ADR-036). It needs a new decision record, ADR-038, replacing the removal rule in [ADR-037](../decisions/ADR-037.json).
+Design · 21 December 2026 · Claude · **Approved by Zach and built** as Tier 1 work with one Tier 2 note (ADR-036). The decision is [ADR-038](../decisions/ADR-038.json), which replaces the removal rule in [ADR-037](../decisions/ADR-037.json).
 
 **Goal.** Flick the moon and watch it stir up the ring. Save it and replay it exactly.
 
@@ -12,8 +12,8 @@ This applies to dragging too. Removal deletes tracers that would really stay in 
 
 | | Density error in the worst radial bin |
 |---|---:|
-| Removing close tracers (today) | 59–87% |
-| Keeping them (proposed) | 2–10.5% |
+| Removing close tracers (ADR-037) | 59–87% |
+| Keeping them (now) | 2–10.5% |
 
 After the first move, a tracer that passes within 3 Hill radii of the moon stays in the ring and is **tinted** for the rest of the run. Tracers whose orbit fails or escapes disappear and are counted as **lost**.
 
@@ -49,6 +49,18 @@ A harder flick is scaled back until it fits, so a throw always works.
 3. Backward, too eccentric, too close and non-finite throws are refused by the record, and leave the run unchanged.
 4. On the GPU at 10,000 tracers, the marked set differs from the f64 method by under 1%, and no radial bin of the ring differs by more than 10%. Otherwise I stop and tell you.
 5. p95 frame time after a throw stays under 16.7 ms at 1M tracers.
+
+## Results, 21 December 2026 (RTX 5060 Ti)
+
+| Check | Result |
+|---|---|
+| 1. Old runs unchanged | Pass. A format 1 run (100k), the archived 1M EXP-045 run and a 1M format 2 run with two moves and a mass edit end in the same state as on `main`. |
+| 2. Exact replay | Pass. A 1M run with a drag, a mass edit and a throw gives the same state in a fresh process, and after seeking back past each one. A small run checks every buffer, for both rules, on both seek paths. |
+| 3. Refused throws | Pass. The record refuses all four kinds, and the ring and the record do not change. |
+| 4. GPU against f64 | Pass. In ten setups at most 1 of 10,000 marks differed. The worst radial bin was off by 8.5%, at mass 3×10⁻⁴ ([note](../research/notes/moon-throw.md)). |
+| 5. Frame time at 1M | Pass. p95 was 4.7–5.1 ms up to 20 periods/s and 14.1 ms at 300. Another session was using the machine; without a move the 300-period run gave 10.3 ms. |
+
+**As built.** The flick is the pointer's mean speed over its last 80 ms. Two length units per second adds 30% of the circular speed, and under 0.2 counts as holding still. The record stores the resulting velocity, so this can be retuned without breaking run files. The tint shows in the Density colours, not in the Radial velocity ones. A tracer that fails without ever passing close is still reported as a numerical failure, not as lost.
 
 ## Not in this version
 

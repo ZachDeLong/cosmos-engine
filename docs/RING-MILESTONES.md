@@ -10,7 +10,7 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 
 Zach's direction: **sandbox first.** The viewer is the product. `cosmos-bench` and the study records remain the research tool, in the same repo, on the same physics and run files. New physics is built when it makes the sandbox better.
 
-1. **Throw the moon.** Forward orbits only, exploratory. Design pending.
+1. **Throw the moon.** Built 21 December 2026: forward orbits only, exploratory ([design and results](MOON-THROW.md), [ADR-038](../decisions/ADR-038.json)).
 2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch.
    - Split the work into several dispatches. One dispatch stops at about 8.4 million, and 10 million refuses to start.
    - Draw tracers straight into the image on the GPU instead of one sprite each, with brightness that adjusts to the count.
@@ -83,5 +83,5 @@ The original plan below is kept unchanged.
 ## Decisions held outside this schedule
 
 - Keep adaptive reconstruction closed under [ADR-030](../decisions/ADR-030.json). Keep game design and world persistence parked.
-- Keep [ADR-029](../decisions/ADR-029.json) deferred. No automatic EXP-043, solver promotion or unlabelled moon dragging ([ADR-037](../decisions/ADR-037.json) allows a labelled mode). Preserve the untouched confirmation population.
+- Keep [ADR-029](../decisions/ADR-029.json) deferred. No automatic EXP-043, solver promotion or unlabelled moon dragging ([ADR-038](../decisions/ADR-038.json) allows a labelled mode). Preserve the untouched confirmation population.
 - A stage 3 interacting-particle patch can begin planning after reproducible replay. It needs a separate model, reference and conservation accounting. The one-million figure always names the massless workload.

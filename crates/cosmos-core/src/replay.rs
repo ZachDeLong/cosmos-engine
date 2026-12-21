@@ -30,13 +30,14 @@
 //! fixture's initial hash, timestep and moon mass match the header bit for
 //! bit.
 //!
-//! # Byte format, versions 1 and 2
+//! # Byte format, versions 1 to 3
 //!
 //! Little-endian throughout; `f64` values are stored as their bit patterns.
 //!
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
-//! format version   u32      2 if the run moves the moon, else 1
+//! format version   u32      1 if the run never moves the moon, else 3
+//!                           (2 in files written before ADR-038)
 //! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true)
 //! seed             u64
 //! tracers          u64
@@ -54,13 +55,19 @@
 //!                    tag 1 advance: steps u64
 //!                    tag 2 edit:    tick u64, before f64, after f64
 //!                    tag 3 move:    tick u64, x f64, y f64, vx f64, vy f64
-//!                                   (version 2 only)
+//!                                   (versions 2 and 3 only)
 //! final tick       u64
 //! ```
 //!
 //! Sequence numbers start at 0 and increase by one per event. A record
 //! without a move is always written as version 1, byte for byte as before
-//! moves existed; a version 2 file without a move is refused.
+//! moves existed; a version 2 or 3 file without a move is refused.
+//!
+//! Versions 2 and 3 have the same layout and differ in what a move means
+//! ([`CloseRule`]). A version 2 move is circular, and tracers that then pass
+//! close to the moon are removed (ADR-037). A version 3 move may be a throw
+//! (ADR-038), and those tracers stay and are marked. A version 2 file is
+//! still read, replayed and written back as version 2.
 
 use crate::hash::state_hash;
 use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
@@ -73,13 +80,19 @@ use std::sync::Arc;
 pub const MAGIC: [u8; 8] = *b"COSMOSRP";
 /// Byte format version of a record without moon moves.
 pub const FORMAT_VERSION: u32 = 1;
-/// Byte format version of a record that moves the moon (ADR-037).
-pub const FORMAT_VERSION_MOVES: u32 = 2;
+/// Byte format version of a record that moves the moon and removes tracers
+/// that pass close to it (ADR-037). Read, but no longer recorded.
+pub const FORMAT_VERSION_REMOVE: u32 = 2;
+/// Byte format version of a record that moves or throws the moon and marks
+/// tracers that pass close to it (ADR-038).
+pub const FORMAT_VERSION_MARK: u32 = 3;
 /// Where a moved moon may be placed, in planet-centred radius. The ring
 /// spans 0.55 to 0.85 and the fixture moon orbits at 1.
 pub const MOVE_R_MIN: f64 = 0.45;
 pub const MOVE_R_MAX: f64 = 1.0;
-/// Rounding allowed in a recorded move's radius and circular velocity.
+/// Largest eccentricity of a thrown moon's orbit (ADR-038).
+pub const THROW_E_MAX: f64 = 0.3;
+/// Rounding allowed in a recorded move's radius, velocity and orbit.
 const MOVE_TOLERANCE: f64 = 1e-9;
 /// Fixture generator version: the standard ring with a moon from
 /// [`ring_fixture`].
@@ -291,15 +304,41 @@ pub struct MassEdit {
     pub after: f64,
 }
 
-/// The moon placed on a new orbit at a step boundary (ADR-037). Position and
-/// velocity are relative to the planet and in the ring plane. This version
-/// accepts only a circular orbit in the ring's own direction.
+/// What happens, from the first move on, to a tracer that passes within the
+/// encounter radius of the moon. One record uses one rule throughout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseRule {
+    /// It is removed for the rest of the run (format 2, ADR-037).
+    Remove,
+    /// It stays and is marked for the rest of the run (format 3, ADR-038).
+    Mark,
+}
+
+impl CloseRule {
+    /// The distance from the planet at which the moon's Hill radius is taken,
+    /// for a moon now at distance `present` on an orbit of semi-major axis
+    /// `a` and eccentricity `e`. Marking uses the farthest point, capped at 1,
+    /// so an eccentric orbit marks too many tracers rather than too few.
+    pub fn hill_distance(self, present: f64, a: f64, e: f64) -> f64 {
+        match self {
+            Self::Remove => present,
+            Self::Mark => (a * (1.0 + e)).min(MOVE_R_MAX),
+        }
+    }
+}
+
+/// The moon placed on a new orbit at a step boundary (ADR-037, ADR-038).
+/// Position and velocity are relative to the planet and in the ring plane.
+/// The orbit runs in the ring's own direction. Under [`CloseRule::Remove`]
+/// it is circular; under [`CloseRule::Mark`] it may have an eccentricity up
+/// to [`THROW_E_MAX`] and come no closer to the planet than [`MOVE_R_MIN`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoonMove {
     /// Completed steps before the move.
     pub tick: u64,
     pub pos: [f64; 2],
     pub vel: [f64; 2],
+    pub close: CloseRule,
 }
 
 impl MoonMove {
@@ -311,14 +350,63 @@ impl MoonMove {
             tick,
             pos,
             vel: [-v * pos[1] / r, v * pos[0] / r],
+            close: CloseRule::Mark,
         }
+    }
+
+    /// The orbit of a moon let go at `pos` with `push` added to the circular
+    /// velocity. A push that gives an orbit the record
+    /// would refuse is scaled back until it fits, so a valid position always
+    /// gives a valid move. No push gives exactly the circular orbit.
+    pub fn thrown(tick: u64, pos: [f64; 2], push: [f64; 2], mass: f64) -> Self {
+        let circular = Self::circular(tick, pos, mass);
+        let scaled = |s: f64| Self {
+            vel: [circular.vel[0] + s * push[0], circular.vel[1] + s * push[1]],
+            ..circular
+        };
+        if push == [0.0; 2] || !push.iter().all(|x| x.is_finite()) {
+            return circular;
+        }
+        if scaled(1.0).check(0, mass).is_ok() {
+            return scaled(1.0);
+        }
+        let (mut fits, mut too_far) = (0.0, 1.0);
+        for _ in 0..60 {
+            let s = 0.5 * (fits + too_far);
+            if scaled(s).check(0, mass).is_ok() {
+                fits = s;
+            } else {
+                too_far = s;
+            }
+        }
+        scaled(fits)
     }
 
     pub fn radius(&self) -> f64 {
         self.pos[0].hypot(self.pos[1])
     }
 
-    /// Finite, in range, and circular for the mass in effect.
+    /// Semi-major axis and eccentricity for a moon of mass `mass`, or `None`
+    /// unless the orbit is bound and runs in the ring's direction.
+    pub fn shape(&self, mass: f64) -> Option<(f64, f64)> {
+        let ([x, y], [vx, vy]) = (self.pos, self.vel);
+        let mu = RING_PLANET_MASS + mass;
+        let (r, v2) = (self.radius(), vx * vx + vy * vy);
+        let a = 1.0 / (2.0 / r - v2 / mu);
+        let (k, q) = (v2 / mu - 1.0 / r, (x * vx + y * vy) / mu);
+        let e = (k * x - q * vx).hypot(k * y - q * vy);
+        (x * vy - y * vx > 0.0 && a > 0.0 && e < 1.0).then_some((a, e))
+    }
+
+    /// Nearest and farthest distance from the planet when the moon was
+    /// thrown; `None` for a circular orbit.
+    pub fn thrown_range(&self, mass: f64) -> Option<[f64; 2]> {
+        self.shape(mass)
+            .filter(|&(_, e)| e > 1e-6)
+            .map(|(a, e)| [a * (1.0 - e), a * (1.0 + e)])
+    }
+
+    /// Finite, in range, and an orbit the rule allows for the mass in effect.
     fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
         let bad = |why| Err(ReplayError::InvalidMove { seq, why });
         if !self.pos.iter().chain(&self.vel).all(|x| x.is_finite()) {
@@ -329,10 +417,25 @@ impl MoonMove {
         if !(MOVE_R_MIN * lo..=MOVE_R_MAX * hi).contains(&r) {
             return bad("the radius is outside 0.45 to 1.0");
         }
-        let want = Self::circular(self.tick, self.pos, mass).vel;
-        let off = (self.vel[0] - want[0]).hypot(self.vel[1] - want[1]);
-        if off > MOVE_TOLERANCE * want[0].hypot(want[1]) {
-            return bad("the velocity is not that of a circular orbit");
+        match self.close {
+            CloseRule::Remove => {
+                let want = Self::circular(self.tick, self.pos, mass).vel;
+                let off = (self.vel[0] - want[0]).hypot(self.vel[1] - want[1]);
+                if off > MOVE_TOLERANCE * want[0].hypot(want[1]) {
+                    return bad("the velocity is not that of a circular orbit");
+                }
+            }
+            CloseRule::Mark => {
+                let Some((a, e)) = self.shape(mass) else {
+                    return bad("the orbit is unbound or runs against the ring");
+                };
+                if e > THROW_E_MAX + MOVE_TOLERANCE {
+                    return bad("the orbit's eccentricity is over 0.3");
+                }
+                if a * (1.0 - e) < MOVE_R_MIN * lo {
+                    return bad("the orbit comes closer to the planet than 0.45");
+                }
+            }
         }
         Ok(())
     }
@@ -448,7 +551,7 @@ impl fmt::Display for ReplayError {
             BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
             UnsupportedVersion(v) => write!(
                 f,
-                "replay format version {v} is not supported (expected {FORMAT_VERSION} or {FORMAT_VERSION_MOVES})"
+                "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_MARK})"
             ),
             UnsupportedGenerator(v) => write!(
                 f,
@@ -550,6 +653,7 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
     }
     let mut tick = 0u64;
     let mut mass = header.moon_mass;
+    let mut rule = None;
     for (i, ev) in events.iter().enumerate() {
         let seq = i as u64;
         match *ev {
@@ -591,6 +695,12 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
                         seq,
                         expected: tick,
                         found: m.tick,
+                    });
+                }
+                if *rule.get_or_insert(m.close) != m.close {
+                    return Err(ReplayError::InvalidMove {
+                        seq,
+                        why: "earlier moves treat close tracers differently",
                     });
                 }
                 m.check(seq, mass)?;
@@ -670,10 +780,10 @@ impl Replay {
 
     /// The byte format this record is written in.
     pub fn format_version(&self) -> u32 {
-        if self.moves().next().is_some() {
-            FORMAT_VERSION_MOVES
-        } else {
-            FORMAT_VERSION
+        match self.moves().next().map(|m| m.close) {
+            None => FORMAT_VERSION,
+            Some(CloseRule::Remove) => FORMAT_VERSION_REMOVE,
+            Some(CloseRule::Mark) => FORMAT_VERSION_MARK,
         }
     }
 
@@ -764,9 +874,12 @@ impl Replay {
             return Err(ReplayError::BadMagic);
         }
         let version = r.u32()?;
-        if version != FORMAT_VERSION && version != FORMAT_VERSION_MOVES {
-            return Err(ReplayError::UnsupportedVersion(version));
-        }
+        let close = match version {
+            FORMAT_VERSION => None,
+            FORMAT_VERSION_REMOVE => Some(CloseRule::Remove),
+            FORMAT_VERSION_MARK => Some(CloseRule::Mark),
+            _ => return Err(ReplayError::UnsupportedVersion(version)),
+        };
         let generator_version = r.u32()?;
         let seed = r.u64()?;
         let tracers = r.u64()?;
@@ -851,19 +964,20 @@ impl Replay {
                     found: seq,
                 });
             }
-            events.push(match r.u8()? {
-                1 => Event::Advance(r.u64()?),
-                2 => Event::Edit(MassEdit {
+            events.push(match (r.u8()?, close) {
+                (1, _) => Event::Advance(r.u64()?),
+                (2, _) => Event::Edit(MassEdit {
                     tick: r.u64()?,
                     before: r.f64()?,
                     after: r.f64()?,
                 }),
-                3 if version == FORMAT_VERSION_MOVES => Event::Move(MoonMove {
+                (3, Some(close)) => Event::Move(MoonMove {
                     tick: r.u64()?,
                     pos: [r.f64()?, r.f64()?],
                     vel: [r.f64()?, r.f64()?],
+                    close,
                 }),
-                code => {
+                (code, _) => {
                     return Err(ReplayError::UnknownCode {
                         field: "event",
                         code,
@@ -1137,21 +1251,31 @@ impl Recorder {
         Ok(true)
     }
 
-    /// Check, without recording, that the moon may be placed at `pos` on a
-    /// circular orbit now; returns the move to apply.
-    pub fn check_move(&self, pos: [f64; 2]) -> Result<MoonMove, ReplayError> {
-        let m = MoonMove::circular(self.tick, pos, self.moon_mass);
+    /// Check, without recording, that the moon may be placed at `pos` moving
+    /// at `vel` now; returns the move to apply.
+    pub fn check_place(&self, pos: [f64; 2], vel: [f64; 2]) -> Result<MoonMove, ReplayError> {
+        let m = MoonMove {
+            tick: self.tick,
+            pos,
+            vel,
+            close: CloseRule::Mark,
+        };
         m.check(self.events.len() as u64, self.moon_mass)?;
         self.room()?;
         Ok(m)
     }
 
-    /// Record placing the moon at `pos` at the current tick. On error the
-    /// recorder is unchanged.
-    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, ReplayError> {
-        let m = self.check_move(pos)?;
+    /// Record placing the moon at `pos` moving at `vel` at the current tick.
+    /// On error the recorder is unchanged.
+    pub fn place_moon(&mut self, pos: [f64; 2], vel: [f64; 2]) -> Result<MoonMove, ReplayError> {
+        let m = self.check_place(pos, vel)?;
         self.events.push(Event::Move(m));
         Ok(m)
+    }
+
+    /// [`Recorder::place_moon`] on the circular orbit through `pos`.
+    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, ReplayError> {
+        self.place_moon(pos, MoonMove::circular(self.tick, pos, self.moon_mass).vel)
     }
 
     /// The record so far. The recorder can keep going.
