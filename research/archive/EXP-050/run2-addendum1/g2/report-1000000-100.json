@@ -1,0 +1,200 @@
+{
+  "schema": "cosmos-m2-report/1",
+  "generated_by": "cosmos-viewer",
+  "run": {
+    "source": "live run in cosmos-viewer",
+    "seed": 20261217,
+    "tracers": 1000000,
+    "fixture": "ring generator 1, seed 20261217, 1000000 tracers, with moon",
+    "initial_hash": "0xea05af125144a417",
+    "kernel": "WhPolar (frozen), dt 1.601783884567864e-1, 16 steps per inner orbit",
+    "dt": 0.1601783884567864,
+    "encounter_hill_factor": 3.0,
+    "initial_moon_mass": 0.00001,
+    "final_tick": 100003,
+    "events": 9150,
+    "edits": [
+      {
+        "tick": 100003,
+        "epoch": 1,
+        "mass_before": 0.00001,
+        "mass_after": 0.00002
+      }
+    ],
+    "recorded_revision": "e00141edb575 (cosmos-viewer)",
+    "recorded_backend": "NVIDIA GeForce RTX 5060 Ti (Vulkan)",
+    "recorded_driver": "NVIDIA 621.47"
+  },
+  "machine": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "tick": 100003,
+  "epoch": 1,
+  "edited_epoch": true,
+  "numbers": [
+    {
+      "key": "tick",
+      "name": "Tick",
+      "value": 100003,
+      "unit": "steps",
+      "label": {
+        "observable": "completed fixed steps",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (state)",
+        "status": "unknown"
+      }
+    },
+    {
+      "key": "epoch",
+      "name": "Epoch",
+      "value": 1,
+      "unit": "edits applied",
+      "label": {
+        "observable": "moon-mass edits applied by this tick; epoch > 0 is an edited run",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (state)",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "moon_mass",
+      "name": "Moon mass",
+      "value": 0.00002,
+      "unit": "planet masses",
+      "label": {
+        "observable": "moon mass in force at this tick",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (state)",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "unresolved_events",
+      "name": "Unresolved events",
+      "value": 0,
+      "unit": "tracers (upper bound)",
+      "label": {
+        "observable": "tracers flagged within 3 R_Hill of the moon (the encounter fallback is not validated, so their near-moon motion is not resolved) plus tracers with a failed Kepler solve plus non-finite tracers, this GPU ring since tick 0 (a seek back replays from the fixture)",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none; zero is not a pass criterion",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "encounter_tracers",
+      "name": "Encounter-flagged tracers",
+      "value": 0,
+      "unit": "tracers",
+      "label": {
+        "observable": "tracers that came within 3 R_Hill of a massive moon, this GPU ring since tick 0 (a seek back replays from the fixture)",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "newton_failures",
+      "name": "Kepler-solve failures",
+      "value": 0,
+      "unit": "tracer-steps",
+      "label": {
+        "observable": "tracer-steps whose Newton solve did not converge, this GPU ring since tick 0 (a seek back replays from the fixture)",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "non_finite_tracers",
+      "name": "Non-finite tracers",
+      "value": 0,
+      "unit": "tracers",
+      "label": {
+        "observable": "tracers whose state became NaN or infinite, this GPU ring since tick 0 (a seek back replays from the fixture)",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "closest_approach",
+      "name": "Closest approach",
+      "value": 0.1494537740945816,
+      "unit": "length units (moon's initial orbit = 1)",
+      "label": {
+        "observable": "smallest tracer–moon distance seen by the GPU kernel, updated only while the moon has mass, this GPU ring since tick 0 (a seek back replays from the fixture)",
+        "sample": "seed 20261217, all 1000000 tracers",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none",
+        "status": "exploratory"
+      }
+    },
+    {
+      "key": "frame_ms_mean",
+      "name": "Frame time, mean",
+      "value": 2.7779966666666684,
+      "unit": "ms",
+      "label": {
+        "observable": "wall time between presented frames over the last 240 frames (vsync-limited)",
+        "sample": "this session on this machine",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (development measurement; release floors are milestone 3)",
+        "status": "unknown"
+      }
+    },
+    {
+      "key": "frame_ms_p99",
+      "name": "Frame time, p99",
+      "value": 3.2609000000000004,
+      "unit": "ms",
+      "label": {
+        "observable": "99th percentile of the last 240 frame times",
+        "sample": "this session on this machine",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (development measurement; release floors are milestone 3)",
+        "status": "unknown"
+      }
+    },
+    {
+      "key": "physics_ns_per_tracer_step",
+      "name": "GPU physics",
+      "value": 0.183168,
+      "unit": "ns per tracer-step",
+      "label": {
+        "observable": "GPU timestamp of the last profiled physics frame divided by its steps and tracers (twins included when comparing)",
+        "sample": "this session on this machine",
+        "duration_ticks": 100003,
+        "control": "none",
+        "comparator": "none (development measurement; release floors are milestone 3)",
+        "status": "unknown"
+      }
+    }
+  ],
+  "profiles": [],
+  "limits": [
+    "Planet and moon are point masses; tracers are massless test particles with no self-gravity or collisions; the ring is planar.",
+    "GPU integration is f32 polar Wisdom–Holman (wh_polar) at 16 steps per inner orbit. It fails the long-horizon trust gates A6/A8 (few-percent effect per E1); edited-run accuracy is not established beyond the existing 5e-6 bound at the seed-12 test card.",
+    "Close encounters within the encounter radius are flagged, not resolved: no encounter fallback is validated (ADR-029 deferred).",
+    "A moon-mass edit keeps positions and velocities and restarts the moon's two-body orbit with the new mass.",
+    "Profiles bin the f32 polar radius; the f64 Cartesian radius can fall in a neighbouring bin within a few ulps of an edge.",
+    "Deficits against the no-moon control are exploratory: no pre-registered protocol covers lane depth after an edit.",
+    "Run files (format 1) carry no checksum.",
+    "Development timings are not release floors (milestone 3)."
+  ],
+  "status": "Simulation limit: tick 100003 is the last tick the GPU step clock supports (EXP-048, about 1.1e8 moon periods). This run is intact. Save it to rewind or seek within it."
+}

@@ -1,0 +1,23 @@
+{
+ "marker": "--validation-hide-limit-notice",
+ "pieces": [
+  "--validation-hid",
+  "ide-limit-notice"
+ ],
+ "release_has": [
+  false,
+  false
+ ],
+ "validation_has": [
+  true,
+  true
+ ],
+ "release_refuses": [
+  "--validation-hide-limit-notice"
+ ],
+ "validation_refuses": [
+  "--bogus"
+ ],
+ "pass": true,
+ "control_fires": true
+}

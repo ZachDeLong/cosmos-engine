@@ -1,0 +1,13 @@
+# sha256  bytes  path (relative to the run directory; not in Git)
+2c01279b37166f406b5bdd5b02be9b53e70dacb7adeda66f53335f3b418fdeb6  26801  p2/fixed/r1-1000000/trials/1000000/live/trial-1.cosmosrp
+d946ea87fb0c2dc3c79767384f2967746689373322cae99540e7b3197f7648ca  242021  p2/fixed/r1-1000000/trials/1000000/stress300/trial-1.cosmosrp
+edcf730c2efb89586ae0e84efb0e45ae23fd5d2f9cccce8c77714f1a404ce0d7  26818  p2/fixed/r2-1000000/trials/1000000/live/trial-1.cosmosrp
+f23f2138c4577f24f67361aff4f7b091ae5c48d5cdc03d2f67c722bf013a11b7  242089  p2/fixed/r2-1000000/trials/1000000/stress300/trial-1.cosmosrp
+edcf730c2efb89586ae0e84efb0e45ae23fd5d2f9cccce8c77714f1a404ce0d7  26818  p2/fixed/r3-1000000/trials/1000000/live/trial-1.cosmosrp
+58a0092859f4c78665ac63c2e8eb0ed85d0ca5cd5736495d57d40ffd96fc181f  242191  p2/fixed/r3-1000000/trials/1000000/stress300/trial-1.cosmosrp
+2c01279b37166f406b5bdd5b02be9b53e70dacb7adeda66f53335f3b418fdeb6  26801  p2/frozen/r1-1000000/trials/1000000/live/trial-1.cosmosrp
+93a905385cc65029d1adc533f5744e07e9f06d39fd85d595a4bc293865ed313b  237210  p2/frozen/r1-1000000/trials/1000000/stress300/trial-1.cosmosrp
+edcf730c2efb89586ae0e84efb0e45ae23fd5d2f9cccce8c77714f1a404ce0d7  26818  p2/frozen/r2-1000000/trials/1000000/live/trial-1.cosmosrp
+d06426ae70f36afa52dd8c9a5d5d3b0a7264d361245707cf805c49e416a02a03  242208  p2/frozen/r2-1000000/trials/1000000/stress300/trial-1.cosmosrp
+2c01279b37166f406b5bdd5b02be9b53e70dacb7adeda66f53335f3b418fdeb6  26801  p2/frozen/r3-1000000/trials/1000000/live/trial-1.cosmosrp
+82b5ee7b4a85861d8152448346b2e256e716726c1fb47b9f8f766d0d91090826  242123  p2/frozen/r3-1000000/trials/1000000/stress300/trial-1.cosmosrp

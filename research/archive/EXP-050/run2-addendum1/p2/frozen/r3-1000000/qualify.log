@@ -1,0 +1,10 @@
+2026-12-20T19:47:25.4167346-08:00  revision e00141edb575130ea42fafe90ed7744b412ab404 dirty=False preregistered-settings=False
+2026-12-20T19:47:55.7717664-08:00  idle baseline sampled
+2026-12-20T19:47:55.7777694-08:00  record N=1000000 from research\archive\EXP-045\inputs\record-1000000.cosmosrp
+2026-12-20T19:48:46.4851951-08:00  round 1 N=1000000 live exit 0
+2026-12-20T19:49:37.0977685-08:00  round 1 N=1000000 stress300 exit 0
+2026-12-20T19:50:18.4487556-08:00  round 1 N=1000000 stress300 replay exit 0
+2026-12-20T19:51:09.0606638-08:00  round 1 N=1000000 seek-long exit 0
+2026-12-20T19:51:59.9478941-08:00  round 1 N=1000000 seek-compare2 exit 0
+2026-12-20T19:52:01.0992201-08:00  analyze exit 0
+2026-12-20T19:52:01.1595709-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-050\run\addendum1-e00141edb575-20261220-185832\p2\frozen\r3-1000000

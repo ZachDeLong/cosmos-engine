@@ -3,11 +3,11 @@
   "title": "Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels",
   "date": "2026-12-20",
   "status": "mixed",
-  "summary": "Result, 20 December 2026: guard failure on G2 item 1, not adopted as is. The limit message exists but is not visible in the viewer's default window: the registered screenshots at 10k and 1M show it scrolled out of view below the HUD, and its unwrapped text widens the panel. The automated check passed item 1 by testing only that the screenshots exist; inspecting them overrides it. Every other criterion passes in one run (65.5 GPU-min) with no harness failures or reruns. K1: all 49 cube items byte-identical to c29f913. K2: 7 of 7 compiled kernels identical under a matched schedule, and refusals add no dispatch or compilation. KN and GN fire. G1: refusal at the real L = 2^32-2 before any recorder, player, backend or GPU change, with the session usable afterwards. G2 items 2-6 at a reduced limit of 100,003: genuine recordings from tick 0 save, reopen in the release viewer and replay to their live digests in all five seek modes; seeks, cancels, twins, unrecorded runs and over-long records behave as specified. B1-B4 pass (60 runs, 14,826 frame checksums, 48 end states byte-equal). P1 ratios are 0.993-1.000, and P2 escalated no cell. Coverage gap: standalone D (skip-draw alone) has no explicit refusal test at L; low significance, because the check runs before the mode is used. Registered consequence: a corrected guard needs a dated addendum before any re-run; ADR-035 is not drafted; EXP-048 stays open and is not marked mitigated. Awaiting architectural review. Design (registered 5c70e0f): last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit), the ring and the research paths; the viewer clamps, pauses and shows a message; the shipped kernels and the record format are unchanged; MAX_EVENTS is distinguished from L.",
+  "summary": "Corrective addendum 1 (registered 3c6a957, run e00141e, 53 GPU-min): the corrected limit notification passes. A wrapped, non-scrolling foreground notice was seen complete and readable at 1600x960 and 1280x720, at 10k and 1M, in recorded and unrecorded runs; the pixel check rejected both hidden controls and run 1's failed screenshots, and all 14 images were opened and recorded by SHA-256. Production exclusion (rerun once after harness failure A1), K1, complete G2 and P2 pass; a supplementary test covers standalone D at the real limit; K2, G1, B1-B4 and P1 carry over from run 1 through a gate that held. ADR-035 is a draft proposal only: nothing is adopted, and EXP-048 is unchanged. Status stays mixed because run 1 failed. Run 1 result, 20 December 2026 (stands): guard failure on G2 item 1, not adopted as is. The limit message exists but is not visible in the viewer's default window: the registered screenshots at 10k and 1M show it scrolled out of view below the HUD, and its unwrapped text widens the panel. The automated check passed item 1 by testing only that the screenshots exist; inspecting them overrides it. Every other criterion passes in one run (65.5 GPU-min) with no harness failures or reruns. K1: all 49 cube items byte-identical to c29f913. K2: 7 of 7 compiled kernels identical under a matched schedule, and refusals add no dispatch or compilation. KN and GN fire. G1: refusal at the real L = 2^32-2 before any recorder, player, backend or GPU change, with the session usable afterwards. G2 items 2-6 at a reduced limit of 100,003: genuine recordings from tick 0 save, reopen in the release viewer and replay to their live digests in all five seek modes; seeks, cancels, twins, unrecorded runs and over-long records behave as specified. B1-B4 pass (60 runs, 14,826 frame checksums, 48 end states byte-equal). P1 ratios are 0.993-1.000, and P2 escalated no cell. Coverage gap: standalone D (skip-draw alone) has no explicit refusal test at L; low significance, because the check runs before the mode is used. Registered consequence: a corrected guard needs a dated addendum before any re-run; ADR-035 is not drafted; EXP-048 stays open and is not marked mitigated. Awaiting architectural review. Design (registered 5c70e0f): last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit), the ring and the research paths; the viewer clamps, pauses and shows a message; the shipped kernels and the record format are unchanged; MAX_EVENTS is distinguished from L.",
   "rationale": "EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.",
   "alternatives": "EXP-049 requalification (blocked by P1); epoch-specialized execution (preferred future resolution, with reopening conditions in the protocol section 7); a recording-format expansion (out of scope).",
   "limits": "Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps. G2 was judged from process logs, reports and screenshots, not by hand. P2 never reaches the limit, so it does not measure the HUD with the message showing.",
-  "revisit": "Corrective addendum 1 (docs/validation/phase-wrap-guard-addendum-1.md, registered 20 December 2026) covers a visible limit notification; run 1's failed verdict stands. Also on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
+  "revisit": "At architectural review of ADR-035's draft; on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance, the limit notification or the record format.",
   "depends_on": [
     "EXP-048",
     "ADR-033",
@@ -23,13 +23,25 @@
     "research/archive/EXP-050/run1/g2/limit-10000.png",
     "research/archive/EXP-050/run1/g2/limit-1000000.png",
     "research/archive/EXP-050/run1/SHA256SUMS.txt",
-    "docs/validation/phase-wrap-guard-addendum-1.md"
+    "docs/validation/phase-wrap-guard-addendum-1.md",
+    "docs/validation/phase-wrap-guard-addendum-1-deviations.md",
+    "docs/validation/phase-wrap-guard-addendum-1-results.md",
+    "docs/validation/phase-wrap-guard-adr-035-draft.md",
+    "research/archive/EXP-050/README-addendum1.md",
+    "research/archive/EXP-050/run2-addendum1/check.json",
+    "research/archive/EXP-050/run2-addendum1/carry.json",
+    "research/archive/EXP-050/run2-addendum1/g2/visible.json",
+    "research/archive/EXP-050/run2-addendum1/g2/visual-inspection.json",
+    "research/archive/EXP-050/run2-addendum1/SHA256SUMS.txt"
   ],
   "commits": [
     "ee98802cc8953c70ec40ec4415c6fd7bf435ad48",
     "5c70e0f51750a9d7a73dec795ae01ffd61503c72",
-    "f246f06674e11b1333e7bc972cb1647958b4910e"
+    "f246f06674e11b1333e7bc972cb1647958b4910e",
+    "3c6a9574023561900535c5456cff3c694815007a",
+    "e00141edb575130ea42fafe90ed7744b412ab404",
+    "bb041227c4e0e9829c5c899103bf23801daf44bc"
   ],
   "design": "preregistered",
-  "reproduce": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/exp050-run.ps1, then scripts/exp050_check.py and an inspection of the g2/limit-*.png screenshots. Archive: scripts/exp050_archive.py."
+  "reproduce": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/exp050-run.ps1, then scripts/exp050_check.py and an inspection of the g2/limit-*.png screenshots. Archive: scripts/exp050_archive.py. Addendum 1: scripts/exp050-addendum1-run.ps1, an inspection record of every capture, then scripts/exp050_addendum1.py check."
 }
