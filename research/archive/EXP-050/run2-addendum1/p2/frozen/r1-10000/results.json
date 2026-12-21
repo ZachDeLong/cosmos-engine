@@ -1,0 +1,213 @@
+{
+  "schema": "cosmos-bench/qualify-results/v1",
+  "revision": "e00141edb575130ea42fafe90ed7744b412ab404",
+  "freeze_check": "not confirmatory",
+  "trials_found": 1,
+  "idle_power_w": 14.072064498346197,
+  "idle_gpu_mem_mib": 1388.0,
+  "trials": [
+    {
+      "tracers": 10000,
+      "workload": "seek",
+      "trial": 1,
+      "revision": "e00141edb575130ea42fafe90ed7744b412ab404",
+      "dirty": false,
+      "present_mode": "AutoVsync",
+      "surface": [
+        1920,
+        1080
+      ],
+      "refresh_hz": 360.0,
+      "frames": 10800,
+      "measured_s": 30.0012173,
+      "frame_ms_p50": 2.7861000000000002,
+      "frame_ms_p95": 3.1997,
+      "frame_ms_p99": 3.3305000000000002,
+      "frame_ms_max": 5.0017000000000005,
+      "stalls_over_100ms": 0,
+      "limited_frames": 0,
+      "moon_periods_per_s": 50.00734685753297,
+      "steps_per_s": 1961.5870720019084,
+      "gpu_physics_ms_median": 1.3775359999999999,
+      "gpu_render_ms_median": 0.059455999999999995,
+      "sync_calls": 60,
+      "sync_ms_total": 65.71779999999995,
+      "sync_ms_per_frame_p99": 0.0,
+      "acquire_ms_p50": 2.1578999999999997,
+      "readback_bytes": 1920,
+      "upload_bytes_per_s": 39391.73494803492,
+      "upload_valid": true,
+      "upload_bytes": 1181800,
+      "analytic_upload_bytes": 1181800,
+      "upload_analytic_rel_err": 0.0,
+      "exit_code": 0,
+      "dispatches_per_s": 9.999594249797324,
+      "gpu_proc_dedicated_mib_max": 138.796875,
+      "gpu_proc_dedicated_mib_mean": 138.796875,
+      "gpu_proc_shared_mib_max": 50.41796875,
+      "seek_attribution": {
+        "h": {
+          "n": 60,
+          "p50": 2.8598,
+          "p95": 3.2077,
+          "p99": 3.3173999999999997,
+          "max": 3.3173999999999997,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "g": {
+          "n": 60,
+          "p50": 3.3762000000000003,
+          "p95": 4.8042,
+          "p99": 5.0017000000000005,
+          "max": 5.0017000000000005,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "work": {
+          "n": 60,
+          "p50": 3.3259000000000003,
+          "p95": 4.7229,
+          "p99": 4.9465,
+          "max": 4.9465,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "g_missing": 0,
+        "h_left_out": {
+          "n": 60,
+          "p50": 3.3762000000000003,
+          "p95": 4.8042,
+          "p99": 5.0017000000000005,
+          "max": 5.0017000000000005,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "rebuild_frames": 30,
+        "rebuild_op_ms": {
+          "n": 30,
+          "p50": 0.0194,
+          "p95": 0.0252,
+          "p99": 0.027299999999999998,
+          "max": 0.027299999999999998,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "rebuild_g": {
+          "n": 30,
+          "p50": 3.1657,
+          "p95": 4.8042,
+          "p99": 5.0017000000000005,
+          "max": 5.0017000000000005,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "dispatches_per_seek_frame": {
+          "n": 60,
+          "p50": 4.0,
+          "p95": 9.0,
+          "p99": 9.0,
+          "max": 9.0,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "k1_h_pass": true,
+        "k1_g_pass": true
+      },
+      "init_clock_build_ms": 4.1655,
+      "init_first_frame_ms": 438.0559,
+      "gpu_util_mean": 19.23826714801444,
+      "gpu_util_p95": 21.0,
+      "gpu_mem_mib_max": 1574.0,
+      "gpu_mem_mib_over_idle": 186.0,
+      "power_w_mean": 33.09355339805825,
+      "energy_j": 988.5044399999999,
+      "energy_j_over_idle": 568.171873434399,
+      "j_per_moon_period": 0.6588794070788372,
+      "proc_working_set_mib_max": 192.828125,
+      "proc_private_mib_max": 260.49609375,
+      "proc_cpu_percent_one_core": 36.77275175920003,
+      "save_ms": null,
+      "save_bytes": null,
+      "non_finite_tracers": 0,
+      "newton_failures": 0,
+      "encounter_tracers": 0,
+      "errors": [],
+      "seeks_in_window": 60,
+      "seek_frame_ms_p95": 3.2077,
+      "seek_rate_median": 8727.385937985044,
+      "short_seek_ms_max": 3.3951,
+      "cancels": 0,
+      "seek_restarts": 30,
+      "landing_mismatches": 0,
+      "steps_after_cancel": 0,
+      "seeks_cold": 60,
+      "seeks_warm": 0,
+      "seek_cold_ms_median": 3.3756,
+      "seek_warm_ms_median": null,
+      "seek_cold_rate_median": 8727.385937985044,
+      "replay_digest_match": null,
+      "checks": {
+        "K1 (G) aligned seek-frame p95 <= 33.3 ms": true,
+        "K1 seek-frame p95 <= 33.3 ms": true,
+        "K2 median seek rate >= 60 periods/s": true,
+        "K3 cancels stop at once (0 steps after)": true,
+        "K4 every landing is the timeline's landing": true,
+        "K5 no errors, no non-finite": true,
+        "K6 short seeks land within 1 s": true
+      },
+      "pass": true
+    }
+  ],
+  "workloads": [
+    {
+      "tracers": 10000,
+      "workload": "seek",
+      "trials": 1,
+      "pass_all": false,
+      "frame_ms_p50_median": 2.7861000000000002,
+      "frame_ms_p95_worst": 3.1997,
+      "frame_ms_p99_worst": 3.3305000000000002,
+      "frame_ms_max_worst": 5.0017000000000005,
+      "moon_periods_per_s_min": 50.00734685753297,
+      "gpu_util_mean": 19.23826714801444,
+      "gpu_mem_mib_max": 1574.0,
+      "power_w_mean": 33.09355339805825,
+      "j_per_moon_period_median": 0.6588794070788372,
+      "failed_checks": [
+        "only 1 of 5 trials"
+      ]
+    }
+  ],
+  "scales": [
+    {
+      "tracers": 10000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    },
+    {
+      "tracers": 100000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    },
+    {
+      "tracers": 1000000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    }
+  ],
+  "largest_full_release": null,
+  "largest_limited_release": null
+}

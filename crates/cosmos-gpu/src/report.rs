@@ -437,6 +437,10 @@ pub struct Report {
     pub numbers: Vec<Number>,
     pub profiles: Vec<ProfileOut>,
     pub limits: Vec<&'static str>,
+    /// Run status worth reporting, e.g. the simulation limit (EXP-050).
+    /// Absent otherwise, so ordinary reports are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 impl Report {
@@ -462,6 +466,7 @@ impl Report {
             numbers,
             profiles,
             limits: MODEL_LIMITS.to_vec(),
+            status: None,
         }
     }
 }

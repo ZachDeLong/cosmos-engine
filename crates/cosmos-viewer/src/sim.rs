@@ -76,6 +76,9 @@ pub struct Clock {
     pub source: Option<PathBuf>,
     /// Last refused edit or failed step, for the HUD.
     pub error: Option<String>,
+    /// The simulation limit was reached at this tick (EXP-050): the run is
+    /// intact and paused there; not an error state.
+    pub limit_reached: Option<u64>,
     /// Timeline of the record being replayed.
     pub timeline: Option<Timeline>,
     pub seek: Option<Seek>,
@@ -206,6 +209,7 @@ impl Clock {
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
             error: None,
+            limit_reached: None,
             seek: None,
             last_landing: None,
             last_seek_cancelled: false,
@@ -307,7 +311,12 @@ impl Clock {
             }
             // G = 1 in the ring's N-body units: G·m and m are the same bits.
             match self.run.edit_moon_mass(gm) {
-                Ok(_) => self.error = None,
+                // At the limit the message stays (EXP-050).
+                Ok(_) => {
+                    self.error = self
+                        .limit_reached
+                        .map(|limit| limit_message(limit, self.run.mode()))
+                }
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
             }
         }
@@ -325,7 +334,28 @@ impl Clock {
             self.owed = steps as f64 * dt + dt * 0.999;
         }
         self.owed -= steps as f64 * dt;
-        steps
+        self.clamp_to_limit(steps)
+    }
+
+    /// EXP-050: a live run asks for at most the steps left before the last
+    /// supported tick (a smaller whole request, never a partial batch),
+    /// then pauses there with a message. A replay never passes it: records
+    /// past the limit are refused when opened.
+    fn clamp_to_limit(&mut self, steps: u64) -> u64 {
+        if self.is_playback() || steps == 0 {
+            return steps;
+        }
+        let limit = cosmos_core::replay::effective_last_tick();
+        let tick = self.run.tick();
+        let room = limit.saturating_sub(tick);
+        if steps < room {
+            return steps;
+        }
+        self.paused = true;
+        self.owed = 0.0;
+        self.limit_reached = Some(limit);
+        self.error = Some(limit_message(limit, self.run.mode()));
+        room
     }
 
     /// Steps [`Clock::step`] would complete with this budget (a seek in
@@ -649,7 +679,7 @@ impl Clock {
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "live run in cosmos-viewer".into());
-        Ok(Report::new(
+        let mut r = Report::new(
             "cosmos-viewer",
             &replay,
             &source,
@@ -657,7 +687,11 @@ impl Clock {
             self.run.tick(),
             numbers,
             profiles,
-        ))
+        );
+        r.status = self
+            .limit_reached
+            .map(|limit| limit_message(limit, self.run.mode()));
+        Ok(r)
     }
 
     /// Write [`Clock::report`] as JSON to `path`.
@@ -800,6 +834,36 @@ impl Clock {
     pub fn moon_periods_elapsed(&self) -> f64 {
         self.sim().time() / moon_period()
     }
+}
+
+/// The viewer's simulation-limit message (EXP-050).
+pub fn limit_message(limit: u64, mode: Mode) -> String {
+    let what = match mode {
+        Mode::Recording => "Save it to rewind or seek within it.",
+        Mode::Playback => "Seek or rewind within it.",
+        Mode::Unrecorded(_) => "It is not recorded, so it cannot be saved or rewound.",
+    };
+    format!(
+        "Simulation limit: tick {limit} is the last tick the GPU step clock supports \
+         (EXP-048, about 1.1e8 moon periods). This run is intact. {what}"
+    )
+}
+
+/// Body of the on-screen limit notification (EXP-050 addendum 1): short,
+/// and only actions this kind of session has.
+pub fn limit_notice(limit: u64, mode: Mode) -> String {
+    let what = match mode {
+        Mode::Recording => {
+            "The run is paused and intact. Save it to keep it; open the saved file to \
+             rewind or seek. Reset simulation starts a new run."
+        }
+        Mode::Unrecorded(_) => {
+            "The run is paused and intact, and you can still inspect it. It is not \
+             recorded, so it cannot be saved or rewound. Reset simulation starts a new run."
+        }
+        Mode::Playback => "The run is paused and intact. Rewind or seek on the timeline.",
+    };
+    format!("Step {limit} is the last step this version supports. {what}")
 }
 
 fn build_for_record(

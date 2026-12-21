@@ -1,0 +1,47 @@
+{
+  "note": "EXP-050 GN: requests from L - 2 run on a ring placed through RingSim::step",
+  "metadata": {
+    "git_commit": "f246f06674e11b1333e7bc972cb1647958b4910e",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797815797
+  },
+  "last_supported_tick": 4294967294,
+  "cases": [
+    {
+      "start": 4294967292,
+      "steps": 2,
+      "executed": true,
+      "dispatches_added": 1,
+      "step_after": 4294967294
+    },
+    {
+      "start": 4294967292,
+      "steps": 3,
+      "executed": true,
+      "dispatches_added": 1,
+      "step_after": 4294967295
+    },
+    {
+      "start": 4294967292,
+      "steps": 4,
+      "executed": true,
+      "dispatches_added": 1,
+      "step_after": 4294967296
+    },
+    {
+      "start": 4294967294,
+      "steps": 1,
+      "executed": true,
+      "dispatches_added": 1,
+      "step_after": 4294967295
+    }
+  ]
+}

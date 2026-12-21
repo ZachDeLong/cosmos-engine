@@ -551,7 +551,10 @@ impl LabSim {
     }
 
     pub fn advance(&mut self, client: &Client, steps: u64) {
-        assert!(self.step + steps < (1u64 << 32));
+        // EXP-050: the lab ring shares the u32 clock; refuse past the limit.
+        if let Err(e) = cosmos_core::replay::check_limit(self.step, steps) {
+            panic!("lab ring: {e}");
+        }
         self.dispatch(client, steps);
     }
 

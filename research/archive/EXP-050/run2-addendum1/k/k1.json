@@ -1,0 +1,37 @@
+{
+ "tree": "C:\\Users\\zachd\\cosmos-engine",
+ "base": "c29f91361abe72f2585aea3741de3491c1adfcc2",
+ "files": [
+  {
+   "file": "crates/cosmos-gpu/src/lab.rs",
+   "host_lines_changed": 5,
+   "cube_items": 9
+  },
+  {
+   "file": "crates/cosmos-gpu/src/report.rs",
+   "host_lines_changed": 5,
+   "cube_items": 0
+  },
+  {
+   "file": "crates/cosmos-gpu/src/ring.rs",
+   "host_lines_changed": 57,
+   "cube_items": 5
+  },
+  {
+   "file": "crates/cosmos-gpu/src/ring_session.rs",
+   "host_lines_changed": 36,
+   "cube_items": 0
+  },
+  {
+   "file": "crates/cosmos-gpu/src/wh.rs",
+   "host_lines_changed": 6,
+   "cube_items": 4
+  }
+ ],
+ "differing_items": [],
+ "missing_items": [],
+ "added_items": [],
+ "cube_items": 49,
+ "production_limit_is_constant": true,
+ "identical": true
+}

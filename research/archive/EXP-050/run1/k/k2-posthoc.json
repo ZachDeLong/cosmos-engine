@@ -1,0 +1,25 @@
+{
+ "note": "Post hoc, exploratory: K2 comparison with the build-dependent entry-point suffix masked.",
+ "k2_candidate vs k2_comparator": {
+  "kernels": 7,
+  "differing_after_masking": [],
+  "lines": {}
+ },
+ "k2_kn vs k2_comparator": {
+  "kernels": 7,
+  "differing_after_masking": [
+   "cosmos_gpu::wh::wh_polar::WhPolar"
+  ],
+  "lines": {
+   "cosmos_gpu::wh::wh_polar::WhPolar": [
+    "-let v286 = f32(0.5);",
+    "+let v286 = f32(0.25);",
+    "-*v868 = v288;",
+    "+let v651 = f32(0.5);",
+    "+let v652 = v651 * v37;",
+    "+let v653 = v652 / v87;",
+    "+*v868 = v653;"
+   ]
+  }
+ }
+}

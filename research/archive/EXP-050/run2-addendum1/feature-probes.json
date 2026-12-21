@@ -1,0 +1,26 @@
+{
+  "cosmos-viewer/cosmos-core": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+  },
+  "cosmos-viewer/cosmos-gpu": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+  },
+  "cosmos-bench/cosmos-core": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+  },
+  "cosmos-bench/cosmos-gpu": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+  }
+}

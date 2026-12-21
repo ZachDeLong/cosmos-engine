@@ -418,8 +418,17 @@ impl RingSim {
 
     /// Advance `steps` physics steps in as few dispatches as the 2³² step
     /// wrap allows. Results are identical to one long run up to f32
-    /// rounding of the split half kicks.
+    /// rounding of the split half kicks. Panics, before changing anything,
+    /// on a request [`RingSim::try_advance`] refuses.
     pub fn advance(&mut self, client: &Client, steps: u64) {
+        self.try_advance(client, steps).expect("RingSim::advance");
+    }
+
+    /// [`RingSim::advance`], refusing with [`GpuWhError::Clock`] and no
+    /// change (no dispatch, upload or counter) when the request would pass
+    /// the last supported tick (EXP-050; `cosmos_core::replay::check_limit`).
+    pub fn try_advance(&mut self, client: &Client, steps: u64) -> Result<(), GpuWhError> {
+        self.check_request(steps)?;
         let mut left = steps;
         while left > 0 {
             let lo = self.step % (1 << 32);
@@ -428,6 +437,14 @@ impl RingSim {
             self.dispatch(client, now);
             left -= now;
         }
+        Ok(())
+    }
+
+    /// EXP-050: validate a whole request of `total` steps from the current
+    /// step before any of it runs.
+    fn check_request(&self, total: u64) -> Result<u64, GpuWhError> {
+        cosmos_core::replay::check_limit(self.step, total)
+            .map_err(|e| GpuWhError::Clock(e.to_string()))
     }
 
     fn dispatch(&mut self, client: &Client, steps: u64) {
@@ -536,6 +553,29 @@ impl RingSim {
         mode: ReplayMode,
         draw_last: bool,
     ) {
+        self.try_advance_batches(client, batches, mode, draw_last)
+            .expect("RingSim::advance_batches");
+    }
+
+    /// [`RingSim::advance_batches`], validating the whole request (the sum
+    /// of every batch) before any batch runs (EXP-050).
+    pub fn try_advance_batches(
+        &mut self,
+        client: &Client,
+        batches: &[u64],
+        mode: ReplayMode,
+        draw_last: bool,
+    ) -> Result<(), GpuWhError> {
+        let total = batches
+            .iter()
+            .try_fold(0u64, |a, &b| a.checked_add(b))
+            .ok_or_else(|| GpuWhError::Clock("batch total overflows u64".into()))?;
+        self.check_request(total)?;
+        self.run_batches(client, batches, mode, draw_last);
+        Ok(())
+    }
+
+    fn run_batches(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
         if mode == ReplayMode::default() || self.kernel.is_some() {
             for &b in batches {
                 self.advance(client, b);
@@ -986,6 +1026,21 @@ impl RingSim {
     /// Blocking readback; verification and instrumentation only.
     pub fn read_diag(&self, client: &Client) -> Vec<u32> {
         read_u32(client, &self.diag, self.n * DIAG_U)
+    }
+
+    /// EXP-050 G1: move a fresh ring's clock to step `s0` and rewrite the
+    /// drawable outputs there with a zero-step dispatch (validation builds
+    /// only), so the real limit can be tested without 2³² steps.
+    #[cfg(feature = "validation")]
+    #[doc(hidden)]
+    pub fn place_for_validation(&mut self, client: &Client, s0: u64) {
+        assert!(
+            self.step == 0 && self.edits.is_empty(),
+            "place a fresh ring only"
+        );
+        assert!(s0 <= cosmos_core::replay::LAST_SUPPORTED_TICK);
+        self.step = s0;
+        self.dispatch(client, 0);
     }
 
     /// Per-tracer closest approach to the moon (blocking readback).

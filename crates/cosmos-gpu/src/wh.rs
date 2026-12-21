@@ -461,6 +461,9 @@ pub enum GpuWhError {
         tracer: usize,
     },
     Setup(String),
+    /// A request the step clock cannot take (EXP-050): it would pass the
+    /// last supported tick or overflow u64. Refused before anything changed.
+    Clock(String),
 }
 
 /// Per-run numerical diagnostics over the whole population.
@@ -646,6 +649,9 @@ pub fn run(
     keep: Option<&[usize]>,
 ) -> Result<GpuWhResult, GpuWhError> {
     assert_eq!(n_steps % n_out, 0);
+    // EXP-050: this research path steps from 0 to n_steps on the same
+    // u32 clock; refuse a run past the last supported tick.
+    cosmos_core::replay::check_limit(0, n_steps).map_err(|e| GpuWhError::Clock(e.to_string()))?;
     let client = &ctx.client;
     let dt = total_time / n_steps as f64;
     let every = n_steps / n_out;

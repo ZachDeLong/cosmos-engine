@@ -4,6 +4,7 @@
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
+use cosmos_core::replay::LAST_SUPPORTED_TICK;
 use cosmos_core::scenario::ring_fixture;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{ReplayMode, RingSim};
@@ -69,16 +70,17 @@ fn schedule() -> Vec<(Vec<u64>, Option<f64>)> {
     ]
 }
 
-/// Start of a run: optionally next to the 2³² wrap (EXP-048: the incumbent
-/// skips the steps of a dispatch ending exactly there; replay modes must
-/// reproduce the incumbent's dispatches across it) and with tracer 0 given
-/// a radial residual velocity no drift can handle, so its first drift fails
-/// and fills it with NaN.
-fn start(ctx: &GpuContext, n: usize, near_wrap: bool) -> RingSim {
+/// Start of a run: optionally placed so that `then` more steps end exactly
+/// at the last supported tick (EXP-050: no request may pass it, so replay
+/// modes are compared up to it; before EXP-050 this crossed the 2³² wrap,
+/// where the incumbent skips a dispatch's steps, EXP-048), and with tracer 0
+/// given a radial residual velocity no drift can handle, so its first drift
+/// fails and fills it with NaN.
+fn start(ctx: &GpuContext, n: usize, near_limit: Option<u64>) -> RingSim {
     let c = &ctx.client;
     let mut s = ring(ctx, n);
-    if near_wrap {
-        s.step = (1u64 << 32) - 1200;
+    if let Some(then) = near_limit {
+        s.step = LAST_SUPPORTED_TICK - then - 1;
         s.advance(c, 1);
     }
     let (mut f, u) = s.gather(c, &[0]);
@@ -87,12 +89,17 @@ fn start(ctx: &GpuContext, n: usize, near_wrap: bool) -> RingSim {
     s
 }
 
+/// Steps in [`schedule`].
+fn schedule_steps() -> u64 {
+    schedule().iter().map(|(g, _)| g.iter().sum::<u64>()).sum()
+}
+
 fn run(ctx: &GpuContext, n: usize, mode: Option<ReplayMode>) -> RingSim {
     run_at(ctx, n, mode, false)
 }
 
-fn run_at(ctx: &GpuContext, n: usize, mode: Option<ReplayMode>, near_wrap: bool) -> RingSim {
-    let mut s = start(ctx, n, near_wrap);
+fn run_at(ctx: &GpuContext, n: usize, mode: Option<ReplayMode>, near_limit: bool) -> RingSim {
+    let mut s = start(ctx, n, near_limit.then(schedule_steps));
     for (g, edit) in schedule() {
         match mode {
             None => {
@@ -168,10 +175,14 @@ fn replay_modes_match_per_batch_bitwise() {
         assert!(want.1[2] > 0 && want.1[5] == 1, "tracer 0 did not fail");
         assert!(f32::from_bits(want.0[0]).is_nan());
     }
-    // Across the 2³² wrap: batches reaching it go through the incumbent.
+    // Up to the last supported tick (EXP-050 D10; before EXP-050 this
+    // crossed the 2³² wrap, which no request may now reach).
     let n = 4096;
     let want = bits(ctx, &run_at(ctx, n, None, true));
-    assert!(want.4.0 > 1u64 << 32, "schedule did not cross the wrap");
+    assert_eq!(
+        want.4.0, LAST_SUPPORTED_TICK,
+        "schedule did not end at the limit"
+    );
     let all = ReplayMode {
         shared_window: true,
         fused: true,
@@ -184,10 +195,12 @@ fn replay_modes_match_per_batch_bitwise() {
         },
         all,
     ] {
-        assert!(
-            bits(ctx, &run_at(ctx, n, Some(m), true)) == want,
-            "{m:?} across the wrap"
-        );
+        let mut s = run_at(ctx, n, Some(m), true);
+        assert!(bits(ctx, &s) == want, "{m:?} up to the limit");
+        // One step more is refused in every mode, with nothing changed.
+        assert!(s.try_advance_batches(&ctx.client, &[1], m, true).is_err());
+        assert!(s.try_advance(&ctx.client, 1).is_err());
+        assert!(bits(ctx, &s) == want, "{m:?} after a refusal");
     }
 }
 
@@ -293,9 +306,11 @@ fn analytic_upload_model_matches_counter() {
     ];
     let mut groups: Vec<Vec<u64>> = schedule().into_iter().map(|(g, _)| g).collect();
     groups.push(vec![5, 0, 7, 2000, 3, 1024, 1, 900, 200]);
+    let total: u64 = groups.iter().flatten().sum();
     for near_wrap in [false, true] {
         for m in modes {
-            let mut s = start(ctx, n, near_wrap);
+            // Near the limit: the groups end exactly at it (EXP-050 D10).
+            let mut s = start(ctx, n, near_wrap.then_some(total));
             for g in &groups {
                 let before = s.upload_bytes;
                 let want = expected_upload_bytes(s.step, g, m);

@@ -23,7 +23,7 @@
 //! budget from wall time; the session never reads a clock.
 
 use crate::replay::{
-    Action, Header, Player, Receipt, Recorder, Replay, ReplayError, is_valid_mass,
+    Action, Header, Player, Receipt, Recorder, Replay, ReplayError, check_limit, is_valid_mass,
 };
 use crate::scenario::Scenario;
 use std::fmt;
@@ -188,6 +188,10 @@ impl<B: RingBackend> Session<B> {
     where
         F: FnOnce(&Replay, Scenario) -> Result<B, B::Error>,
     {
+        // EXP-050: the record format allows any u64 tick, but no session
+        // runs past the last tick the GPU step clock supports. Refused
+        // before the fixture or the backend is built.
+        check_limit(0, replay.final_tick())?;
         let (player, scenario) = Player::shared(replay)?;
         let backend = build(player.replay(), scenario).map_err(SessionError::Backend)?;
         let moon_mass = player.replay().header().moon_mass;
@@ -348,6 +352,8 @@ impl<B: RingBackend> Session<B> {
                 if budget == 0 {
                     return Ok(done);
                 }
+                // EXP-050: the limit first, before the recorder or backend.
+                check_limit(rec.tick(), budget)?;
                 rec.check_advance(budget)?;
                 if let Err(e) = self.backend.advance(budget) {
                     self.halted = Some(format!("advance of {budget} steps failed: {e}"));
@@ -361,9 +367,8 @@ impl<B: RingBackend> Session<B> {
                 if budget == 0 {
                     return Ok(done);
                 }
-                let end = tick
-                    .checked_add(budget)
-                    .ok_or(ReplayError::Overflow { seq: 0 })?;
+                // EXP-050: also refuses u64 overflow.
+                let end = check_limit(*tick, budget)?;
                 if let Err(e) = self.backend.advance(budget) {
                     self.halted = Some(format!("advance of {budget} steps failed: {e}"));
                     return Err(SessionError::Backend(e));
@@ -377,7 +382,12 @@ impl<B: RingBackend> Session<B> {
                 tick,
                 moon_mass,
             } => {
+                let saved = player.clone();
                 let actions = player.frame(budget);
+                if let Err(e) = check_actions(*tick, &actions) {
+                    *player = saved;
+                    return Err(e.into());
+                }
                 apply(
                     &mut self.backend,
                     &mut self.halted,
@@ -423,7 +433,12 @@ impl<B: RingBackend> Session<B> {
                 tick,
                 moon_mass,
             } => {
+                let saved = player.clone();
                 let actions = player.seek_frame_weighted(target, max_work, batch_cost);
+                if let Err(e) = check_actions(*tick, &actions) {
+                    *player = saved;
+                    return Err(e.into());
+                }
                 apply(
                     &mut self.backend,
                     &mut self.halted,
@@ -457,7 +472,12 @@ impl<B: RingBackend> Session<B> {
                 tick,
                 moon_mass,
             } => {
+                let saved = player.clone();
                 let actions = player.seek_frame_capped(target, max_work, batch_cost, max_batches);
+                if let Err(e) = check_actions(*tick, &actions) {
+                    *player = saved;
+                    return Err(e.into());
+                }
                 apply_grouped(
                     &mut self.backend,
                     &mut self.halted,
@@ -567,6 +587,19 @@ impl<B: RingBackend> Session<B> {
             _ => true,
         }
     }
+}
+
+/// EXP-050: check a whole request of playback actions against the limit
+/// before any of it runs (edits included), so a refusal leaves the backend,
+/// the tick and (restored by the caller) the player as they were.
+fn check_actions(start: u64, actions: &[Action]) -> Result<(), ReplayError> {
+    let mut t = start;
+    for a in actions {
+        if let Action::Advance { steps, .. } = *a {
+            t = check_limit(t, steps)?;
+        }
+    }
+    Ok(())
 }
 
 /// [`apply`], with each run of consecutive advances handed to the backend as
@@ -1042,5 +1075,215 @@ mod tests {
         let mut s = live(12);
         assert_eq!(s.seek_toward(10, 10).err(), Some(SessionError::NotPlayback));
         assert!(s.seek_done(10));
+    }
+
+    // ---------------------------------------------------------------- EXP-050 G1
+    //
+    // Actual-boundary refusal at the real last supported tick L = 2^32 - 2,
+    // with the counting `Log` backend (no reduced limit): every refused
+    // request leaves the backend, the tick, the record and the player as
+    // they were, does not halt, and the session stays usable.
+
+    use crate::replay::{LAST_SUPPORTED_TICK as L, MAX_EVENTS, Replay, check_limit};
+
+    fn is_limit<E>(r: &Result<Frame, SessionError<E>>) -> bool {
+        matches!(
+            r,
+            Err(SessionError::Replay(
+                ReplayError::BeyondSupportedLimit { .. }
+            ))
+        )
+    }
+
+    /// Ends at L - 1 and L succeed; L + 1 (2^32 - 1), 2^32 and u64 overflow
+    /// are refused, by the one predicate every layer uses.
+    #[test]
+    fn exp050_predicate_is_exact_at_the_real_limit() {
+        assert_eq!(L, (1u64 << 32) - 2);
+        assert_eq!(check_limit(L - 3, 2), Ok(L - 1));
+        assert_eq!(check_limit(L - 3, 3), Ok(L));
+        assert_eq!(check_limit(L, 0), Ok(L));
+        for (start, steps) in [(L - 3, 4), (L, 1), (L, 2), (0, u64::MAX), (u64::MAX, 1)] {
+            assert_eq!(
+                check_limit(start, steps),
+                Err(ReplayError::BeyondSupportedLimit {
+                    start,
+                    steps,
+                    limit: L
+                }),
+                "{start} + {steps}"
+            );
+        }
+    }
+
+    /// A recording at the real limit: refused requests change nothing and
+    /// do not halt; the run stays usable, editable and saveable.
+    #[test]
+    fn exp050_recording_refuses_at_the_real_limit_and_stays_usable() {
+        let mut s = live(7);
+        s.frame(L - 3).unwrap();
+        for bad in [4, 5, 1 << 33, u64::MAX] {
+            let calls = s.backend().calls.clone();
+            let bytes = s.encode().unwrap();
+            let r = s.frame(bad);
+            assert!(is_limit(&r), "{bad}: {r:?}");
+            assert_eq!(s.tick(), L - 3);
+            assert_eq!(s.backend().calls, calls, "no backend call");
+            assert_eq!(s.encode().unwrap(), bytes, "nothing recorded");
+            assert!(s.halted().is_none());
+        }
+        s.frame(2).unwrap();
+        assert_eq!(s.tick(), L - 1);
+        s.frame(1).unwrap();
+        assert_eq!(s.tick(), L);
+        assert!(is_limit(&s.frame(1)));
+        // Usable at L: zero-step frames, edits and saving still work.
+        assert_eq!(s.frame(0).unwrap(), Frame::default());
+        assert!(s.edit_moon_mass(3e-5).unwrap());
+        let r = s.replay().unwrap();
+        assert_eq!(r.final_tick(), L);
+        assert_eq!(s.backend().calls, r.events());
+        // The saved record opens and plays to L.
+        let mut p = open(&s.encode().unwrap()).unwrap();
+        p.frame(u64::MAX).unwrap();
+        assert_eq!(p.tick(), L);
+        assert!(p.is_finished());
+        assert_eq!(p.backend().calls, r.events());
+    }
+
+    /// An unrecorded run refuses the same way and keeps its restrictions.
+    #[test]
+    fn exp050_unrecorded_refuses_at_the_real_limit() {
+        let mut s = Session::unrecorded(
+            Log {
+                mass: 1e-5,
+                ..Default::default()
+            },
+            1e-5,
+            "test",
+        );
+        s.frame(L - 1).unwrap();
+        let calls = s.backend().calls.clone();
+        for bad in [2, 3, u64::MAX] {
+            assert!(is_limit(&s.frame(bad)));
+            assert_eq!(s.tick(), L - 1);
+            assert_eq!(s.backend().calls, calls);
+            assert!(s.halted().is_none());
+        }
+        s.frame(1).unwrap();
+        assert_eq!(s.tick(), L);
+        assert!(is_limit(&s.frame(1)));
+        assert!(s.edit_moon_mass(2e-5).unwrap());
+        // Existing restrictions are unchanged.
+        assert!(matches!(s.replay(), Err(SessionError::NotRecorded(_))));
+        assert!(matches!(
+            s.seek_toward(0, 10),
+            Err(SessionError::NotPlayback)
+        ));
+        assert!(matches!(s.rewind(), Err(SessionError::NotPlayback)));
+    }
+
+    fn record(events: Vec<Event>) -> Replay {
+        Replay::new(Header::ring(7, 16).unwrap(), events, Receipt::default()).unwrap()
+    }
+
+    /// A record ending exactly at L plays, seeks and lands there; records
+    /// ending at L + 1, 2^32 or later are refused when opened, before any
+    /// backend exists. The record format itself is unchanged.
+    #[test]
+    fn exp050_records_open_up_to_the_real_limit_only() {
+        let ok = record(vec![
+            Event::Advance(L - 5),
+            Event::Advance(3),
+            Event::Edit(MassEdit {
+                tick: L - 2,
+                before: 1e-5,
+                after: 2e-5,
+            }),
+            Event::Advance(2),
+        ]);
+        assert_eq!(ok.final_tick(), L);
+        let mut a = open(&ok.encode()).unwrap();
+        let f = a.seek_toward_capped(L - 2, u64::MAX, 0, 8).unwrap();
+        assert_eq!((a.tick(), f.batches), (L - 2, 2));
+        a.seek_toward_weighted(L, u64::MAX, 0).unwrap();
+        assert_eq!(a.tick(), L);
+        assert!(a.is_finished());
+        // Past the end of the record nothing runs; nothing is refused.
+        assert_eq!(a.frame(u64::MAX).unwrap(), Frame::default());
+
+        let mut built = 0;
+        for end in [L + 1, 1u64 << 32, (1u64 << 32) + 7, u64::MAX] {
+            let bad = record(vec![Event::Advance(L - 5), Event::Advance(end - (L - 5))]);
+            assert_eq!(bad.final_tick(), end);
+            let r = Session::<Log>::open(&bad.encode(), |_, _| {
+                built += 1;
+                Ok(Log::default())
+            });
+            assert!(matches!(
+                r,
+                Err(SessionError::Replay(
+                    ReplayError::BeyondSupportedLimit { .. }
+                ))
+            ));
+        }
+        assert_eq!(built, 0, "no backend was built for a refused record");
+    }
+
+    /// The defensive playback check: a whole request of actions, edits
+    /// included, is refused before any of it runs.
+    #[test]
+    fn exp050_playback_actions_are_checked_whole() {
+        let actions = vec![
+            Action::Advance {
+                start: L - 3,
+                steps: 2,
+            },
+            Action::Edit(MassEdit {
+                tick: L - 1,
+                before: 1e-5,
+                after: 2e-5,
+            }),
+            Action::Advance {
+                start: L - 1,
+                steps: 2,
+            },
+        ];
+        assert!(matches!(
+            check_actions(L - 3, &actions),
+            Err(ReplayError::BeyondSupportedLimit { .. })
+        ));
+        assert_eq!(check_actions(L - 3, &actions[..2]), Ok(()));
+    }
+
+    /// MAX_EVENTS (the record-format limit) and L (the GPU clock limit) are
+    /// different refusals with different errors.
+    #[test]
+    fn exp050_max_events_and_the_clock_limit_are_distinct() {
+        let mut s = live(7);
+        s.frame(10).unwrap();
+        if let State::Recording(rec) = &mut s.state {
+            rec.set_phantom_events(MAX_EVENTS - 2); // plus the one real event
+        }
+        s.frame(5).unwrap(); // the last event the format allows
+        let calls = s.backend().calls.clone();
+        let r = s.frame(5);
+        assert!(
+            matches!(
+                r,
+                Err(SessionError::Replay(ReplayError::TooLarge {
+                    what: "event count",
+                    ..
+                }))
+            ),
+            "{r:?}"
+        );
+        assert_eq!(s.backend().calls, calls);
+        assert!(s.halted().is_none());
+        assert!(!is_limit(&r));
+        // The clock limit is its own error.
+        let mut t = live(7);
+        t.frame(L).unwrap();
+        assert!(is_limit(&t.frame(1)));
     }
 }

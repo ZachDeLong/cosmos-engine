@@ -1,0 +1,1241 @@
+{
+ "schema": "exp050-addendum1-check/v1",
+ "run": "target/exp-050/run/addendum1-e00141edb575-20261220-185832",
+ "decision": "The corrected guard meets every criterion. ADR-035 is drafted as proposed; adoption needs review. Run 1's failed verdict stands.",
+ "rerun": {
+  "exclusion": true,
+  "K1": true,
+  "G2": true,
+  "V": true,
+  "V3 unit tests": true,
+  "standalone D (supplementary)": true,
+  "B3 (P2 replays)": true,
+  "P2": true,
+  "carry gate": true
+ },
+ "carried_from_run1": {
+  "K2": true,
+  "K2_refusal": true,
+  "G1": true,
+  "B1": true,
+  "B2": true,
+  "B3_records": true,
+  "B4": true,
+  "P1": true
+ },
+ "run1_check_sha256": "86f6e1ac3dc17aa57188043f219754bf116328a44372e89cffd15d99dce1d943",
+ "carry_gate": {
+  "base": "f246f06674e11b1333e7bc972cb1647958b4910e",
+  "head": "e00141edb575130ea42fafe90ed7744b412ab404",
+  "changed": [
+   "crates/cosmos-gpu/tests/limit_skip_draw.rs",
+   "crates/cosmos-viewer/src/hud.rs",
+   "crates/cosmos-viewer/src/main.rs",
+   "crates/cosmos-viewer/src/sim.rs",
+   "docs/validation/phase-wrap-guard-addendum-1.md",
+   "docs/validation/phase-wrap-guard-deviations.md",
+   "docs/validation/phase-wrap-guard-results.md",
+   "research/CATALOG.md",
+   "research/evidence.sha256.json",
+   "research/experiments/EXP-050.json",
+   "scripts/exp050-addendum1-run.ps1",
+   "scripts/exp050_addendum1.py",
+   "scripts/exp050_archive.py",
+   "scripts/exp050_k2_posthoc.py"
+  ],
+  "forbidden": [],
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 621.47",
+  "checks": {
+   "no_forbidden_change": true,
+   "bench_does_not_depend_on_viewer": true,
+   "bench_binary_is_run1s": true,
+   "comparator_viewer_is_run1s": true,
+   "same_rustc": true,
+   "same_gpu_and_driver": true,
+   "worktree_clean": true
+  },
+  "pass": true
+ },
+ "K1": {
+  "tree": "C:\\Users\\zachd\\cosmos-engine",
+  "base": "c29f91361abe72f2585aea3741de3491c1adfcc2",
+  "files": [
+   {
+    "file": "crates/cosmos-gpu/src/lab.rs",
+    "host_lines_changed": 5,
+    "cube_items": 9
+   },
+   {
+    "file": "crates/cosmos-gpu/src/report.rs",
+    "host_lines_changed": 5,
+    "cube_items": 0
+   },
+   {
+    "file": "crates/cosmos-gpu/src/ring.rs",
+    "host_lines_changed": 57,
+    "cube_items": 5
+   },
+   {
+    "file": "crates/cosmos-gpu/src/ring_session.rs",
+    "host_lines_changed": 36,
+    "cube_items": 0
+   },
+   {
+    "file": "crates/cosmos-gpu/src/wh.rs",
+    "host_lines_changed": 6,
+    "cube_items": 4
+   }
+  ],
+  "differing_items": [],
+  "missing_items": [],
+  "added_items": [],
+  "cube_items": 49,
+  "production_limit_is_constant": true,
+  "identical": true
+ },
+ "KN_k1": {
+  "tree": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\kn\\src",
+  "base": "c29f91361abe72f2585aea3741de3491c1adfcc2",
+  "files": [],
+  "differing_items": [
+   "wh.rs::wh_polar"
+  ],
+  "missing_items": [],
+  "added_items": [],
+  "cube_items": 49,
+  "production_limit_is_constant": false,
+  "identical": false
+ },
+ "flag_scan": {
+  "marker": "--validation-hide-limit-notice",
+  "pieces": [
+   "--validation-hid",
+   "ide-limit-notice"
+  ],
+  "release_has": [
+   false,
+   false
+  ],
+  "validation_has": [
+   true,
+   true
+  ],
+  "release_refuses": [
+   "--validation-hide-limit-notice"
+  ],
+  "validation_refuses": [
+   "--bogus"
+  ],
+  "pass": true,
+  "control_fires": true
+ },
+ "binary_scan": {
+  "markers": [
+   "--validation-limit",
+   "validation build: effective last tick",
+   "the validation limit only lowers L"
+  ],
+  "release": {
+   "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-viewer.exe": {
+    "--validation-limit": false,
+    "validation build: effective last tick": false,
+    "the validation limit only lowers L": false
+   },
+   "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-bench.exe": {
+    "--validation-limit": false,
+    "validation build: effective last tick": false,
+    "the validation limit only lowers L": false
+   }
+  },
+  "validation": {
+   "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-viewer.exe": {
+    "--validation-limit": true,
+    "validation build: effective last tick": true,
+    "the validation limit only lowers L": true
+   },
+   "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-bench.exe": {
+    "--validation-limit": true,
+    "validation build: effective last tick": true,
+    "the validation limit only lowers L": true
+   }
+  },
+  "release_clean": true,
+  "control_fires": true
+ },
+ "G2_items": {
+  "1": {
+   "pass": true,
+   "cases": [
+    {
+     "run": "g2_10000_live300",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "end_tick": 100003,
+     "report_tick": 100003,
+     "edit_at_limit": true,
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_live100",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "end_tick": 100003,
+     "report_tick": 100003,
+     "edit_at_limit": true,
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_live300",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "end_tick": 100003,
+     "report_tick": 100003,
+     "edit_at_limit": true,
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_live100",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "end_tick": 100003,
+     "report_tick": 100003,
+     "edit_at_limit": true,
+     "exit": 0
+    }
+   ]
+  },
+  "2": {
+   "pass": true,
+   "cases": [
+    {
+     "run": "g2_10000_300_reopen_incumbent",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_300_reopen_A2",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_300_reopen_D",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_300_reopen_F",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_300_reopen_qualified",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_300_reopen_validation",
+     "pass": true,
+     "digest": "0x2ba522b9471ca697",
+     "live": "0x2ba522b9471ca697",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_incumbent",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_A2",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_D",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_F",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_qualified",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_100_reopen_validation",
+     "pass": true,
+     "digest": "0x8f4c06941e1eb4e8",
+     "live": "0x8f4c06941e1eb4e8",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_incumbent",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_A2",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_D",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_F",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_qualified",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_300_reopen_validation",
+     "pass": true,
+     "digest": "0x996ea26fa90dd0fc",
+     "live": "0x996ea26fa90dd0fc",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_incumbent",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_A2",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_D",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_F",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_qualified",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_100_reopen_validation",
+     "pass": true,
+     "digest": "0x8012ce727138bf0a",
+     "live": "0x8012ce727138bf0a",
+     "exit": 0
+    },
+    {
+     "run": "g2_seek_verify",
+     "pass": true
+    }
+   ]
+  },
+  "3": {
+   "pass": true,
+   "cases": [
+    {
+     "run": "g2_10000_seeks",
+     "pass": true,
+     "landings": [
+      [
+       "100003",
+       "100003"
+      ],
+      [
+       "50000",
+       "49988"
+      ],
+      [
+       "0",
+       "0"
+      ],
+      [
+       "100003",
+       "100003"
+      ]
+     ],
+     "exit": 0
+    },
+    {
+     "run": "g2_10000_cancel",
+     "pass": true,
+     "cancelled": [
+      "4088"
+     ],
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_seeks",
+     "pass": true,
+     "landings": [
+      [
+       "100003",
+       "100003"
+      ],
+      [
+       "50000",
+       "49983"
+      ],
+      [
+       "0",
+       "0"
+      ],
+      [
+       "100003",
+       "100003"
+      ]
+     ],
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_cancel",
+     "pass": true,
+     "cancelled": [
+      "201"
+     ],
+     "exit": 0
+    }
+   ]
+  },
+  "4": {
+   "pass": true,
+   "cases": [
+    {
+     "run": "g2_10000_compare",
+     "pass": true,
+     "twins": [
+      [
+       "control",
+       "0x661025537bdbd393",
+       "100003"
+      ],
+      [
+       "unedited",
+       "0x2bdba2b9474b0f87",
+       "100003"
+      ]
+     ],
+     "exit": 0
+    },
+    {
+     "run": "g2_1000000_compare",
+     "pass": true,
+     "twins": [
+      [
+       "control",
+       "0x4b6b2c28b80de22b",
+       "100003"
+      ],
+      [
+       "unedited",
+       "0x99a5226fa93c39ec",
+       "100003"
+      ]
+     ],
+     "exit": 0
+    }
+   ]
+  },
+  "5": {
+   "pass": true,
+   "cases": [
+    {
+     "run": "g2_10000_unrecorded",
+     "pass": true,
+     "exit": 1,
+     "save_refused": true
+    },
+    {
+     "run": "g2_1000000_unrecorded",
+     "pass": true,
+     "exit": 1,
+     "save_refused": true
+    }
+   ]
+  },
+  "6": {
+   "pass": true,
+   "cases": [
+    {
+     "run": [
+      "g2_10000_overlong_g2rec_validation",
+      "g2_10000_overlong_g2rec_release"
+     ],
+     "pass": true,
+     "exits": [
+      2,
+      0
+     ]
+    },
+    {
+     "run": [
+      "g2_10000_overlong_m3_validation",
+      "g2_10000_overlong_m3_release"
+     ],
+     "pass": true,
+     "exits": [
+      2,
+      0
+     ]
+    },
+    {
+     "run": [
+      "g2_1000000_overlong_g2rec_validation",
+      "g2_1000000_overlong_g2rec_release"
+     ],
+     "pass": true,
+     "exits": [
+      2,
+      0
+     ]
+    },
+    {
+     "run": [
+      "g2_1000000_overlong_m3_validation",
+      "g2_1000000_overlong_m3_release"
+     ],
+     "pass": true,
+     "exits": [
+      2,
+      0
+     ]
+    }
+   ]
+  }
+ },
+ "V1": {
+  "missing": [],
+  "images": [
+   {
+    "file": "v-10000-recorded-1600x960.png",
+    "sha256": "a033e2434e2f68b5e1649784b662f0aecdd3d06e67ecbb8256a96a1215604b26",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 77348,
+    "box": [
+     400,
+     835,
+     1199,
+     939
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-unrecorded-1600x960.png",
+    "sha256": "27d74bab685471d47b052b825c888a8416c64b00a1abe5cde468334109ec51e8",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 76311,
+    "box": [
+     401,
+     835,
+     1197,
+     939
+    ],
+    "fill_fraction": 0.912,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-1000000-recorded-1600x960.png",
+    "sha256": "cf43fe40eec500b62cbb7b216d2fea8c4855c4a30ef69192f3f5b47d01109b9d",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 77348,
+    "box": [
+     400,
+     835,
+     1199,
+     939
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-1000000-unrecorded-1600x960.png",
+    "sha256": "be0ff74c3c110e44e10b541930464c8946d1b5d833b858c4f1521752652e35f2",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 76311,
+    "box": [
+     401,
+     835,
+     1197,
+     939
+    ],
+    "fill_fraction": 0.912,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-inspect-1600x960.png",
+    "sha256": "37318b7e67ce2c4d78ba27f85c0df8a29ca042e0adcc6304c2136280fcbba536",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 77348,
+    "box": [
+     400,
+     835,
+     1199,
+     939
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-hidden-1600x960.png",
+    "sha256": "109a90959b117db20dad46b0e737c96bfc51b8a20ad2f82c171af522c56847bb",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 0,
+    "text_rows": 0,
+    "checks": {
+     "requested_size": true,
+     "large_enough": false,
+     "inside_window": false,
+     "mostly_fill": false,
+     "three_text_rows": false
+    },
+    "visible": false,
+    "role": "capture",
+    "expect_visible": false,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-recorded-1280x720.png",
+    "sha256": "d158ad6c184cba9fcfa04e23217801177479fb39b92d221334671877cbd4010f",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 77344,
+    "box": [
+     240,
+     595,
+     1039,
+     699
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-unrecorded-1280x720.png",
+    "sha256": "0fd60eb8d2b18cff0f8fd14191ed319dee8376f3889c5e61536c4004dc71748b",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 76311,
+    "box": [
+     241,
+     595,
+     1037,
+     699
+    ],
+    "fill_fraction": 0.912,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-1000000-recorded-1280x720.png",
+    "sha256": "694dc9e088a431c352daf571f0b5f2a83acb24e21e67026c29aac50079d4606f",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 77344,
+    "box": [
+     240,
+     595,
+     1039,
+     699
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-1000000-unrecorded-1280x720.png",
+    "sha256": "7338148c28907f55f9d32c21a08cc72962d04cd2cb6c34626d2b30dcd5b5d304",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 76311,
+    "box": [
+     241,
+     595,
+     1037,
+     699
+    ],
+    "fill_fraction": 0.912,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-inspect-1280x720.png",
+    "sha256": "9a1e794c5180acc5065daf8069814f446c05f46c7004335b0fb0831373faab95",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 77344,
+    "box": [
+     240,
+     595,
+     1039,
+     699
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "capture",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "v-10000-hidden-1280x720.png",
+    "sha256": "6055dc019bbd5c77ce70c3ea8d1baa72524f811b282dcb8a105507dd483822a8",
+    "size": [
+     1280,
+     720
+    ],
+    "fill_pixels": 0,
+    "text_rows": 0,
+    "checks": {
+     "requested_size": true,
+     "large_enough": false,
+     "inside_window": false,
+     "mostly_fill": false,
+     "three_text_rows": false
+    },
+    "visible": false,
+    "role": "capture",
+    "expect_visible": false,
+    "as_expected": true
+   },
+   {
+    "file": "limit-10000.png",
+    "sha256": "0da17f29fbfe320f631231585bc83e89dac18d34f9b758117c9d362d7c5fb0c9",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 77348,
+    "box": [
+     400,
+     835,
+     1199,
+     939
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "G2 item 1",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "limit-1000000.png",
+    "sha256": "8451939e8e7f9e59502b3be069d3405c4e16d387864ee9e98c1c7a91943b28f2",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 77348,
+    "box": [
+     400,
+     835,
+     1199,
+     939
+    ],
+    "fill_fraction": 0.921,
+    "text_rows": 3,
+    "checks": {
+     "requested_size": true,
+     "large_enough": true,
+     "inside_window": true,
+     "mostly_fill": true,
+     "three_text_rows": true
+    },
+    "visible": true,
+    "role": "G2 item 1",
+    "expect_visible": true,
+    "as_expected": true
+   },
+   {
+    "file": "limit-10000.png",
+    "sha256": "51e436b8e1a3a5fec392482fa39c6c420a12abd07080200dabaed9e6b3067fe2",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 0,
+    "text_rows": 0,
+    "checks": {
+     "requested_size": true,
+     "large_enough": false,
+     "inside_window": false,
+     "mostly_fill": false,
+     "three_text_rows": false
+    },
+    "visible": false,
+    "role": "run 1 (failed)",
+    "expect_visible": false,
+    "as_expected": true
+   },
+   {
+    "file": "limit-1000000.png",
+    "sha256": "9a5c279786ef471bd319af202e8f45bc531dcc77e1f8b6d97bf607e4347539e7",
+    "size": [
+     1600,
+     960
+    ],
+    "fill_pixels": 0,
+    "text_rows": 0,
+    "checks": {
+     "requested_size": true,
+     "large_enough": false,
+     "inside_window": false,
+     "mostly_fill": false,
+     "three_text_rows": false
+    },
+    "visible": false,
+    "role": "run 1 (failed)",
+    "expect_visible": false,
+    "as_expected": true
+   }
+  ],
+  "controls_rejected": true,
+  "notices_accepted": true
+ },
+ "V2": [
+  {
+   "file": "v-10000-recorded-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-unrecorded-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-1000000-recorded-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-1000000-unrecorded-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-inspect-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-hidden-1600x960.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-recorded-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-unrecorded-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-1000000-recorded-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-1000000-unrecorded-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-inspect-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "v-10000-hidden-1280x720.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "limit-10000.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  },
+  {
+   "file": "limit-1000000.png",
+   "verdict": "pass",
+   "agrees_with_V1": true
+  }
+ ],
+ "V2_pending": [],
+ "P2_cells": [
+  {
+   "cell": "10000 seek",
+   "trials": [
+    3,
+    3
+   ],
+   "p95": [
+    3.1506,
+    3.1992000000000003
+   ],
+   "seek_rate": [
+    8513.683348480985,
+    8645.161228934649
+   ],
+   "conditions": [],
+   "escalate": false
+  },
+  {
+   "cell": "1000000 live",
+   "trials": [
+    3,
+    3
+   ],
+   "p95": [
+    3.1464000000000003,
+    3.1327
+   ],
+   "periods_per_s": [
+    1.0001519310399998,
+    0.9993050688426457
+   ],
+   "conditions": [],
+   "escalate": false
+  },
+  {
+   "cell": "1000000 stress300",
+   "trials": [
+    3,
+    3
+   ],
+   "p95": [
+    4.8041,
+    4.8457
+   ],
+   "periods_per_s": [
+    300.0047049244444,
+    299.9974702434683
+   ],
+   "conditions": [],
+   "escalate": false
+  },
+  {
+   "cell": "1000000 seek-long",
+   "trials": [
+    3,
+    3
+   ],
+   "p95": [
+    27.598000000000003,
+    27.6319
+   ],
+   "seek_rate": [
+    424.10513171531653,
+    424.7556630714588
+   ],
+   "conditions": [],
+   "escalate": false
+  },
+  {
+   "cell": "1000000 seek-compare2",
+   "trials": [
+    3,
+    3
+   ],
+   "p95": [
+    3.2729,
+    3.2753
+   ],
+   "seek_rate": [
+    149.16404356536557,
+    148.537782972345
+   ],
+   "conditions": [],
+   "escalate": false
+  }
+ ],
+ "P2_replays": [
+  true,
+  true,
+  true
+ ],
+ "harness_failures": [],
+ "steps": {
+  "build_fixed": 0,
+  "build_validation": 0,
+  "build_tests": 0,
+  "carry_gate": 0,
+  "kn_archive": 0,
+  "kn_untar": 0,
+  "kn_patch_check": 0,
+  "feature_probe_control": 0,
+  "feature_exclusion": 0,
+  "binary_scan": 0,
+  "k1": 0,
+  "k1_kn": 0,
+  "scan_flag": 0,
+  "s_standalone_d": 0,
+  "v3_viewer_tests": 0,
+  "g2_10000_live300": 0,
+  "g2_10000_screenshot": 0,
+  "g2_10000_300_reopen_incumbent": 0,
+  "g2_10000_300_reopen_A2": 0,
+  "g2_10000_300_reopen_D": 0,
+  "g2_10000_300_reopen_F": 0,
+  "g2_10000_300_reopen_qualified": 0,
+  "g2_10000_300_reopen_validation": 0,
+  "g2_10000_live100": 0,
+  "g2_10000_100_reopen_incumbent": 0,
+  "g2_10000_100_reopen_A2": 0,
+  "g2_10000_100_reopen_D": 0,
+  "g2_10000_100_reopen_F": 0,
+  "g2_10000_100_reopen_qualified": 0,
+  "g2_10000_100_reopen_validation": 0,
+  "g2_10000_seeks": 0,
+  "g2_10000_cancel": 0,
+  "g2_10000_compare": 0,
+  "g2_10000_unrecorded": 1,
+  "g2_10000_overlong_g2rec_validation": 2,
+  "g2_10000_overlong_g2rec_release": 0,
+  "g2_10000_overlong_m3_validation": 2,
+  "g2_10000_overlong_m3_release": 0,
+  "g2_1000000_live300": 0,
+  "g2_1000000_screenshot": 0,
+  "g2_1000000_300_reopen_incumbent": 0,
+  "g2_1000000_300_reopen_A2": 0,
+  "g2_1000000_300_reopen_D": 0,
+  "g2_1000000_300_reopen_F": 0,
+  "g2_1000000_300_reopen_qualified": 0,
+  "g2_1000000_300_reopen_validation": 0,
+  "g2_1000000_live100": 0,
+  "g2_1000000_100_reopen_incumbent": 0,
+  "g2_1000000_100_reopen_A2": 0,
+  "g2_1000000_100_reopen_D": 0,
+  "g2_1000000_100_reopen_F": 0,
+  "g2_1000000_100_reopen_qualified": 0,
+  "g2_1000000_100_reopen_validation": 0,
+  "g2_1000000_seeks": 0,
+  "g2_1000000_cancel": 0,
+  "g2_1000000_compare": 0,
+  "g2_1000000_unrecorded": 1,
+  "g2_1000000_overlong_g2rec_validation": 2,
+  "g2_1000000_overlong_g2rec_release": 0,
+  "g2_1000000_overlong_m3_validation": 2,
+  "g2_1000000_overlong_m3_release": 0,
+  "g2_seek_verify": 0,
+  "v_10000-recorded-1600x960": 0,
+  "v_10000-unrecorded-1600x960": 0,
+  "v_1000000-recorded-1600x960": 0,
+  "v_1000000-unrecorded-1600x960": 0,
+  "v_10000-inspect-1600x960": 0,
+  "v_10000-hidden-1600x960": 0,
+  "v_10000-recorded-1280x720": 0,
+  "v_10000-unrecorded-1280x720": 0,
+  "v_1000000-recorded-1280x720": 0,
+  "v_1000000-unrecorded-1280x720": 0,
+  "v_10000-inspect-1280x720": 0,
+  "v_10000-hidden-1280x720": 0,
+  "p2_fixed_r1_10000": 0,
+  "p2_fixed_r1_1000000": 0,
+  "p2_frozen_r1_10000": 0,
+  "p2_frozen_r1_1000000": 0,
+  "p2_frozen_r2_10000": 0,
+  "p2_frozen_r2_1000000": 0,
+  "p2_fixed_r2_10000": 0,
+  "p2_fixed_r2_1000000": 0,
+  "p2_fixed_r3_10000": 0,
+  "p2_fixed_r3_1000000": 0,
+  "p2_frozen_r3_10000": 0,
+  "p2_frozen_r3_1000000": 0,
+  "gpu_minutes": 53.0,
+  "v1_visible": 0,
+  "check": 0
+ }
+}

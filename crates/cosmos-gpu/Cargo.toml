@@ -18,5 +18,10 @@ cubecl-runtime = "=0.11.4"
 wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
 
 
+[features]
+# EXP-050 validation-only hooks (reduced effective limit, ring placement).
+# Never enabled in release builds; built in a separate target directory.
+validation = ["cosmos-core/validation"]
+
 [lints]
 workspace = true

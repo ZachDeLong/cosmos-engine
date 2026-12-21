@@ -1,7 +1,7 @@
 //! Heads-up display: telemetry and controls. Restrained dark styling;
 //! numbers in monospace; colour only where something needs attention.
 
-use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius};
+use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius, limit_message, limit_notice};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
@@ -37,6 +37,10 @@ pub struct Display {
     pub layout: Layout,
     /// Open the inspection panel at startup.
     pub inspect: bool,
+    /// EXP-050 addendum 1, validation builds only: suppress the limit
+    /// notification (the visibility check's negative control).
+    #[cfg(feature = "validation")]
+    pub hide_limit_notice: bool,
 }
 
 /// Where the HUD windows ended up last frame. Each window's height is
@@ -47,6 +51,8 @@ pub struct Layout {
     pub timeline: Option<egui::Rect>,
     pub comparison: Option<egui::Rect>,
     pub inspection: Option<egui::Rect>,
+    /// The simulation-limit notification (live runs at the limit only).
+    pub notice: Option<egui::Rect>,
 }
 
 const MARGIN: f32 = 14.0;
@@ -56,7 +62,9 @@ const CHROME: f32 = 62.0;
 impl Layout {
     /// Top of the space reserved at the bottom of the screen.
     fn floor(&self, screen: egui::Rect) -> f32 {
-        self.timeline.map_or(screen.bottom(), |r| r.top())
+        self.timeline
+            .or(self.notice)
+            .map_or(screen.bottom(), |r| r.top())
     }
 }
 
@@ -80,6 +88,8 @@ impl Default for Display {
             adapter: String::new(),
             layout: Layout::default(),
             inspect: false,
+            #[cfg(feature = "validation")]
+            hide_limit_notice: false,
         }
     }
 }
@@ -372,6 +382,15 @@ fn grouped(n: u64) -> String {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
+    // Outside every panel, and drawn even with the HUD hidden.
+    let at_limit = clock.limit_reached.map(|limit| {
+        let mode = clock.run.mode();
+        (limit_notice(limit, mode), limit_message(limit, mode))
+    });
+    let shown = at_limit.as_ref();
+    #[cfg(feature = "validation")]
+    let shown = shown.filter(|_| !d.hide_limit_notice);
+    d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
     if !d.show_hud {
         return act;
     }
@@ -516,7 +535,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 ui.end_row();
                 let (line, color) = run_line(clock);
                 row(&hv, ui, "Run", mono(line).color(color));
-                if let Some(e) = &clock.error {
+                // The limit has its own notification, not a row here.
+                if let Some(e) = &clock.error
+                    && at_limit.as_ref().is_none_or(|(_, message)| message != e)
+                {
                     row(&hv, ui, "", mono(e.clone()).color(BAD));
                 }
             });
@@ -657,6 +679,43 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     d.layout.comparison = comparison(ctx, clock, d.layout, &mut act);
     d.layout.inspection = inspection(ctx, clock, d, &numbers, &mut act);
     act
+}
+
+/// Solid fill of the limit notification. No other part of the HUD uses it
+/// (the EXP-050 visibility check looks for it).
+const NOTICE_FILL: Color32 = Color32::from_rgb(64, 46, 12);
+/// Widest the notification's text gets, in points.
+const NOTICE_WIDTH: f32 = 620.0;
+
+/// The simulation-limit notification (EXP-050 addendum 1): its own
+/// foreground layer at the bottom centre, wrapped, never scrolled and never
+/// under a panel. Returns where it is, so the bottom panels stay above it.
+fn limit_window(ctx: &egui::Context, body: &str) -> egui::Rect {
+    const PAD: f32 = 14.0;
+    let width = NOTICE_WIDTH.min(ctx.content_rect().width() - 2.0 * (MARGIN + PAD));
+    egui::Area::new(egui::Id::unique("limit-notice"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN])
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(NOTICE_FILL)
+                .stroke(egui::Stroke::new(1.5, WARN))
+                .corner_radius(4)
+                .inner_margin(PAD)
+                .show(ui, |ui| {
+                    ui.set_max_width(width);
+                    ui.label(
+                        RichText::new("Simulation limit reached")
+                            .color(WARN)
+                            .size(18.0)
+                            .strong(),
+                    );
+                    ui.add(egui::Label::new(RichText::new(body).color(Color32::WHITE)).wrap());
+                });
+        })
+        .response
+        .rect
 }
 
 /// Bottom-anchored window placement above the timeline: (offset y, max
@@ -1337,6 +1396,119 @@ fn transport(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cosmos_gpu::GpuContext;
+
+    const SIZES: [(f32, f32); 2] = [(1600.0, 960.0), (1280.0, 720.0)];
+
+    /// Run `f` for a few frames of a headless screen (egui sizes a new area
+    /// in its first frame) and return the last frame's output.
+    fn frames(
+        ctx: &egui::Context,
+        (w, h): (f32, f32),
+        mut f: impl FnMut(&egui::Context),
+    ) -> egui::FullOutput {
+        let mut out = None;
+        for _ in 0..4 {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(w, h),
+                )),
+                ..Default::default()
+            };
+            let mut o = ctx.run_ui(raw, |ui| f(ui.ctx()));
+            // Nothing is rendered here, and egui's debug builds panic if
+            // texture updates are dropped unhandled.
+            o.textures_delta.clear();
+            out = Some(o);
+        }
+        out.unwrap()
+    }
+
+    /// Text shapes lying fully inside `rect` and inside their own clip
+    /// rectangle: (text, rows).
+    fn readable(out: &egui::FullOutput, rect: egui::Rect) -> Vec<(String, usize)> {
+        out.shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => {
+                    let r = t.visual_bounding_rect();
+                    (rect.contains_rect(r) && c.clip_rect.contains_rect(r))
+                        .then(|| (t.galley.text().to_owned(), t.galley.rows.len()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// EXP-050 addendum 1 V3: on screen, bounded, wrapped and unclipped at
+    /// both sizes and for both kinds of live run.
+    #[test]
+    fn limit_notice_is_on_screen_and_wrapped() {
+        for size in SIZES {
+            for mode in [Mode::Recording, Mode::Unrecorded("test")] {
+                let ctx = egui::Context::default();
+                style(&ctx);
+                let body = limit_notice(cosmos_core::replay::LAST_SUPPORTED_TICK, mode);
+                let mut rect = egui::Rect::NOTHING;
+                let out = frames(&ctx, size, |c| rect = limit_window(c, &body));
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+                assert!(screen.shrink(4.0).contains_rect(rect), "{size:?} {rect:?}");
+                assert!(rect.width() <= NOTICE_WIDTH + 40.0 && rect.width() > 400.0);
+                let text = readable(&out, rect);
+                assert!(text.iter().any(|(t, _)| t == "Simulation limit reached"));
+                let rows = text.iter().find(|(t, _)| *t == body).expect("body").1;
+                assert!(rows >= 2, "the body wraps");
+            }
+        }
+    }
+
+    #[test]
+    fn limit_notice_names_only_available_actions() {
+        let rec = limit_notice(7, Mode::Recording);
+        assert!(rec.starts_with("Step 7 ") && rec.contains("Save it"));
+        let un = limit_notice(7, Mode::Unrecorded("test"));
+        assert!(un.contains("cannot be saved or rewound") && !un.contains("Save it"));
+    }
+
+    /// EXP-050 addendum 1 V3, through the whole HUD: absent below the
+    /// limit; shown at it with the HUD on or hidden and without the error
+    /// line. Needs a GPU for the run itself.
+    #[test]
+    fn limit_notice_does_not_depend_on_the_hud_or_the_error_line() {
+        let gpu = match GpuContext::new() {
+            Ok(c) => c,
+            Err(e) if std::env::var_os("COSMOS_REQUIRE_GPU").is_some() => {
+                panic!("COSMOS_REQUIRE_GPU set but no GPU: {e}")
+            }
+            Err(e) => return eprintln!("SKIP: no Vulkan GPU available ({e})"),
+        };
+        let mut clock = Clock::new(&gpu, 256, 7, None, None);
+        let st = Stats::default();
+        for size in SIZES {
+            let ctx = egui::Context::default();
+            style(&ctx);
+            let mut d = Display::default();
+            clock.limit_reached = None;
+            frames(&ctx, size, |c| {
+                ui(c, &mut clock, &mut d, &st);
+            });
+            assert!(d.layout.notice.is_none(), "below the limit");
+            clock.limit_reached = Some(100_003);
+            clock.error = None;
+            for show_hud in [true, false] {
+                d.show_hud = show_hud;
+                let out = frames(&ctx, size, |c| {
+                    ui(c, &mut clock, &mut d, &st);
+                });
+                let rect = d.layout.notice.expect("at the limit");
+                let title = readable(&out, rect)
+                    .iter()
+                    .any(|(t, _)| t == "Simulation limit reached");
+                assert!(title, "hud {show_hud} at {size:?}");
+            }
+        }
+    }
 
     fn flagged() -> Summary {
         Summary {

@@ -1,13 +1,13 @@
 {
   "id": "EXP-048",
-  "title": "Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps",
+  "title": "Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)",
   "date": "2026-12-19",
   "status": "observed",
-  "summary": "Found by EXP-047 Stage 0 W and reported separately. When an incumbent RingSim::advance dispatch ends exactly at a multiple of 2^32, the kernel receives k1 as u32 = 0 and loops k0..k1 zero times. It executes no drift and no closing kick, applies an unmatched opening half kick and writes drawables at the start tick, while the CPU clock advances by the full step count. Against an independent CPU f64 WhTracers reference started from the GPU's outputs, the controls at 2^31-8 and 2^30-8 agree to 6e-6 in position after 16 steps; at 2^32-8 the error is 2.3e-4 to 1.3e-3 with the nominal moon and 2.9e-2 to 1.3e-1 with G·m = 1e-3. Newton iteration counts confirm the missing steps. cosmos_core::replay::dispatches mirrors the split, so replay reproduces the defect. W1 and W2 fail, W3 is not exercised and W4 passes. The defect is reachable only after about 1.1e8 moon periods (about 4.2 days at the viewer's 300 periods/s); no record, experiment or release claim reaches it.",
+  "summary": "MITIGATED on 20 December 2026 by ADR-035, not fixed: every guarded path refuses a request that would pass tick 2^32-2, so neither the zero-step dispatch nor the sentinel collision can be reached. The kernels still contain both defects. The original finding follows unchanged. Found by EXP-047 Stage 0 W and reported separately. When an incumbent RingSim::advance dispatch ends exactly at a multiple of 2^32, the kernel receives k1 as u32 = 0 and loops k0..k1 zero times. It executes no drift and no closing kick, applies an unmatched opening half kick and writes drawables at the start tick, while the CPU clock advances by the full step count. Against an independent CPU f64 WhTracers reference started from the GPU's outputs, the controls at 2^31-8 and 2^30-8 agree to 6e-6 in position after 16 steps; at 2^32-8 the error is 2.3e-4 to 1.3e-3 with the nominal moon and 2.9e-2 to 1.3e-1 with G·m = 1e-3. Newton iteration counts confirm the missing steps. cosmos_core::replay::dispatches mirrors the split, so replay reproduces the defect. W1 and W2 fail, W3 is not exercised and W4 passes. The defect is reachable only after about 1.1e8 moon periods (about 4.2 days at the viewer's 300 periods/s); no record, experiment or release claim reaches it.",
   "rationale": "Zach required independent verification of the existing wrap before EXP-047 could rely on bitwise agreement with the incumbent at that boundary. Agreement with an incorrect incumbent is insufficient.",
-  "alternatives": "Fix the shader to loop on the wrapping step count; refuse advances that cross a multiple of 2^32 (host guard); publish a duration limit. None is taken; this needs a separate decision.",
-  "limits": "1,024 tracers on the release fixture and 16 steps around one wrap. Encounter diagnostics were not exercised (the enc_first sentinel collision comes from reading the code only). One GPU, driver and CubeCL version; the loop codegen could differ elsewhere. No fix has been made or validated.",
-  "revisit": "Before any run longer than about 1e8 moon periods, on any change to wh_polar or RingSim::advance, or at Zach's decision on a fix.",
+  "alternatives": "Fix the shader to loop on the wrapping step count; refuse advances that cross a multiple of 2^32 (host guard); publish a duration limit. None was taken here. ADR-035 later adopted the host guard, with the limit at 2^32-2.",
+  "limits": "1,024 tracers on the release fixture and 16 steps around one wrap. Encounter diagnostics were not exercised (the enc_first sentinel collision comes from reading the code only). One GPU, driver and CubeCL version; the loop codegen could differ elsewhere. No fix has been adopted: EXP-049 validated corrected kernels but failed its cost ceiling, and ADR-035 guards the defect instead.",
+  "revisit": "On any change to wh_polar, RingSim::advance or the guard, or on any reopening condition in ADR-035.",
   "depends_on": [
     "ADR-009",
     "ADR-031",
@@ -21,5 +21,5 @@
     "878e16405d15cb809f1a5e722fbe7c8903d3a0d0"
   ],
   "design": "exploratory",
-  "reproduce": "cargo run --release --locked -p cosmos-bench -- seek-stage0 wrap --out DIR"
+  "reproduce": "At c29f913 or earlier: cargo run --release --locked -p cosmos-bench -- seek-stage0 wrap --out DIR. From ADR-035 on, the guard refuses this run at tick 2^32-8 + 16."
 }

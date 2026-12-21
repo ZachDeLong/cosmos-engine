@@ -1,0 +1,36 @@
+{
+ "a": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\run\\f246f06674e1-20261220-171025\\k\\k2_kn.cubecl.log",
+ "b": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\run\\f246f06674e1-20261220-171025\\k\\k2_comparator.cubecl.log",
+ "entries": [
+  7,
+  7
+ ],
+ "kernels": [
+  7,
+  7
+ ],
+ "names": [
+  "cosmos_gpu::profile::radial_hist::RadialHist",
+  "cosmos_gpu::replay_kernel::checksum_words::ChecksumWords",
+  "cosmos_gpu::replay_kernel::copy_words::CopyWords",
+  "cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay",
+  "cosmos_gpu::ring::diag_records::DiagRecords",
+  "cosmos_gpu::ring::reduce_records::ReduceRecords",
+  "cosmos_gpu::wh::wh_polar::WhPolar"
+ ],
+ "missing_expected": [],
+ "empty_sources": [],
+ "only_in_a": [],
+ "only_in_b": [],
+ "differing_source": [
+  "cosmos_gpu::profile::radial_hist::RadialHist",
+  "cosmos_gpu::replay_kernel::checksum_words::ChecksumWords",
+  "cosmos_gpu::replay_kernel::copy_words::CopyWords",
+  "cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay",
+  "cosmos_gpu::ring::diag_records::DiagRecords",
+  "cosmos_gpu::ring::reduce_records::ReduceRecords",
+  "cosmos_gpu::wh::wh_polar::WhPolar"
+ ],
+ "complete": true,
+ "identical": false
+}

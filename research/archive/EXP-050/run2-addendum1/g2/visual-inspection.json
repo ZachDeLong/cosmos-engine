@@ -1,0 +1,105 @@
+{
+ "inspector": "Claude (opened every image in full)",
+ "date": "2026-12-20",
+ "criteria": "addendum 1, section 4, V2",
+ "images": [
+  {
+   "file": "v-10000-recorded-1600x960.png",
+   "sha256": "a033e2434e2f68b5e1649784b662f0aecdd3d06e67ecbb8256a96a1215604b26",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. Save is enabled.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-unrecorded-1600x960.png",
+   "sha256": "27d74bab685471d47b052b825c888a8416c64b00a1abe5cde468334109ec51e8",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. Save is greyed out, as the text says.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact, and you can still inspect it. It is not recorded, so it cannot be saved or rewound. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-1000000-recorded-1600x960.png",
+   "sha256": "cf43fe40eec500b62cbb7b216d2fea8c4855c4a30ef69192f3f5b47d01109b9d",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. Save is enabled.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-1000000-unrecorded-1600x960.png",
+   "sha256": "be0ff74c3c110e44e10b541930464c8946d1b5d833b858c4f1521752652e35f2",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. Save is greyed out, as the text says.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact, and you can still inspect it. It is not recorded, so it cannot be saved or rewound. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-inspect-1600x960.png",
+   "sha256": "37318b7e67ce2c4d78ba27f85c0df8a29ca042e0adcc6304c2136280fcbba536",
+   "seen": "INSPECTION is open (tick 100003, 1 edit applied, moon mass 2.000e-5) and ends above the notice. The notice is complete, readable and not covered; it stayed after the edit. Telemetry at its ordinary width.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-hidden-1600x960.png",
+   "sha256": "109a90959b117db20dad46b0e737c96bfc51b8a20ad2f82c171af522c56847bb",
+   "seen": "Paused at step 100,003 with no notice anywhere, and no limit message in the visible telemetry rows. Control as intended.",
+   "notice_text_as_read": null,
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-recorded-1280x720.png",
+   "sha256": "d158ad6c184cba9fcfa04e23217801177479fb39b92d221334671877cbd4010f",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. The notice partly covers the '4:3 resonance' label of the 3D scene, which is not a panel. Save is enabled.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-unrecorded-1280x720.png",
+   "sha256": "0fd60eb8d2b18cff0f8fd14191ed319dee8376f3889c5e61536c4004dc71748b",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. The notice partly covers the '4:3 resonance' label of the 3D scene, which is not a panel. Save is greyed out, as the text says.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact, and you can still inspect it. It is not recorded, so it cannot be saved or rewound. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-1000000-recorded-1280x720.png",
+   "sha256": "694dc9e088a431c352daf571f0b5f2a83acb24e21e67026c29aac50079d4606f",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. The notice partly covers the '4:3 resonance' label of the 3D scene, which is not a panel. Save is enabled.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-1000000-unrecorded-1280x720.png",
+   "sha256": "7338148c28907f55f9d32c21a08cc72962d04cd2cb6c34626d2b30dcd5b5d304",
+   "seen": "Amber notice at the bottom centre with the whole title and a two-line body, readable, unclipped, not covered by any panel. Telemetry shows step 100,003, paused, at its ordinary width; the collapsed INSPECTION bar sits above the notice. The notice partly covers the '4:3 resonance' label of the 3D scene, which is not a panel. Save is greyed out, as the text says.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact, and you can still inspect it. It is not recorded, so it cannot be saved or rewound. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-inspect-1280x720.png",
+   "sha256": "9a1e794c5180acc5065daf8069814f446c05f46c7004335b0fb0831373faab95",
+   "seen": "INSPECTION is open (tick 100003, 1 edit applied, moon mass 2.000e-5) and ends above the notice. The notice is complete, readable and not covered; it stayed after the edit. Telemetry at its ordinary width. The notice partly covers the '4:3 resonance' label of the 3D scene, which is not a panel.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "v-10000-hidden-1280x720.png",
+   "sha256": "6055dc019bbd5c77ce70c3ea8d1baa72524f811b282dcb8a105507dd483822a8",
+   "seen": "Paused at step 100,003 with no notice anywhere, and no limit message in the visible telemetry rows. Control as intended.",
+   "notice_text_as_read": null,
+   "verdict": "pass"
+  },
+  {
+   "file": "limit-10000.png",
+   "sha256": "0da17f29fbfe320f631231585bc83e89dac18d34f9b758117c9d362d7c5fb0c9",
+   "seen": "Complete G2's own default-window screenshot: same as the recorded 1600x960 capture, notice complete and readable, step 100,003, paused.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  },
+  {
+   "file": "limit-1000000.png",
+   "sha256": "8451939e8e7f9e59502b3be069d3405c4e16d387864ee9e98c1c7a91943b28f2",
+   "seen": "Complete G2's own default-window screenshot: same as the recorded 1600x960 capture, notice complete and readable, step 100,003, paused.",
+   "notice_text_as_read": "Simulation limit reached / Step 100003 is the last step this version supports. The run is paused and intact. Save it to keep it; open the saved file to rewind or seek. Reset simulation starts a new run.",
+   "verdict": "pass"
+  }
+ ]
+}

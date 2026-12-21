@@ -1,0 +1,32 @@
+{
+ "base": "f246f06674e11b1333e7bc972cb1647958b4910e",
+ "head": "e00141edb575130ea42fafe90ed7744b412ab404",
+ "changed": [
+  "crates/cosmos-gpu/tests/limit_skip_draw.rs",
+  "crates/cosmos-viewer/src/hud.rs",
+  "crates/cosmos-viewer/src/main.rs",
+  "crates/cosmos-viewer/src/sim.rs",
+  "docs/validation/phase-wrap-guard-addendum-1.md",
+  "docs/validation/phase-wrap-guard-deviations.md",
+  "docs/validation/phase-wrap-guard-results.md",
+  "research/CATALOG.md",
+  "research/evidence.sha256.json",
+  "research/experiments/EXP-050.json",
+  "scripts/exp050-addendum1-run.ps1",
+  "scripts/exp050_addendum1.py",
+  "scripts/exp050_archive.py",
+  "scripts/exp050_k2_posthoc.py"
+ ],
+ "forbidden": [],
+ "gpu": "NVIDIA GeForce RTX 5060 Ti, 621.47",
+ "checks": {
+  "no_forbidden_change": true,
+  "bench_does_not_depend_on_viewer": true,
+  "bench_binary_is_run1s": true,
+  "comparator_viewer_is_run1s": true,
+  "same_rustc": true,
+  "same_gpu_and_driver": true,
+  "worktree_clean": true
+ },
+ "pass": true
+}

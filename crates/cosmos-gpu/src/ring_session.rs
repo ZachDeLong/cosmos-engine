@@ -602,22 +602,48 @@ impl GpuRing {
     pub fn client(&self) -> &Client {
         &self.client
     }
+
+    /// EXP-050 G1: re-base a fresh replay ring at absolute step `s0`, so
+    /// that record tick t runs at ring step `s0 + t` (validation builds
+    /// only). The tick-0 snapshot (B) is retaken at `s0`; C is refused.
+    #[cfg(feature = "validation")]
+    #[doc(hidden)]
+    pub fn rebase_for_validation(&mut self, s0: u64) -> Result<(), GpuRingError> {
+        if self.keyframes.is_some() {
+            return Err(GpuRingError("rebase: keyframes (C) not supported".into()));
+        }
+        self.sim.place_for_validation(&self.client, s0);
+        // The zero-step refresh uploads one ephemeris entry.
+        self.analytic_upload_bytes += 16;
+        if self.tick0.is_some() {
+            self.tick0 = self.sim.snapshot(&self.client);
+        }
+        Ok(())
+    }
 }
 
 impl RingBackend for GpuRing {
     type Error = GpuRingError;
 
     fn advance(&mut self, steps: u64) -> Result<(), GpuRingError> {
-        self.analytic_upload_bytes +=
-            expected_upload_bytes(self.sim.step, &[steps], ReplayMode::default());
-        self.sim.advance(&self.client, steps);
+        // EXP-050: the ring refuses before any dispatch; counters move only
+        // after success.
+        let start = self.sim.step;
+        self.sim
+            .try_advance(&self.client, steps)
+            .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
+        self.analytic_upload_bytes += expected_upload_bytes(start, &[steps], ReplayMode::default());
         Ok(())
     }
 
     fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), GpuRingError> {
-        self.analytic_upload_bytes += expected_upload_bytes(self.sim.step, batches, self.mode);
+        // EXP-050: the whole request is validated before any batch runs or
+        // any counter moves.
+        let start = self.sim.step;
         self.sim
-            .advance_batches(&self.client, batches, self.mode, ends_frame);
+            .try_advance_batches(&self.client, batches, self.mode, ends_frame)
+            .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
+        self.analytic_upload_bytes += expected_upload_bytes(start, batches, self.mode);
         Ok(())
     }
 

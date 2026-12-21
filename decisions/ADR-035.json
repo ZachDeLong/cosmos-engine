@@ -1,0 +1,37 @@
+{
+  "id": "ADR-035",
+  "title": "Guarded session limit before 2^32-1 (W-H): mitigate EXP-048 by an explicit, recoverable refusal",
+  "date": "2026-12-20",
+  "status": "accepted",
+  "summary": "No session runs past tick L = 2^32-2. A request that would pass it is refused whole, before any recording, state change or GPU work, with a non-halting error that leaves the run usable. The viewer stops at exactly L and shows a persistent, wrapped notification outside every panel, naming the actions that session has. The ring and the research paths check the same limit as defence in depth. This mitigates EXP-048 and does not resolve it: the shipped kernels are unchanged and keep both defects (a dispatch ending at a multiple of 2^32 executes no steps; the first-encounter word collides with its sentinel at 2^32-1), but no guarded path can reach them. Reviewed and approved by Codex on 20 December 2026, with both EXP-050 verdicts and every deviation kept: run 1 failed on the visibility of the limit message, and corrective addendum 1 passed.",
+  "rationale": "The defect fails silently: steps go missing and a diagnostic becomes ambiguous. A refusal removes that risk without touching physics or cost. EXP-050 showed the shipped kernels byte-identical to c29f913 in source and compiled form, ordinary results unchanged (B1-B4), refusal before mutation at the real L, recovery end to end at a reduced limit, and P1 ratios of 0.993-1.000. No record, workload or release claim comes near the limit: about 1.1e8 moon periods, or 4.2 days at 300 periods/s.",
+  "alternatives": "EXP-049's corrected kernels were correct but over the P1 cost ceiling (1.0202 at 10k fused) and were not adopted. Epoch-specialized execution (shipped kernels up to L, corrected kernels beyond it, chosen on the host) was judged feasible and is the preferred route to resolving EXP-048 if longer sessions are needed. Both are on the unmerged branch claude/exp-049-wrap-fix (results 1419131, feasibility assessment aa9bc9e). Leaving the defect documented but unguarded was rejected.",
+  "limits": "Mitigation only. One GPU, driver and CubeCL version. The real L was reached by ring placement and a counting backend, and the viewer's behaviour was shown at a reduced limit through the same guard code; no run took 2^32 steps. The record-format limit MAX_EVENTS (2^24 events) is separate and unchanged, and on the qualified hardware at 360 Hz a recording reaches it first. Frame cost with the notification showing was not measured by P2. Known cosmetic issue, recorded as future UI polish in docs/RING-MILESTONES.md: at 1280x720 the notification covers part of a resonance label in the 3D scene.",
+  "revisit": "When a feature, workload or record needs a session beyond L; when a shipped rate or mode can reach L within 24 h of wall time; when a real session hits the limit; when a ring-kernel change already requires seek requalification; or when a CubeCL or driver change makes a persistent pipeline cache or compile-time shader identity cheap to establish (EXP-050 protocol, section 7).",
+  "depends_on": [
+    "EXP-048",
+    "EXP-050",
+    "ADR-009",
+    "ADR-033"
+  ],
+  "evidence": [
+    "docs/validation/phase-wrap-guard-protocol.md",
+    "docs/validation/phase-wrap-guard-deviations.md",
+    "docs/validation/phase-wrap-guard-results.md",
+    "docs/validation/phase-wrap-guard-addendum-1.md",
+    "docs/validation/phase-wrap-guard-addendum-1-deviations.md",
+    "docs/validation/phase-wrap-guard-addendum-1-results.md",
+    "docs/validation/phase-wrap-guard-adr-035-draft.md",
+    "research/archive/EXP-050/run1/check.json",
+    "research/archive/EXP-050/run2-addendum1/check.json",
+    "docs/validation/phase-wrap-defect.md"
+  ],
+  "commits": [
+    "5c70e0f51750a9d7a73dec795ae01ffd61503c72",
+    "f246f06674e11b1333e7bc972cb1647958b4910e",
+    "452c78f4945013f92ad77ea2a82a9af8905805b3",
+    "3c6a9574023561900535c5456cff3c694815007a",
+    "e00141edb575130ea42fafe90ed7744b412ab404",
+    "fbd6c1a90250a956eb7b387f29afee9098f3119b"
+  ]
+}
