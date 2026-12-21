@@ -138,7 +138,10 @@ fn main() {
         .chain(m.mass.iter().copied())
         .collect();
     write(&dir, "init", &init);
-    let steps: Vec<f64> = [dt].into_iter().chain(at.iter().map(|&k| k as f64)).collect();
+    let steps: Vec<f64> = [dt]
+        .into_iter()
+        .chain(at.iter().map(|&k| k as f64))
+        .collect();
     write(&dir, "steps", &steps);
 
     let ctx = GpuContext::new().expect("GPU");

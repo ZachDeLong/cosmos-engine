@@ -140,13 +140,16 @@ def report(dirs):
             print(f"    {k:14s} {q(sep(E[a][i], b[i]) / r0)}")
         print(f"    {'moon effect':14s} {q(sep(R[i], free[i]) / r0)}")
 
-    print("\nMoon-effect RMS error / RMS effect, and worst p99 so far")
-    d0 = lambda i: R[i, :, :2] - free[i]
-    for i in show:
+    print("\nMoon-effect RMS error / RMS effect, then the worst of it and of p99 |dr|/r0 at any output so far (f32, f64)")
+    d0, worst = lambda i: R[i, :, :2] - free[i], np.zeros(4)
+    for i in range(len(at)):
         f = sep(E["f32"][i, :, :2] - E["f32_control"][i, :, :2], d0(i))
         w = sep(E["wh16"][i, :, :2] - free[i], d0(i))
         s = rms(np.hypot(*d0(i).T))
-        print(f"  {P[i]:7.1f}  f32 {rms(f) / s:.3e}  f64 {rms(w) / s:.3e}   rms effect {s:.2e}")
+        p99 = [np.percentile(sep(E[k][i], R[i]) / r0, 99) for k in ("f32", "wh16")]
+        worst = np.maximum(worst, [rms(f) / s, rms(w) / s, *p99])
+        if i in show:
+            print(f"  {P[i]:7.1f}  f32 {rms(f) / s:.3e}  f64 {rms(w) / s:.3e}   rms effect {s:.2e}   worst {' '.join(f'{v:.3e}' for v in worst)}")
 
     ref = elements(R)
     el = {"f32": polar_elements(cat(lambda d: load(d, "f32_polar", 3))), "f64": elements(E["wh16"]), "f64 32 steps": elements(E["wh32"])}
