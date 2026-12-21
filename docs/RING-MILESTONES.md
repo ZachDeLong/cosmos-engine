@@ -46,6 +46,12 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 
 **Milestone 4A result, 20 December 2026.** EXP-047 took up items 1, 2, 4 and 5 under a pre-registered protocol ([plan](MILESTONE-4A-PLAN.md), [results](validation/seek-performance-stage2.md)). Item 3 stayed excluded. The frozen seek path A′+A+B+D+F is fully qualified at 10k, 100k and 1M. **[ADR-033](../decisions/ADR-033.json) was accepted on 20 December 2026: all three scales are full-release configurations, superseding ADR-032's configuration**, and A′+A+B+D+F is the viewer's default seek path (`--seek-candidates incumbent` keeps the Milestone 3 path). The Milestone 3 boundaries still apply, and the confirmation's limits are recorded in ADR-033. The EXP-048 wrap defect stays open.
 
+**Session limit, 20 December 2026.** [ADR-035](../decisions/ADR-035.json) was accepted after EXP-050 ([run 1](validation/phase-wrap-guard-results.md), which failed on the limit message's visibility, and [corrective addendum 1](validation/phase-wrap-guard-addendum-1-results.md), which passed). No session runs past step 4,294,967,294 (2³² − 2), about 1.1 × 10⁸ moon periods or 4.2 days at 300 periods/s. The viewer stops there with a notification and the run stays usable. This **mitigates** the EXP-048 wrap defect; the kernels still contain it. A recording has a separate limit of 2²⁴ events, which it reaches first at 360 Hz (after about 13 hours at 300 periods/s).
+
+**Future UI polish** (recorded, not started):
+
+- At 1280×720 the limit notification covers part of the "4:3 resonance" label in the 3D scene. Labels could avoid the notification, as they already avoid the timeline.
+
 The original plan below is kept unchanged.
 
 1. **Freeze a candidate.** Record source revision, build flags, device, driver, backend, units, fixture version, seed, input hash, kernel, timestep, run format and active interactions. Use separate output directories. Publish checksums, failure logs and a reproduction command with the package.

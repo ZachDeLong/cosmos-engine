@@ -50,10 +50,10 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-044](#exp-044) · **passed** · Milestone 3 · Smooth-ring accuracy of the shipped GPU path at 10k, 100k and 1M
 - [EXP-045](#exp-045) · **mixed** · Milestone 3 · Delivered 1080p performance of the release candidate on the RTX 5060 Ti
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
-- [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps
+- [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 33 records
+### [Architecture decisions](#architecture-decisions), 34 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -88,6 +88,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-031](#adr-031) · **provisional** · Prioritize reproducible ring playback before expanding the solver
 - [ADR-032](#adr-032) · **superseded** · Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack
 - [ADR-033](#adr-033) · **accepted** · Release configuration after Milestone 4A: A′+A+B+D+F seek path, full release at 10k, 100k and 1M tracers on the qualified Windows RTX stack
+- [ADR-035](#adr-035) · **accepted** · Guarded session limit before 2^32-1 (W-H): mitigate EXP-048 by an explicit, recoverable refusal
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1218,23 +1219,23 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-048
 
-**Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps** · 2026-12-19 · observed · [record](../research/experiments/EXP-048.json)
+**Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)** · 2026-12-19 · observed · [record](../research/experiments/EXP-048.json)
 
-**Result** Found by EXP-047 Stage 0 W and reported separately. When an incumbent RingSim::advance dispatch ends exactly at a multiple of 2^32, the kernel receives k1 as u32 = 0 and loops k0..k1 zero times. It executes no drift and no closing kick, applies an unmatched opening half kick and writes drawables at the start tick, while the CPU clock advances by the full step count. Against an independent CPU f64 WhTracers reference started from the GPU's outputs, the controls at 2^31-8 and 2^30-8 agree to 6e-6 in position after 16 steps; at 2^32-8 the error is 2.3e-4 to 1.3e-3 with the nominal moon and 2.9e-2 to 1.3e-1 with G·m = 1e-3. Newton iteration counts confirm the missing steps. cosmos_core::replay::dispatches mirrors the split, so replay reproduces the defect. W1 and W2 fail, W3 is not exercised and W4 passes. The defect is reachable only after about 1.1e8 moon periods (about 4.2 days at the viewer's 300 periods/s); no record, experiment or release claim reaches it.
+**Result** MITIGATED on 20 December 2026 by ADR-035, not fixed: every guarded path refuses a request that would pass tick 2^32-2, so neither the zero-step dispatch nor the sentinel collision can be reached. The kernels still contain both defects. The original finding follows unchanged. Found by EXP-047 Stage 0 W and reported separately. When an incumbent RingSim::advance dispatch ends exactly at a multiple of 2^32, the kernel receives k1 as u32 = 0 and loops k0..k1 zero times. It executes no drift and no closing kick, applies an unmatched opening half kick and writes drawables at the start tick, while the CPU clock advances by the full step count. Against an independent CPU f64 WhTracers reference started from the GPU's outputs, the controls at 2^31-8 and 2^30-8 agree to 6e-6 in position after 16 steps; at 2^32-8 the error is 2.3e-4 to 1.3e-3 with the nominal moon and 2.9e-2 to 1.3e-1 with G·m = 1e-3. Newton iteration counts confirm the missing steps. cosmos_core::replay::dispatches mirrors the split, so replay reproduces the defect. W1 and W2 fail, W3 is not exercised and W4 passes. The defect is reachable only after about 1.1e8 moon periods (about 4.2 days at the viewer's 300 periods/s); no record, experiment or release claim reaches it.
 
 **Why** Zach required independent verification of the existing wrap before EXP-047 could rely on bitwise agreement with the incumbent at that boundary. Agreement with an incorrect incumbent is insufficient.
 
-**Alternatives** Fix the shader to loop on the wrapping step count; refuse advances that cross a multiple of 2^32 (host guard); publish a duration limit. None is taken; this needs a separate decision.
+**Alternatives** Fix the shader to loop on the wrapping step count; refuse advances that cross a multiple of 2^32 (host guard); publish a duration limit. None was taken here. ADR-035 later adopted the host guard, with the limit at 2^32-2.
 
-**Limits** 1,024 tracers on the release fixture and 16 steps around one wrap. Encounter diagnostics were not exercised (the enc_first sentinel collision comes from reading the code only). One GPU, driver and CubeCL version; the loop codegen could differ elsewhere. No fix has been made or validated.
+**Limits** 1,024 tracers on the release fixture and 16 steps around one wrap. Encounter diagnostics were not exercised (the enc_first sentinel collision comes from reading the code only). One GPU, driver and CubeCL version; the loop codegen could differ elsewhere. No fix has been adopted: EXP-049 validated corrected kernels but failed its cost ceiling, and ADR-035 guards the defect instead.
 
-**Revisit** Before any run longer than about 1e8 moon periods, on any change to wh_polar or RingSim::advance, or at Zach's decision on a fix.
+**Revisit** On any change to wh_polar, RingSim::advance or the guard, or on any reopening condition in ADR-035.
 
-**Design** exploratory. cargo run --release --locked -p cosmos-bench -- seek-stage0 wrap --out DIR
+**Design** exploratory. At c29f913 or earlier: cargo run --release --locked -p cosmos-bench -- seek-stage0 wrap --out DIR. From ADR-035 on, the guard refuses this run at tick 2^32-8 + 16.
 
 **Depends on** [ADR-009](#adr-009) · [ADR-031](#adr-031) · [EXP-047](#exp-047)
 
-**Used by** [EXP-050](#exp-050)
+**Used by** [ADR-035](#adr-035) · [EXP-050](#exp-050)
 
 **Evidence** [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [wrap.json](../research/archive/EXP-047/stage0/wrap.json)
 
@@ -1244,7 +1245,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels** · 2026-12-20 · mixed · [record](../research/experiments/EXP-050.json)
 
-**Result** Corrective addendum 1 (registered 3c6a957, run e00141e, 53 GPU-min): the corrected limit notification passes. A wrapped, non-scrolling foreground notice was seen complete and readable at 1600x960 and 1280x720, at 10k and 1M, in recorded and unrecorded runs; the pixel check rejected both hidden controls and run 1's failed screenshots, and all 14 images were opened and recorded by SHA-256. Production exclusion (rerun once after harness failure A1), K1, complete G2 and P2 pass; a supplementary test covers standalone D at the real limit; K2, G1, B1-B4 and P1 carry over from run 1 through a gate that held. ADR-035 is a draft proposal only: nothing is adopted, and EXP-048 is unchanged. Status stays mixed because run 1 failed. Run 1 result, 20 December 2026 (stands): guard failure on G2 item 1, not adopted as is. The limit message exists but is not visible in the viewer's default window: the registered screenshots at 10k and 1M show it scrolled out of view below the HUD, and its unwrapped text widens the panel. The automated check passed item 1 by testing only that the screenshots exist; inspecting them overrides it. Every other criterion passes in one run (65.5 GPU-min) with no harness failures or reruns. K1: all 49 cube items byte-identical to c29f913. K2: 7 of 7 compiled kernels identical under a matched schedule, and refusals add no dispatch or compilation. KN and GN fire. G1: refusal at the real L = 2^32-2 before any recorder, player, backend or GPU change, with the session usable afterwards. G2 items 2-6 at a reduced limit of 100,003: genuine recordings from tick 0 save, reopen in the release viewer and replay to their live digests in all five seek modes; seeks, cancels, twins, unrecorded runs and over-long records behave as specified. B1-B4 pass (60 runs, 14,826 frame checksums, 48 end states byte-equal). P1 ratios are 0.993-1.000, and P2 escalated no cell. Coverage gap: standalone D (skip-draw alone) has no explicit refusal test at L; low significance, because the check runs before the mode is used. Registered consequence: a corrected guard needs a dated addendum before any re-run; ADR-035 is not drafted; EXP-048 stays open and is not marked mitigated. Awaiting architectural review. Design (registered 5c70e0f): last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit), the ring and the research paths; the viewer clamps, pauses and shows a message; the shipped kernels and the record format are unchanged; MAX_EVENTS is distinguished from L.
+**Result** Outcome: adopted through ADR-035 (accepted 20 December 2026) in its corrected form. Both verdicts below are kept: run 1 failed, corrective addendum 1 passed. Corrective addendum 1 (registered 3c6a957, run e00141e, 53 GPU-min): the corrected limit notification passes. A wrapped, non-scrolling foreground notice was seen complete and readable at 1600x960 and 1280x720, at 10k and 1M, in recorded and unrecorded runs; the pixel check rejected both hidden controls and run 1's failed screenshots, and all 14 images were opened and recorded by SHA-256. Production exclusion (rerun once after harness failure A1), K1, complete G2 and P2 pass; a supplementary test covers standalone D at the real limit; K2, G1, B1-B4 and P1 carry over from run 1 through a gate that held. At the time of that result ADR-035 was only a draft. Status stays mixed because run 1 failed. Run 1 result, 20 December 2026 (stands): guard failure on G2 item 1, not adopted as is. The limit message exists but is not visible in the viewer's default window: the registered screenshots at 10k and 1M show it scrolled out of view below the HUD, and its unwrapped text widens the panel. The automated check passed item 1 by testing only that the screenshots exist; inspecting them overrides it. Every other criterion passes in one run (65.5 GPU-min) with no harness failures or reruns. K1: all 49 cube items byte-identical to c29f913. K2: 7 of 7 compiled kernels identical under a matched schedule, and refusals add no dispatch or compilation. KN and GN fire. G1: refusal at the real L = 2^32-2 before any recorder, player, backend or GPU change, with the session usable afterwards. G2 items 2-6 at a reduced limit of 100,003: genuine recordings from tick 0 save, reopen in the release viewer and replay to their live digests in all five seek modes; seeks, cancels, twins, unrecorded runs and over-long records behave as specified. B1-B4 pass (60 runs, 14,826 frame checksums, 48 end states byte-equal). P1 ratios are 0.993-1.000, and P2 escalated no cell. Coverage gap: standalone D (skip-draw alone) has no explicit refusal test at L; low significance, because the check runs before the mode is used. Registered consequence: a corrected guard needs a dated addendum before any re-run; ADR-035 is not drafted; EXP-048 stays open and is not marked mitigated. Awaiting architectural review. Design (registered 5c70e0f): last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit), the ring and the research paths; the viewer clamps, pauses and shows a message; the shipped kernels and the record format are unchanged; MAX_EVENTS is distinguished from L.
 
 **Why** EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.
 
@@ -1252,11 +1253,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Limits** Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps. G2 was judged from process logs, reports and screenshots, not by hand. P2 never reaches the limit, so it does not measure the HUD with the message showing.
 
-**Revisit** At architectural review of ADR-035's draft; on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance, the limit notification or the record format.
+**Revisit** On any reopening condition in ADR-035 (protocol section 7); on any change to the step clock, RingSim::advance, the limit notification or the record format.
 
 **Design** preregistered. pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/exp050-run.ps1, then scripts/exp050_check.py and an inspection of the g2/limit-*.png screenshots. Archive: scripts/exp050_archive.py. Addendum 1: scripts/exp050-addendum1-run.ps1, an inspection record of every capture, then scripts/exp050_addendum1.py check.
 
 **Depends on** [EXP-048](#exp-048) · [ADR-033](#adr-033) · [ADR-009](#adr-009)
+
+**Used by** [ADR-035](#adr-035)
 
 **Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [README.md](../research/archive/EXP-050/README.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [limit-10000.png](../research/archive/EXP-050/run1/g2/limit-10000.png) · [limit-1000000.png](../research/archive/EXP-050/run1/g2/limit-1000000.png) · [SHA256SUMS.txt](../research/archive/EXP-050/run1/SHA256SUMS.txt) · [phase-wrap-guard-addendum-1.md](../docs/validation/phase-wrap-guard-addendum-1.md) · [phase-wrap-guard-addendum-1-deviations.md](../docs/validation/phase-wrap-guard-addendum-1-deviations.md) · [phase-wrap-guard-addendum-1-results.md](../docs/validation/phase-wrap-guard-addendum-1-results.md) · [phase-wrap-guard-adr-035-draft.md](../docs/validation/phase-wrap-guard-adr-035-draft.md) · [README-addendum1.md](../research/archive/EXP-050/README-addendum1.md) · [check.json](../research/archive/EXP-050/run2-addendum1/check.json) · [carry.json](../research/archive/EXP-050/run2-addendum1/carry.json) · [visible.json](../research/archive/EXP-050/run2-addendum1/g2/visible.json) · [visual-inspection.json](../research/archive/EXP-050/run2-addendum1/g2/visual-inspection.json) · [SHA256SUMS.txt](../research/archive/EXP-050/run2-addendum1/SHA256SUMS.txt)
 
@@ -1440,7 +1443,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ADR-008](#adr-008) · [EXP-010](#exp-010) · [ASM-005](#asm-005)
 
-**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048) · [EXP-050](#exp-050)
+**Used by** [ADR-010](#adr-010) · [ADR-013](#adr-013) · [ADR-024](#adr-024) · [ADR-031](#adr-031) · [ADR-035](#adr-035) · [EXP-038](#exp-038) · [EXP-041](#exp-041) · [EXP-048](#exp-048) · [EXP-050](#exp-050)
 
 **Git** `274ee3e84e` → `212b85c53c`
 
@@ -1922,11 +1925,31 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-032](#adr-032) · [ADR-031](#adr-031) · [EXP-047](#exp-047) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
 
-**Used by** [EXP-050](#exp-050)
+**Used by** [ADR-035](#adr-035) · [EXP-050](#exp-050)
 
 **Evidence** [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [seek-default-promotion.md](../docs/validation/seek-default-promotion.md) · [](../research/archive/seek-default/)
 
 **Git** `ace3e54386` → `a250bf4f1b` → `1093189379` → `8c9e7450b3` → `07b60d0df3`
+
+### ADR-035
+
+**Guarded session limit before 2^32-1 (W-H): mitigate EXP-048 by an explicit, recoverable refusal** · 2026-12-20 · accepted · [record](../decisions/ADR-035.json)
+
+**Decision** No session runs past tick L = 2^32-2. A request that would pass it is refused whole, before any recording, state change or GPU work, with a non-halting error that leaves the run usable. The viewer stops at exactly L and shows a persistent, wrapped notification outside every panel, naming the actions that session has. The ring and the research paths check the same limit as defence in depth. This mitigates EXP-048 and does not resolve it: the shipped kernels are unchanged and keep both defects (a dispatch ending at a multiple of 2^32 executes no steps; the first-encounter word collides with its sentinel at 2^32-1), but no guarded path can reach them. Reviewed and approved by Codex on 20 December 2026, with both EXP-050 verdicts and every deviation kept: run 1 failed on the visibility of the limit message, and corrective addendum 1 passed.
+
+**Why** The defect fails silently: steps go missing and a diagnostic becomes ambiguous. A refusal removes that risk without touching physics or cost. EXP-050 showed the shipped kernels byte-identical to c29f913 in source and compiled form, ordinary results unchanged (B1-B4), refusal before mutation at the real L, recovery end to end at a reduced limit, and P1 ratios of 0.993-1.000. No record, workload or release claim comes near the limit: about 1.1e8 moon periods, or 4.2 days at 300 periods/s.
+
+**Alternatives** EXP-049's corrected kernels were correct but over the P1 cost ceiling (1.0202 at 10k fused) and were not adopted. Epoch-specialized execution (shipped kernels up to L, corrected kernels beyond it, chosen on the host) was judged feasible and is the preferred route to resolving EXP-048 if longer sessions are needed. Both are on the unmerged branch claude/exp-049-wrap-fix (results 1419131, feasibility assessment aa9bc9e). Leaving the defect documented but unguarded was rejected.
+
+**Limits** Mitigation only. One GPU, driver and CubeCL version. The real L was reached by ring placement and a counting backend, and the viewer's behaviour was shown at a reduced limit through the same guard code; no run took 2^32 steps. The record-format limit MAX_EVENTS (2^24 events) is separate and unchanged, and on the qualified hardware at 360 Hz a recording reaches it first. Frame cost with the notification showing was not measured by P2. Known cosmetic issue, recorded as future UI polish in docs/RING-MILESTONES.md: at 1280x720 the notification covers part of a resonance label in the 3D scene.
+
+**Revisit** When a feature, workload or record needs a session beyond L; when a shipped rate or mode can reach L within 24 h of wall time; when a real session hits the limit; when a ring-kernel change already requires seek requalification; or when a CubeCL or driver change makes a persistent pipeline cache or compile-time shader identity cheap to establish (EXP-050 protocol, section 7).
+
+**Depends on** [EXP-048](#exp-048) · [EXP-050](#exp-050) · [ADR-009](#adr-009) · [ADR-033](#adr-033)
+
+**Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [phase-wrap-guard-addendum-1.md](../docs/validation/phase-wrap-guard-addendum-1.md) · [phase-wrap-guard-addendum-1-deviations.md](../docs/validation/phase-wrap-guard-addendum-1-deviations.md) · [phase-wrap-guard-addendum-1-results.md](../docs/validation/phase-wrap-guard-addendum-1-results.md) · [phase-wrap-guard-adr-035-draft.md](../docs/validation/phase-wrap-guard-adr-035-draft.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [check.json](../research/archive/EXP-050/run2-addendum1/check.json) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
+
+**Git** `5c70e0f517` → `f246f06674` → `452c78f494` → `3c6a957402` → `e00141edb5` → `fbd6c1a902`
 
 ## Assumptions
 
