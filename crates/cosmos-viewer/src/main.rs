@@ -13,6 +13,7 @@
 //!
 //! `--frames N` exits after N frames; `--script-edit FRAME:MASS` requests a
 //! moon-mass edit at that frame as the HUD's Apply button would;
+//! `--script-move FRAME:X,Y` places the moon there as a drag would (ADR-037);
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
 //! would; `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
@@ -73,6 +74,34 @@ pub fn process_ms() -> f64 {
         .get()
         .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3)
 }
+/// How close to the moon marker a press must be to grab it, in points.
+const GRAB_POINTS: f64 = 18.0;
+
+/// The moon being dragged (ADR-037). The run is paused meanwhile.
+#[derive(Clone, Copy, Debug)]
+struct Drag {
+    /// Where the moon would be put.
+    pos: [f64; 2],
+    /// Moon minus pointer in the ring plane, so the moon does not jump.
+    offset: [f64; 2],
+    /// Pointer position of the press.
+    from: (f64, f64),
+    /// The pointer has moved enough to be a drag and not a click.
+    started: bool,
+    was_paused: bool,
+}
+
+/// `p` moved radially into the range of orbits a move accepts.
+fn clamp_to_orbits(p: [f64; 2]) -> [f64; 2] {
+    use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN};
+    let r = p[0].hypot(p[1]);
+    if r <= 1e-9 {
+        return [MOVE_R_MIN, 0.0];
+    }
+    let k = r.clamp(MOVE_R_MIN, MOVE_R_MAX) / r;
+    [p[0] * k, p[1] * k]
+}
+
 /// The encounter benchmark steps the simulation itself, outside the record.
 const UNRECORDED_ENCOUNTER_BENCH: &str = "the encounter benchmark steps the simulation directly";
 
@@ -103,6 +132,8 @@ pub struct Args {
     pub frames: Option<u64>,
     /// Scripted moon-mass edits: (frame, G·m).
     pub script_edits: Vec<(u64, f64)>,
+    /// Scripted moon moves: (frame, planet-centred position).
+    pub script_moves: Vec<(u64, [f64; 2])>,
     /// Save the run here when the viewer exits.
     pub save_on_exit: Option<PathBuf>,
     /// Initial speed in moon periods per second.
@@ -146,6 +177,7 @@ fn parse_args() -> Args {
         run_file: None,
         frames: None,
         script_edits: Vec::new(),
+        script_moves: Vec::new(),
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
@@ -225,6 +257,17 @@ fn parse_args() -> Args {
                 a.script_edits.push((
                     f.parse().expect("--script-edit FRAME:MASS"),
                     m.parse().expect("--script-edit FRAME:MASS"),
+                ));
+                i += 1;
+            }
+            "--script-move" => {
+                let v = next(i);
+                let usage = "--script-move FRAME:X,Y";
+                let (f, p) = v.split_once(':').expect(usage);
+                let (x, y) = p.split_once(',').expect(usage);
+                a.script_moves.push((
+                    f.parse().expect(usage),
+                    [x.parse().expect(usage), y.parse().expect(usage)],
                 ));
                 i += 1;
             }
@@ -369,6 +412,7 @@ struct Gfx {
     orbit_edits: usize,
     mouse: (f64, f64),
     buttons: (bool, bool),
+    drag: Option<Drag>,
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
@@ -556,6 +600,7 @@ impl App {
             orbit_edits: usize::MAX,
             mouse: (0.0, 0.0),
             buttons: (false, false),
+            drag: None,
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
@@ -625,6 +670,11 @@ impl Gfx {
         for &(f, gm) in &args.script_edits {
             if f == self.frames {
                 self.clock.pending_gm = Some(gm);
+            }
+        }
+        for &(f, pos) in &args.script_moves {
+            if f == self.frames {
+                self.clock.pending_move = Some(pos);
             }
         }
 
@@ -745,8 +795,9 @@ impl Gfx {
         }
         // Diagnostics refresh once a second, and at once when a paused run or
         // a finished seek shows a tick they do not describe yet.
-        let stale = self.clock.summary_tick != self.clock.run.tick()
+        let stale = (self.clock.summary_tick != self.clock.run.tick()
             && (self.clock.paused || self.clock.landed_this_frame())
+            || self.clock.summary_outdated())
             && !self.clock.seeking();
         if stale || self.last_summary.elapsed().as_secs_f64() > 1.0 {
             let t = Instant::now();
@@ -755,6 +806,7 @@ impl Gfx {
             self.clock.sync.ms += t.elapsed().as_secs_f64() * 1e3;
             self.clock.sync.readback_bytes += 32;
             self.clock.summary_tick = self.clock.run.tick();
+            self.clock.summary_edits = self.clock.sim().edits.len();
             self.last_summary = Instant::now();
             let (t0, p0) = self.speed_window;
             let p1 = self.clock.moon_periods_elapsed();
@@ -813,6 +865,14 @@ impl Gfx {
         let mut actions = hud::Actions::default();
         let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
         let edits = self.clock.sim().edits.len();
+        let moved = self.clock.sim().moon_moved();
+        let drag = self.drag.filter(|d| d.started).map(|d| {
+            let r = d.pos[0].hypot(d.pos[1]);
+            let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
+            let rh = sim::hill_radius(self.clock.sim().moon_gm(), r);
+            (d.pos, factor * rh)
+        });
+        let grabbable = self.drag.is_none() && self.drag_from_pointer().is_some();
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             if self.display.show_guides {
                 let px = (size.0 as f32, size.1 as f32);
@@ -822,7 +882,13 @@ impl Gfx {
                     egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, t.top()))
                 });
                 self.guides
-                    .paint(ui.ctx(), dt, moon_mass, edits, aliases, vp, px, clip);
+                    .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
+            }
+            if let Some((pos, limit)) = drag {
+                guides::paint_drag(ui.ctx(), pos, limit, vp, (size.0 as f32, size.1 as f32));
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if grabbable && !ui.ctx().is_pointer_over_egui() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             actions = hud::ui(ui.ctx(), &mut self.clock, &mut self.display, &self.stats);
         });
@@ -1196,6 +1262,7 @@ impl Gfx {
     fn export_report(&mut self, path: &std::path::Path) -> bool {
         self.clock.summary = self.clock.sim().summary(&self.ctx.client);
         self.clock.summary_tick = self.clock.run.tick();
+        self.clock.summary_edits = self.clock.sim().edits.len();
         let numbers = hud::viewer_numbers(&self.clock, &self.stats);
         let r = self
             .clock
@@ -1296,6 +1363,13 @@ impl Gfx {
                 state_digest(&state, sim.moon_gm()),
                 self.clock.run.tick()
             );
+            if sim.moon_moved() {
+                eprintln!(
+                    "[exploratory] removed near the moved moon: {} of {} tracers",
+                    sim.summary(&self.ctx.client).removed_tracers,
+                    sim.n
+                );
+            }
             // EXP-050: the limit state and the session's health at exit.
             eprintln!(
                 "limit reached: {:?}; halted: {:?}; message: {:?}",
@@ -1379,6 +1453,7 @@ impl Gfx {
             self.clock.kernel,
             unrecorded,
         );
+        self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
         self.speed_window = (Instant::now(), 0.0);
@@ -1398,9 +1473,60 @@ impl Gfx {
             c.error = Some(format!("comparison refused: {e}"));
         }
         self.clock = c;
+        self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
         self.speed_window = (Instant::now(), 0.0);
+    }
+
+    /// The drag a press at the pointer would start, if the pointer is on the
+    /// moon marker and the moon may be moved.
+    fn drag_from_pointer(&self) -> Option<Drag> {
+        if !self.clock.can_move_moon() || self.enc.is_some() || self.qualify.is_some() {
+            return None;
+        }
+        let sim = self.clock.sim();
+        let moon = sim.moon_relative(sim.time() + self.clock.tau());
+        let (vp, size) = self.view();
+        let at = guides::project(vp, moon.x as f32, moon.y as f32, size, 1.0)?;
+        let away = (at.x as f64 - self.mouse.0).hypot(at.y as f64 - self.mouse.1);
+        if away > GRAB_POINTS * self.window.scale_factor() {
+            return None;
+        }
+        let p = camera::ring_plane(vp, self.mouse, size)?;
+        Some(Drag {
+            pos: [moon.x, moon.y],
+            offset: [moon.x - p[0], moon.y - p[1]],
+            from: self.mouse,
+            started: false,
+            was_paused: self.clock.paused,
+        })
+    }
+
+    fn view(&self) -> (glam::Mat4, (f32, f32)) {
+        let size = (self.config.width as f32, self.config.height as f32);
+        (self.camera.matrices(size.0 / size.1).0, size)
+    }
+
+    fn drag_to_pointer(&mut self) {
+        let (vp, size) = self.view();
+        let Some(d) = self.drag.as_mut() else { return };
+        let (dx, dy) = (self.mouse.0 - d.from.0, self.mouse.1 - d.from.1);
+        d.started |= dx.hypot(dy) > 3.0 * self.window.scale_factor();
+        // Off the plane (above the horizon) the moon stays where it was.
+        if let Some(p) = camera::ring_plane(vp, self.mouse, size) {
+            d.pos = clamp_to_orbits([p[0] + d.offset[0], p[1] + d.offset[1]]);
+        }
+    }
+
+    /// End a drag: put the moon down, or leave it where it was.
+    fn end_drag(&mut self, put: bool) {
+        if let Some(d) = self.drag.take() {
+            self.clock.paused = d.was_paused;
+            if put && d.started {
+                self.clock.pending_move = Some(d.pos);
+            }
+        }
     }
 
     fn input(&mut self, event: &WindowEvent) {
@@ -1411,7 +1537,16 @@ impl Gfx {
                 let down = *state == ElementState::Pressed && !over_ui;
                 let up = *state == ElementState::Released;
                 match button {
-                    MouseButton::Left if down || up => self.buttons.0 = down,
+                    MouseButton::Left if self.drag.is_some() => self.end_drag(up),
+                    MouseButton::Left if down => {
+                        self.drag = self.drag_from_pointer();
+                        if self.drag.is_some() {
+                            self.clock.paused = true;
+                        } else {
+                            self.buttons.0 = true;
+                        }
+                    }
+                    MouseButton::Left if up => self.buttons.0 = false,
                     MouseButton::Right | MouseButton::Middle if down || up => self.buttons.1 = down,
                     _ => {}
                 }
@@ -1419,12 +1554,15 @@ impl Gfx {
             WindowEvent::CursorMoved { position, .. } => {
                 let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
                 self.mouse = (position.x, position.y);
-                if self.buttons.0 {
+                if self.drag.is_some() {
+                    self.drag_to_pointer();
+                } else if self.buttons.0 {
                     self.camera.orbit(dx as f32, dy as f32);
                 } else if self.buttons.1 {
                     self.camera.pan(dx as f32, dy as f32);
                 }
             }
+            WindowEvent::Focused(false) => self.end_drag(false),
             WindowEvent::MouseWheel { delta, .. } if !over_ui => {
                 let y = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y,
@@ -1437,6 +1575,9 @@ impl Gfx {
                     && !self.egui_ctx.egui_wants_keyboard_input() =>
             {
                 match &event.logical_key {
+                    Key::Named(NamedKey::Escape) if self.drag.is_some() => self.end_drag(false),
+                    // The run stays paused while the moon is held.
+                    Key::Named(NamedKey::Space) if self.drag.is_some() => {}
                     Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
                     Key::Named(NamedKey::Escape) => {
                         self.clock.cancel_seek();
@@ -1538,6 +1679,28 @@ fn main() {
     let code = app.gfx.as_ref().map_or(0, |g| g.exit_code);
     if code != 0 {
         std::process::exit(code);
+    }
+}
+
+#[cfg(test)]
+mod drag_tests {
+    use super::clamp_to_orbits;
+    use cosmos_core::replay::{Header, Receipt, Recorder};
+
+    #[test]
+    fn every_dragged_position_is_an_accepted_move() {
+        let h = Header::ring(12, 512).unwrap();
+        for i in 0..200 {
+            let a = i as f64 * 0.7;
+            for r in [0.0, 1e-12, 0.1, 0.45, 0.7, 1.0, 3.0, 1e6] {
+                let p = clamp_to_orbits([r * a.cos(), r * a.sin()]);
+                let mut rec = Recorder::new(h, Receipt::default()).unwrap();
+                rec.move_moon(p).unwrap();
+                if (0.45..=1.0).contains(&r) {
+                    assert!((p[0] - r * a.cos()).abs() < 1e-12);
+                }
+            }
+        }
     }
 }
 

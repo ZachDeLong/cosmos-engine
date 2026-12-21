@@ -81,6 +81,19 @@ impl TwoBody {
         Self::from_states(self.gm_central, gm_secondary, c, s, t)
     }
 
+    /// The central body as it is at time `t`, with the secondary placed at
+    /// `r` moving at `v` relative to it (ADR-037).
+    pub fn with_relative(&self, t: f64, r: Vec3, v: Vec3) -> Result<Self, KeplerError> {
+        let ((pc, vc), _) = self.states(t)?;
+        Self::from_states(
+            self.gm_central,
+            self.gm_secondary,
+            (pc, vc),
+            (pc + r, vc + v),
+            t,
+        )
+    }
+
     /// Barycentric positions (central, secondary) at time `t`.
     pub fn positions(&self, t: f64) -> Result<(Vec3, Vec3), KeplerError> {
         let rel = self.relative(t)?;
@@ -179,6 +192,16 @@ impl WhTracers {
         let p = self.perturber.ok_or(WhError::UnsupportedMassiveCount(1))?;
         let t = self.time();
         self.perturber = Some(p.with_secondary_gm(t, gm).map_err(WhError::Kepler)?);
+        self.acc_step = None;
+        Ok(())
+    }
+
+    /// Place the perturber on a new orbit about the central body at the
+    /// current step boundary. Tracer states are untouched.
+    pub fn move_perturber(&mut self, r: Vec3, v: Vec3) -> Result<(), WhError> {
+        let p = self.perturber.ok_or(WhError::UnsupportedMassiveCount(1))?;
+        let t = self.time();
+        self.perturber = Some(p.with_relative(t, r, v).map_err(WhError::Kepler)?);
         self.acc_step = None;
         Ok(())
     }

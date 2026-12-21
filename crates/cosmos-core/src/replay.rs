@@ -2,7 +2,8 @@
 //! playback planner (ADR-031).
 //!
 //! A run is the seeded ring fixture plus the ordered list of what happened to
-//! it: nonzero advances of whole fixed steps and successful moon-mass edits.
+//! it: nonzero advances of whole fixed steps, successful moon-mass edits and
+//! moon moves (ADR-037, exploratory).
 //! An advance of length `N` completes `N` steps. An edit at tick `K` happens
 //! after `K` completed steps and before the next advance. Edits at the same
 //! tick keep their order, including edits made while paused or at the
@@ -29,13 +30,13 @@
 //! fixture's initial hash, timestep and moon mass match the header bit for
 //! bit.
 //!
-//! # Byte format, version 1
+//! # Byte format, versions 1 and 2
 //!
 //! Little-endian throughout; `f64` values are stored as their bit patterns.
 //!
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
-//! format version   u32      1
+//! format version   u32      2 if the run moves the moon, else 1
 //! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true)
 //! seed             u64
 //! tracers          u64
@@ -52,13 +53,17 @@
 //! events           seq u64, tag u8, then
 //!                    tag 1 advance: steps u64
 //!                    tag 2 edit:    tick u64, before f64, after f64
+//!                    tag 3 move:    tick u64, x f64, y f64, vx f64, vy f64
+//!                                   (version 2 only)
 //! final tick       u64
 //! ```
 //!
-//! Sequence numbers start at 0 and increase by one per event.
+//! Sequence numbers start at 0 and increase by one per event. A record
+//! without a move is always written as version 1, byte for byte as before
+//! moves existed; a version 2 file without a move is refused.
 
 use crate::hash::state_hash;
-use crate::scenario::{RING_MOON_MASS, Scenario, ring_fixture};
+use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
 use crate::state::{ForceModel, Softening};
 use crate::units::Units;
 use std::fmt;
@@ -66,8 +71,16 @@ use std::sync::Arc;
 
 /// Leading bytes of every encoded record.
 pub const MAGIC: [u8; 8] = *b"COSMOSRP";
-/// Byte format version written by [`Replay::encode`].
+/// Byte format version of a record without moon moves.
 pub const FORMAT_VERSION: u32 = 1;
+/// Byte format version of a record that moves the moon (ADR-037).
+pub const FORMAT_VERSION_MOVES: u32 = 2;
+/// Where a moved moon may be placed, in planet-centred radius. The ring
+/// spans 0.55 to 0.85 and the fixture moon orbits at 1.
+pub const MOVE_R_MIN: f64 = 0.45;
+pub const MOVE_R_MAX: f64 = 1.0;
+/// Rounding allowed in a recorded move's radius and circular velocity.
+const MOVE_TOLERANCE: f64 = 1e-9;
 /// Fixture generator version: the standard ring with a moon from
 /// [`ring_fixture`].
 pub const GENERATOR_VERSION: u32 = 1;
@@ -144,8 +157,8 @@ pub fn check_limit(start: u64, steps: u64) -> Result<u64, ReplayError> {
 
 /// Smallest encoded event (seq + tag + advance length).
 const MIN_EVENT_BYTES: u64 = 8 + 1 + 8;
-/// Largest encoded event (seq + tag + tick + before + after).
-const MAX_EVENT_BYTES: u64 = 8 + 1 + 8 + 8 + 8;
+/// Largest encoded event (seq + tag + tick + position + velocity).
+const MAX_EVENT_BYTES: u64 = 8 + 1 + 8 + 4 * 8;
 /// Fixed header bytes before the receipt (see the layout above).
 const HEADER_BYTES: u64 = 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 1 + 8 + 8 + 8 + 8;
 /// Largest valid encoded record. Readers can refuse a longer file before
@@ -278,12 +291,60 @@ pub struct MassEdit {
     pub after: f64,
 }
 
+/// The moon placed on a new orbit at a step boundary (ADR-037). Position and
+/// velocity are relative to the planet and in the ring plane. This version
+/// accepts only a circular orbit in the ring's own direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoonMove {
+    /// Completed steps before the move.
+    pub tick: u64,
+    pub pos: [f64; 2],
+    pub vel: [f64; 2],
+}
+
+impl MoonMove {
+    /// A circular orbit through `pos` for a moon of mass `mass`.
+    pub fn circular(tick: u64, pos: [f64; 2], mass: f64) -> Self {
+        let r = pos[0].hypot(pos[1]);
+        let v = ((RING_PLANET_MASS + mass) / r).sqrt();
+        Self {
+            tick,
+            pos,
+            vel: [-v * pos[1] / r, v * pos[0] / r],
+        }
+    }
+
+    pub fn radius(&self) -> f64 {
+        self.pos[0].hypot(self.pos[1])
+    }
+
+    /// Finite, in range, and circular for the mass in effect.
+    fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
+        let bad = |why| Err(ReplayError::InvalidMove { seq, why });
+        if !self.pos.iter().chain(&self.vel).all(|x| x.is_finite()) {
+            return bad("position or velocity is not finite");
+        }
+        let r = self.radius();
+        let (lo, hi) = (1.0 - MOVE_TOLERANCE, 1.0 + MOVE_TOLERANCE);
+        if !(MOVE_R_MIN * lo..=MOVE_R_MAX * hi).contains(&r) {
+            return bad("the radius is outside 0.45 to 1.0");
+        }
+        let want = Self::circular(self.tick, self.pos, mass).vel;
+        let off = (self.vel[0] - want[0]).hypot(self.vel[1] - want[1]);
+        if off > MOVE_TOLERANCE * want[0].hypot(want[1]) {
+            return bad("the velocity is not that of a circular orbit");
+        }
+        Ok(())
+    }
+}
+
 /// One recorded event.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     /// Complete this many whole steps (never zero).
     Advance(u64),
     Edit(MassEdit),
+    Move(MoonMove),
 }
 
 /// Why a record or a recording call was rejected.
@@ -327,6 +388,11 @@ pub enum ReplayError {
     /// An edit that leaves the mass unchanged.
     NoOpEdit {
         seq: u64,
+    },
+    /// A moon move this version does not accept.
+    InvalidMove {
+        seq: u64,
+        why: &'static str,
     },
     EditTickMismatch {
         seq: u64,
@@ -382,7 +448,7 @@ impl fmt::Display for ReplayError {
             BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
             UnsupportedVersion(v) => write!(
                 f,
-                "replay format version {v} is not supported (expected {FORMAT_VERSION})"
+                "replay format version {v} is not supported (expected {FORMAT_VERSION} or {FORMAT_VERSION_MOVES})"
             ),
             UnsupportedGenerator(v) => write!(
                 f,
@@ -424,6 +490,7 @@ impl fmt::Display for ReplayError {
                 f,
                 "event {seq}: edit says tick {found} but the advances reach tick {expected}"
             ),
+            InvalidMove { seq, why } => write!(f, "event {seq}: bad moon move: {why}"),
             ZeroAdvance { seq } => write!(f, "event {seq}: advance of zero steps"),
             Overflow { seq } => write!(f, "event {seq}: tick count overflows u64"),
             SequenceDuplicate { seq } => {
@@ -518,6 +585,16 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
                 }
                 mass = e.after;
             }
+            Event::Move(m) => {
+                if m.tick != tick {
+                    return Err(ReplayError::EditTickMismatch {
+                        seq,
+                        expected: tick,
+                        found: m.tick,
+                    });
+                }
+                m.check(seq, mass)?;
+            }
         }
     }
     Ok(tick)
@@ -579,15 +656,32 @@ impl Replay {
     pub fn edits(&self) -> impl Iterator<Item = MassEdit> + '_ {
         self.events.iter().filter_map(|e| match e {
             Event::Edit(m) => Some(*m),
-            Event::Advance(_) => None,
+            _ => None,
         })
+    }
+
+    /// Moon moves in order.
+    pub fn moves(&self) -> impl Iterator<Item = MoonMove> + '_ {
+        self.events.iter().filter_map(|e| match e {
+            Event::Move(m) => Some(*m),
+            _ => None,
+        })
+    }
+
+    /// The byte format this record is written in.
+    pub fn format_version(&self) -> u32 {
+        if self.moves().next().is_some() {
+            FORMAT_VERSION_MOVES
+        } else {
+            FORMAT_VERSION
+        }
     }
 
     /// Advance lengths in order.
     pub fn advances(&self) -> impl Iterator<Item = u64> + '_ {
         self.events.iter().filter_map(|e| match e {
             Event::Advance(n) => Some(*n),
-            Event::Edit(_) => None,
+            _ => None,
         })
     }
 
@@ -602,12 +696,12 @@ impl Replay {
         self.header.scenario()
     }
 
-    /// Encode as format version [`FORMAT_VERSION`].
+    /// Encode in [`Replay::format_version`].
     pub fn encode(&self) -> Vec<u8> {
         let h = &self.header;
         let mut out = Vec::with_capacity(128 + self.events.len() * 33);
         out.extend_from_slice(&MAGIC);
-        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        out.extend_from_slice(&self.format_version().to_le_bytes());
         out.extend_from_slice(&h.generator_version.to_le_bytes());
         out.extend_from_slice(&h.seed.to_le_bytes());
         out.extend_from_slice(&h.tracers.to_le_bytes());
@@ -649,6 +743,13 @@ impl Replay {
                     out.extend_from_slice(&e.before.to_bits().to_le_bytes());
                     out.extend_from_slice(&e.after.to_bits().to_le_bytes());
                 }
+                Event::Move(m) => {
+                    out.push(3);
+                    out.extend_from_slice(&m.tick.to_le_bytes());
+                    for v in m.pos.iter().chain(&m.vel) {
+                        out.extend_from_slice(&v.to_bits().to_le_bytes());
+                    }
+                }
             }
         }
         out.extend_from_slice(&self.final_tick.to_le_bytes());
@@ -663,7 +764,7 @@ impl Replay {
             return Err(ReplayError::BadMagic);
         }
         let version = r.u32()?;
-        if version != FORMAT_VERSION {
+        if version != FORMAT_VERSION && version != FORMAT_VERSION_MOVES {
             return Err(ReplayError::UnsupportedVersion(version));
         }
         let generator_version = r.u32()?;
@@ -757,6 +858,11 @@ impl Replay {
                     before: r.f64()?,
                     after: r.f64()?,
                 }),
+                3 if version == FORMAT_VERSION_MOVES => Event::Move(MoonMove {
+                    tick: r.u64()?,
+                    pos: [r.f64()?, r.f64()?],
+                    vel: [r.f64()?, r.f64()?],
+                }),
                 code => {
                     return Err(ReplayError::UnknownCode {
                         field: "event",
@@ -773,6 +879,9 @@ impl Replay {
             });
         }
         let replay = Replay::new(header, events, receipt)?;
+        if replay.format_version() != version {
+            return Err(ReplayError::HeaderMismatch("format version"));
+        }
         if replay.final_tick != final_tick {
             return Err(ReplayError::FinalTickMismatch {
                 expected: replay.final_tick,
@@ -790,7 +899,7 @@ impl fmt::Display for Replay {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let h = &self.header;
         let bits = |v: f64| format!("{v:e} ({:#018x})", v.to_bits());
-        writeln!(f, "Cosmos replay, format {FORMAT_VERSION}")?;
+        writeln!(f, "Cosmos replay, format {}", self.format_version())?;
         writeln!(
             f,
             "fixture     ring generator {}, seed {}, {} tracers, with moon",
@@ -834,6 +943,15 @@ impl fmt::Display for Replay {
                     e.tick,
                     bits(e.before),
                     bits(e.after)
+                )?,
+                Event::Move(m) => writeln!(
+                    f,
+                    "  #{i:<6} move at tick {}: moon to ({}, {}), velocity ({}, {})",
+                    m.tick,
+                    bits(m.pos[0]),
+                    bits(m.pos[1]),
+                    bits(m.vel[0]),
+                    bits(m.vel[1])
                 )?,
             }
         }
@@ -1019,6 +1137,23 @@ impl Recorder {
         Ok(true)
     }
 
+    /// Check, without recording, that the moon may be placed at `pos` on a
+    /// circular orbit now; returns the move to apply.
+    pub fn check_move(&self, pos: [f64; 2]) -> Result<MoonMove, ReplayError> {
+        let m = MoonMove::circular(self.tick, pos, self.moon_mass);
+        m.check(self.events.len() as u64, self.moon_mass)?;
+        self.room()?;
+        Ok(m)
+    }
+
+    /// Record placing the moon at `pos` at the current tick. On error the
+    /// recorder is unchanged.
+    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, ReplayError> {
+        let m = self.check_move(pos)?;
+        self.events.push(Event::Move(m));
+        Ok(m)
+    }
+
     /// The record so far. The recorder can keep going.
     pub fn replay(&self) -> Replay {
         Replay {
@@ -1035,6 +1170,8 @@ impl Recorder {
 pub enum Action {
     /// Apply this edit now, at the current step boundary.
     Edit(MassEdit),
+    /// Place the moon now, at the current step boundary.
+    Move(MoonMove),
     /// Run one recorded batch from tick `start` as a single advance.
     Advance { start: u64, steps: u64 },
 }
@@ -1095,7 +1232,7 @@ impl Player {
             .iter()
             .find_map(|e| match e {
                 Event::Advance(n) => Some(*n),
-                Event::Edit(_) => None,
+                _ => None,
             })
     }
 
@@ -1130,6 +1267,7 @@ impl Player {
         while let Some(ev) = self.replay.events.get(self.next) {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
+                Event::Move(m) => out.push(Action::Move(m)),
                 Event::Advance(n) => {
                     if n > self.credit {
                         break;
@@ -1197,6 +1335,7 @@ impl Player {
         while let Some(ev) = self.replay.events.get(self.next) {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
+                Event::Move(m) => out.push(Action::Move(m)),
                 Event::Advance(n) => {
                     let Some(end) = self.tick.checked_add(n) else {
                         break;
@@ -1250,7 +1389,7 @@ impl Player {
     pub fn seek_done(&self, target: u64) -> bool {
         match self.replay.events.get(self.next) {
             None => true,
-            Some(Event::Edit(_)) => false,
+            Some(Event::Edit(_) | Event::Move(_)) => false,
             Some(Event::Advance(n)) => self.tick.checked_add(*n).is_none_or(|end| end > target),
         }
     }

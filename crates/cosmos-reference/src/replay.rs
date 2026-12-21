@@ -5,10 +5,15 @@
 //! one step at a time in f64, so it is the numerical control for GPU
 //! playback. Its arithmetic does not depend on how steps are grouped. Edits
 //! follow the GPU semantics: tracers untouched, the planet–moon solution
-//! restarts from the moon's current state with the new mass.
+//! restarts from the moon's current state with the new mass. After a moon
+//! move (ADR-037), tracers that pass within the encounter radius are marked
+//! removed by the same rule as the GPU ring, but keep being stepped, so the
+//! two removed sets can be compared.
 
+use crate::comparison::closest_approach;
 use crate::wh::{TwoBody, WhTracers};
-use cosmos_core::replay::{Event, Replay};
+use cosmos_core::Vec3;
+use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
 
@@ -16,6 +21,11 @@ use cosmos_core::session::RingBackend;
 pub struct CpuRing {
     pub wh: WhTracers,
     g: f64,
+    /// Set by the first moon move: closest approach since the last change of
+    /// the moon, and whether the tracer has been removed.
+    pub closest: Option<Vec<f64>>,
+    pub removed: Vec<bool>,
+    radius: f64,
 }
 
 impl CpuRing {
@@ -25,8 +35,11 @@ impl CpuRing {
             return Err("the ring run needs a moon".into());
         }
         Ok(Self {
+            removed: vec![false; wh.r.len()],
             wh,
             g: sc.force.g(),
+            closest: None,
+            radius: 0.0,
         })
     }
 }
@@ -36,15 +49,54 @@ impl RingBackend for CpuRing {
 
     fn advance(&mut self, steps: u64) -> Result<(), String> {
         for _ in 0..steps {
+            let Some(closest) = self.closest.as_mut() else {
+                self.wh.step();
+                continue;
+            };
+            let m0 = self.wh.perturber_relative().expect("a moon");
+            let r0 = self.wh.r.clone();
             self.wh.step();
+            let m1 = self.wh.perturber_relative().expect("a moon");
+            for (i, c) in closest.iter_mut().enumerate() {
+                *c = c.min(closest_approach(m0 - r0[i], m1 - self.wh.r[i]));
+                self.removed[i] |= *c < self.radius;
+            }
         }
+        Ok(())
+    }
+
+    fn move_moon(&mut self, m: &MoonMove) -> Result<(), String> {
+        self.wh
+            .move_perturber(
+                Vec3::new(m.pos[0], m.pos[1], 0.0),
+                Vec3::new(m.vel[0], m.vel[1], 0.0),
+            )
+            .map_err(|e| format!("{e:?}"))?;
+        self.closest = Some(Vec::new());
+        self.reset_closest();
         Ok(())
     }
 
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), String> {
         self.wh
             .set_perturber_gm(self.g * mass)
-            .map_err(|e| format!("{e:?}"))
+            .map_err(|e| format!("{e:?}"))?;
+        self.reset_closest();
+        Ok(())
+    }
+}
+
+impl CpuRing {
+    fn reset_closest(&mut self) {
+        if let Some(c) = self.closest.as_mut() {
+            // From the present distances: a step that fails measures nothing.
+            let moon = self.wh.perturber_relative().expect("a moon");
+            *c = self.wh.r.iter().map(|r| (moon - *r).norm()).collect();
+            let p = self.wh.perturber.expect("a moon");
+            let d = self.wh.perturber_relative().expect("a moon").norm();
+            self.radius =
+                ENCOUNTER_HILL_FACTOR * d * (p.gm_secondary / (3.0 * p.gm_central)).cbrt();
+        }
     }
 }
 
@@ -87,6 +139,18 @@ pub fn preflight(replay: &Replay, sc: &Scenario) -> Result<(), String> {
             let what = format!("event {seq} (mass {:e} at tick {})", e.after, e.tick);
             tb = tb
                 .with_secondary_gm(t, g * e.after)
+                .map_err(|err| format!("{what}: {err:?}"))?;
+            finite(&tb, t, &what)?;
+        }
+        if let Event::Move(m) = *ev {
+            let t = m.tick as f64 * dt;
+            let what = format!("event {seq} (moon move at tick {})", m.tick);
+            tb = tb
+                .with_relative(
+                    t,
+                    Vec3::new(m.pos[0], m.pos[1], 0.0),
+                    Vec3::new(m.vel[0], m.vel[1], 0.0),
+                )
                 .map_err(|err| format!("{what}: {err:?}"))?;
             finite(&tb, t, &what)?;
         }
@@ -152,5 +216,43 @@ mod tests {
         rec.set_moon_mass(f64::MAX).unwrap();
         let err = preflight(&rec.replay(), &sc).unwrap_err();
         assert!(err.contains("event 4"), "{err}");
+    }
+
+    #[test]
+    fn a_moved_moon_orbits_where_it_was_put_and_tracers_do_not_jump() {
+        let (header, sc) = Header::ring_scenario(12, 256).unwrap();
+        let mut s = Session::record(
+            CpuRing::new(&sc, header.dt).unwrap(),
+            header,
+            Receipt::default(),
+        )
+        .unwrap();
+        s.frame(100).unwrap();
+        let before = s.backend().wh.r.clone();
+        let m = s.move_moon([0.0, 0.7]).unwrap();
+        assert_eq!(s.backend().wh.r, before);
+        let p = s.backend().wh.perturber.unwrap();
+        assert!(p.orbit.e < 1e-12 && (p.orbit.a - 0.7).abs() < 1e-12);
+        let t = 100.0 * header.dt;
+        let r = p.relative(t).unwrap();
+        assert!((r.x - m.pos[0]).abs() < 1e-14 && (r.y - m.pos[1]).abs() < 1e-14);
+        // A quarter orbit later it has gone counter-clockwise, to -x.
+        let q = p.relative(t + 0.25 * p.orbit.period()).unwrap();
+        assert!((q.x + 0.7).abs() < 1e-9 && q.y.abs() < 1e-9);
+        s.frame(400).unwrap();
+        let ring = s.backend();
+        let (gone, near) = (ring.removed.iter().filter(|x| **x).count(), &ring.closest);
+        assert!(gone > 0 && gone < 128, "{gone} removed");
+        for (g, c) in ring.removed.iter().zip(near.as_ref().unwrap()) {
+            assert_eq!(*g, *c < ring.radius);
+        }
+        // A new epoch keeps the removed set and restarts the closest passes.
+        let set = ring.removed.clone();
+        s.edit_moon_mass(1e-4).unwrap();
+        assert_eq!(s.backend().removed, set);
+        let ring = s.backend();
+        let d = (ring.wh.perturber_relative().unwrap() - ring.wh.r[0]).norm();
+        assert_eq!(ring.closest.as_ref().unwrap()[0], d);
+        preflight(&s.replay().unwrap(), &sc).unwrap();
     }
 }

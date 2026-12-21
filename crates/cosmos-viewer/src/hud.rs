@@ -53,6 +53,10 @@ pub struct Layout {
     pub inspection: Option<egui::Rect>,
     /// The simulation-limit notification (live runs at the limit only).
     pub notice: Option<egui::Rect>,
+    pub telemetry: Option<egui::Rect>,
+    pub controls: Option<egui::Rect>,
+    /// The removed-tracers line (after the first moon move, ADR-037).
+    pub removed: Option<egui::Rect>,
 }
 
 const MARGIN: f32 = 14.0;
@@ -130,9 +134,11 @@ pub struct Actions {
 /// radius is 1). Hill radii are added only when every step since reset used
 /// the fixture moon (no edits) and it has mass, so the minimum's epoch and
 /// normalization are known; after an edit or with a massless moon there is
-/// no Hill conversion, no division by zero and no infinity. Returns the text
-/// and whether any tracer was flagged.
-pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize) -> (String, bool) {
+/// no Hill conversion, no division by zero and no infinity. Once the moon has
+/// been moved the minimum restarts at every change of the moon, so it is
+/// given in Hill radii of the current orbit, radius `moon_r`. Returns the
+/// text and whether any tracer was flagged.
+pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize, moon_r: f64) -> (String, bool) {
     let flagged = sum.encounter_tracers > 0;
     let d = sum.min_moon_distance;
     let lead = if flagged {
@@ -142,6 +148,16 @@ pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize) -> (String, b
     };
     if !d.is_finite() {
         return (lead, flagged);
+    }
+    if sum.moon_moved {
+        let rh = hill_radius(gm_moon, moon_r);
+        let near = if rh > 0.0 {
+            format!("{:.2} R_Hill", d / rh)
+        } else {
+            format!("{d:.3e} length units")
+        };
+        let text = format!("{lead}  (closest {near} since the moon last changed)");
+        return (text, flagged);
     }
     let mut text = format!("{lead}  (closest {d:.3e} length units since reset");
     let rh = hill_radius(gm_moon, RING_MOON_A);
@@ -155,20 +171,99 @@ pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize) -> (String, b
     (text, flagged)
 }
 
+/// "2 edits", or "2 edits, 1 move" once the moon has been moved. Each item
+/// is the new orbit radius of a move, or `None` for a mass edit.
+fn changes(items: impl Iterator<Item = Option<f64>>) -> String {
+    let (moves, edits): (Vec<_>, Vec<_>) = items.partition(Option::is_some);
+    let mut s = match edits.len() {
+        1 => "1 edit".to_string(),
+        n => format!("{n} edits"),
+    };
+    match moves.len() {
+        0 => {}
+        1 => s.push_str(", 1 move"),
+        n => s.push_str(&format!(", {n} moves")),
+    }
+    s
+}
+
+/// What a timeline marker did.
+fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
+    match m.moved_to {
+        Some(r) => format!("moon moved to orbit radius {r:.3}"),
+        None => format!(
+            "m/M {:.2e} -> {:.2e}",
+            m.before / RING_PLANET_MASS,
+            m.after / RING_PLANET_MASS
+        ),
+    }
+}
+
+/// The line shown for the rest of a run once the moon has been moved, and
+/// its hover text.
+fn removed_text(sum: &Summary, tracers: usize) -> (String, String) {
+    let share = 100.0 * sum.removed_tracers as f64 / tracers.max(1) as f64;
+    (
+        format!(
+            "Exploratory: {} tracers removed near the moon ({share:.1}%).",
+            grouped(sum.removed_tracers)
+        ),
+        format!(
+            "You moved the moon. Since then, a tracer that comes within {} Hill radii of the moon \
+             is removed for the rest of the run, because this simulation does not resolve such \
+             close passes. Real particles would scatter, not vanish: the cleared lane shows this \
+             rule and is not a prediction of a gap.",
+            cosmos_core::replay::ENCOUNTER_HILL_FACTOR
+        ),
+    )
+}
+
+/// Draw [`removed_text`] at the top of the screen, between the two top
+/// windows, also with the HUD hidden.
+fn removed_line(
+    ctx: &egui::Context,
+    layout: Layout,
+    show_hud: bool,
+    text: (String, String),
+) -> egui::Rect {
+    const PAD: f32 = 8.0;
+    let screen = ctx.content_rect();
+    let (mut left, mut right) = (screen.left(), screen.right());
+    if show_hud {
+        left = layout.telemetry.map_or(left, |r| r.right());
+        right = layout.controls.map_or(right, |r| r.left());
+    }
+    let room = (right - left - 2.0 * (MARGIN + PAD)).clamp(150.0, 460.0);
+    egui::Area::new(egui::Id::unique("removed-tracers"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(egui::pos2((left + right) * 0.5, screen.top() + MARGIN))
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgb(20, 18, 12))
+                .stroke(egui::Stroke::new(1.0, WARN))
+                .corner_radius(4)
+                .inner_margin(PAD)
+                .show(ui, |ui| {
+                    ui.set_max_width(room);
+                    ui.add(egui::Label::new(RichText::new(text.0).color(WARN)).wrap())
+                        .on_hover_text(text.1);
+                });
+        })
+        .response
+        .rect
+}
+
 /// One line describing the run: recording, replay progress or why not.
 fn run_line(clock: &Clock) -> (String, Color32) {
     let run = &clock.run;
     if let Some(why) = run.halted() {
         return (format!("stopped: {why}"), BAD);
     }
-    let edits = clock.sim().edits.len();
+    let edits = changes(clock.sim().edits.iter().map(|e| e.moved_to));
     match run.mode() {
         Mode::Recording => (
-            format!(
-                "recording  ·  tick {}  ·  {} edits",
-                grouped(run.tick()),
-                edits
-            ),
+            format!("recording  ·  tick {}  ·  {}", grouped(run.tick()), edits),
             ACCENT,
         ),
         Mode::Unrecorded(why) => (format!("not recorded: {why}"), DIM),
@@ -391,6 +486,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
+    d.layout.removed = clock.sim().moon_moved().then(|| {
+        let text = removed_text(&clock.summary, clock.sim().n);
+        removed_line(ctx, d.layout, d.show_hud, text)
+    });
     if !d.show_hud {
         return act;
     }
@@ -398,12 +497,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let hv = hovers(&numbers);
     let sim = clock.sim();
     let sum = &clock.summary;
+    let moved = sim.moon_moved();
     let screen = ctx.content_rect();
     let floor = d.layout.floor(screen);
     let left_floor = d.layout.inspection.map_or(floor, |r| r.top()).min(floor);
     let right_floor = d.layout.comparison.map_or(floor, |r| r.top()).min(floor);
 
-    egui::Window::new(
+    d.layout.telemetry = egui::Window::new(
         RichText::new("COSMOS ENGINE  ·  RING")
             .color(ACCENT)
             .strong(),
@@ -487,7 +587,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     &hv,
                     ui,
                     "Simulated",
-                    mono(format!("{:.3} moon periods", clock.moon_periods_elapsed())),
+                    mono(format!("{:.3} starting-moon periods", clock.moon_periods_elapsed())),
                 );
                 let speed = if clock.paused {
                     RichText::new("paused").monospace().color(DIM)
@@ -506,14 +606,20 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     ui,
                     "Moon",
                     mono(format!(
-                        "m/M = {:.2e}   edits {}",
+                        "m/M = {:.2e}   orbit radius {:.3}   {}",
                         sim.moon_gm() / RING_PLANET_MASS,
-                        sim.edits.len()
+                        sim.two_body.orbit.a,
+                        changes(sim.edits.iter().map(|e| e.moved_to))
                     )),
                 );
                 ui.separator();
                 ui.end_row();
-                let (enc, flagged) = closest_approach(sum, sim.moon_gm(), sim.edits.len());
+                let (enc, flagged) = closest_approach(
+                    sum,
+                    sim.moon_gm(),
+                    sim.edits.len(),
+                    sim.two_body.orbit.a,
+                );
                 let enc = if flagged {
                     mono(enc).color(WARN)
                 } else {
@@ -543,9 +649,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 }
             });
             });
-    });
+    })
+    .map(|r| r.response.rect);
 
-    egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
+    d.layout.controls = egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
         .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
         .resizable(false)
         .collapsible(true)
@@ -567,7 +674,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 }
             });
             ui.add_space(4.0);
-            ui.label(RichText::new("Simulation speed (moon periods / s)").color(DIM));
+            ui.label(RichText::new("Simulation speed (starting-moon periods / s)").color(DIM));
             ui.add(
                 egui::Slider::new(&mut clock.speed, 0.01..=300.0)
                     .logarithmic(true)
@@ -602,11 +709,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                         .small(),
                 );
             }
-            ui.label(
-                RichText::new("Moon dragging stays disabled until the encounter fallback is validated.")
-                    .color(DIM)
-                    .small(),
-            );
+            if clock.can_move_moon() {
+                ui.label(
+                    RichText::new("Drag the moon to a new circular orbit (radius 0.45 to 1.0). Exploratory: from then on, tracers that come within 3 Hill radii of it are removed.")
+                        .color(DIM)
+                        .small(),
+                );
+            }
             ui.add_space(6.0);
             ui.label(RichText::new("Run file (record and replay)").color(DIM));
             ui.add(egui::TextEdit::singleline(&mut d.run_path).desired_width(250.0));
@@ -659,22 +768,29 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add(egui::Slider::new(&mut d.sprite_px, 0.75..=4.0).text("sprite px"));
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbit");
-            ui.checkbox(&mut d.show_guides, "Resonance guides");
             ui.add_enabled(
-                d.show_guides,
+                !moved,
+                egui::Checkbox::new(&mut d.show_guides, "Resonance guides"),
+            )
+            .on_disabled_hover_text(
+                "Hidden: they are predicted for the moon's starting orbit, and the moon has been moved.",
+            );
+            ui.add_enabled(
+                d.show_guides && !moved,
                 egui::Checkbox::new(&mut d.show_aliases, "Timestep aliases (integrator artefacts)"),
             );
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit · Right/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nPlanet and moon discs are markers; both are point masses. T_moon = {:.4}",
+                    "Drag: orbit view · Drag the moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nPlanet and moon discs are markers; both are point masses. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
                 .small(),
             );
         });
-        });
+        })
+        .map(|r| r.response.rect);
     d.layout.timeline = transport(ctx, clock, d, &mut act);
     d.layout.comparison = comparison(ctx, clock, d.layout, &mut act);
     d.layout.inspection = inspection(ctx, clock, d, &numbers, &mut act);
@@ -794,7 +910,7 @@ fn inspection(
                             .map(|t| {
                                 t.markers
                                     .iter()
-                                    .map(|m| format!("E{} @ {}: {:.2e} -> {:.2e}", m.epoch, grouped(m.tick), m.before, m.after))
+                                    .map(|m| format!("E{} @ {}: {}", m.epoch, grouped(m.tick), marker_text(m)))
                                     .collect::<Vec<_>>()
                                     .join("; ")
                             })
@@ -828,7 +944,8 @@ fn inspection(
                     .small(),
             );
             ui.collapsing("Model limits", |ui| {
-                for l in report::MODEL_LIMITS {
+                let more = if clock.sim().moon_moved() { report::MOVE_LIMITS } else { &[] };
+                for l in report::MODEL_LIMITS.iter().chain(more) {
                     ui.label(RichText::new(format!("• {l}")).color(DIM).small());
                 }
             });
@@ -1044,6 +1161,14 @@ fn comparison(
                 .color(WARN),
             );
             let mut caveats = Vec::new();
+            if clock.timeline.as_ref().is_some_and(|t| t.moved_at(sm.tick)) {
+                caveats.push(
+                    "the moon was moved: tracers removed near it are missing from the primary \
+                     (counted below as non-finite), so a deficit there shows the removal rule, not \
+                     a predicted gap"
+                        .to_string(),
+                );
+            }
             if min_ctrl < MIN_POISSON_COUNT {
                 caveats.push(format!(
                     "Poisson z unreliable: a control bin holds {min_ctrl} tracers (< {MIN_POISSON_COUNT})"
@@ -1078,7 +1203,7 @@ fn comparison(
         .map(|r| r.response.rect)
 }
 
-/// Speed presets on the transport bar, in moon periods per second.
+/// Speed presets on the transport bar, in starting-moon periods per second.
 const SPEED_PRESETS: [f64; 5] = [0.1, 0.5, 2.0, 10.0, 100.0];
 
 /// x position of `tick` on a track spanning `rect`.
@@ -1262,11 +1387,10 @@ fn transport(
                     .filter(|m| (tick_x(track, m.tick, end) - pos.x).abs() < 8.0);
                 let text = match near {
                     Some(m) => format!(
-                        "edit E{} at tick {}: m/M {:.2e} -> {:.2e}",
+                        "edit E{} at tick {}: {}",
                         m.epoch,
                         grouped(m.tick),
-                        m.before / RING_PLANET_MASS,
-                        m.after / RING_PLANET_MASS
+                        marker_text(m)
                     ),
                     None => {
                         let l = tl.landing(k);
@@ -1331,14 +1455,14 @@ fn transport(
             let epoch = tl.epoch_at(tick);
             let mass = clock.run.moon_mass();
             let mut line = format!(
-                "tick {} of {}  ·  epoch {} of {}  ·  moon m/M {:.2e}  ·  {} batches, {} edits",
+                "tick {} of {}  ·  epoch {} of {}  ·  moon m/M {:.2e}  ·  {} batches, {}",
                 grouped(tick),
                 grouped(end),
                 epoch,
                 tl.markers.len(),
                 mass / RING_PLANET_MASS,
                 grouped(tl.boundaries.len() as u64 - 1),
-                tl.markers.len()
+                changes(tl.markers.iter().map(|m| m.moved_to))
             );
             if epoch > 0 {
                 line.push_str("  ·  edited epoch: exploratory");
@@ -1510,6 +1634,76 @@ mod tests {
         }
     }
 
+    /// ADR-037: the removed-tracers line is on screen, readable and clear of
+    /// the two top windows, with the HUD shown and hidden, live and replayed.
+    #[test]
+    fn removed_line_shows_after_the_first_move_only() {
+        let Ok(gpu) = GpuContext::new() else {
+            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+            return;
+        };
+        let mut clock = Clock::new(&gpu, 4096, 12, None, None);
+        clock.run.frame(100).unwrap();
+        let st = Stats::default();
+        for moved in [false, true] {
+            if moved {
+                clock.pending_move = Some([0.7, 0.0]);
+                clock.plan(0.0);
+                assert!(clock.error.is_none(), "{:?}", clock.error);
+                assert!(clock.summary_outdated());
+                clock.run.frame(300).unwrap();
+                clock.summary = clock.sim().summary(&gpu.client);
+                assert!(clock.summary.removed_tracers > 0);
+            }
+            for size in SIZES {
+                let ctx = egui::Context::default();
+                style(&ctx);
+                for show_hud in [true, false] {
+                    let mut d = Display {
+                        show_hud,
+                        ..Default::default()
+                    };
+                    let out = frames(&ctx, size, |c| {
+                        ui(c, &mut clock, &mut d, &st);
+                    });
+                    assert_eq!(d.layout.removed.is_some(), moved);
+                    let Some(rect) = d.layout.removed else {
+                        continue;
+                    };
+                    let want = removed_text(&clock.summary, clock.n).0;
+                    assert!(
+                        readable(&out, rect).iter().any(|(t, _)| *t == want),
+                        "hud {show_hud} at {size:?}: {rect:?}"
+                    );
+                    for other in [d.layout.telemetry, d.layout.controls] {
+                        assert!(
+                            other.is_none_or(|o| !o.intersects(rect)),
+                            "hud {show_hud} at {size:?}: {rect:?} over {other:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn moved_moon_gives_hill_radii_of_its_own_orbit() {
+        let sum = Summary {
+            moon_moved: true,
+            min_moon_distance: 0.04,
+            ..Default::default()
+        };
+        let (text, _) = closest_approach(&sum, 1e-5, 2, 0.7);
+        let rh = 0.7 * (1e-5f64 / 3.0).cbrt();
+        assert!(text.contains("since the moon last changed"), "{text}");
+        assert!(text.contains(&format!("{:.2} R_Hill", 0.04 / rh)), "{text}");
+        assert_eq!(
+            changes([None, Some(0.7), None].into_iter()),
+            "2 edits, 1 move"
+        );
+        assert_eq!(changes(std::iter::empty()), "0 edits");
+    }
+
     fn flagged() -> Summary {
         Summary {
             encounter_tracers: 3,
@@ -1521,7 +1715,7 @@ mod tests {
 
     #[test]
     fn unedited_run_shows_length_and_hill_units() {
-        let (text, warn) = closest_approach(&flagged(), RING_MOON_MASS, 0);
+        let (text, warn) = closest_approach(&flagged(), RING_MOON_MASS, 0, 1.0);
         assert!(warn);
         let rh = hill_radius(RING_MOON_MASS, 1.0);
         assert!(text.contains("4.000e-3 length units since reset"), "{text}");
@@ -1538,14 +1732,14 @@ mod tests {
     fn flagged_run_then_mass_change_and_removal_drop_hill_units() {
         let sum = flagged();
         for (gm, edits) in [(6e-5, 1), (0.0, 2), (RING_MOON_MASS, 3)] {
-            let (text, warn) = closest_approach(&sum, gm, edits);
+            let (text, warn) = closest_approach(&sum, gm, edits, 1.0);
             assert!(warn);
             assert!(text.contains("4.000e-3 length units since reset"), "{text}");
             assert!(!text.contains("R_Hill"), "{text}");
             assert!(!text.contains("inf") && !text.contains("NaN"), "{text}");
         }
         // Massless fixture moon without edits: no normalization either.
-        let (text, _) = closest_approach(&sum, 0.0, 0);
+        let (text, _) = closest_approach(&sum, 0.0, 0, 1.0);
         assert!(!text.contains("R_Hill") && !text.contains("inf"), "{text}");
     }
 
@@ -1556,7 +1750,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            closest_approach(&sum, RING_MOON_MASS, 0),
+            closest_approach(&sum, RING_MOON_MASS, 0, 1.0),
             ("none".into(), false)
         );
     }

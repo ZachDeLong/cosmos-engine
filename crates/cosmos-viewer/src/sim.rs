@@ -68,9 +68,13 @@ pub struct Clock {
     /// True when the last frame hit the step budget.
     pub limited: bool,
     pub pending_gm: Option<f64>,
+    /// Where to place the moon at the next step boundary (ADR-037).
+    pub pending_move: Option<[f64; 2]>,
     pub summary: Summary,
     /// Tick at which `summary` was reduced.
     pub summary_tick: u64,
+    /// Edits and moves applied when `summary` was reduced.
+    pub summary_edits: usize,
     pub steps_last_frame: u64,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
@@ -200,11 +204,13 @@ impl Clock {
             owed: 0.0,
             limited: false,
             pending_gm: None,
+            pending_move: None,
             summary: Summary {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
             },
             summary_tick: 0,
+            summary_edits: 0,
             steps_last_frame: 0,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
@@ -300,6 +306,17 @@ impl Clock {
         self.run.mode() == Mode::Playback
     }
 
+    /// Whether the user may move the moon now: only in a recorded live run.
+    pub fn can_move_moon(&self) -> bool {
+        self.run.mode() == Mode::Recording && self.run.halted().is_none() && self.seek.is_none()
+    }
+
+    /// The diagnostics no longer describe the run after a move: another
+    /// orbit or mass is in effect. Always false before the first move.
+    pub fn summary_outdated(&self) -> bool {
+        self.sim().moon_moved() && self.summary_edits != self.sim().edits.len()
+    }
+
     /// Step budget for `real_dt` seconds of wall time. Applies a pending
     /// moon-mass edit first, at the current step boundary, through the run
     /// (recorded, or refused during playback).
@@ -318,6 +335,22 @@ impl Clock {
                         .map(|limit| limit_message(limit, self.run.mode()))
                 }
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
+            }
+        }
+        if let Some(pos) = self.pending_move.take() {
+            if self.seek.is_some() {
+                self.error = Some("moon move refused: a seek is in progress".into());
+                return 0;
+            }
+            match self.run.move_moon(pos) {
+                Ok(_) => {
+                    // Show the moon exactly where it was put.
+                    self.owed = 0.0;
+                    self.error = self
+                        .limit_reached
+                        .map(|limit| limit_message(limit, self.run.mode()));
+                }
+                Err(e) => self.error = Some(format!("moon move refused: {e}")),
             }
         }
         if self.paused || self.seek.is_some() {

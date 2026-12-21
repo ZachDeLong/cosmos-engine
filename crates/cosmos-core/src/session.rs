@@ -23,7 +23,8 @@
 //! budget from wall time; the session never reads a clock.
 
 use crate::replay::{
-    Action, Header, Player, Receipt, Recorder, Replay, ReplayError, check_limit, is_valid_mass,
+    Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
+    is_valid_mass,
 };
 use crate::scenario::Scenario;
 use std::fmt;
@@ -41,6 +42,10 @@ pub trait RingBackend {
     /// finite, non-negative mass whose bits differ from the current mass.
     /// On error the backend must be unchanged.
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), Self::Error>;
+
+    /// Place the moon on the orbit `m` describes at the current step
+    /// boundary (ADR-037). On error the backend must be unchanged.
+    fn move_moon(&mut self, m: &MoonMove) -> Result<(), Self::Error>;
 
     /// Complete consecutive recorded batches with no edit between them, in
     /// order (seeks only). `ends_frame`: the last batch handed out in this
@@ -120,7 +125,7 @@ pub struct Frame {
     pub steps: u64,
     /// Batches (backend advances) run.
     pub batches: u64,
-    /// Mass edits applied.
+    /// Mass edits and moon moves applied.
     pub edits: u64,
 }
 
@@ -334,6 +339,22 @@ impl<B: RingBackend> Session<B> {
                 *moon_mass = mass;
                 Ok(true)
             }
+            State::Playback { .. } => Err(SessionError::Playback),
+        }
+    }
+
+    /// Place the moon at `pos` (planet-centred, in the ring plane) on a
+    /// circular orbit at the current step boundary. Recorded live runs only.
+    /// On any error the simulation and the record are unchanged.
+    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, SessionError<B::Error>> {
+        self.check_running()?;
+        match &mut self.state {
+            State::Recording(rec) => {
+                let m = rec.check_move(pos)?;
+                self.backend.move_moon(&m).map_err(SessionError::Backend)?;
+                Ok(rec.move_moon(pos)?)
+            }
+            State::Unrecorded { reason, .. } => Err(SessionError::NotRecorded(reason)),
             State::Playback { .. } => Err(SessionError::Playback),
         }
     }
@@ -630,6 +651,17 @@ fn apply_grouped<B: RingBackend>(
                 done.edits += 1;
                 i += 1;
             }
+            Action::Move(m) => {
+                if let Err(err) = backend.move_moon(&m) {
+                    *halted = Some(format!(
+                        "replayed moon move at tick {} failed: {err}",
+                        m.tick
+                    ));
+                    return Err(SessionError::Backend(err));
+                }
+                done.edits += 1;
+                i += 1;
+            }
             Action::Advance { start, .. } => {
                 debug_assert_eq!(start, *tick);
                 let mut j = i;
@@ -676,6 +708,16 @@ fn apply<B: RingBackend>(
                 *moon_mass = e.after;
                 done.edits += 1;
             }
+            Action::Move(m) => {
+                if let Err(err) = backend.move_moon(&m) {
+                    *halted = Some(format!(
+                        "replayed moon move at tick {} failed: {err}",
+                        m.tick
+                    ));
+                    return Err(SessionError::Backend(err));
+                }
+                done.edits += 1;
+            }
             Action::Advance { start, steps } => {
                 debug_assert_eq!(start, *tick);
                 if let Err(err) = backend.advance(steps) {
@@ -706,6 +748,7 @@ mod tests {
         mass: f64,
         refuse_mass_above: Option<f64>,
         fail_advance_at: Option<u64>,
+        refuse_moves: bool,
     }
 
     impl RingBackend for Log {
@@ -730,6 +773,14 @@ mod tests {
                 after: mass,
             }));
             self.mass = mass;
+            Ok(())
+        }
+        fn move_moon(&mut self, m: &MoonMove) -> Result<(), String> {
+            assert_eq!(m.tick, self.tick);
+            if self.refuse_moves {
+                return Err("unbound moon".into());
+            }
+            self.calls.push(Event::Move(*m));
             Ok(())
         }
     }
@@ -1285,5 +1336,64 @@ mod tests {
         let mut t = live(7);
         t.frame(L).unwrap();
         assert!(is_limit(&t.frame(1)));
+    }
+
+    #[test]
+    fn moves_are_applied_recorded_and_replayed_in_order() {
+        let mut s = live(12);
+        s.frame(150).unwrap();
+        let a = s.move_moon([0.7, 0.0]).unwrap();
+        s.edit_moon_mass(6e-5).unwrap();
+        s.frame(40).unwrap();
+        let b = s.move_moon([0.0, -0.6]).unwrap();
+        s.frame(10).unwrap();
+        assert_eq!((a.tick, b.tick), (150, 190));
+        assert!(a.vel[1] > 0.0 && b.vel[0] > 0.0, "counter-clockwise");
+        let bytes = s.encode().unwrap();
+        let mut p = open(&bytes).unwrap();
+        let f = p.frame(200).unwrap();
+        assert_eq!((f.steps, f.edits), (200, 3));
+        assert_eq!(p.backend().calls, s.backend().calls);
+        // The same by a seek, grouped as the viewer groups it.
+        let mut q = open(&bytes).unwrap();
+        while !q.seek_done(190) {
+            q.seek_toward_capped(190, 64, 0, 4).unwrap();
+        }
+        assert_eq!(q.backend().calls[..], s.backend().calls[..5]);
+        assert_eq!(p.move_moon([0.7, 0.0]), Err(SessionError::Playback));
+    }
+
+    #[test]
+    fn refused_moves_change_nothing() {
+        let mut s = live(12);
+        s.frame(5).unwrap();
+        let before = s.encode().unwrap();
+        let calls = s.backend().calls.clone();
+        for pos in [
+            [0.3, 0.0],
+            [0.0, 1.2],
+            [0.0, 0.0],
+            [f64::NAN, 0.7],
+            [0.7, f64::INFINITY],
+        ] {
+            let e = s.move_moon(pos).unwrap_err();
+            assert!(
+                matches!(e, SessionError::Replay(ReplayError::InvalidMove { .. })),
+                "{pos:?}: {e:?}"
+            );
+        }
+        s.backend.refuse_moves = true;
+        assert!(matches!(
+            s.move_moon([0.7, 0.0]),
+            Err(SessionError::Backend(_))
+        ));
+        assert_eq!(s.encode().unwrap(), before);
+        assert_eq!(s.backend().calls, calls);
+        assert!(s.halted().is_none());
+        let mut u = Session::unrecorded(Log::default(), 1e-5, "candidate");
+        assert_eq!(
+            u.move_moon([0.7, 0.0]),
+            Err(SessionError::NotRecorded("candidate"))
+        );
     }
 }

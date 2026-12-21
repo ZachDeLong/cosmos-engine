@@ -17,7 +17,8 @@
 //! moon. A mass edit restarts the moon's orbit with the new mass (its
 //! semi-major axis changes too), so after any edit the same circles are
 //! shown relabelled "nominal mass, prediction from tick 0" rather than
-//! moved. A massless moon forces nothing, so both kinds are hidden.
+//! moved. A massless moon forces nothing, and a moon the user has moved
+//! (ADR-037) is not on the nominal orbit, so both kinds are hidden then.
 //! [`validity`] is the whole rule; the viewer only draws what it returns.
 
 use crate::lanes::{self, Resonance};
@@ -57,14 +58,16 @@ pub enum Validity {
     /// The moon has mass but is not the nominal unedited moon: the circles
     /// are the tick-0 prediction for the nominal mass, not the current one.
     NominalPrediction,
-    /// The moon is massless (or the mass is not a valid number): hidden.
+    /// The moon is massless, has been moved, or its mass is not a valid
+    /// number: hidden.
     Hidden,
 }
 
 /// The rule. `moon_mass` is the mass in effect now; `edits` is the number
-/// of mass edits applied since the run started (its epoch).
-pub fn validity(moon_mass: f64, edits: usize) -> Validity {
-    if !(moon_mass > 0.0 && moon_mass.is_finite()) {
+/// of edits applied since the run started (its epoch); `moved` says whether
+/// the moon has been moved, after which no nominal circle applies (ADR-037).
+pub fn validity(moon_mass: f64, edits: usize, moved: bool) -> Validity {
+    if moved || !(moon_mass > 0.0 && moon_mass.is_finite()) {
         Validity::Hidden
     } else if edits == 0 && moon_mass.to_bits() == RING_MOON_MASS.to_bits() {
         Validity::Nominal
@@ -224,18 +227,19 @@ mod tests {
     #[test]
     fn state_machine() {
         // Nominal ring at epoch 0.
-        assert_eq!(validity(1e-5, 0), Validity::Nominal);
+        assert_eq!(validity(1e-5, 0, false), Validity::Nominal);
         // After a mass change, or after returning to the nominal mass.
-        assert_eq!(validity(6e-5, 1), Validity::NominalPrediction);
-        assert_eq!(validity(1e-5, 2), Validity::NominalPrediction);
+        assert_eq!(validity(6e-5, 1, false), Validity::NominalPrediction);
+        assert_eq!(validity(1e-5, 2, false), Validity::NominalPrediction);
         // A non-nominal mass without an edit (not a recorded ring) is still
         // not the nominal prediction.
-        assert_eq!(validity(2e-5, 0), Validity::NominalPrediction);
+        assert_eq!(validity(2e-5, 0, false), Validity::NominalPrediction);
         // Massless moon, and nonsense masses.
         for m in [0.0, -0.0, -1e-5, f64::NAN, f64::INFINITY] {
-            assert_eq!(validity(m, 3), Validity::Hidden, "{m}");
+            assert_eq!(validity(m, 3, false), Validity::Hidden, "{m}");
         }
-        assert_eq!(validity(0.0, 0), Validity::Hidden);
+        assert_eq!(validity(0.0, 0, false), Validity::Hidden);
+        assert_eq!(validity(1e-5, 1, true), Validity::Hidden);
     }
 
     #[test]

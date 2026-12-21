@@ -36,6 +36,7 @@ use cosmos_core::pair::{InputDifference, Pair, Twin, first_input_difference, sam
 use cosmos_core::replay::{Event, Header, Receipt, Replay};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::Session;
+use cosmos_core::timeline::Timeline;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
 use cosmos_reference::lanes;
 use cosmos_reference::profile::{self, RadialHistogram};
@@ -130,6 +131,11 @@ struct Opts {
     backend: Backend,
     at: Vec<u64>,
     report: Option<PathBuf>,
+}
+
+/// Ticks of the moon's mass edits and moves, in order.
+fn change_ticks(r: &Replay) -> Vec<u64> {
+    Timeline::new(r).markers.iter().map(|m| m.tick).collect()
 }
 
 fn usage() -> ExitCode {
@@ -314,7 +320,7 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
     let bounds = pair.boundaries();
-    let mut ticks: Vec<u64> = pair.primary.edits().map(|e| e.tick).collect();
+    let mut ticks: Vec<u64> = change_ticks(&pair.primary);
     ticks.push(pair.primary.final_tick());
     for &t in &o.at {
         if bounds.binary_search(&t).is_err() {
@@ -488,7 +494,7 @@ where
         .iter()
         .map(|&t| first_input_difference(&pair.primary, pair.twin(t)))
         .collect();
-    let first_edit = pair.primary.edits().next().map(|e| e.tick);
+    let first_edit = change_ticks(&pair.primary).first().copied();
     checks.add(
         "unedited twin: first differing tick equals the first edit tick",
         "exact",
@@ -716,7 +722,10 @@ fn measure<B: Profile>(
     let (du, _) = lanes::deficit(&hs[2].0.bins, &hs[1].0.bins);
     let q = RING_MOON_MASS / RING_PLANET_MASS;
     let found = lanes::find_lanes(&d, &z, RING_MOON_A, q);
-    let epoch = pair.primary.edits().filter(|e| e.tick <= tick).count();
+    let epoch = change_ticks(&pair.primary)
+        .iter()
+        .filter(|t| **t <= tick)
+        .count();
     let (zmin, imin) = z
         .iter()
         .enumerate()

@@ -84,8 +84,8 @@ const EDIT_151_EXPECTED: [Ev; 3] = [
 use cosmos_core::ForceModel;
 use cosmos_core::hash::state_hash;
 use cosmos_core::replay::{
-    Action, Event, Header, Kernel, MassEdit, Player, Receipt, Recorder, Replay, ReplayError,
-    dispatches,
+    Action, Event, Header, Kernel, MassEdit, MoonMove, Player, Receipt, Recorder, Replay,
+    ReplayError, dispatches,
 };
 use cosmos_core::scenario::ring_fixture;
 
@@ -132,6 +132,7 @@ fn timeline(events: &[Event]) -> Vec<Ev> {
                 before: m.before,
                 after: m.after,
             },
+            Event::Move(_) => panic!("no moves in these cases"),
         })
         .collect()
 }
@@ -205,7 +206,7 @@ fn spent(actions: &[Action]) -> u64 {
         .iter()
         .map(|a| match a {
             Action::Advance { steps, .. } => *steps,
-            Action::Edit(_) => 0,
+            Action::Edit(_) | Action::Move(_) => 0,
         })
         .sum()
 }
@@ -523,7 +524,7 @@ fn small_irregular_budgets_hand_out_exact_batches() {
         for a in &actions {
             match *a {
                 Action::Advance { start, steps } => paid_at.push((f, start, steps)),
-                Action::Edit(_) => panic!("no edits in the split case"),
+                Action::Edit(_) | Action::Move(_) => panic!("no edits in the split case"),
             }
         }
         assert_eq!(cumulative(f), p.tick() + p.credit(), "frame {f}");
@@ -705,8 +706,16 @@ fn decode_rejects_malformed_bytes() {
     assert_eq!(decode(&b), Err(ReplayError::BadMagic));
 
     let mut b = good.clone();
+    b[off::VERSION..off::VERSION + 4].copy_from_slice(&3u32.to_le_bytes());
+    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(3)));
+
+    // Version 2 is only for records that move the moon.
+    let mut b = good.clone();
     b[off::VERSION..off::VERSION + 4].copy_from_slice(&2u32.to_le_bytes());
-    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(2)));
+    assert_eq!(
+        decode(&b),
+        Err(ReplayError::HeaderMismatch("format version"))
+    );
 
     let mut b = good.clone();
     b.push(0);
@@ -1091,4 +1100,90 @@ fn retained_credit_saturates_without_phantom_ticks() {
         let total: u64 = play(&r, &budgets).iter().map(|f| spent(f)).sum();
         assert_eq!(total, r.final_tick());
     }
+}
+
+/// ADR-037: a record with a move is version 2; its layout, round trip and
+/// the refusals a damaged or hand-made file must get.
+#[test]
+fn moon_moves_round_trip_and_bad_ones_are_refused() {
+    let mut r = recorder(12);
+    r.advance(150).unwrap();
+    let m = r.move_moon([0.5, 0.5]).unwrap();
+    r.advance(50).unwrap();
+    r.set_moon_mass(6e-5).unwrap();
+    r.move_moon([-0.6, 0.0]).unwrap();
+    r.advance(200).unwrap();
+    let r = r.replay();
+    let good = r.encode();
+    assert_eq!(good[off::VERSION], 2);
+    let back = Replay::decode(&good).unwrap();
+    assert_eq!(back, r);
+    assert_eq!(back.encode(), good);
+    assert_eq!(back.moves().next(), Some(m));
+    assert!(r.to_string().contains("move at tick 150"));
+
+    // Hand-counted layout: seq 8, tag 1, tick 8, x, y, vx, vy.
+    let at = off::EVENTS + off::ADVANCE_BYTES;
+    assert_eq!(good[at + 8], 3);
+    let f = |k: usize| {
+        f64::from_bits(u64::from_le_bytes(
+            good[at + 17 + 8 * k..at + 25 + 8 * k].try_into().unwrap(),
+        ))
+    };
+    assert_eq!([f(0), f(1), f(2), f(3)], [0.5, 0.5, m.vel[0], m.vel[1]]);
+    // Speed of a circular orbit, by hand: sqrt((1 + 1e-5) / r).
+    let v = ((1.0 + 1e-5) / 0.5f64.hypot(0.5)).sqrt();
+    assert!((f(2).hypot(f(3)) - v).abs() < 1e-14);
+    assert!(f(2) < 0.0 && f(3) > 0.0, "counter-clockwise");
+
+    // Version 1 has no moves.
+    let mut b = good.clone();
+    b[off::VERSION] = 1;
+    assert!(matches!(
+        Replay::decode(&b),
+        Err(ReplayError::UnknownCode {
+            field: "event",
+            code: 3
+        })
+    ));
+    let mut b = good.clone();
+    put_u64(&mut b, at + 9, 151);
+    assert!(matches!(
+        Replay::decode(&b),
+        Err(ReplayError::EditTickMismatch { seq: 1, .. })
+    ));
+    for (k, bad) in [
+        (0, f64::NAN),
+        (0, 0.0),
+        (1, 1.5),
+        (2, f64::INFINITY),
+        (3, -m.vel[1]),
+        (3, m.vel[1] * 1.001),
+    ] {
+        let mut b = good.clone();
+        put_u64(&mut b, at + 17 + 8 * k, bad.to_bits());
+        assert!(
+            matches!(
+                Replay::decode(&b),
+                Err(ReplayError::InvalidMove { seq: 1, .. })
+            ),
+            "field {k} = {bad} accepted"
+        );
+    }
+    // Every radius the viewer can clamp to survives rounding.
+    for i in 0..1000 {
+        let a = i as f64 * 0.01;
+        for r in [0.45, 1.0] {
+            let p = [r * a.cos(), r * a.sin()];
+            recorder(12).move_moon(p).unwrap();
+        }
+    }
+    assert!(
+        Replay::new(
+            *r.header(),
+            vec![Event::Move(MoonMove::circular(1, [0.7, 0.0], MOON))],
+            Receipt::default()
+        )
+        .is_err()
+    );
 }

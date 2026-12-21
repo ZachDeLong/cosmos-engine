@@ -9,7 +9,7 @@ use cosmos_core::pair::{
     Pair, Twin, boundaries, first_input_difference, no_moon_control, same_boundaries, twin,
     unedited_twin,
 };
-use cosmos_core::replay::{Event, Header, MassEdit, Receipt, Recorder, Replay};
+use cosmos_core::replay::{Event, Header, MassEdit, MoonMove, Receipt, Recorder, Replay};
 use cosmos_core::session::{RingBackend, Session};
 
 const MOON: f64 = 1e-5;
@@ -204,6 +204,10 @@ impl RingBackend for Log {
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), String> {
         self.calls.push(edit(self.tick, self.mass, mass));
         self.mass = mass;
+        Ok(())
+    }
+    fn move_moon(&mut self, m: &MoonMove) -> Result<(), String> {
+        self.calls.push(Event::Move(*m));
         Ok(())
     }
 }
