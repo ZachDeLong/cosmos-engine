@@ -11,7 +11,7 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 Zach's direction: **sandbox first.** The viewer is the product. `cosmos-bench` and the study records remain the research tool, in the same repo, on the same physics and run files. New physics is built when it makes the sandbox better.
 
 1. **Throw the moon.** Built 21 December 2026: forward orbits only, exploratory ([design and results](MOON-THROW.md), [ADR-038](../decisions/ADR-038.json)).
-2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch.
+2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch. [Design](SCALE-PUSH.md), waiting for approval, and [ceiling test](../research/notes/scale-ceiling.md).
    - Split the work into several dispatches. One dispatch stops at about 8.4 million, and 10 million refuses to start.
    - Draw tracers straight into the image on the GPU instead of one sprite each, with brightness that adjusts to the count.
    - Cut memory per tracer, now about 108 bytes.
