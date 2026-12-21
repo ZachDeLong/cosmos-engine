@@ -2,17 +2,19 @@
 //!
 //! Draws the circles and labels `cosmos_reference::guides` says are valid
 //! for the run as it is now, on egui's background layer above the ring and
-//! below the HUD windows. Presentation only: it reads the moon mass and the
-//! number of applied edits, never the tracer state.
+//! below the HUD windows. Presentation only: it reads the moon's mass and
+//! orbit and the number of applied edits, never the tracer state.
 //!
 //! Physical resonances are solid amber circles with their label at the
 //! nearest point of the circle. Timestep aliases are thin dashed blue
 //! circles named by (j, k), with one legend line saying they are integrator
-//! artefacts. Both are hidden while the moon is massless and once it has
-//! been moved. This module also draws the orbit offered while the moon is
-//! being dragged (ADR-037).
+//! artefacts. Both are hidden while the moon is massless. Once it has been
+//! moved, the resonances follow its present orbit if that is circular, and
+//! the aliases are hidden. This module also draws the orbit offered while the
+//! moon is being dragged (ADR-037).
 
-use cosmos_reference::guides::{self, GuideSet, Kind, Validity};
+use cosmos_core::scenario::RING_PLANET_MASS;
+use cosmos_reference::guides::{self, GuideSet, Kind, MoonOrbit, Validity};
 use egui::{Align2, Color32, FontId, Pos2, Shape, Stroke};
 use glam::{Mat4, Vec4};
 
@@ -27,7 +29,8 @@ const TEXT: Color32 = Color32::from_rgb(236, 222, 190);
 const HALO: Color32 = Color32::from_rgba_premultiplied(6, 7, 10, 170);
 const LABEL_BG: Color32 = Color32::from_rgba_premultiplied(8, 9, 12, 215);
 
-/// Text on a dark rounded backing, anchored like `painter.text`.
+/// Text on a dark rounded backing, anchored like `painter.text`. Returns the
+/// backing's rectangle.
 fn backed_text(
     painter: &egui::Painter,
     pos: Pos2,
@@ -35,11 +38,13 @@ fn backed_text(
     text: &str,
     font: FontId,
     color: Color32,
-) {
+) -> egui::Rect {
     let g = painter.layout_no_wrap(text.to_string(), font, color);
     let rect = align.anchor_size(pos, g.size());
-    painter.rect_filled(rect.expand2(egui::vec2(4.0, 1.5)), 3.0, LABEL_BG);
+    let back = rect.expand2(egui::vec2(4.0, 1.5));
+    painter.rect_filled(back, 3.0, LABEL_BG);
     painter.galley(rect.min, g, color);
+    back
 }
 
 /// The guide set for the current timestep, rebuilt only if it changes.
@@ -63,8 +68,8 @@ impl Overlay {
     }
 
     /// Paint for a run at timestep `dt` whose moon has `moon_mass` after
-    /// `edits` applied edits (`moved` if one of them put it on another
-    /// orbit). `view_proj` is the scene camera; `size_px` the surface size in
+    /// `edits` applied edits (`moved` is its present orbit if one of them
+    /// was a move). `view_proj` is the scene camera; `size_px` the surface size in
     /// pixels.
     #[allow(clippy::too_many_arguments)]
     pub fn paint(
@@ -73,7 +78,7 @@ impl Overlay {
         dt: f64,
         moon_mass: f64,
         edits: usize,
-        moved: bool,
+        moved: Option<MoonOrbit>,
         with_aliases: bool,
         view_proj: Mat4,
         size_px: (f32, f32),
@@ -81,7 +86,10 @@ impl Overlay {
     ) {
         self.refresh(dt);
         let v = guides::validity(moon_mass, edits, moved);
-        let shown = self.set.shown(v, with_aliases);
+        let own = moved
+            .filter(|_| v == Validity::MovedOrbit)
+            .map(|o| GuideSet::for_orbit(o.a, moon_mass / RING_PLANET_MASS));
+        let shown = own.as_ref().unwrap_or(&self.set).shown(v, with_aliases);
         if shown.is_empty() {
             return;
         }
@@ -92,6 +100,7 @@ impl Overlay {
             painter = painter.with_clip_rect(c);
         }
         let font = FontId::proportional(12.0);
+        let mut names = Vec::new();
         for (g, label) in shown {
             let pts = circle(view_proj, g.radius as f32, size_px, ppp);
             let Some(near) = pts
@@ -104,23 +113,15 @@ impl Overlay {
             };
             match g.kind {
                 Kind::Physical => {
-                    let c = if v == Validity::Nominal {
-                        PHYSICAL
-                    } else {
-                        RELABELLED
+                    let c = match v {
+                        Validity::NominalPrediction => RELABELLED,
+                        _ => PHYSICAL,
                     };
                     for run in runs(&pts) {
                         painter.add(Shape::line(run.clone(), Stroke::new(3.4, HALO)));
                         painter.add(Shape::line(run, Stroke::new(1.5, c)));
                     }
-                    backed_text(
-                        &painter,
-                        near + egui::vec2(0.0, 5.0),
-                        Align2::CENTER_TOP,
-                        &label,
-                        font.clone(),
-                        TEXT,
-                    );
+                    names.push((near, label));
                 }
                 Kind::StepAlias { .. } => {
                     for run in runs(&pts) {
@@ -144,7 +145,15 @@ impl Overlay {
                 }
             }
         }
-        if with_aliases {
+        // Names go on top of every line. Inner circles come first, so each
+        // name is placed below the last one.
+        let mut free = f32::NEG_INFINITY;
+        for (near, name) in names {
+            let at = Pos2::new(near.x, (near.y + 5.0).max(free + 2.5));
+            let font = font.clone();
+            free = backed_text(&painter, at, Align2::CENTER_TOP, &name, font, TEXT).bottom();
+        }
+        if with_aliases && own.is_none() {
             let rect = ctx.content_rect();
             backed_text(
                 &painter,
@@ -315,6 +324,46 @@ mod tests {
                 - xs.iter().copied().fold(f32::MAX, f32::min)
         };
         assert!(span(0.83) > span(0.63));
+    }
+
+    /// Labels painted for a moon at `a`: (text, rectangle).
+    fn labels(a: Option<f64>, e: f64, size: (f32, f32)) -> Vec<(String, egui::Rect)> {
+        let dt = cosmos_core::replay::Header::ring(1, 1).unwrap().dt;
+        let (vp, _, _) = Camera::new().matrices(size.0 / size.1);
+        let moved = a.map(|a| MoonOrbit { a, e });
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size.into())),
+            ..Default::default()
+        };
+        let edits = moved.is_some() as usize;
+        let mut out = ctx.run_ui(raw, |ui| {
+            Overlay::new(dt).paint(ui.ctx(), dt, 1e-5, edits, moved, true, vp, size, None);
+        });
+        out.textures_delta.clear();
+        let text = out.shapes.iter().filter_map(|c| match &c.shape {
+            Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+            _ => None,
+        });
+        text.filter(|(t, _)| t.contains(" resonance ")).collect()
+    }
+
+    #[test]
+    fn labels_follow_a_moved_moon_without_overlapping() {
+        for size in [(1280.0, 720.0), (1600.0, 960.0), (1024.0, 576.0)] {
+            for (a, n) in [(None, 3), (Some(0.9), 3), (Some(0.75), 2), (Some(0.6), 0)] {
+                let l = labels(a, 0.0, size);
+                assert_eq!(l.len(), n, "{a:?} {l:?}");
+                assert!(
+                    l.iter()
+                        .all(|(t, _)| t.ends_with("moved moon") == a.is_some())
+                );
+                for w in l.windows(2) {
+                    assert!(w[0].1.bottom() <= w[1].1.top(), "{a:?} at {size:?}: {w:?}");
+                }
+            }
+            assert!(labels(Some(0.9), 0.1, size).is_empty(), "eccentric orbit");
+        }
     }
 
     #[test]
