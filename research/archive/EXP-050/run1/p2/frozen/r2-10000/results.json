@@ -1,0 +1,213 @@
+{
+  "schema": "cosmos-bench/qualify-results/v1",
+  "revision": "f246f06674e11b1333e7bc972cb1647958b4910e",
+  "freeze_check": "not confirmatory",
+  "trials_found": 1,
+  "idle_power_w": 5.519695260162192,
+  "idle_gpu_mem_mib": 1287.0,
+  "trials": [
+    {
+      "tracers": 10000,
+      "workload": "seek",
+      "trial": 1,
+      "revision": "f246f06674e11b1333e7bc972cb1647958b4910e",
+      "dirty": false,
+      "present_mode": "AutoVsync",
+      "surface": [
+        1920,
+        1080
+      ],
+      "refresh_hz": 360.0,
+      "frames": 10800,
+      "measured_s": 30.0006564,
+      "frame_ms_p50": 2.7761,
+      "frame_ms_p95": 2.9832,
+      "frame_ms_p99": 3.1067,
+      "frame_ms_max": 5.3514,
+      "stalls_over_100ms": 0,
+      "limited_frames": 0,
+      "moon_periods_per_s": 50.00828180777134,
+      "steps_per_s": 1961.6237463390967,
+      "gpu_physics_ms_median": 1.38112,
+      "gpu_render_ms_median": 0.045696,
+      "sync_calls": 60,
+      "sync_ms_total": 55.51999999999998,
+      "sync_ms_per_frame_p99": 0.0,
+      "acquire_ms_p50": 2.1786000000000003,
+      "readback_bytes": 1920,
+      "upload_bytes_per_s": 39392.47142605853,
+      "upload_valid": true,
+      "upload_bytes": 1181800,
+      "analytic_upload_bytes": 1181800,
+      "upload_analytic_rel_err": 0.0,
+      "exit_code": 0,
+      "dispatches_per_s": 9.999781204787238,
+      "gpu_proc_dedicated_mib_max": 138.796875,
+      "gpu_proc_dedicated_mib_mean": 138.796875,
+      "gpu_proc_shared_mib_max": 50.41796875,
+      "seek_attribution": {
+        "h": {
+          "n": 60,
+          "p50": 2.7967,
+          "p95": 2.9918,
+          "p99": 3.0448,
+          "max": 3.0448,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "g": {
+          "n": 60,
+          "p50": 3.1145,
+          "p95": 4.8289,
+          "p99": 5.3514,
+          "max": 5.3514,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "work": {
+          "n": 60,
+          "p50": 3.0349,
+          "p95": 4.7512,
+          "p99": 5.2719000000000005,
+          "max": 5.2719000000000005,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "g_missing": 0,
+        "h_left_out": {
+          "n": 60,
+          "p50": 3.1145,
+          "p95": 4.8289,
+          "p99": 5.3514,
+          "max": 5.3514,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "rebuild_frames": 30,
+        "rebuild_op_ms": {
+          "n": 30,
+          "p50": 0.019700000000000002,
+          "p95": 0.023200000000000002,
+          "p99": 0.027,
+          "max": 0.027,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "rebuild_g": {
+          "n": 30,
+          "p50": 3.0572,
+          "p95": 4.9821,
+          "p99": 5.3514,
+          "max": 5.3514,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "dispatches_per_seek_frame": {
+          "n": 60,
+          "p50": 4.0,
+          "p95": 9.0,
+          "p99": 9.0,
+          "max": 9.0,
+          "over_33ms": 0,
+          "over_100ms": 0
+        },
+        "k1_h_pass": true,
+        "k1_g_pass": true
+      },
+      "init_clock_build_ms": 4.2149,
+      "init_first_frame_ms": 412.8548,
+      "gpu_util_mean": 10.88768115942029,
+      "gpu_util_p95": 12.0,
+      "gpu_mem_mib_max": 1475.0,
+      "gpu_mem_mib_over_idle": 188.0,
+      "power_w_mean": 25.803031028250103,
+      "energy_j": 770.8913550000001,
+      "energy_j_over_idle": 605.9849394073944,
+      "j_per_moon_period": 0.5138312164835612,
+      "proc_working_set_mib_max": 194.390625,
+      "proc_private_mib_max": 262.33984375,
+      "proc_cpu_percent_one_core": 33.41906663508071,
+      "save_ms": null,
+      "save_bytes": null,
+      "non_finite_tracers": 0,
+      "newton_failures": 0,
+      "encounter_tracers": 0,
+      "errors": [],
+      "seeks_in_window": 60,
+      "seek_frame_ms_p95": 2.9918,
+      "seek_rate_median": 8511.02697302124,
+      "short_seek_ms_max": 3.1151,
+      "cancels": 0,
+      "seek_restarts": 30,
+      "landing_mismatches": 0,
+      "steps_after_cancel": 0,
+      "seeks_cold": 60,
+      "seeks_warm": 0,
+      "seek_cold_ms_median": 3.1151,
+      "seek_warm_ms_median": null,
+      "seek_cold_rate_median": 8511.02697302124,
+      "replay_digest_match": null,
+      "checks": {
+        "K1 (G) aligned seek-frame p95 <= 33.3 ms": true,
+        "K1 seek-frame p95 <= 33.3 ms": true,
+        "K2 median seek rate >= 60 periods/s": true,
+        "K3 cancels stop at once (0 steps after)": true,
+        "K4 every landing is the timeline's landing": true,
+        "K5 no errors, no non-finite": true,
+        "K6 short seeks land within 1 s": true
+      },
+      "pass": true
+    }
+  ],
+  "workloads": [
+    {
+      "tracers": 10000,
+      "workload": "seek",
+      "trials": 1,
+      "pass_all": false,
+      "frame_ms_p50_median": 2.7761,
+      "frame_ms_p95_worst": 2.9832,
+      "frame_ms_p99_worst": 3.1067,
+      "frame_ms_max_worst": 5.3514,
+      "moon_periods_per_s_min": 50.00828180777134,
+      "gpu_util_mean": 10.88768115942029,
+      "gpu_mem_mib_max": 1475.0,
+      "power_w_mean": 25.803031028250103,
+      "j_per_moon_period_median": 0.5138312164835612,
+      "failed_checks": [
+        "only 1 of 5 trials"
+      ]
+    }
+  ],
+  "scales": [
+    {
+      "tracers": 10000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    },
+    {
+      "tracers": 100000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    },
+    {
+      "tracers": 1000000,
+      "accuracy_pass": null,
+      "normal_pass": false,
+      "seek_pass": false,
+      "stress_pass": false,
+      "limited_release": false,
+      "full_release": false
+    }
+  ],
+  "largest_full_release": null,
+  "largest_limited_release": null
+}

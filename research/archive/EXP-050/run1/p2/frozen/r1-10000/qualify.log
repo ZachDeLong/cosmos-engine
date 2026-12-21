@@ -1,0 +1,6 @@
+2026-12-20T17:51:52.8434235-08:00  revision f246f06674e11b1333e7bc972cb1647958b4910e dirty=False preregistered-settings=False
+2026-12-20T17:52:23.1840379-08:00  idle baseline sampled
+2026-12-20T17:52:23.1900394-08:00  record N=10000 from research\archive\EXP-045\inputs\record-10000.cosmosrp
+2026-12-20T17:53:13.9785731-08:00  round 1 N=10000 seek exit 0
+2026-12-20T17:53:15.1315676-08:00  analyze exit 0
+2026-12-20T17:53:15.1625924-08:00  done: C:\Users\zachd\cosmos-engine\target\exp-050\run\f246f06674e1-20261220-171025\p2\frozen\r1-10000

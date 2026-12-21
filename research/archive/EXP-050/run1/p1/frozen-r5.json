@@ -1,0 +1,166 @@
+{
+  "metadata": {
+    "git_commit": "f246f06674e11b1333e7bc972cb1647958b4910e",
+    "git_dirty": false,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "build_profile": "release",
+    "target": "x86_64-windows",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "logical_cpus": 16,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti; AMD Radeon(TM) Graphics",
+    "gpu_driver": "621.47",
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "timestamp_unix_s": 1797817421
+  },
+  "adapter": "NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)",
+  "method": "slope of profiled windows of 2 and 34 back-to-back dispatches (EXP-049 D3)",
+  "cells": [
+    {
+      "cell": "10000-one-step",
+      "tracers": 10000,
+      "steps": 1,
+      "fused": false,
+      "device_ms": [
+        0.026695999999999998,
+        0.035392,
+        0.027336
+      ],
+      "window_lo_ms": [
+        0.022784000000000002,
+        0.022528,
+        0.032256
+      ],
+      "window_hi_ms": [
+        0.877056,
+        1.155072,
+        0.9070079999999999
+      ]
+    },
+    {
+      "cell": "10000-fused-1024",
+      "tracers": 10000,
+      "steps": 1024,
+      "fused": true,
+      "device_ms": [
+        1.1137599999999999,
+        1.1213920000000002,
+        1.1311600000000002
+      ],
+      "window_lo_ms": [
+        1.1102720000000001,
+        1.1143679999999998,
+        1.1264
+      ],
+      "window_hi_ms": [
+        36.750592,
+        36.998912000000004,
+        37.32352
+      ]
+    },
+    {
+      "cell": "100000-one-step",
+      "tracers": 100000,
+      "steps": 1,
+      "fused": false,
+      "device_ms": [
+        0.027032,
+        0.027336,
+        0.04008
+      ],
+      "window_lo_ms": [
+        0.038655999999999996,
+        0.0384,
+        0.036608
+      ],
+      "window_hi_ms": [
+        0.90368,
+        0.913152,
+        1.319168
+      ]
+    },
+    {
+      "cell": "100000-fused-1024",
+      "tracers": 100000,
+      "steps": 1024,
+      "fused": true,
+      "device_ms": [
+        5.865568000000001,
+        5.8135520000000005,
+        5.821664
+      ],
+      "window_lo_ms": [
+        10.22848,
+        10.248448,
+        10.233600000000001
+      ],
+      "window_hi_ms": [
+        197.926656,
+        196.282112,
+        196.526848
+      ]
+    },
+    {
+      "cell": "1000000-one-step",
+      "tracers": 1000000,
+      "steps": 1,
+      "fused": false,
+      "device_ms": [
+        0.431112,
+        0.432352,
+        0.433048
+      ],
+      "window_lo_ms": [
+        0.83712,
+        0.837632,
+        0.82304
+      ],
+      "window_hi_ms": [
+        14.632704,
+        14.672896,
+        14.680576
+      ]
+    },
+    {
+      "cell": "1000000-fused-1024",
+      "tracers": 1000000,
+      "steps": 1024,
+      "fused": true,
+      "device_ms": [
+        53.1956,
+        53.18464,
+        53.250864
+      ],
+      "window_lo_ms": [
+        104.728832,
+        104.737792,
+        104.75622399999999
+      ],
+      "window_hi_ms": [
+        1806.988032,
+        1806.646272,
+        1808.783872
+      ]
+    },
+    {
+      "cell": "1000000-fused-241",
+      "tracers": 1000000,
+      "steps": 241,
+      "fused": true,
+      "device_ms": [
+        12.595784000000002,
+        12.577912,
+        12.564304
+      ],
+      "window_lo_ms": [
+        24.728576,
+        24.720384000000003,
+        24.719872
+      ],
+      "window_hi_ms": [
+        427.79366400000004,
+        427.213568,
+        426.7776
+      ]
+    }
+  ]
+}

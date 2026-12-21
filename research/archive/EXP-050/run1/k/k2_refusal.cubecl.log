@@ -1,0 +1,2345 @@
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::wh::wh_polar::WhPolar
+id: KernelId {
+    type: cosmos_gpu::wh::wh_polar::WhPolar,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 128,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: WhPolarInfo {
+        state: BufferCompilationArg {
+            inplace: None,
+        },
+        params: BufferCompilationArg {
+            inplace: None,
+        },
+        clock: BufferCompilationArg {
+            inplace: None,
+        },
+        moon: BufferCompilationArg {
+            inplace: None,
+        },
+        diag: BufferCompilationArg {
+            inplace: None,
+        },
+        enc_min: BufferCompilationArg {
+            inplace: None,
+        },
+        out_pos: BufferCompilationArg {
+            inplace: None,
+        },
+        out_vel: BufferCompilationArg {
+            inplace: None,
+        },
+        n: (),
+        k0: (),
+        k1: (),
+        mbase: (),
+        dt: (),
+        enc_r2: (),
+        nan: (),
+    },
+}
+source:
+```wgsl
+@group(0) @binding(7) var<storage, read_write> v29: array<f32>;
+@group(0) @binding(6) var<storage, read_write> v25: array<f32>;
+@group(0) @binding(5) var<storage, read_write> v21: array<f32>;
+@group(0) @binding(4) var<storage, read_write> v17: array<u32>;
+@group(0) @binding(3) var<storage, read_write> v13: array<f32>;
+@group(0) @binding(2) var<storage, read_write> v9: array<u32>;
+@group(0) @binding(1) var<storage, read_write> v5: array<f32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<f32>;
+struct info_st { scalars_f32: array<f32, 4>, scalars_u32: array<u32, 4>, static_meta: array<u32, 8> }
+@group(0) @binding(8) var<storage, read> info_var: info_st;
+@compute @workgroup_size(128, 1, 1)
+fn wh_polar_f60c7919(@builtin(workgroup_id) v899: vec3<u32>, @builtin(num_workgroups) v901: vec3<u32>, @builtin(local_invocation_index) v908: u32) {
+let v977 = &v29;
+let v978 = &v25;
+let v979 = &v21;
+let v980 = &v17;
+let v981 = &v13;
+let v982 = &v9;
+let v983 = &v5;
+let v984 = &v1;
+let v33 = info_var.scalars_u32[0];
+let v34 = info_var.scalars_u32[1];
+let v35 = info_var.scalars_u32[2];
+let v36 = info_var.scalars_u32[3];
+let v37 = info_var.scalars_f32[0];
+let v38 = info_var.scalars_f32[1];
+let v39 = info_var.scalars_f32[2];
+let v900 = v899[2];
+let v877 = u32(v900);
+let v902 = v901[1];
+let v879 = u32(v902);
+let v880 = v877 * v879;
+let v903 = v901[0];
+let v882 = u32(v903);
+let v883 = v880 * v882;
+let v904 = v899[1];
+let v885 = u32(v904);
+let v888 = v885 * v882;
+let v889 = v883 + v888;
+let v906 = v899[0];
+let v891 = u32(v906);
+let v892 = v889 + v891;
+let v910 = u32(128);
+let v895 = v892 * v910;
+let v909 = v908;
+let v897 = u32(v909);
+let v898 = v895 + v897;
+let v41 = u32(v898);
+let v42 = v41 < v33;
+if v42 {
+let v43 = u32(4);
+let v44 = v41 * v43;
+let v45 = u32(v44);
+let v49 = &(*v984)[v45];
+let v50 = *v49;
+var<function> v848_store: f32;
+let v848 = &v848_store;
+*v848 = v50;
+let v52 = u32(1);
+let v53 = v45 + v52;
+let v57 = &(*v984)[v53];
+let v58 = *v57;
+var<function> v849_store: f32;
+let v849 = &v849_store;
+*v849 = v58;
+let v60 = u32(2);
+let v61 = v45 + v60;
+let v65 = &(*v984)[v61];
+let v66 = *v65;
+var<function> v850_store: f32;
+let v850 = &v850_store;
+*v850 = v66;
+let v68 = u32(3);
+let v69 = v45 + v68;
+let v73 = &(*v984)[v69];
+let v74 = *v73;
+var<function> v851_store: f32;
+let v851 = &v851_store;
+*v851 = v74;
+let v79 = &(*v983)[v45];
+let v80 = *v79;
+let v86 = &(*v983)[v53];
+let v87 = *v86;
+let v93 = &(*v983)[v61];
+let v94 = *v93;
+let v95 = u32(2);
+let v96 = v41 * v95;
+let v97 = u32(v96);
+let v101 = &(*v982)[v97];
+let v102 = *v101;
+let v104 = v97 + v52;
+let v108 = &(*v982)[v104];
+let v109 = *v108;
+let v110 = u32(8);
+let v111 = v41 * v110;
+let v112 = u32(v111);
+let v116 = &(*v980)[v112];
+let v117 = *v116;
+var<function> v852_store: u32;
+let v852 = &v852_store;
+*v852 = v117;
+let v120 = v112 + v52;
+let v124 = &(*v980)[v120];
+let v125 = *v124;
+var<function> v853_store: u32;
+let v853 = &v853_store;
+*v853 = v125;
+let v128 = v112 + v60;
+let v132 = &(*v980)[v128];
+let v133 = *v132;
+var<function> v854_store: u32;
+let v854 = &v854_store;
+*v854 = v133;
+let v136 = v112 + v68;
+let v140 = &(*v980)[v136];
+let v141 = *v140;
+var<function> v855_store: u32;
+let v855 = &v855_store;
+*v855 = v141;
+let v143 = u32(4);
+let v144 = v112 + v143;
+let v148 = &(*v980)[v144];
+let v149 = *v148;
+var<function> v856_store: u32;
+let v856 = &v856_store;
+*v856 = v149;
+let v151 = u32(5);
+let v152 = v112 + v151;
+let v156 = &(*v980)[v152];
+let v157 = *v156;
+var<function> v857_store: u32;
+let v857 = &v857_store;
+*v857 = v157;
+let v159 = u32(v41);
+let v163 = &(*v979)[v159];
+let v164 = *v163;
+var<function> v858_store: f32;
+let v858 = &v858_store;
+*v858 = v164;
+let v166 = v34 * v109;
+let v167 = v102 + v166;
+let v168 = u32(2147483648);
+let v169 = v167 + v168;
+let v171 = v169 >> u32(v110);
+let v172 = f32(v171);
+let v173 = f32(3.7450703871400037e-7);
+let v976 = f32(-3.1415927410125732);
+let v918 = fma(v172, v173, v976);
+let v177 = *v851;
+let v178 = v918 + v177;
+var<function> v859_store: f32;
+let v859 = &v859_store;
+*v859 = v178;
+let v180 = *v859;
+let v181 = cos(v180);
+var<function> v860_store: f32;
+let v860 = &v860_store;
+*v860 = v181;
+let v183 = *v859;
+let v184 = sin(v183);
+var<function> v861_store: f32;
+let v861 = &v861_store;
+*v861 = v184;
+let v186 = f32(1.0);
+let v187 = *v848;
+let v188 = v186 + v187;
+let v189 = v80 * v188;
+var<function> v862_store: f32;
+let v862 = &v862_store;
+*v862 = v189;
+let v191 = v34 - v36;
+let v193 = v191 * v43;
+let v194 = u32(v193);
+let v198 = &(*v981)[v194];
+let v199 = *v198;
+let v200 = *v862;
+let v201 = *v860;
+let v919 = -v200;
+let v920 = fma(v919, v201, v199);
+var<function> v863_store: f32;
+let v863 = &v863_store;
+*v863 = v920;
+let v206 = v194 + v52;
+let v210 = &(*v981)[v206];
+let v211 = *v210;
+let v212 = *v862;
+let v213 = *v861;
+let v921 = -v212;
+let v922 = fma(v921, v213, v211);
+var<function> v864_store: f32;
+let v864 = &v864_store;
+*v864 = v922;
+let v217 = *v863;
+let v220 = *v864;
+let v222 = v220 * v220;
+let v923 = fma(v217, v217, v222);
+var<function> v865_store: f32;
+let v865 = &v865_store;
+*v865 = v923;
+let v225 = f32(0.0);
+var<function> v866_store: f32;
+let v866 = &v866_store;
+*v866 = v225;
+var<function> v867_store: f32;
+let v867 = &v867_store;
+*v867 = v225;
+let v232 = v194 + v60;
+let v236 = &(*v981)[v232];
+let v237 = *v236;
+let v239 = v237 > v225;
+if v239 {
+let v247 = *v865;
+let v248 = sqrt(v247);
+let v250 = v247 * v248;
+let v251 = v237 / v250;
+let v252 = *v863;
+let v258 = *v198;
+let v260 = v194 + v68;
+let v264 = &(*v981)[v260];
+let v265 = *v264;
+let v266 = v258 * v265;
+let v924 = -v266;
+let v925 = fma(v252, v251, v924);
+*v866 = v925;
+let v268 = *v864;
+let v276 = *v210;
+let v284 = v276 * v265;
+let v926 = -v284;
+let v927 = fma(v268, v251, v926);
+*v867 = v927;
+
+}
+let v286 = f32(0.5);
+let v287 = v286 * v37;
+let v288 = v287 / v87;
+var<function> v868_store: f32;
+let v868 = &v868_store;
+*v868 = v288;
+let v290 = v35 == v34;
+if v290 {
+*v868 = v225;
+
+}
+let v292 = *v866;
+let v293 = *v860;
+let v295 = *v867;
+let v296 = *v861;
+let v297 = v295 * v296;
+let v928 = fma(v292, v293, v297);
+let v299 = *v868;
+let v301 = *v849;
+let v929 = fma(v928, v299, v301);
+*v849 = v929;
+let v303 = *v867;
+let v304 = *v860;
+let v306 = *v866;
+let v307 = *v861;
+let v308 = v306 * v307;
+let v930 = -v308;
+let v931 = fma(v303, v304, v930);
+let v310 = *v868;
+let v312 = *v850;
+let v932 = fma(v931, v310, v312);
+*v850 = v932;
+let v314 = u32(1);
+for(var v315: u32 = v34; v315 < v35; v315 += v314) {
+let v318 = *v848;
+let v319 = v186 + v318;
+let v320 = f32(2.0);
+let v321 = *v850;
+let v325 = v321 * v321;
+let v933 = fma(v320, v321, v325);
+let v327 = *v849;
+let v934 = fma(v327, v327, v933);
+let v331 = f32(-2.0);
+let v333 = v331 * v318;
+let v334 = v333 / v319;
+let v335 = v334 - v934;
+let v337 = v186 + v335;
+let v339 = v337 > v225;
+var<function> v870_store: bool;
+let v870 = &v870_store;
+*v870 = v339;
+let v341 = sqrt(v337);
+let v343 = *v848;
+let v935 = fma(v319, v934, v343);
+let v345 = *v849;
+let v346 = v319 * v345;
+let v347 = v346 * v341;
+let v350 = v341 + v186;
+let v351 = v335 / v350;
+let v936 = fma(v335, v341, v351);
+let v353 = v94 * v936;
+var<function> v871_store: f32;
+let v871 = &v871_store;
+*v871 = v353;
+let v355 = u32(0);
+var<function> v872_store: u32;
+let v872 = &v872_store;
+*v872 = v355;
+let v358 = false;
+var<function> v873_store: bool;
+let v873 = &v873_store;
+*v873 = v358;
+let v361 = *v870;
+if v361 {
+let v363 = u32(16);
+for(var v365: u32 = v355; v365 < v363; v365 += v314) {
+let v367 = *v873;
+let v368 = !v367;
+if v368 {
+let v369 = *v871;
+let v370 = v94 + v369;
+let v371 = sin(v370);
+let v374 = cos(v370);
+let v376 = v369 - v353;
+let v937 = -v935;
+let v938 = fma(v937, v371, v376);
+let v380 = v186 - v374;
+let v939 = fma(v347, v380, v938);
+let v941 = fma(v937, v374, v186);
+let v942 = fma(v347, v371, v941);
+let v388 = v939 / v942;
+let v390 = v369 - v388;
+*v871 = v390;
+let v391 = *v872;
+let v393 = v391 + v314;
+*v872 = v393;
+let v394 = abs(v388);
+let v395 = *v871;
+let v396 = abs(v395);
+let v398 = v186 + v396;
+let v399 = f32(4.76837158203125e-7);
+let v400 = v399 * v398;
+let v401 = v394 <= v400;
+if v401 {
+let v402 = true;
+*v873 = v402;
+
+}
+
+}
+
+}
+
+}
+let v403 = *v870;
+let v404 = *v873;
+let v405 = v403 && v404;
+*v870 = v405;
+let v406 = *v852;
+let v407 = *v872;
+let v408 = v406 + v407;
+*v852 = v408;
+let v409 = *v872;
+let v410 = *v853;
+let v411 = v409 > v410;
+if v411 {
+*v853 = v409;
+
+}
+let v413 = *v870;
+if v413 {
+let v414 = *v871;
+let v415 = v94 + v414;
+let v416 = sin(v415);
+let v419 = cos(v415);
+let v421 = v347 * v416;
+let v943 = -v421;
+let v944 = fma(v935, v419, v943);
+let v424 = v347 * v419;
+let v945 = fma(v935, v416, v424);
+let v426 = -v944;
+let v427 = v426 - v335;
+let v428 = v427 / v337;
+let v430 = v186 + v428;
+let v431 = v430 * v341;
+let v432 = v945 / v431;
+let v433 = *v850;
+let v435 = *v848;
+let v946 = fma(v319, v433, v435);
+let v437 = v946 - v428;
+let v440 = v437 / v430;
+let v947 = -v935;
+let v948 = fma(v947, v935, v186);
+let v949 = -v347;
+let v950 = fma(v949, v347, v948);
+let v446 = sqrt(v950);
+let v448 = v186 + v446;
+let v449 = v448 - v944;
+let v450 = v945 / v449;
+let v451 = atan(v450);
+let v452 = v448 - v935;
+let v453 = v347 / v452;
+let v454 = atan(v453);
+let v455 = v451 - v454;
+*v848 = v428;
+*v849 = v432;
+*v850 = v440;
+let v458 = *v851;
+let v459 = *v871;
+let v460 = v458 + v459;
+let v951 = fma(v320, v455, v460);
+*v851 = v951;
+
+} else {
+let v462 = *v854;
+let v464 = v462 + v314;
+*v854 = v464;
+*v848 = v39;
+let v465 = *v848;
+*v849 = v465;
+let v466 = *v848;
+*v850 = v466;
+let v467 = *v848;
+*v851 = v467;
+
+}
+let v469 = v315 + v314;
+let v470 = v469 * v109;
+let v471 = v102 + v470;
+let v473 = v471 + v168;
+let v475 = v473 >> u32(v110);
+let v476 = f32(v475);
+let v953 = fma(v476, v173, v976);
+let v481 = *v851;
+let v482 = v953 + v481;
+*v859 = v482;
+let v483 = *v859;
+let v484 = cos(v483);
+*v860 = v484;
+let v485 = *v859;
+let v486 = sin(v485);
+*v861 = v486;
+let v488 = *v848;
+let v489 = v186 + v488;
+let v490 = v80 * v489;
+*v862 = v490;
+let v493 = v469 - v36;
+let v495 = v493 * v43;
+let v496 = u32(v495);
+let v500 = &(*v981)[v496];
+let v501 = *v500;
+let v502 = *v862;
+let v503 = *v860;
+let v954 = -v502;
+let v955 = fma(v954, v503, v501);
+let v507 = v496 + v52;
+let v511 = &(*v981)[v507];
+let v512 = *v511;
+let v514 = *v861;
+let v957 = fma(v954, v514, v512);
+let v518 = v38 > v225;
+if v518 {
+let v519 = *v863;
+let v520 = v955 - v519;
+let v521 = *v864;
+let v522 = v957 - v521;
+let v527 = v522 * v522;
+let v958 = fma(v520, v520, v527);
+var<function> v875_store: f32;
+let v875 = &v875_store;
+*v875 = v225;
+let v535 = v958 > v225;
+if v535 {
+let v536 = *v863;
+let v538 = *v864;
+let v539 = v538 * v522;
+let v959 = fma(v536, v520, v539);
+let v544 = -v959;
+let v545 = v544 / v958;
+*v875 = v545;
+let v546 = *v875;
+let v548 = v546 < v225;
+if v548 {
+*v875 = v225;
+
+}
+let v550 = *v875;
+let v552 = v550 > v186;
+if v552 {
+*v875 = v186;
+
+}
+
+}
+let v554 = *v875;
+let v556 = *v863;
+let v960 = fma(v554, v520, v556);
+let v560 = *v864;
+let v961 = fma(v554, v522, v560);
+let v567 = v961 * v961;
+let v962 = fma(v960, v960, v567);
+let v571 = v962 < v38;
+if v571 {
+let v572 = *v855;
+let v574 = v572 + v314;
+*v855 = v574;
+let v575 = *v856;
+let v576 = u32(4294967295);
+let v577 = v575 == v576;
+if v577 {
+*v856 = v469;
+
+}
+
+}
+let v580 = sqrt(v962);
+let v581 = *v858;
+let v582 = v580 < v581;
+if v582 {
+*v858 = v580;
+
+}
+
+}
+*v863 = v955;
+*v864 = v957;
+let v583 = *v863;
+let v586 = *v864;
+let v588 = v586 * v586;
+let v963 = fma(v583, v583, v588);
+*v865 = v963;
+*v866 = v225;
+*v867 = v225;
+let v593 = v496 + v60;
+let v597 = &(*v981)[v593];
+let v598 = *v597;
+let v600 = v598 > v225;
+if v600 {
+let v608 = *v865;
+let v609 = sqrt(v608);
+let v611 = v608 * v609;
+let v612 = v598 / v611;
+let v613 = *v863;
+let v619 = *v500;
+let v621 = v496 + v68;
+let v625 = &(*v981)[v621];
+let v626 = *v625;
+let v627 = v619 * v626;
+let v964 = -v627;
+let v965 = fma(v613, v612, v964);
+*v866 = v965;
+let v629 = *v864;
+let v637 = *v511;
+let v645 = v637 * v626;
+let v966 = -v645;
+let v967 = fma(v629, v612, v966);
+*v867 = v967;
+
+}
+let v647 = v37 / v87;
+*v868 = v647;
+let v650 = v469 == v35;
+if v650 {
+*v868 = v288;
+
+}
+let v654 = *v866;
+let v655 = *v860;
+let v657 = *v867;
+let v658 = *v861;
+let v659 = v657 * v658;
+let v968 = fma(v654, v655, v659);
+let v661 = *v868;
+let v663 = *v849;
+let v969 = fma(v968, v661, v663);
+*v849 = v969;
+let v665 = *v867;
+let v666 = *v860;
+let v668 = *v866;
+let v669 = *v861;
+let v670 = v668 * v669;
+let v970 = -v670;
+let v971 = fma(v665, v666, v970);
+let v672 = *v868;
+let v674 = *v850;
+let v972 = fma(v971, v672, v674);
+*v850 = v972;
+
+}
+let v676 = *v848;
+let v678 = v676 == v676;
+let v679 = *v849;
+let v681 = v679 == v679;
+let v682 = v678 && v681;
+let v683 = *v850;
+let v685 = v683 == v683;
+let v686 = v682 && v685;
+let v687 = *v851;
+let v689 = v687 == v687;
+let v690 = v686 && v689;
+let v691 = !v690;
+if v691 {
+*v857 = v314;
+
+}
+let v697 = *v848;
+*v49 = v697;
+let v704 = *v849;
+*v57 = v704;
+let v711 = *v850;
+*v65 = v711;
+let v718 = *v851;
+*v73 = v718;
+let v719 = *v862;
+let v720 = *v860;
+let v721 = v719 * v720;
+let v725 = &(*v978)[v45];
+*v725 = v721;
+let v727 = *v861;
+let v728 = v719 * v727;
+let v734 = &(*v978)[v53];
+*v734 = v728;
+let v740 = &(*v978)[v61];
+*v740 = v225;
+let v747 = &(*v978)[v69];
+*v747 = v186;
+let v754 = v186 + v711;
+let v756 = v754 * v727;
+let v973 = -v756;
+let v974 = fma(v704, v720, v973);
+let v758 = v87 * v974;
+let v762 = &(*v977)[v45];
+*v762 = v758;
+let v770 = v754 * v720;
+let v975 = fma(v704, v727, v770);
+let v772 = v87 * v975;
+let v778 = &(*v977)[v53];
+*v778 = v772;
+let v784 = &(*v977)[v61];
+*v784 = v225;
+let v791 = &(*v977)[v69];
+*v791 = v225;
+let v797 = *v852;
+*v116 = v797;
+let v804 = *v853;
+*v124 = v804;
+let v811 = *v854;
+*v132 = v811;
+let v818 = *v855;
+*v140 = v818;
+let v825 = *v856;
+*v148 = v825;
+let v832 = *v857;
+*v156 = v832;
+let v838 = *v858;
+*v163 = v838;
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.792µs    | WhPolar_f60c7919
+| 1.28µs     | WhPolar_f60c7919
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name             | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolar_f60c7919 | 3.072µs  | 2            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total            | 3.072µs  | 2            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.024µs    | WhPolar_f60c7919
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name             | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolar_f60c7919 | 1.024µs  | 1            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total            | 1.024µs  | 1            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.024µs    | WhPolar_f60c7919
+| 1.024µs    | WhPolar_f60c7919
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name             | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolar_f60c7919 | 2.048µs  | 2            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total            | 2.048µs  | 2            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.024µs    | WhPolar_f60c7919
+| 1.28µs     | WhPolar_f60c7919
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name             | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolar_f60c7919 | 2.304µs  | 2            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total            | 2.304µs  | 2            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay
+id: KernelId {
+    type: cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 128,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: WhPolarReplayInfo {
+        draw: true,
+        state: BufferCompilationArg {
+            inplace: None,
+        },
+        params: BufferCompilationArg {
+            inplace: None,
+        },
+        clock: BufferCompilationArg {
+            inplace: None,
+        },
+        moon: BufferCompilationArg {
+            inplace: None,
+        },
+        diag: BufferCompilationArg {
+            inplace: None,
+        },
+        enc_min: BufferCompilationArg {
+            inplace: None,
+        },
+        out_pos: BufferCompilationArg {
+            inplace: None,
+        },
+        out_vel: BufferCompilationArg {
+            inplace: None,
+        },
+        ends: BufferCompilationArg {
+            inplace: None,
+        },
+        n: (),
+        k0: (),
+        eoff: (),
+        nb: (),
+        mbase: (),
+        dt: (),
+        enc_r2: (),
+        nan: (),
+    },
+}
+source:
+```wgsl
+@group(0) @binding(8) var<storage, read_write> v33: array<u32>;
+@group(0) @binding(7) var<storage, read_write> v29: array<f32>;
+@group(0) @binding(6) var<storage, read_write> v25: array<f32>;
+@group(0) @binding(5) var<storage, read_write> v21: array<f32>;
+@group(0) @binding(4) var<storage, read_write> v17: array<u32>;
+@group(0) @binding(3) var<storage, read_write> v13: array<f32>;
+@group(0) @binding(2) var<storage, read_write> v9: array<u32>;
+@group(0) @binding(1) var<storage, read_write> v5: array<f32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<f32>;
+struct info_st { scalars_f32: array<f32, 4>, scalars_u32: array<u32, 6>, static_meta: array<u32, 10> }
+@group(0) @binding(9) var<storage, read> info_var: info_st;
+@compute @workgroup_size(128, 1, 1)
+fn wh_polar_replay_826d29e4(@builtin(workgroup_id) v929: vec3<u32>, @builtin(num_workgroups) v931: vec3<u32>, @builtin(local_invocation_index) v938: u32) {
+let v1007 = &v33;
+let v1008 = &v29;
+let v1009 = &v25;
+let v1010 = &v21;
+let v1011 = &v17;
+let v1012 = &v13;
+let v1013 = &v9;
+let v1014 = &v5;
+let v1015 = &v1;
+let v37 = info_var.scalars_u32[0];
+let v38 = info_var.scalars_u32[1];
+let v39 = info_var.scalars_u32[2];
+let v40 = info_var.scalars_u32[3];
+let v41 = info_var.scalars_u32[4];
+let v42 = info_var.scalars_f32[0];
+let v43 = info_var.scalars_f32[1];
+let v44 = info_var.scalars_f32[2];
+let v930 = v929[2];
+let v907 = u32(v930);
+let v932 = v931[1];
+let v909 = u32(v932);
+let v910 = v907 * v909;
+let v933 = v931[0];
+let v912 = u32(v933);
+let v913 = v910 * v912;
+let v934 = v929[1];
+let v915 = u32(v934);
+let v918 = v915 * v912;
+let v919 = v913 + v918;
+let v936 = v929[0];
+let v921 = u32(v936);
+let v922 = v919 + v921;
+let v940 = u32(128);
+let v925 = v922 * v940;
+let v939 = v938;
+let v927 = u32(v939);
+let v928 = v925 + v927;
+let v46 = u32(v928);
+let v47 = v46 < v37;
+if v47 {
+let v48 = u32(4);
+let v49 = v46 * v48;
+let v50 = u32(v49);
+let v54 = &(*v1015)[v50];
+let v55 = *v54;
+var<function> v876_store: f32;
+let v876 = &v876_store;
+*v876 = v55;
+let v57 = u32(1);
+let v58 = v50 + v57;
+let v62 = &(*v1015)[v58];
+let v63 = *v62;
+var<function> v877_store: f32;
+let v877 = &v877_store;
+*v877 = v63;
+let v65 = u32(2);
+let v66 = v50 + v65;
+let v70 = &(*v1015)[v66];
+let v71 = *v70;
+var<function> v878_store: f32;
+let v878 = &v878_store;
+*v878 = v71;
+let v73 = u32(3);
+let v74 = v50 + v73;
+let v78 = &(*v1015)[v74];
+let v79 = *v78;
+var<function> v879_store: f32;
+let v879 = &v879_store;
+*v879 = v79;
+let v84 = &(*v1014)[v50];
+let v85 = *v84;
+let v91 = &(*v1014)[v58];
+let v92 = *v91;
+let v98 = &(*v1014)[v66];
+let v99 = *v98;
+let v100 = u32(2);
+let v101 = v46 * v100;
+let v102 = u32(v101);
+let v106 = &(*v1013)[v102];
+let v107 = *v106;
+let v109 = v102 + v57;
+let v113 = &(*v1013)[v109];
+let v114 = *v113;
+let v115 = u32(8);
+let v116 = v46 * v115;
+let v117 = u32(v116);
+let v121 = &(*v1011)[v117];
+let v122 = *v121;
+var<function> v880_store: u32;
+let v880 = &v880_store;
+*v880 = v122;
+let v125 = v117 + v57;
+let v129 = &(*v1011)[v125];
+let v130 = *v129;
+var<function> v881_store: u32;
+let v881 = &v881_store;
+*v881 = v130;
+let v133 = v117 + v65;
+let v137 = &(*v1011)[v133];
+let v138 = *v137;
+var<function> v882_store: u32;
+let v882 = &v882_store;
+*v882 = v138;
+let v141 = v117 + v73;
+let v145 = &(*v1011)[v141];
+let v146 = *v145;
+var<function> v883_store: u32;
+let v883 = &v883_store;
+*v883 = v146;
+let v148 = u32(4);
+let v149 = v117 + v148;
+let v153 = &(*v1011)[v149];
+let v154 = *v153;
+var<function> v884_store: u32;
+let v884 = &v884_store;
+*v884 = v154;
+let v156 = u32(5);
+let v157 = v117 + v156;
+let v161 = &(*v1011)[v157];
+let v162 = *v161;
+var<function> v885_store: u32;
+let v885 = &v885_store;
+*v885 = v162;
+let v164 = u32(v46);
+let v168 = &(*v1010)[v164];
+let v169 = *v168;
+var<function> v886_store: f32;
+let v886 = &v886_store;
+*v886 = v169;
+let v171 = f32(0.0);
+var<function> v887_store: f32;
+let v887 = &v887_store;
+*v887 = v171;
+var<function> v888_store: f32;
+let v888 = &v888_store;
+*v888 = v171;
+var<function> v889_store: f32;
+let v889 = &v889_store;
+*v889 = v171;
+var<function> v890_store: u32;
+let v890 = &v890_store;
+*v890 = v38;
+let v181 = u32(0);
+let v182 = u32(1);
+for(var v183: u32 = v181; v183 < v40; v183 += v182) {
+let v185 = v39 + v183;
+let v186 = u32(v185);
+let v190 = &(*v1007)[v186];
+let v191 = *v190;
+let v192 = *v890;
+let v193 = v192 * v114;
+let v194 = v107 + v193;
+let v195 = u32(2147483648);
+let v196 = v194 + v195;
+let v198 = v196 >> u32(v115);
+let v199 = f32(v198);
+let v200 = f32(3.7450703871400037e-7);
+let v1006 = f32(-3.1415927410125732);
+let v948 = fma(v199, v200, v1006);
+let v204 = *v879;
+let v205 = v948 + v204;
+var<function> v892_store: f32;
+let v892 = &v892_store;
+*v892 = v205;
+let v207 = *v892;
+let v208 = cos(v207);
+*v887 = v208;
+let v209 = *v892;
+let v210 = sin(v209);
+*v888 = v210;
+let v211 = f32(1.0);
+let v212 = *v876;
+let v213 = v211 + v212;
+let v214 = v85 * v213;
+*v889 = v214;
+let v215 = *v890;
+let v216 = v215 - v41;
+let v218 = v216 * v48;
+let v219 = u32(v218);
+let v223 = &(*v1012)[v219];
+let v224 = *v223;
+let v225 = *v889;
+let v226 = *v887;
+let v949 = -v225;
+let v950 = fma(v949, v226, v224);
+var<function> v893_store: f32;
+let v893 = &v893_store;
+*v893 = v950;
+let v231 = v219 + v57;
+let v235 = &(*v1012)[v231];
+let v236 = *v235;
+let v237 = *v889;
+let v238 = *v888;
+let v951 = -v237;
+let v952 = fma(v951, v238, v236);
+var<function> v894_store: f32;
+let v894 = &v894_store;
+*v894 = v952;
+let v242 = *v893;
+let v245 = *v894;
+let v247 = v245 * v245;
+let v953 = fma(v242, v242, v247);
+var<function> v895_store: f32;
+let v895 = &v895_store;
+*v895 = v953;
+var<function> v896_store: f32;
+let v896 = &v896_store;
+*v896 = v171;
+var<function> v897_store: f32;
+let v897 = &v897_store;
+*v897 = v171;
+let v257 = v219 + v65;
+let v261 = &(*v1012)[v257];
+let v262 = *v261;
+let v264 = v262 > v171;
+if v264 {
+let v272 = *v895;
+let v273 = sqrt(v272);
+let v275 = v272 * v273;
+let v276 = v262 / v275;
+let v277 = *v893;
+let v283 = *v223;
+let v285 = v219 + v73;
+let v289 = &(*v1012)[v285];
+let v290 = *v289;
+let v291 = v283 * v290;
+let v954 = -v291;
+let v955 = fma(v277, v276, v954);
+*v896 = v955;
+let v293 = *v894;
+let v301 = *v235;
+let v309 = v301 * v290;
+let v956 = -v309;
+let v957 = fma(v293, v276, v956);
+*v897 = v957;
+
+}
+let v311 = f32(0.5);
+let v312 = v311 * v42;
+let v313 = v312 / v92;
+var<function> v898_store: f32;
+let v898 = &v898_store;
+*v898 = v313;
+let v315 = *v890;
+let v316 = v191 == v315;
+if v316 {
+*v898 = v171;
+
+}
+let v318 = *v896;
+let v319 = *v887;
+let v321 = *v897;
+let v322 = *v888;
+let v323 = v321 * v322;
+let v958 = fma(v318, v319, v323);
+let v325 = *v898;
+let v327 = *v877;
+let v959 = fma(v958, v325, v327);
+*v877 = v959;
+let v329 = *v897;
+let v330 = *v887;
+let v332 = *v896;
+let v333 = *v888;
+let v334 = v332 * v333;
+let v960 = -v334;
+let v961 = fma(v329, v330, v960);
+let v336 = *v898;
+let v338 = *v878;
+let v962 = fma(v961, v336, v338);
+*v878 = v962;
+let v340 = *v890;
+for(var v342: u32 = v340; v342 < v191; v342 += v182) {
+let v345 = *v876;
+let v346 = v211 + v345;
+let v347 = f32(2.0);
+let v348 = *v878;
+let v352 = v348 * v348;
+let v963 = fma(v347, v348, v352);
+let v354 = *v877;
+let v964 = fma(v354, v354, v963);
+let v358 = f32(-2.0);
+let v360 = v358 * v345;
+let v361 = v360 / v346;
+let v362 = v361 - v964;
+let v364 = v211 + v362;
+let v366 = v364 > v171;
+var<function> v900_store: bool;
+let v900 = &v900_store;
+*v900 = v366;
+let v368 = sqrt(v364);
+let v370 = *v876;
+let v965 = fma(v346, v964, v370);
+let v372 = *v877;
+let v373 = v346 * v372;
+let v374 = v373 * v368;
+let v377 = v368 + v211;
+let v378 = v362 / v377;
+let v966 = fma(v362, v368, v378);
+let v380 = v99 * v966;
+var<function> v901_store: f32;
+let v901 = &v901_store;
+*v901 = v380;
+var<function> v902_store: u32;
+let v902 = &v902_store;
+*v902 = v181;
+let v385 = false;
+var<function> v903_store: bool;
+let v903 = &v903_store;
+*v903 = v385;
+let v388 = *v900;
+if v388 {
+let v390 = u32(16);
+for(var v392: u32 = v181; v392 < v390; v392 += v182) {
+let v394 = *v903;
+let v395 = !v394;
+if v395 {
+let v396 = *v901;
+let v397 = v99 + v396;
+let v398 = sin(v397);
+let v401 = cos(v397);
+let v403 = v396 - v380;
+let v967 = -v965;
+let v968 = fma(v967, v398, v403);
+let v407 = v211 - v401;
+let v969 = fma(v374, v407, v968);
+let v971 = fma(v967, v401, v211);
+let v972 = fma(v374, v398, v971);
+let v415 = v969 / v972;
+let v417 = v396 - v415;
+*v901 = v417;
+let v418 = *v902;
+let v420 = v418 + v182;
+*v902 = v420;
+let v421 = abs(v415);
+let v422 = *v901;
+let v423 = abs(v422);
+let v425 = v211 + v423;
+let v426 = f32(4.76837158203125e-7);
+let v427 = v426 * v425;
+let v428 = v421 <= v427;
+if v428 {
+let v429 = true;
+*v903 = v429;
+
+}
+
+}
+
+}
+
+}
+let v430 = *v900;
+let v431 = *v903;
+let v432 = v430 && v431;
+*v900 = v432;
+let v433 = *v880;
+let v434 = *v902;
+let v435 = v433 + v434;
+*v880 = v435;
+let v436 = *v902;
+let v437 = *v881;
+let v438 = v436 > v437;
+if v438 {
+*v881 = v436;
+
+}
+let v440 = *v900;
+if v440 {
+let v441 = *v901;
+let v442 = v99 + v441;
+let v443 = sin(v442);
+let v446 = cos(v442);
+let v448 = v374 * v443;
+let v973 = -v448;
+let v974 = fma(v965, v446, v973);
+let v451 = v374 * v446;
+let v975 = fma(v965, v443, v451);
+let v453 = -v974;
+let v454 = v453 - v362;
+let v455 = v454 / v364;
+let v457 = v211 + v455;
+let v458 = v457 * v368;
+let v459 = v975 / v458;
+let v460 = *v878;
+let v462 = *v876;
+let v976 = fma(v346, v460, v462);
+let v464 = v976 - v455;
+let v467 = v464 / v457;
+let v977 = -v965;
+let v978 = fma(v977, v965, v211);
+let v979 = -v374;
+let v980 = fma(v979, v374, v978);
+let v473 = sqrt(v980);
+let v475 = v211 + v473;
+let v476 = v475 - v974;
+let v477 = v975 / v476;
+let v478 = atan(v477);
+let v479 = v475 - v965;
+let v480 = v374 / v479;
+let v481 = atan(v480);
+let v482 = v478 - v481;
+*v876 = v455;
+*v877 = v459;
+*v878 = v467;
+let v485 = *v879;
+let v486 = *v901;
+let v487 = v485 + v486;
+let v981 = fma(v347, v482, v487);
+*v879 = v981;
+
+} else {
+let v489 = *v882;
+let v491 = v489 + v182;
+*v882 = v491;
+*v876 = v44;
+let v492 = *v876;
+*v877 = v492;
+let v493 = *v876;
+*v878 = v493;
+let v494 = *v876;
+*v879 = v494;
+
+}
+let v496 = v342 + v182;
+let v497 = v496 * v114;
+let v498 = v107 + v497;
+let v500 = v498 + v195;
+let v502 = v500 >> u32(v115);
+let v503 = f32(v502);
+let v983 = fma(v503, v200, v1006);
+let v508 = *v879;
+let v509 = v983 + v508;
+*v892 = v509;
+let v510 = *v892;
+let v511 = cos(v510);
+*v887 = v511;
+let v512 = *v892;
+let v513 = sin(v512);
+*v888 = v513;
+let v515 = *v876;
+let v516 = v211 + v515;
+let v517 = v85 * v516;
+*v889 = v517;
+let v520 = v496 - v41;
+let v522 = v520 * v48;
+let v523 = u32(v522);
+let v527 = &(*v1012)[v523];
+let v528 = *v527;
+let v529 = *v889;
+let v530 = *v887;
+let v984 = -v529;
+let v985 = fma(v984, v530, v528);
+let v534 = v523 + v57;
+let v538 = &(*v1012)[v534];
+let v539 = *v538;
+let v541 = *v888;
+let v987 = fma(v984, v541, v539);
+let v545 = v43 > v171;
+if v545 {
+let v546 = *v893;
+let v547 = v985 - v546;
+let v548 = *v894;
+let v549 = v987 - v548;
+let v554 = v549 * v549;
+let v988 = fma(v547, v547, v554);
+var<function> v905_store: f32;
+let v905 = &v905_store;
+*v905 = v171;
+let v562 = v988 > v171;
+if v562 {
+let v563 = *v893;
+let v565 = *v894;
+let v566 = v565 * v549;
+let v989 = fma(v563, v547, v566);
+let v571 = -v989;
+let v572 = v571 / v988;
+*v905 = v572;
+let v573 = *v905;
+let v575 = v573 < v171;
+if v575 {
+*v905 = v171;
+
+}
+let v577 = *v905;
+let v579 = v577 > v211;
+if v579 {
+*v905 = v211;
+
+}
+
+}
+let v581 = *v905;
+let v583 = *v893;
+let v990 = fma(v581, v547, v583);
+let v587 = *v894;
+let v991 = fma(v581, v549, v587);
+let v594 = v991 * v991;
+let v992 = fma(v990, v990, v594);
+let v598 = v992 < v43;
+if v598 {
+let v599 = *v883;
+let v601 = v599 + v182;
+*v883 = v601;
+let v602 = *v884;
+let v603 = u32(4294967295);
+let v604 = v602 == v603;
+if v604 {
+*v884 = v496;
+
+}
+
+}
+let v607 = sqrt(v992);
+let v608 = *v886;
+let v609 = v607 < v608;
+if v609 {
+*v886 = v607;
+
+}
+
+}
+*v893 = v985;
+*v894 = v987;
+let v610 = *v893;
+let v613 = *v894;
+let v615 = v613 * v613;
+let v993 = fma(v610, v610, v615);
+*v895 = v993;
+*v896 = v171;
+*v897 = v171;
+let v620 = v523 + v65;
+let v624 = &(*v1012)[v620];
+let v625 = *v624;
+let v627 = v625 > v171;
+if v627 {
+let v635 = *v895;
+let v636 = sqrt(v635);
+let v638 = v635 * v636;
+let v639 = v625 / v638;
+let v640 = *v893;
+let v646 = *v527;
+let v648 = v523 + v73;
+let v652 = &(*v1012)[v648];
+let v653 = *v652;
+let v654 = v646 * v653;
+let v994 = -v654;
+let v995 = fma(v640, v639, v994);
+*v896 = v995;
+let v656 = *v894;
+let v664 = *v538;
+let v672 = v664 * v653;
+let v996 = -v672;
+let v997 = fma(v656, v639, v996);
+*v897 = v997;
+
+}
+let v674 = v42 / v92;
+*v898 = v674;
+let v677 = v496 == v191;
+if v677 {
+*v898 = v313;
+
+}
+let v681 = *v896;
+let v682 = *v887;
+let v684 = *v897;
+let v685 = *v888;
+let v686 = v684 * v685;
+let v998 = fma(v681, v682, v686);
+let v688 = *v898;
+let v690 = *v877;
+let v999 = fma(v998, v688, v690);
+*v877 = v999;
+let v692 = *v897;
+let v693 = *v887;
+let v695 = *v896;
+let v696 = *v888;
+let v697 = v695 * v696;
+let v1000 = -v697;
+let v1001 = fma(v692, v693, v1000);
+let v699 = *v898;
+let v701 = *v878;
+let v1002 = fma(v1001, v699, v701);
+*v878 = v1002;
+
+}
+let v703 = *v876;
+let v705 = v703 == v703;
+let v706 = *v877;
+let v708 = v706 == v706;
+let v709 = v705 && v708;
+let v710 = *v878;
+let v712 = v710 == v710;
+let v713 = v709 && v712;
+let v714 = *v879;
+let v716 = v714 == v714;
+let v717 = v713 && v716;
+let v718 = !v717;
+if v718 {
+*v885 = v182;
+
+}
+*v890 = v191;
+
+}
+let v724 = *v876;
+*v54 = v724;
+let v731 = *v877;
+*v62 = v731;
+let v738 = *v878;
+*v70 = v738;
+let v745 = *v879;
+*v78 = v745;
+let v746 = *v889;
+let v747 = *v887;
+let v748 = v746 * v747;
+let v752 = &(*v1009)[v50];
+*v752 = v748;
+let v754 = *v888;
+let v755 = v746 * v754;
+let v761 = &(*v1009)[v58];
+*v761 = v755;
+let v767 = &(*v1009)[v66];
+*v767 = v171;
+let v774 = &(*v1009)[v74];
+let v775 = f32(1.0);
+*v774 = v775;
+let v781 = v775 + v738;
+let v783 = v781 * v754;
+let v1003 = -v783;
+let v1004 = fma(v731, v747, v1003);
+let v785 = v92 * v1004;
+let v789 = &(*v1008)[v50];
+*v789 = v785;
+let v797 = v781 * v747;
+let v1005 = fma(v731, v754, v797);
+let v799 = v92 * v1005;
+let v805 = &(*v1008)[v58];
+*v805 = v799;
+let v811 = &(*v1008)[v66];
+*v811 = v171;
+let v818 = &(*v1008)[v74];
+*v818 = v171;
+let v824 = *v880;
+*v121 = v824;
+let v831 = *v881;
+*v129 = v831;
+let v838 = *v882;
+*v137 = v838;
+let v845 = *v883;
+*v145 = v845;
+let v852 = *v884;
+*v153 = v852;
+let v859 = *v885;
+*v161 = v859;
+let v865 = *v886;
+*v168 = v865;
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.28µs     | WhPolarReplay_826d29e4
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name                   | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolarReplay_826d29e4 | 1.28µs   | 1            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total                  | 1.28µs   | 1            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.536µs    | WhPolarReplay_826d29e4
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name                   | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolarReplay_826d29e4 | 1.536µs  | 1            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total                  | 1.536µs  | 1            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.024µs    | WhPolar_f60c7919
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name             | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| WhPolar_f60c7919 | 1.024µs  | 1            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total            | 1.024µs  | 1            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::replay_kernel::copy_words::CopyWords
+id: KernelId {
+    type: cosmos_gpu::replay_kernel::copy_words::CopyWords,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 256,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: CopyWordsInfo {
+        src: BufferCompilationArg {
+            inplace: None,
+        },
+        dst: BufferCompilationArg {
+            inplace: None,
+        },
+        len: (),
+    },
+}
+source:
+```wgsl
+@group(0) @binding(1) var<storage, read_write> v5: array<u32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<u32>;
+struct info_st { scalars_u32: array<u32, 2>, static_meta: array<u32, 2> }
+@group(0) @binding(2) var<storage, read> info_var: info_st;
+@compute @workgroup_size(256, 1, 1)
+fn copy_words_51bf52a7(@builtin(workgroup_id) v50: vec3<u32>, @builtin(num_workgroups) v52: vec3<u32>, @builtin(local_invocation_index) v59: u32) {
+let v62 = &v5;
+let v63 = &v1;
+let v9 = info_var.scalars_u32[0];
+let v51 = v50[2];
+let v28 = u32(v51);
+let v53 = v52[1];
+let v30 = u32(v53);
+let v31 = v28 * v30;
+let v54 = v52[0];
+let v33 = u32(v54);
+let v34 = v31 * v33;
+let v55 = v50[1];
+let v36 = u32(v55);
+let v39 = v36 * v33;
+let v40 = v34 + v39;
+let v57 = v50[0];
+let v42 = u32(v57);
+let v43 = v40 + v42;
+let v61 = u32(256);
+let v46 = v43 * v61;
+let v60 = v59;
+let v48 = u32(v60);
+let v49 = v46 + v48;
+let v11 = u32(v49);
+let v12 = v11 < v9;
+if v12 {
+let v13 = u32(v11);
+let v17 = &(*v63)[v13];
+let v18 = *v17;
+let v23 = &(*v62)[v13];
+*v23 = v18;
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 2.304µs    | CopyWords_51bf52a7
+| 1.792µs    | CopyWords_51bf52a7
+| 1.024µs    | CopyWords_51bf52a7
+| 1.024µs    | CopyWords_51bf52a7
+| 1.792µs    | CopyWords_51bf52a7
+| 1.28µs     | WhPolar_f60c7919
+| 1.024µs    | CopyWords_51bf52a7
+| 1.536µs    | CopyWords_51bf52a7
+| 1.536µs    | CopyWords_51bf52a7
+| 1.024µs    | CopyWords_51bf52a7
+| 1.024µs    | CopyWords_51bf52a7
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name               | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| CopyWords_51bf52a7 | 14.08µs  | 10           | 93 %  |
+| WhPolar_f60c7919   | 1.28µs   | 1            | 6 %   |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total              | 15.36µs  | 11           | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::replay_kernel::checksum_words::ChecksumWords
+id: KernelId {
+    type: cosmos_gpu::replay_kernel::checksum_words::ChecksumWords,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 256,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: ChecksumWordsInfo {
+        data: BufferCompilationArg {
+            inplace: None,
+        },
+        sums: BufferCompilationArg {
+            inplace: None,
+        },
+        len: (),
+        stride: (),
+    },
+}
+source:
+```wgsl
+@group(0) @binding(1) var<storage, read_write> v5: array<atomic<u32>>;
+@group(0) @binding(0) var<storage, read_write> v1: array<u32>;
+struct info_st { scalars_u32: array<u32, 2>, static_meta: array<u32, 2> }
+@group(0) @binding(2) var<storage, read> info_var: info_st;
+@compute @workgroup_size(256, 1, 1)
+fn checksum_words_89f68ebb(@builtin(workgroup_id) v144: vec3<u32>, @builtin(num_workgroups) v146: vec3<u32>, @builtin(local_invocation_index) v153: u32) {
+let v158 = &v5;
+let v159 = &v1;
+let v3 = u32(0);
+let v9 = info_var.scalars_u32[0];
+let v10 = info_var.scalars_u32[1];
+let v145 = v144[2];
+let v122 = u32(v145);
+let v147 = v146[1];
+let v124 = u32(v147);
+let v125 = v122 * v124;
+let v148 = v146[0];
+let v127 = u32(v148);
+let v128 = v125 * v127;
+let v149 = v144[1];
+let v130 = u32(v149);
+let v133 = v130 * v127;
+let v134 = v128 + v133;
+let v151 = v144[0];
+let v136 = u32(v151);
+let v137 = v134 + v136;
+let v157 = u32(256);
+let v140 = v137 * v157;
+let v154 = v153;
+let v142 = u32(v154);
+let v143 = v140 + v142;
+let v12 = u32(v143);
+var<function> v115_store: u32;
+let v115 = &v115_store;
+*v115 = v12;
+let v14 = u32(0);
+var<function> v116_store: u32;
+let v116 = &v116_store;
+*v116 = v14;
+var<function> v117_store: u32;
+let v117 = &v117_store;
+*v117 = v14;
+loop {
+let v20 = *v115;
+let v21 = v20 < v9;
+if !v21 { break; }
+let v23 = *v115;
+let v24 = u32(v23);
+let v28 = &(*v159)[v24];
+let v29 = *v28;
+let v31 = u32(2654435769);
+let v32 = v23 * v31;
+let v33 = v29 ^ v32;
+var<function> v119_store: u32;
+let v119 = &v119_store;
+*v119 = v33;
+let v35 = *v119;
+let v36 = u32(16);
+let v37 = v35 >> u32(v36);
+let v39 = v35 ^ v37;
+*v119 = v39;
+let v40 = *v119;
+let v41 = u32(2146121005);
+let v42 = v40 * v41;
+*v119 = v42;
+let v43 = *v119;
+let v44 = u32(15);
+let v45 = v43 >> u32(v44);
+let v47 = v43 ^ v45;
+*v119 = v47;
+let v48 = *v119;
+let v49 = u32(2221713035);
+let v50 = v48 * v49;
+*v119 = v50;
+let v51 = *v119;
+let v53 = v51 >> u32(v36);
+let v55 = v51 ^ v53;
+*v119 = v55;
+let v56 = *v116;
+let v57 = *v119;
+let v58 = v56 + v57;
+*v116 = v58;
+let v59 = *v115;
+let v60 = u32(2246822507);
+let v61 = v59 * v60;
+let v62 = v29 + v61;
+var<function> v120_store: u32;
+let v120 = &v120_store;
+*v120 = v62;
+let v64 = *v120;
+let v65 = u32(17);
+let v66 = v64 >> u32(v65);
+let v68 = v64 ^ v66;
+*v120 = v68;
+let v69 = *v120;
+let v70 = u32(3982152891);
+let v71 = v69 * v70;
+*v120 = v71;
+let v72 = *v120;
+let v73 = u32(11);
+let v74 = v72 >> u32(v73);
+let v76 = v72 ^ v74;
+*v120 = v76;
+let v77 = *v120;
+let v78 = u32(2890668881);
+let v79 = v77 * v78;
+*v120 = v79;
+let v80 = *v120;
+let v82 = v80 >> u32(v44);
+let v84 = v80 ^ v82;
+*v120 = v84;
+let v85 = *v120;
+let v86 = u32(830770091);
+let v87 = v85 * v86;
+*v120 = v87;
+let v88 = *v120;
+let v89 = u32(14);
+let v90 = v88 >> u32(v89);
+let v92 = v88 ^ v90;
+*v120 = v92;
+let v93 = *v117;
+let v94 = *v120;
+let v95 = v93 + v94;
+*v117 = v95;
+let v96 = *v115;
+let v97 = v96 + v10;
+*v115 = v97;
+
+}
+let v102 = &(*v158)[v3];
+let v103 = *v116;
+let v104 = atomicAdd(v102, v103);
+let v107 = u32(1);
+let v109 = &(*v158)[v107];
+let v110 = *v117;
+let v111 = atomicAdd(v109, v110);
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.536µs    | ChecksumWords_89f68ebb
+| 3.328µs    | ChecksumWords_89f68ebb
+| 1.28µs     | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::profile::radial_hist::RadialHist
+id: KernelId {
+    type: cosmos_gpu::profile::radial_hist::RadialHist,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 256,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: RadialHistInfo {
+        state: BufferCompilationArg {
+            inplace: None,
+        },
+        params: BufferCompilationArg {
+            inplace: None,
+        },
+        thr: BufferCompilationArg {
+            inplace: None,
+        },
+        hist: BufferCompilationArg {
+            inplace: None,
+        },
+        n: (),
+    },
+}
+source:
+```wgsl
+var<workgroup> shared_v19: array<atomic<u32>, 303>;
+@group(0) @binding(3) var<storage, read_write> v13: array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> v9: array<f32>;
+@group(0) @binding(1) var<storage, read_write> v5: array<f32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<f32>;
+struct info_st { scalars_u32: array<u32, 2>, static_meta: array<u32, 4> }
+@group(0) @binding(4) var<storage, read> info_var: info_st;
+@compute @workgroup_size(256, 1, 1)
+fn radial_hist_c2b8599c(@builtin(local_invocation_index) v189: u32, @builtin(workgroup_id) v214: vec3<u32>, @builtin(num_workgroups) v216: vec3<u32>) {
+let v227 = &v13;
+let v228 = &v9;
+let v229 = &v5;
+let v230 = &v1;
+let v3 = u32(0);
+let v17 = info_var.scalars_u32[0];
+let v190 = v189;
+let v167 = &shared_v19;
+var<function> v168_store: u32;
+let v168 = &v168_store;
+*v168 = v190;
+loop {
+let v24 = *v168;
+let v25 = u32(303);
+let v26 = v24 < v25;
+if !v26 { break; }
+let v28 = *v168;
+let v29 = u32(v28);
+let v33 = &(*v167)[v29];
+let v34 = u32(0);
+atomicStore(v33, v34);
+let v36 = u32(256);
+let v37 = v28 + v36;
+*v168 = v37;
+
+}
+workgroupBarrier();
+let v215 = v214[2];
+let v192 = u32(v215);
+let v217 = v216[1];
+let v194 = u32(v217);
+let v195 = v192 * v194;
+let v218 = v216[0];
+let v197 = u32(v218);
+let v198 = v195 * v197;
+let v219 = v214[1];
+let v200 = u32(v219);
+let v203 = v200 * v197;
+let v204 = v198 + v203;
+let v221 = v214[0];
+let v206 = u32(v221);
+let v207 = v204 + v206;
+let v222 = u32(256);
+let v224 = u32(256);
+let v210 = v207 * v224;
+let v212 = u32(v190);
+let v213 = v210 + v212;
+let v39 = u32(v213);
+let v40 = v39 < v17;
+if v40 {
+let v41 = u32(4);
+let v42 = v39 * v41;
+let v43 = u32(v42);
+let v47 = &(*v229)[v43];
+let v48 = *v47;
+let v52 = &(*v230)[v43];
+let v53 = *v52;
+let v54 = f32(1.0);
+let v55 = v54 + v53;
+let v56 = v48 * v55;
+let v57 = bitcast<u32>(v48);
+let v58 = u32(2147483647);
+let v59 = v57 & v58;
+let v60 = u32(2139095040);
+let v61 = v59 >= v60;
+let v62 = true;
+var<function> v170_store: bool;
+let v170 = &v170_store;
+if v61 {
+*v170 = v62;
+
+} else {
+let v65 = bitcast<u32>(v53);
+let v67 = v65 & v58;
+let v69 = v67 >= v60;
+*v170 = v69;
+
+}
+let v70 = u32(302);
+var<function> v171_store: u32;
+let v171 = &v171_store;
+*v171 = v70;
+let v73 = *v170;
+let v74 = !v73;
+var<function> v172_store: bool;
+let v172 = &v172_store;
+if v74 {
+let v173 = bitcast<u32>(v56);
+let v176 = v173 & v58;
+let v177 = v176 > v60;
+let v76 = !v177;
+*v172 = v76;
+
+} else {
+let v78 = false;
+*v172 = v78;
+
+}
+let v79 = *v172;
+var<function> v178_store: bool;
+let v178 = &v178_store;
+if v79 {
+let v179 = bitcast<u32>(v56);
+let v182 = v179 & v58;
+let v183 = v182 == v60;
+let v81 = !v183;
+*v178 = v81;
+
+} else {
+let v83 = false;
+*v178 = v83;
+
+}
+let v84 = *v178;
+if v84 {
+let v89 = &(*v228)[v3];
+let v90 = *v89;
+let v91 = v56 < v90;
+if v91 {
+let v92 = u32(300);
+*v171 = v92;
+
+} else {
+let v95 = u32(300);
+let v97 = &(*v228)[v95];
+let v98 = *v97;
+let v99 = v56 >= v98;
+if v99 {
+let v100 = u32(301);
+*v171 = v100;
+
+} else {
+let v101 = u32(0);
+var<function> v184_store: u32;
+let v184 = &v184_store;
+*v184 = v101;
+let v104 = u32(300);
+var<function> v185_store: u32;
+let v185 = &v185_store;
+*v185 = v104;
+let v108 = u32(9);
+let v109 = u32(1);
+for(var v110: u32 = v101; v110 < v108; v110 += v109) {
+let v112 = *v185;
+let v113 = *v184;
+let v114 = v112 - v113;
+let v116 = v114 > v109;
+if v116 {
+let v119 = v113 + v112;
+let v120 = u32(2);
+let v121 = v119 / v120;
+let v122 = u32(v121);
+let v126 = &(*v228)[v122];
+let v127 = *v126;
+let v128 = v56 >= v127;
+if v128 {
+*v184 = v121;
+
+} else {
+*v185 = v121;
+
+}
+
+}
+
+}
+let v129 = *v184;
+*v171 = v129;
+
+}
+
+}
+
+}
+let v130 = *v171;
+let v131 = u32(v130);
+let v135 = &(*v167)[v131];
+let v136 = u32(1);
+let v137 = atomicAdd(v135, v136);
+
+}
+workgroupBarrier();
+var<function> v187_store: u32;
+let v187 = &v187_store;
+*v187 = v190;
+loop {
+let v139 = *v187;
+let v140 = u32(303);
+let v141 = v139 < v140;
+if !v141 { break; }
+let v143 = *v187;
+let v144 = u32(v143);
+let v148 = &(*v167)[v144];
+let v149 = atomicLoad(v148);
+let v150 = u32(0);
+let v151 = v149 > v150;
+if v151 {
+let v157 = &(*v227)[v144];
+let v158 = atomicAdd(v157, v149);
+
+}
+let v161 = v143 + v222;
+*v187 = v161;
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.024µs    | RadialHist_c2b8599c
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::ring::diag_records::DiagRecords
+id: KernelId {
+    type: cosmos_gpu::ring::diag_records::DiagRecords,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 256,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: DiagRecordsInfo {
+        diag: BufferCompilationArg {
+            inplace: None,
+        },
+        emin: BufferCompilationArg {
+            inplace: None,
+        },
+        rec: BufferCompilationArg {
+            inplace: None,
+        },
+        n: (),
+    },
+}
+source:
+```wgsl
+@group(0) @binding(2) var<storage, read_write> v9: array<u32>;
+@group(0) @binding(1) var<storage, read_write> v5: array<f32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<u32>;
+struct info_st { scalars_u32: array<u32, 2>, static_meta: array<u32, 4> }
+@group(0) @binding(3) var<storage, read> info_var: info_st;
+@compute @workgroup_size(256, 1, 1)
+fn diag_records_7556f0e5(@builtin(workgroup_id) v148: vec3<u32>, @builtin(num_workgroups) v150: vec3<u32>, @builtin(local_invocation_index) v157: u32) {
+let v160 = &v9;
+let v161 = &v5;
+let v162 = &v1;
+let v13 = info_var.scalars_u32[0];
+let v149 = v148[2];
+let v126 = u32(v149);
+let v151 = v150[1];
+let v128 = u32(v151);
+let v129 = v126 * v128;
+let v152 = v150[0];
+let v131 = u32(v152);
+let v132 = v129 * v131;
+let v153 = v148[1];
+let v134 = u32(v153);
+let v137 = v134 * v131;
+let v138 = v132 + v137;
+let v155 = v148[0];
+let v140 = u32(v155);
+let v141 = v138 + v140;
+let v159 = u32(256);
+let v144 = v141 * v159;
+let v158 = v157;
+let v146 = u32(v158);
+let v147 = v144 + v146;
+let v15 = u32(v147);
+let v16 = v15 < v13;
+if v16 {
+let v17 = u32(8);
+let v18 = v15 * v17;
+let v19 = u32(v18);
+let v23 = u32(2);
+let v24 = v19 + v23;
+let v28 = &(*v162)[v24];
+let v29 = *v28;
+let v30 = u32(3);
+let v31 = v19 + v30;
+let v35 = &(*v162)[v31];
+let v36 = *v35;
+let v37 = u32(0);
+var<function> v123_store: u32;
+let v123 = &v123_store;
+*v123 = v37;
+let v41 = v29 > v37;
+if v41 {
+let v42 = u32(1);
+*v123 = v42;
+
+}
+var<function> v124_store: u32;
+let v124 = &v124_store;
+*v124 = v37;
+let v47 = v36 > v37;
+if v47 {
+let v48 = u32(1);
+*v124 = v48;
+
+}
+let v52 = &(*v160)[v19];
+*v52 = v29;
+let v53 = u32(1);
+let v54 = v19 + v53;
+let v58 = &(*v160)[v54];
+let v59 = *v123;
+*v58 = v59;
+let v60 = u32(5);
+let v61 = v19 + v60;
+let v65 = &(*v162)[v61];
+let v66 = *v65;
+let v72 = &(*v160)[v24];
+*v72 = v66;
+let v78 = &(*v160)[v31];
+*v78 = v36;
+let v79 = u32(4);
+let v80 = v19 + v79;
+let v84 = &(*v160)[v80];
+let v85 = *v124;
+*v84 = v85;
+let v91 = &(*v162)[v54];
+let v92 = *v91;
+let v98 = &(*v160)[v61];
+*v98 = v92;
+let v99 = u32(v15);
+let v103 = &(*v161)[v99];
+let v104 = *v103;
+let v105 = bitcast<u32>(v104);
+let v106 = u32(6);
+let v107 = v19 + v106;
+let v111 = &(*v160)[v107];
+*v111 = v105;
+let v112 = u32(7);
+let v113 = v19 + v112;
+let v117 = &(*v160)[v113];
+*v117 = v37;
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.28µs     | DiagRecords_7556f0e5
+[START_KERNEL_COMPILATION]
+name: cosmos_gpu::ring::reduce_records::ReduceRecords
+id: KernelId {
+    type: cosmos_gpu::ring::reduce_records::ReduceRecords,
+    address_type: U32,
+    cube_dim: Dim3 {
+        x: 256,
+        y: 1,
+        z: 1,
+    },
+    mode: Checked,
+    info: ReduceRecordsInfo {
+        input: BufferCompilationArg {
+            inplace: None,
+        },
+        out: BufferCompilationArg {
+            inplace: None,
+        },
+        count: (),
+    },
+}
+source:
+```wgsl
+var<workgroup> shared_v13: array<u32, 2048>;
+@group(0) @binding(1) var<storage, read_write> v5: array<u32>;
+@group(0) @binding(0) var<storage, read_write> v1: array<u32>;
+struct info_st { scalars_u32: array<u32, 2>, static_meta: array<u32, 2> }
+@group(0) @binding(2) var<storage, read> info_var: info_st;
+@compute @workgroup_size(256, 1, 1)
+fn reduce_records_bdfafe12(@builtin(local_invocation_index) v188: u32, @builtin(workgroup_id) v207: vec3<u32>, @builtin(num_workgroups) v209: vec3<u32>) {
+let v224 = &v5;
+let v225 = &v1;
+let v9 = info_var.scalars_u32[0];
+let v208 = v207[2];
+let v166 = u32(v208);
+let v210 = v209[1];
+let v168 = u32(v210);
+let v169 = v166 * v168;
+let v211 = v209[0];
+let v171 = u32(v211);
+let v172 = v169 * v171;
+let v212 = v207[1];
+let v174 = u32(v212);
+let v177 = v174 * v171;
+let v178 = v172 + v177;
+let v214 = v207[0];
+let v180 = u32(v214);
+let v181 = v178 + v180;
+let v223 = u32(256);
+let v184 = v181 * v223;
+let v216 = v188;
+let v186 = u32(v216);
+let v187 = v184 + v186;
+let v11 = u32(v187);
+let v160 = &shared_v13;
+let v17 = u32(8);
+let v18 = v216 * v17;
+let v19 = u32(v18);
+let v21 = v11 * v17;
+let v22 = u32(v21);
+let v23 = v11 < v9;
+let v24 = u32(0);
+let v26 = u32(1);
+for(var v27: u32 = v24; v27 < v17; v27 += v26) {
+let v29 = u32(v27);
+if v23 {
+let v30 = v22 + v29;
+let v34 = &(*v225)[v30];
+let v35 = *v34;
+let v36 = v19 + v29;
+let v40 = &(*v160)[v36];
+*v40 = v35;
+
+} else {
+let v41 = u32(6);
+let v42 = v27 == v41;
+if v42 {
+let v43 = v19 + v29;
+let v47 = &(*v160)[v43];
+let v48 = u32(4294967295);
+*v47 = v48;
+
+} else {
+let v49 = v19 + v29;
+let v53 = &(*v160)[v49];
+*v53 = v24;
+
+}
+
+}
+
+}
+workgroupBarrier();
+for(var v58: u32 = v24; v58 < v17; v58 += v26) {
+let v60 = u32(128);
+let v61 = v60 >> u32(v58);
+let v62 = v216 < v61;
+if v62 {
+let v66 = v216 + v61;
+let v68 = v66 * v17;
+let v69 = u32(v68);
+let v71 = u32(5);
+for(var v73: u32 = v24; v73 < v71; v73 += v26) {
+let v75 = u32(v73);
+let v76 = v19 + v75;
+let v80 = &(*v160)[v76];
+let v81 = *v80;
+let v82 = v69 + v75;
+let v86 = &(*v160)[v82];
+let v87 = *v86;
+let v88 = v81 + v87;
+*v80 = v88;
+
+}
+let v94 = u32(5);
+let v95 = v69 + v94;
+let v99 = &(*v160)[v95];
+let v100 = *v99;
+let v102 = v19 + v94;
+let v106 = &(*v160)[v102];
+let v107 = *v106;
+let v108 = v100 > v107;
+if v108 {
+*v106 = v100;
+
+}
+let v115 = u32(6);
+let v116 = v69 + v115;
+let v120 = &(*v160)[v116];
+let v121 = *v120;
+let v123 = v19 + v115;
+let v127 = &(*v160)[v123];
+let v128 = *v127;
+let v129 = v121 < v128;
+if v129 {
+*v127 = v121;
+
+}
+
+}
+workgroupBarrier();
+
+}
+let v137 = v216 == v24;
+if v137 {
+let v139 = u32(8);
+let v140 = v181 * v139;
+for(var v144: u32 = v24; v144 < v17; v144 += v26) {
+let v146 = u32(v144);
+let v150 = &(*v160)[v146];
+let v151 = *v150;
+let v152 = v140 + v146;
+let v156 = &(*v224)[v152];
+*v156 = v151;
+
+}
+
+}
+return;
+
+}
+
+```
+[END_KERNEL_COMPILATION]
+
+| 1.536µs    | ReduceRecords_bdfafe12
+| 1.024µs    | ReduceRecords_bdfafe12
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name                   | Duration  | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| ChecksumWords_89f68ebb | 8.192µs   | 5            | 61 %  |
+| ReduceRecords_bdfafe12 | 2.56µs    | 2            | 15 %  |
+| DiagRecords_7556f0e5   | 1.28µs    | 1            | 7 %   |
+| RadialHist_c2b8599c    | 1.024µs   | 1            | 7 %   |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total                  | 13.056µs  | 9            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.28µs     | ChecksumWords_89f68ebb
+| 3.072µs    | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+|⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺⎺| 
+| Name                   | Duration | Num Computed | Ratio |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| ChecksumWords_89f68ebb | 7.424µs  | 5            | 100 % |
+|⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼⎼| 
+| Total                  | 7.424µs  | 5            | 100 % |
+|⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯| 
+
+| 1.28µs     | ChecksumWords_89f68ebb
+| 2.816µs    | ChecksumWords_89f68ebb
+| 1.28µs     | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb
+| 1.024µs    | ChecksumWords_89f68ebb

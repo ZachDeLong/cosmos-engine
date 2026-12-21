@@ -1,0 +1,33 @@
+{
+ "markers": [
+  "--validation-limit",
+  "validation build: effective last tick",
+  "the validation limit only lowers L"
+ ],
+ "release": {
+  "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-viewer.exe": {
+   "--validation-limit": false,
+   "validation build: effective last tick": false,
+   "the validation limit only lowers L": false
+  },
+  "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-bench.exe": {
+   "--validation-limit": false,
+   "validation build: effective last tick": false,
+   "the validation limit only lowers L": false
+  }
+ },
+ "validation": {
+  "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-viewer.exe": {
+   "--validation-limit": true,
+   "validation build: effective last tick": true,
+   "the validation limit only lowers L": true
+  },
+  "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-bench.exe": {
+   "--validation-limit": true,
+   "validation build: effective last tick": true,
+   "the validation limit only lowers L": true
+  }
+ },
+ "release_clean": true,
+ "control_fires": true
+}

@@ -2,12 +2,12 @@
   "id": "EXP-050",
   "title": "Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels",
   "date": "2026-12-20",
-  "status": "in-progress",
-  "summary": "Registered 20 December 2026: docs/validation/phase-wrap-guard-protocol.md (Codex approved the architecture at ee98802 with final corrections, which this version incorporates). Question: can every product path refuse, before any state change, recording or GPU submission, a request that would reach tick 2^32-1, and leave the session usable? Recordable runs must stay inspectable, saveable and rewindable; unrecordable runs inspectable, with their existing restrictions. The shipped kernels and every ordinary result must stay bit-for-bit those of c29f913. Mitigation, not resolution: the kernels keep the EXP-048 defects. Design: last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit, before recorder, player and backend), the ring (defence in depth) and the research paths. The viewer clamps to the limit, pauses and shows a message. EXP-049's host-side guards are reused; EXP-049's shaders are not. MAX_EVENTS (2^24 events) stays unchanged and is distinguished from L; at 360 Hz a recording reaches MAX_EVENTS first. Criteria: K1/K2 kernel identity (source, and compiled WGSL under matched dispatch schedules), K2-refusal and KN; G1 actual-boundary refusal at L headless, with GN; G2 end-to-end recovery in a validation-only viewer with a reduced effective limit (genuine recording from tick 0, save, fresh-process reopen in the validation and release viewers, deterministic replay, seeks, twins, unrecorded run); B1-B4; P1 (<= 1.02, D3 slope) and P2 (EXP-049 escalation). GPU ceiling 3.5 h.",
+  "status": "mixed",
+  "summary": "Result, 20 December 2026: guard failure on G2 item 1, not adopted as is. The limit message exists but is not visible in the viewer's default window: the registered screenshots at 10k and 1M show it scrolled out of view below the HUD, and its unwrapped text widens the panel. The automated check passed item 1 by testing only that the screenshots exist; inspecting them overrides it. Every other criterion passes in one run (65.5 GPU-min) with no harness failures or reruns. K1: all 49 cube items byte-identical to c29f913. K2: 7 of 7 compiled kernels identical under a matched schedule, and refusals add no dispatch or compilation. KN and GN fire. G1: refusal at the real L = 2^32-2 before any recorder, player, backend or GPU change, with the session usable afterwards. G2 items 2-6 at a reduced limit of 100,003: genuine recordings from tick 0 save, reopen in the release viewer and replay to their live digests in all five seek modes; seeks, cancels, twins, unrecorded runs and over-long records behave as specified. B1-B4 pass (60 runs, 14,826 frame checksums, 48 end states byte-equal). P1 ratios are 0.993-1.000, and P2 escalated no cell. Coverage gap: standalone D (skip-draw alone) has no explicit refusal test at L; low significance, because the check runs before the mode is used. Registered consequence: a corrected guard needs a dated addendum before any re-run; ADR-035 is not drafted; EXP-048 stays open and is not marked mitigated. Awaiting architectural review. Design (registered 5c70e0f): last supported tick L = 2^32-2; one predicate checked at the session (non-halting BeyondSupportedLimit), the ring and the research paths; the viewer clamps, pauses and shows a message; the shipped kernels and the record format are unchanged; MAX_EVENTS is distinguished from L.",
   "rationale": "EXP-049's correct wrap fix failed P1 and was not adopted. The architectural decision of 20 December 2026 chose W-H as the immediate successor and kept epoch-specialized execution as the preferred future candidate (feasibility assessment aa9bc9e). EXP-049's record and evidence live on the unmerged branch claude/exp-049-wrap-fix (results 1419131), so it is cited here rather than listed as a dependency of this branch's catalog.",
   "alternatives": "EXP-049 requalification (blocked by P1); epoch-specialized execution (preferred future resolution, with reopening conditions in the protocol section 7); a recording-format expansion (out of scope).",
-  "limits": "Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps.",
-  "revisit": "At the results review (ADR-035 and EXP-048's status need final architectural review); on any of the reopening conditions in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
+  "limits": "Mitigation only: tick L = 2^32-2 is the last tick any session can reach. One GPU, driver and CubeCL version. The limit is reached through validation-only placement (G1) or a reduced effective limit (G2), not by running 2^32 steps. G2 was judged from process logs, reports and screenshots, not by hand. P2 never reaches the limit, so it does not measure the HUD with the message showing.",
+  "revisit": "At review: whether to register an addendum for a visible limit message (suggested scope in the results document); on any reopening condition in protocol section 7; on any change to the step clock, RingSim::advance or the record format.",
   "depends_on": [
     "EXP-048",
     "ADR-033",
@@ -15,11 +15,20 @@
   ],
   "evidence": [
     "docs/validation/phase-wrap-guard-protocol.md",
-    "docs/validation/phase-wrap-defect.md"
+    "docs/validation/phase-wrap-defect.md",
+    "docs/validation/phase-wrap-guard-deviations.md",
+    "docs/validation/phase-wrap-guard-results.md",
+    "research/archive/EXP-050/README.md",
+    "research/archive/EXP-050/run1/check.json",
+    "research/archive/EXP-050/run1/g2/limit-10000.png",
+    "research/archive/EXP-050/run1/g2/limit-1000000.png",
+    "research/archive/EXP-050/run1/SHA256SUMS.txt"
   ],
   "commits": [
-    "ee98802cc8953c70ec40ec4415c6fd7bf435ad48"
+    "ee98802cc8953c70ec40ec4415c6fd7bf435ad48",
+    "5c70e0f51750a9d7a73dec795ae01ffd61503c72",
+    "f246f06674e11b1333e7bc972cb1647958b4910e"
   ],
   "design": "preregistered",
-  "reproduce": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\exp050-run.ps1 (added with the implementation)."
+  "reproduce": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/exp050-run.ps1, then scripts/exp050_check.py and an inspection of the g2/limit-*.png screenshots. Archive: scripts/exp050_archive.py."
 }

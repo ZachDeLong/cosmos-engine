@@ -1,0 +1,12 @@
+{
+  "base": "c29f91361abe72f2585aea3741de3491c1adfcc2",
+  "changed": [
+    "crates/cosmos-bench/src/main.rs",
+    "crates/cosmos-bench/src/wrapcmp.rs"
+  ],
+  "removed": [],
+  "files_in_tree": 1150,
+  "expected_changes": "crates/cosmos-bench/src/main.rs,crates/cosmos-bench/src/wrapcmp.rs",
+  "patch_ok": true,
+  "wrapcmp_sha256": "e433adbfe7b9785cd3661e58f6c924408ac76b671ba3bbcd84905cb40ad98b5c"
+}

@@ -60,7 +60,7 @@ def main():
         for fn in files:
             p = os.path.join(d, fn)
             r = rel(p, run)
-            if fn.endswith(RAW):
+            if fn.endswith(RAW) and not r.startswith("g2/"):  # G2's small saved records are evidence
                 raw.append(p)
             elif fn.endswith(".checksums"):
                 checksums.append(p)

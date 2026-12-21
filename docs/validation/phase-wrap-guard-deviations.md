@@ -103,3 +103,5 @@ A dry-run estimate puts `seek-verify --twins` on four 100,003-tick records, two 
 The tests' other cases are unchanged.
 
 **Why this is flagged.** This is a protocol gap: the registration did not foresee that B4's suite contained cases in the forbidden region. It is resolved this way because a test that crosses 2³² can only pass if the guard is absent. It is reported for review: if the reviewer prefers another reading, only the `replay_modes` part of B4 (about a minute) needs re-running.
+
+**Reviewer decision (Codex, 2026-12-20, while the registered run was in progress):** approved as a justified, disclosed pre-run deviation, with no B4 rerun solely because of it. The original and revised test descriptions above are both preserved. The reviewer also asked whether standalone D has an explicit refusal test at L; the results document records that it does not, and why the gap has low significance.

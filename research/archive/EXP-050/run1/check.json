@@ -1,0 +1,1723 @@
+{
+ "schema": "exp050-check/v1",
+ "run": "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\run\\f246f06674e1-20261220-171025",
+ "base": null,
+ "steps": {
+  "build_fixed": 0,
+  "build_validation": 0,
+  "comparator_archive": 0,
+  "comparator_untar": 0,
+  "comparator_patch_check": 0,
+  "build_comparator": 0,
+  "kn_archive": 0,
+  "kn_untar": 0,
+  "kn_patch_check": 0,
+  "build_kn": 0,
+  "feature_probe_control": 0,
+  "feature_exclusion": 0,
+  "binary_scan": 0,
+  "k1": 0,
+  "k1_kn": 0,
+  "k2_candidate": 0,
+  "k2_comparator": 0,
+  "k2_refusal": 0,
+  "k2_kn": 0,
+  "k2_compare": 0,
+  "k2_compare_kn": 0,
+  "g1_core": 0,
+  "g1_gpu": 0,
+  "gn_candidate": 0,
+  "gn_comparator": 0,
+  "g2_10000_live300": 0,
+  "g2_10000_screenshot": 0,
+  "g2_10000_300_reopen_incumbent": 0,
+  "g2_10000_300_reopen_A2": 0,
+  "g2_10000_300_reopen_D": 0,
+  "g2_10000_300_reopen_F": 0,
+  "g2_10000_300_reopen_qualified": 0,
+  "g2_10000_300_reopen_validation": 0,
+  "g2_10000_live100": 0,
+  "g2_10000_100_reopen_incumbent": 0,
+  "g2_10000_100_reopen_A2": 0,
+  "g2_10000_100_reopen_D": 0,
+  "g2_10000_100_reopen_F": 0,
+  "g2_10000_100_reopen_qualified": 0,
+  "g2_10000_100_reopen_validation": 0,
+  "g2_10000_seeks": 0,
+  "g2_10000_cancel": 0,
+  "g2_10000_compare": 0,
+  "g2_10000_unrecorded": 1,
+  "g2_10000_overlong_g2rec_validation": 2,
+  "g2_10000_overlong_g2rec_release": 0,
+  "g2_10000_overlong_m3_validation": 2,
+  "g2_10000_overlong_m3_release": 0,
+  "g2_1000000_live300": 0,
+  "g2_1000000_screenshot": 0,
+  "g2_1000000_300_reopen_incumbent": 0,
+  "g2_1000000_300_reopen_A2": 0,
+  "g2_1000000_300_reopen_D": 0,
+  "g2_1000000_300_reopen_F": 0,
+  "g2_1000000_300_reopen_qualified": 0,
+  "g2_1000000_300_reopen_validation": 0,
+  "g2_1000000_live100": 0,
+  "g2_1000000_100_reopen_incumbent": 0,
+  "g2_1000000_100_reopen_A2": 0,
+  "g2_1000000_100_reopen_D": 0,
+  "g2_1000000_100_reopen_F": 0,
+  "g2_1000000_100_reopen_qualified": 0,
+  "g2_1000000_100_reopen_validation": 0,
+  "g2_1000000_seeks": 0,
+  "g2_1000000_cancel": 0,
+  "g2_1000000_compare": 0,
+  "g2_1000000_unrecorded": 1,
+  "g2_1000000_overlong_g2rec_validation": 2,
+  "g2_1000000_overlong_g2rec_release": 0,
+  "g2_1000000_overlong_m3_validation": 2,
+  "g2_1000000_overlong_m3_release": 0,
+  "g2_seek_verify": 0,
+  "records_frozen_m3": 0,
+  "records_fixed_m3": 0,
+  "records_frozen_confirmation": 0,
+  "records_fixed_confirmation": 0,
+  "records_frozen_dev": 0,
+  "records_fixed_dev": 0,
+  "records_frozen_dev-long": 0,
+  "records_fixed_dev-long": 0,
+  "b2_accuracy": 0,
+  "b4_seek_verify": 0,
+  "b4_replay_modes": 0,
+  "b4_core": 0,
+  "p1_fixed_r1": 0,
+  "p1_frozen_r1": 0,
+  "p1_frozen_r2": 0,
+  "p1_fixed_r2": 0,
+  "p1_fixed_r3": 0,
+  "p1_frozen_r3": 0,
+  "p1_frozen_r4": 0,
+  "p1_fixed_r4": 0,
+  "p1_fixed_r5": 0,
+  "p1_frozen_r5": 0,
+  "p1_frozen_r6": 0,
+  "p1_fixed_r6": 0,
+  "p1_fixed_r7": 0,
+  "p1_frozen_r7": 0,
+  "p1_frozen_r8": 0,
+  "p1_fixed_r8": 0,
+  "p1_fixed_r9": 0,
+  "p1_frozen_r9": 0,
+  "p1_frozen_r10": 0,
+  "p1_fixed_r10": 0,
+  "p2_fixed_r1_10000": 0,
+  "p2_fixed_r1_1000000": 0,
+  "p2_frozen_r1_10000": 0,
+  "p2_frozen_r1_1000000": 0,
+  "p2_frozen_r2_10000": 0,
+  "p2_frozen_r2_1000000": 0,
+  "p2_fixed_r2_10000": 0,
+  "p2_fixed_r2_1000000": 0,
+  "p2_fixed_r3_10000": 0,
+  "p2_fixed_r3_1000000": 0,
+  "p2_frozen_r3_10000": 0,
+  "p2_frozen_r3_1000000": 0,
+  "gpu_minutes": 65.5
+ },
+ "exclusion": {
+  "pass": true,
+  "feature_probes": {
+   "cosmos-viewer/cosmos-core": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+   },
+   "cosmos-viewer/cosmos-gpu": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+   },
+   "cosmos-bench/cosmos-core": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+   },
+   "cosmos-bench/cosmos-gpu": {
+    "release_exit": 0,
+    "validation_exit": 0,
+    "release_has_feature": false,
+    "validation_has_feature": true
+   }
+  },
+  "binary_scan": {
+   "markers": [
+    "--validation-limit",
+    "validation build: effective last tick",
+    "the validation limit only lowers L"
+   ],
+   "release": {
+    "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-viewer.exe": {
+     "--validation-limit": false,
+     "validation build: effective last tick": false,
+     "the validation limit only lowers L": false
+    },
+    "C:\\Users\\zachd\\cosmos-engine\\target\\release\\cosmos-bench.exe": {
+     "--validation-limit": false,
+     "validation build: effective last tick": false,
+     "the validation limit only lowers L": false
+    }
+   },
+   "validation": {
+    "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-viewer.exe": {
+     "--validation-limit": true,
+     "validation build: effective last tick": true,
+     "the validation limit only lowers L": true
+    },
+    "C:\\Users\\zachd\\cosmos-engine\\target\\exp-050\\build-validation\\release\\cosmos-bench.exe": {
+     "--validation-limit": true,
+     "validation build: effective last tick": true,
+     "the validation limit only lowers L": true
+    }
+   },
+   "release_clean": true,
+   "control_fires": true
+  }
+ },
+ "K1": {
+  "pass": true,
+  "cube_items": 49,
+  "differing": [],
+  "missing": [],
+  "added": [],
+  "host_files": [
+   {
+    "file": "crates/cosmos-gpu/src/lab.rs",
+    "host_lines_changed": 5,
+    "cube_items": 9
+   },
+   {
+    "file": "crates/cosmos-gpu/src/report.rs",
+    "host_lines_changed": 5,
+    "cube_items": 0
+   },
+   {
+    "file": "crates/cosmos-gpu/src/ring.rs",
+    "host_lines_changed": 57,
+    "cube_items": 5
+   },
+   {
+    "file": "crates/cosmos-gpu/src/ring_session.rs",
+    "host_lines_changed": 36,
+    "cube_items": 0
+   },
+   {
+    "file": "crates/cosmos-gpu/src/wh.rs",
+    "host_lines_changed": 6,
+    "cube_items": 4
+   }
+  ],
+  "production_limit_is_constant": true
+ },
+ "K2": {
+  "pass": true,
+  "kernels": [
+   7,
+   7
+  ],
+  "names": [
+   "cosmos_gpu::profile::radial_hist::RadialHist",
+   "cosmos_gpu::replay_kernel::checksum_words::ChecksumWords",
+   "cosmos_gpu::replay_kernel::copy_words::CopyWords",
+   "cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay",
+   "cosmos_gpu::ring::diag_records::DiagRecords",
+   "cosmos_gpu::ring::reduce_records::ReduceRecords",
+   "cosmos_gpu::wh::wh_polar::WhPolar"
+  ],
+  "complete": true,
+  "differing_source": [],
+  "only_in_candidate": [],
+  "only_in_comparator": [],
+  "matched_schedule": true,
+  "schedule_dispatches": 11,
+  "schedule_checksum_equal": true
+ },
+ "K2_refusal": {
+  "pass": true,
+  "refusals": [
+   {
+    "request": "advance 5 from L-4",
+    "refused": true
+   },
+   {
+    "request": "advance u64::MAX from L-4",
+    "refused": true
+   },
+   {
+    "request": "frozen batches [2, 3] from L-4",
+    "refused": true
+   },
+   {
+    "request": "shared batches [2, 3] from L-4",
+    "refused": true
+   },
+   {
+    "request": "fused skip-draw batches [2, 3] from L-4",
+    "refused": true
+   },
+   {
+    "request": "fused drawing batches [2, 3] from L-4",
+    "refused": true
+   }
+  ],
+  "dispatches_added": 0,
+  "log_bytes_before_after": [
+   56658,
+   56658
+  ],
+  "state_unchanged": true
+ },
+ "KN": {
+  "fires": true,
+  "k1_differing": [
+   "wh.rs::wh_polar"
+  ],
+  "k2_differing": [
+   "cosmos_gpu::profile::radial_hist::RadialHist",
+   "cosmos_gpu::replay_kernel::checksum_words::ChecksumWords",
+   "cosmos_gpu::replay_kernel::copy_words::CopyWords",
+   "cosmos_gpu::replay_kernel::wh_polar_replay::WhPolarReplay",
+   "cosmos_gpu::ring::diag_records::DiagRecords",
+   "cosmos_gpu::ring::reduce_records::ReduceRecords",
+   "cosmos_gpu::wh::wh_polar::WhPolar"
+  ]
+ },
+ "G1": {
+  "pass": true,
+  "core_tests": 0,
+  "gpu_tests": 0,
+  "gn_candidate_refuses_exactly": true,
+  "GN": {
+   "fires": true,
+   "comparator": [
+    {
+     "start": 4294967292,
+     "steps": 2,
+     "executed": true,
+     "dispatches_added": 1,
+     "step_after": 4294967294
+    },
+    {
+     "start": 4294967292,
+     "steps": 3,
+     "executed": true,
+     "dispatches_added": 1,
+     "step_after": 4294967295
+    },
+    {
+     "start": 4294967292,
+     "steps": 4,
+     "executed": true,
+     "dispatches_added": 1,
+     "step_after": 4294967296
+    },
+    {
+     "start": 4294967294,
+     "steps": 1,
+     "executed": true,
+     "dispatches_added": 1,
+     "step_after": 4294967295
+    }
+   ]
+  }
+ },
+ "G2": {
+  "pass": true,
+  "items": {
+   "1": {
+    "pass": true,
+    "cases": [
+     {
+      "run": "g2_10000_live300",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "end_tick": 100003,
+      "report_tick": 100003,
+      "edit_at_limit": true,
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_live100",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "end_tick": 100003,
+      "report_tick": 100003,
+      "edit_at_limit": true,
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_live300",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "end_tick": 100003,
+      "report_tick": 100003,
+      "edit_at_limit": true,
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_live100",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "end_tick": 100003,
+      "report_tick": 100003,
+      "edit_at_limit": true,
+      "exit": 0
+     }
+    ]
+   },
+   "2": {
+    "pass": true,
+    "cases": [
+     {
+      "run": "g2_10000_300_reopen_incumbent",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_300_reopen_A2",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_300_reopen_D",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_300_reopen_F",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_300_reopen_qualified",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_300_reopen_validation",
+      "pass": true,
+      "digest": "0xdd6cad41039cee48",
+      "live": "0xdd6cad41039cee48",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_incumbent",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_A2",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_D",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_F",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_qualified",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_100_reopen_validation",
+      "pass": true,
+      "digest": "0xe2f3596b127b5f0b",
+      "live": "0xe2f3596b127b5f0b",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_incumbent",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_A2",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_D",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_F",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_qualified",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_300_reopen_validation",
+      "pass": true,
+      "digest": "0xee3d052a3476a1d3",
+      "live": "0xee3d052a3476a1d3",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_incumbent",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_A2",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_D",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_F",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_qualified",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_100_reopen_validation",
+      "pass": true,
+      "digest": "0x2c0eba6a2ae8d381",
+      "live": "0x2c0eba6a2ae8d381",
+      "exit": 0
+     },
+     {
+      "run": "g2_seek_verify",
+      "pass": true
+     }
+    ]
+   },
+   "3": {
+    "pass": true,
+    "cases": [
+     {
+      "run": "g2_10000_seeks",
+      "pass": true,
+      "landings": [
+       [
+        "100003",
+        "100003"
+       ],
+       [
+        "50000",
+        "49970"
+       ],
+       [
+        "0",
+        "0"
+       ],
+       [
+        "100003",
+        "100003"
+       ]
+      ],
+      "exit": 0
+     },
+     {
+      "run": "g2_10000_cancel",
+      "pass": true,
+      "cancelled": [
+       "4074"
+      ],
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_seeks",
+      "pass": true,
+      "landings": [
+       [
+        "100003",
+        "100003"
+       ],
+       [
+        "50000",
+        "49960"
+       ],
+       [
+        "0",
+        "0"
+       ],
+       [
+        "100003",
+        "100003"
+       ]
+      ],
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_cancel",
+      "pass": true,
+      "cancelled": [
+       "250"
+      ],
+      "exit": 0
+     }
+    ]
+   },
+   "4": {
+    "pass": true,
+    "cases": [
+     {
+      "run": "g2_10000_compare",
+      "pass": true,
+      "twins": [
+       [
+        "control",
+        "0x661025537bdbd393",
+        "100003"
+       ],
+       [
+        "unedited",
+        "0xdda32d4103cb5738",
+        "100003"
+       ]
+      ],
+      "exit": 0
+     },
+     {
+      "run": "g2_1000000_compare",
+      "pass": true,
+      "twins": [
+       [
+        "control",
+        "0x4b6b2c28b80de22b",
+        "100003"
+       ],
+       [
+        "unedited",
+        "0xee73852a34a50ac3",
+        "100003"
+       ]
+      ],
+      "exit": 0
+     }
+    ]
+   },
+   "5": {
+    "pass": true,
+    "cases": [
+     {
+      "run": "g2_10000_unrecorded",
+      "pass": true,
+      "exit": 1,
+      "save_refused": true
+     },
+     {
+      "run": "g2_1000000_unrecorded",
+      "pass": true,
+      "exit": 1,
+      "save_refused": true
+     }
+    ]
+   },
+   "6": {
+    "pass": true,
+    "cases": [
+     {
+      "run": [
+       "g2_10000_overlong_g2rec_validation",
+       "g2_10000_overlong_g2rec_release"
+      ],
+      "pass": true,
+      "exits": [
+       2,
+       0
+      ]
+     },
+     {
+      "run": [
+       "g2_10000_overlong_m3_validation",
+       "g2_10000_overlong_m3_release"
+      ],
+      "pass": true,
+      "exits": [
+       2,
+       0
+      ]
+     },
+     {
+      "run": [
+       "g2_1000000_overlong_g2rec_validation",
+       "g2_1000000_overlong_g2rec_release"
+      ],
+      "pass": true,
+      "exits": [
+       2,
+       0
+      ]
+     },
+     {
+      "run": [
+       "g2_1000000_overlong_m3_validation",
+       "g2_1000000_overlong_m3_release"
+      ],
+      "pass": true,
+      "exits": [
+       2,
+       0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "B1_records": {
+  "runs": [
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "confirmation",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 6,
+    "checksums_equal": true,
+    "checksum_frames": 6,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 189,
+    "checksums_equal": true,
+    "checksum_frames": 189,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 1962,
+    "checksums_equal": true,
+    "checksum_frames": 1962,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev-long",
+    "record": "record-long-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 98,
+    "checksums_equal": true,
+    "checksum_frames": 98,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "dev",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "D",
+    "tracers": 10000,
+    "frames": 2,
+    "checksums_equal": true,
+    "checksum_frames": 2,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-10000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 10000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "D",
+    "tracers": 100000,
+    "frames": 19,
+    "checksums_equal": true,
+    "checksum_frames": 19,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-100000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 100000,
+    "frames": 1,
+    "checksums_equal": true,
+    "checksum_frames": 1,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "incumbent",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "D",
+    "tracers": 1000000,
+    "frames": 196,
+    "checksums_equal": true,
+    "checksum_frames": 196,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": null,
+    "live_match": true,
+    "frozen_live_match": true
+   },
+   {
+    "set": "m3",
+    "record": "record-1000000.cosmosrp",
+    "mode": "A2+D+F",
+    "tracers": 1000000,
+    "frames": 10,
+    "checksums_equal": true,
+    "checksum_frames": 10,
+    "first_mismatch_tick": null,
+    "end_bytes_equal": true,
+    "live_match": true,
+    "frozen_live_match": true
+   }
+  ],
+  "checksum_frames": 14826,
+  "byte_compared_end_states": 48,
+  "B1_pass": true,
+  "B1_failures": [],
+  "B3_pass": true,
+  "B3_failures": []
+ },
+ "B1": {
+  "pass": true
+ },
+ "B2": {
+  "pass": true
+ },
+ "B3": {
+  "pass": true,
+  "records_runs": 60,
+  "p2_stress_replays": [
+   true,
+   true,
+   true
+  ]
+ },
+ "B4": {
+  "pass": true,
+  "runs": 18,
+  "captures": 5040,
+  "mismatches": 0
+ },
+ "P1": {
+  "pass": true,
+  "cells": [
+   {
+    "cell": "10000-one-step",
+    "fixed_median_ms": 0.027200000000000002,
+    "frozen_median_ms": 0.02738,
+    "ratio": 0.9934258582907232,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "10000-fused-1024",
+    "fixed_median_ms": 1.12228,
+    "frozen_median_ms": 1.124452,
+    "ratio": 0.9980683924258216,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "100000-one-step",
+    "fixed_median_ms": 0.027768,
+    "frozen_median_ms": 0.027819999999999998,
+    "ratio": 0.9981308411214954,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "100000-fused-1024",
+    "fixed_median_ms": 5.817171999999999,
+    "frozen_median_ms": 5.817268,
+    "ratio": 0.9999834974080615,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-one-step",
+    "fixed_median_ms": 0.433508,
+    "frozen_median_ms": 0.433824,
+    "ratio": 0.9992715940104744,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-fused-1024",
+    "fixed_median_ms": 53.188824,
+    "frozen_median_ms": 53.184944,
+    "ratio": 1.000072952977068,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   },
+   {
+    "cell": "1000000-fused-241",
+    "fixed_median_ms": 12.576964,
+    "frozen_median_ms": 12.575387999999998,
+    "ratio": 1.0001253241649484,
+    "repeats": [
+     30,
+     30
+    ],
+    "pass": true
+   }
+  ],
+  "method": "slope of profiled windows of 2 and 34 dispatches (D3)"
+ },
+ "P2": {
+  "pass": true,
+  "cells": [
+   {
+    "cell": "10000 seek",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     2.9779,
+     2.9835000000000003
+    ],
+    "seek_rate": [
+     8895.885128131767,
+     8511.02697302124
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 live",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     2.9807,
+     2.9810000000000003
+    ],
+    "periods_per_s": [
+     1.0001617456113616,
+     0.9993163207765169
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 stress300",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.7661000000000002,
+     3.7668
+    ],
+    "periods_per_s": [
+     299.9992468877033,
+     299.99988787096476
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 seek-long",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     26.494699999999998,
+     26.476300000000002
+    ],
+    "seek_rate": [
+     443.45242279473933,
+     442.39317454206974
+    ],
+    "conditions": [],
+    "escalate": false
+   },
+   {
+    "cell": "1000000 seek-compare2",
+    "trials": [
+     3,
+     3
+    ],
+    "p95": [
+     3.0504,
+     3.0553
+    ],
+    "seek_rate": [
+     155.43404638311338,
+     155.02370275871135
+    ],
+    "conditions": [],
+    "escalate": false
+   }
+  ],
+  "escalated": []
+ },
+ "harness_failures": [],
+ "classes": {
+  "kernel_change": false,
+  "divergence": false,
+  "replay_failure": false,
+  "guard_failure": false,
+  "harness_failure": false,
+  "performance_regression": false
+ },
+ "decision": "All of K, G, B and P pass: ADR-035 is drafted as proposed (W-H mitigates EXP-048); acceptance needs review."
+}
