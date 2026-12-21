@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 34 records
+### [Architecture decisions](#architecture-decisions), 35 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -89,6 +89,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-032](#adr-032) · **superseded** · Release configuration: 100k tracers full, 1M tracers limited interactive, on the qualified Windows RTX stack
 - [ADR-033](#adr-033) · **accepted** · Release configuration after Milestone 4A: A′+A+B+D+F seek path, full release at 10k, 100k and 1M tracers on the qualified Windows RTX stack
 - [ADR-035](#adr-035) · **accepted** · Guarded session limit before 2^32-1 (W-H): mitigate EXP-048 by an explicit, recoverable refusal
+- [ADR-036](#adr-036) · **accepted** · Match research process to what the result is used for
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1715,6 +1716,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-012](#adr-012)
 
+**Used by** [ADR-036](#adr-036)
+
 ### ADR-024
 
 **Keep wh_polar as the default ring kernel; hold X-D+X-E as opt-in** · 2026-12-18 · accepted · [record](../decisions/ADR-024.json)
@@ -1731,7 +1734,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-009](#adr-009) · [ADR-013](#adr-013) · [EXP-032](#exp-032) · [ASM-011](#asm-011)
 
-**Used by** [ADR-031](#adr-031)
+**Used by** [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
 **Git** `9b3eb9d0a2`
 
@@ -1947,9 +1950,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-048](#exp-048) · [EXP-050](#exp-050) · [ADR-009](#adr-009) · [ADR-033](#adr-033)
 
+**Used by** [ADR-036](#adr-036)
+
 **Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [phase-wrap-guard-addendum-1.md](../docs/validation/phase-wrap-guard-addendum-1.md) · [phase-wrap-guard-addendum-1-deviations.md](../docs/validation/phase-wrap-guard-addendum-1-deviations.md) · [phase-wrap-guard-addendum-1-results.md](../docs/validation/phase-wrap-guard-addendum-1-results.md) · [phase-wrap-guard-adr-035-draft.md](../docs/validation/phase-wrap-guard-adr-035-draft.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [check.json](../research/archive/EXP-050/run2-addendum1/check.json) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
 
 **Git** `5c70e0f517` → `f246f06674` → `452c78f494` → `3c6a957402` → `e00141edb5` → `fbd6c1a902`
+
+### ADR-036
+
+**Match research process to what the result is used for** · 2026-12-21 · accepted · [record](../decisions/ADR-036.json)
+
+**Decision** Three tiers. Fixes need a test and a commit. Exploration needs a one-page note. Preregistration, sealing and independent reading are kept for public accuracy claims and default-solver changes. New gates need a stated reason, a close band fixed in advance and an allowed number of failing cases. A question gets three Tier 3 studies before Zach decides whether to continue. Zach agreed the direction on 21 December 2026; Claude wrote the rules.
+
+**Why** Small fixes and solver studies were getting similar process. A UI notification went through a registered addendum. A correct fix was not adopted at a 1.0202 cost ratio against a 1.02 ceiling (ADR-035). A more accurate kernel stayed opt-in partly because the CPU reference failed its own clause, alongside its 1.34 times cost (ADR-024). Some bounds were inherited without a derivation.
+
+**Alternatives** Keep one process for everything, which spends the most effort where the least is at stake. Drop preregistration, which would weaken the claims that matter most.
+
+**Limits** Applies to studies registered after this record. Studies already registered finish under their own protocols, and no earlier verdict or default changes. The tool does not enforce tiers.
+
+**Revisit** If a Tier 1 or Tier 2 result reaches a public claim or the default solver without confirmation, if close results are routinely treated as passes, or after ten Tier 3 studies.
+
+**Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
 ## Assumptions
 

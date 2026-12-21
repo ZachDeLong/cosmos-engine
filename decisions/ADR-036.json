@@ -1,0 +1,18 @@
+{
+  "id": "ADR-036",
+  "title": "Match research process to what the result is used for",
+  "date": "2026-12-21",
+  "status": "accepted",
+  "summary": "Three tiers. Fixes need a test and a commit. Exploration needs a one-page note. Preregistration, sealing and independent reading are kept for public accuracy claims and default-solver changes. New gates need a stated reason, a close band fixed in advance and an allowed number of failing cases. A question gets three Tier 3 studies before Zach decides whether to continue. Zach agreed the direction on 21 December 2026; Claude wrote the rules.",
+  "rationale": "Small fixes and solver studies were getting similar process. A UI notification went through a registered addendum. A correct fix was not adopted at a 1.0202 cost ratio against a 1.02 ceiling (ADR-035). A more accurate kernel stayed opt-in partly because the CPU reference failed its own clause, alongside its 1.34 times cost (ADR-024). Some bounds were inherited without a derivation.",
+  "alternatives": "Keep one process for everything, which spends the most effort where the least is at stake. Drop preregistration, which would weaken the claims that matter most.",
+  "limits": "Applies to studies registered after this record. Studies already registered finish under their own protocols, and no earlier verdict or default changes. The tool does not enforce tiers.",
+  "revisit": "If a Tier 1 or Tier 2 result reaches a public claim or the default solver without confirmation, if close results are routinely treated as passes, or after ten Tier 3 studies.",
+  "depends_on": [
+    "ADR-023",
+    "ADR-024",
+    "ADR-035"
+  ],
+  "evidence": [],
+  "commits": []
+}
