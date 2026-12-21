@@ -44,7 +44,8 @@ pub trait RingBackend {
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), Self::Error>;
 
     /// Place the moon on the orbit `m` describes at the current step
-    /// boundary (ADR-037). On error the backend must be unchanged.
+    /// boundary (ADR-037, ADR-038) and apply its [`CloseRule`](crate::replay::CloseRule)
+    /// from now on. On error the backend must be unchanged.
     fn move_moon(&mut self, m: &MoonMove) -> Result<(), Self::Error>;
 
     /// Complete consecutive recorded batches with no edit between them, in
@@ -343,20 +344,39 @@ impl<B: RingBackend> Session<B> {
         }
     }
 
-    /// Place the moon at `pos` (planet-centred, in the ring plane) on a
-    /// circular orbit at the current step boundary. Recorded live runs only.
-    /// On any error the simulation and the record are unchanged.
-    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, SessionError<B::Error>> {
+    /// Place the moon at `pos` (planet-centred, in the ring plane) moving at
+    /// `vel` at the current step boundary. Recorded live runs only. On any
+    /// error the simulation and the record are unchanged.
+    pub fn place_moon(
+        &mut self,
+        pos: [f64; 2],
+        vel: [f64; 2],
+    ) -> Result<MoonMove, SessionError<B::Error>> {
         self.check_running()?;
         match &mut self.state {
             State::Recording(rec) => {
-                let m = rec.check_move(pos)?;
+                let m = rec.check_place(pos, vel)?;
                 self.backend.move_moon(&m).map_err(SessionError::Backend)?;
-                Ok(rec.move_moon(pos)?)
+                Ok(rec.place_moon(pos, vel)?)
             }
             State::Unrecorded { reason, .. } => Err(SessionError::NotRecorded(reason)),
             State::Playback { .. } => Err(SessionError::Playback),
         }
+    }
+
+    /// [`Session::place_moon`] on the circular orbit through `pos`.
+    pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, SessionError<B::Error>> {
+        self.place_moon(pos, MoonMove::circular(0, pos, self.moon_mass()).vel)
+    }
+
+    /// Let the moon go at `pos` with `push` added to the circular velocity,
+    /// scaled back if needed ([`MoonMove::thrown`]).
+    pub fn throw_moon(
+        &mut self,
+        pos: [f64; 2],
+        push: [f64; 2],
+    ) -> Result<MoonMove, SessionError<B::Error>> {
+        self.place_moon(pos, MoonMove::thrown(0, pos, push, self.moon_mass()).vel)
     }
 
     /// Run one presentation frame with a budget of `budget` steps.
@@ -1361,6 +1381,11 @@ mod tests {
         }
         assert_eq!(q.backend().calls[..], s.backend().calls[..5]);
         assert_eq!(p.move_moon([0.7, 0.0]), Err(SessionError::Playback));
+        // A throw is a move with another velocity.
+        s.throw_moon([0.7, 0.0], [0.0, 0.1]).unwrap();
+        let m = s.replay().unwrap().moves().last().unwrap();
+        assert_eq!(m, MoonMove::thrown(200, [0.7, 0.0], [0.0, 0.1], 6e-5));
+        assert_eq!(s.backend().calls.last(), Some(&Event::Move(m)));
     }
 
     #[test]
@@ -1382,6 +1407,8 @@ mod tests {
                 "{pos:?}: {e:?}"
             );
         }
+        let backward = s.place_moon([0.7, 0.0], [0.0, -1.195]);
+        assert!(matches!(backward, Err(SessionError::Replay(_))));
         s.backend.refuse_moves = true;
         assert!(matches!(
             s.move_moon([0.7, 0.0]),

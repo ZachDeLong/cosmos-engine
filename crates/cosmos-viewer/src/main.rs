@@ -13,7 +13,9 @@
 //!
 //! `--frames N` exits after N frames; `--script-edit FRAME:MASS` requests a
 //! moon-mass edit at that frame as the HUD's Apply button would;
-//! `--script-move FRAME:X,Y` places the moon there as a drag would (ADR-037);
+//! `--script-move FRAME:X,Y` places the moon there as a drag would (ADR-037),
+//! and `--script-move FRAME:X,Y,PX,PY` throws it from there with the velocity
+//! (PX, PY) added to the circular one (ADR-038);
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
 //! would; `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
@@ -40,6 +42,7 @@ mod camera;
 mod compare;
 mod encbench;
 mod encbench43;
+mod flick;
 mod guides;
 mod hud;
 mod qualify;
@@ -47,6 +50,7 @@ mod render;
 mod sim;
 
 use camera::Camera;
+use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::render::SharedAllocation;
 use render::{FrameUniform, ORBIT_POINTS, Renderer};
@@ -77,8 +81,8 @@ pub fn process_ms() -> f64 {
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
 
-/// The moon being dragged (ADR-037). The run is paused meanwhile.
-#[derive(Clone, Copy, Debug)]
+/// The moon being dragged (ADR-037, ADR-038). The run is paused meanwhile.
+#[derive(Clone, Debug)]
 struct Drag {
     /// Where the moon would be put.
     pos: [f64; 2],
@@ -89,6 +93,31 @@ struct Drag {
     /// The pointer has moved enough to be a drag and not a click.
     started: bool,
     was_paused: bool,
+    /// The pointer's recent motion: letting go while it moves is a throw.
+    flick: flick::Flick,
+}
+
+/// Seconds on the clock that times a [`Drag`]'s flick.
+fn flick_time() -> f64 {
+    process_ms() * 1e-3
+}
+
+/// Points on a move's orbit, closed.
+fn orbit_path(two_body: &cosmos_reference::wh::TwoBody, m: &MoonMove) -> Vec<[f64; 2]> {
+    const POINTS: usize = 256;
+    let [r, v] = [m.pos, m.vel].map(|q| cosmos_core::Vec3::new(q[0], q[1], 0.0));
+    // A valid move is a bound orbit; an empty path draws nothing.
+    let Ok(tb) = two_body.with_relative(0.0, r, v) else {
+        return Vec::new();
+    };
+    let period = tb.orbit.period();
+    (0..=POINTS)
+        .filter_map(|i| {
+            tb.relative(period * (i % POINTS) as f64 / POINTS as f64)
+                .ok()
+        })
+        .map(|p| [p.x, p.y])
+        .collect()
 }
 
 /// `p` moved radially into the range of orbits a move accepts.
@@ -132,8 +161,8 @@ pub struct Args {
     pub frames: Option<u64>,
     /// Scripted moon-mass edits: (frame, G·m).
     pub script_edits: Vec<(u64, f64)>,
-    /// Scripted moon moves: (frame, planet-centred position).
-    pub script_moves: Vec<(u64, [f64; 2])>,
+    /// Scripted moon moves: (frame, planet-centred position, push).
+    pub script_moves: Vec<(u64, [f64; 2], [f64; 2])>,
     /// Save the run here when the viewer exits.
     pub save_on_exit: Option<PathBuf>,
     /// Initial speed in moon periods per second.
@@ -262,13 +291,15 @@ fn parse_args() -> Args {
             }
             "--script-move" => {
                 let v = next(i);
-                let usage = "--script-move FRAME:X,Y";
+                let usage = "--script-move FRAME:X,Y[,PX,PY]";
                 let (f, p) = v.split_once(':').expect(usage);
-                let (x, y) = p.split_once(',').expect(usage);
-                a.script_moves.push((
-                    f.parse().expect(usage),
-                    [x.parse().expect(usage), y.parse().expect(usage)],
-                ));
+                let p: Vec<f64> = p.split(',').map(|x| x.parse().expect(usage)).collect();
+                let (pos, push) = match p[..] {
+                    [x, y] => ([x, y], [0.0; 2]),
+                    [x, y, px, py] => ([x, y], [px, py]),
+                    _ => panic!("{usage}"),
+                };
+                a.script_moves.push((f.parse().expect(usage), pos, push));
                 i += 1;
             }
             "--script-seek" => {
@@ -672,9 +703,9 @@ impl Gfx {
                 self.clock.pending_gm = Some(gm);
             }
         }
-        for &(f, pos) in &args.script_moves {
+        for &(f, pos, push) in &args.script_moves {
             if f == self.frames {
-                self.clock.pending_move = Some(pos);
+                self.clock.pending_move = Some((pos, push));
             }
         }
 
@@ -866,11 +897,16 @@ impl Gfx {
         let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
         let edits = self.clock.sim().edits.len();
         let moved = self.clock.sim().moon_moved();
-        let drag = self.drag.filter(|d| d.started).map(|d| {
-            let r = d.pos[0].hypot(d.pos[1]);
+        let drag = self.drag.as_ref().filter(|d| d.started).map(|d| {
+            let push = d.flick.push(flick_time(), d.pos, moon_mass);
+            let m = MoonMove::thrown(0, d.pos, push, moon_mass);
+            let sim = self.clock.sim();
+            let (a, e) = m.shape(moon_mass).unwrap_or((m.radius(), 0.0));
+            let far = m.close.hill_distance(m.radius(), a, e);
             let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
-            let rh = sim::hill_radius(self.clock.sim().moon_gm(), r);
-            (d.pos, factor * rh)
+            let limit = factor * sim::hill_radius(sim.moon_gm(), far);
+            let text = hud::drag_text(&m, moon_mass, limit);
+            (d.pos, orbit_path(&sim.two_body, &m), limit, text)
         });
         let grabbable = self.drag.is_none() && self.drag_from_pointer().is_some();
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
@@ -884,8 +920,9 @@ impl Gfx {
                 self.guides
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
             }
-            if let Some((pos, limit)) = drag {
-                guides::paint_drag(ui.ctx(), pos, limit, vp, (size.0 as f32, size.1 as f32));
+            if let Some((pos, orbit, limit, text)) = &drag {
+                let px = (size.0 as f32, size.1 as f32);
+                guides::paint_drag(ui.ctx(), *pos, orbit, *limit, text, vp, px);
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else if grabbable && !ui.ctx().is_pointer_over_egui() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -1363,12 +1400,17 @@ impl Gfx {
                 state_digest(&state, sim.moon_gm()),
                 self.clock.run.tick()
             );
-            if sim.moon_moved() {
-                eprintln!(
+            let sum = sim.summary(&self.ctx.client);
+            match sum.close_rule {
+                None => {}
+                Some(CloseRule::Remove) => eprintln!(
                     "[exploratory] removed near the moved moon: {} of {} tracers",
-                    sim.summary(&self.ctx.client).removed_tracers,
-                    sim.n
-                );
+                    sum.removed_tracers, sim.n
+                ),
+                Some(CloseRule::Mark) => eprintln!(
+                    "[exploratory] passed close to the moved moon: {} of {} tracers, {} of them lost",
+                    sum.marked_tracers, sim.n, sum.lost_tracers
+                ),
             }
             // EXP-050: the limit state and the session's health at exit.
             eprintln!(
@@ -1500,6 +1542,7 @@ impl Gfx {
             from: self.mouse,
             started: false,
             was_paused: self.clock.paused,
+            flick: flick::Flick::default(),
         })
     }
 
@@ -1515,16 +1558,21 @@ impl Gfx {
         d.started |= dx.hypot(dy) > 3.0 * self.window.scale_factor();
         // Off the plane (above the horizon) the moon stays where it was.
         if let Some(p) = camera::ring_plane(vp, self.mouse, size) {
-            d.pos = clamp_to_orbits([p[0] + d.offset[0], p[1] + d.offset[1]]);
+            // The flick follows the pointer, also past the allowed range.
+            let p = [p[0] + d.offset[0], p[1] + d.offset[1]];
+            d.flick.add(flick_time(), p);
+            d.pos = clamp_to_orbits(p);
         }
     }
 
-    /// End a drag: put the moon down, or leave it where it was.
+    /// End a drag: put the moon down or throw it, or leave it where it was.
     fn end_drag(&mut self, put: bool) {
         if let Some(d) = self.drag.take() {
             self.clock.paused = d.was_paused;
             if put && d.started {
-                self.clock.pending_move = Some(d.pos);
+                let mass = self.clock.run.moon_mass();
+                let push = d.flick.push(flick_time(), d.pos, mass);
+                self.clock.pending_move = Some((d.pos, push));
             }
         }
     }

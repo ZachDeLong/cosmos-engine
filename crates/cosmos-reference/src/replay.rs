@@ -6,14 +6,14 @@
 //! playback. Its arithmetic does not depend on how steps are grouped. Edits
 //! follow the GPU semantics: tracers untouched, the planet–moon solution
 //! restarts from the moon's current state with the new mass. After a moon
-//! move (ADR-037), tracers that pass within the encounter radius are marked
-//! removed by the same rule as the GPU ring, but keep being stepped, so the
-//! two removed sets can be compared.
+//! move, tracers that pass within the encounter radius are flagged by the same
+//! rule as the GPU ring. They keep being stepped under either
+//! [`CloseRule`], so the two flagged sets can be compared.
 
 use crate::comparison::closest_approach;
 use crate::wh::{TwoBody, WhTracers};
 use cosmos_core::Vec3;
-use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
+use cosmos_core::replay::{CloseRule, ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
 
@@ -22,9 +22,11 @@ pub struct CpuRing {
     pub wh: WhTracers,
     g: f64,
     /// Set by the first moon move: closest approach since the last change of
-    /// the moon, and whether the tracer has been removed.
+    /// the moon, and whether the tracer has passed close since that move
+    /// (removed under ADR-037's rule, marked under ADR-038's).
     pub closest: Option<Vec<f64>>,
-    pub removed: Vec<bool>,
+    pub passed_close: Vec<bool>,
+    rule: Option<CloseRule>,
     radius: f64,
 }
 
@@ -35,7 +37,8 @@ impl CpuRing {
             return Err("the ring run needs a moon".into());
         }
         Ok(Self {
-            removed: vec![false; wh.r.len()],
+            passed_close: vec![false; wh.r.len()],
+            rule: None,
             wh,
             g: sc.force.g(),
             closest: None,
@@ -59,7 +62,7 @@ impl RingBackend for CpuRing {
             let m1 = self.wh.perturber_relative().expect("a moon");
             for (i, c) in closest.iter_mut().enumerate() {
                 *c = c.min(closest_approach(m0 - r0[i], m1 - self.wh.r[i]));
-                self.removed[i] |= *c < self.radius;
+                self.passed_close[i] |= *c < self.radius;
             }
         }
         Ok(())
@@ -73,6 +76,7 @@ impl RingBackend for CpuRing {
             )
             .map_err(|e| format!("{e:?}"))?;
         self.closest = Some(Vec::new());
+        self.rule = Some(m.close);
         self.reset_closest();
         Ok(())
     }
@@ -87,13 +91,24 @@ impl RingBackend for CpuRing {
 }
 
 impl CpuRing {
+    /// Whether the GPU ring would no longer show tracer `i`: it was removed,
+    /// or after a move that only marks tracers its solve failed.
+    pub fn gone(&self, i: usize) -> bool {
+        match self.rule {
+            None => false,
+            Some(CloseRule::Remove) => self.passed_close[i],
+            Some(CloseRule::Mark) => !self.wh.r[i].norm().is_finite(),
+        }
+    }
+
     fn reset_closest(&mut self) {
         if let Some(c) = self.closest.as_mut() {
             // From the present distances: a step that fails measures nothing.
             let moon = self.wh.perturber_relative().expect("a moon");
             *c = self.wh.r.iter().map(|r| (moon - *r).norm()).collect();
             let p = self.wh.perturber.expect("a moon");
-            let d = self.wh.perturber_relative().expect("a moon").norm();
+            let rule = self.rule.expect("set with `closest`");
+            let d = rule.hill_distance(moon.norm(), p.orbit.a, p.orbit.e);
             self.radius =
                 ENCOUNTER_HILL_FACTOR * d * (p.gm_secondary / (3.0 * p.gm_central)).cbrt();
         }
@@ -241,15 +256,18 @@ mod tests {
         assert!((q.x + 0.7).abs() < 1e-9 && q.y.abs() < 1e-9);
         s.frame(400).unwrap();
         let ring = s.backend();
-        let (gone, near) = (ring.removed.iter().filter(|x| **x).count(), &ring.closest);
-        assert!(gone > 0 && gone < 128, "{gone} removed");
-        for (g, c) in ring.removed.iter().zip(near.as_ref().unwrap()) {
+        let (close, near) = (
+            ring.passed_close.iter().filter(|x| **x).count(),
+            &ring.closest,
+        );
+        assert!(close > 0 && close < 128, "{close} passed close");
+        for (g, c) in ring.passed_close.iter().zip(near.as_ref().unwrap()) {
             assert_eq!(*g, *c < ring.radius);
         }
-        // A new epoch keeps the removed set and restarts the closest passes.
-        let set = ring.removed.clone();
+        // A new epoch keeps the flagged set and restarts the closest passes.
+        let set = ring.passed_close.clone();
         s.edit_moon_mass(1e-4).unwrap();
-        assert_eq!(s.backend().removed, set);
+        assert_eq!(s.backend().passed_close, set);
         let ring = s.backend();
         let d = (ring.wh.perturber_relative().unwrap() - ring.wh.r[0]).norm();
         assert_eq!(ring.closest.as_ref().unwrap()[0], d);

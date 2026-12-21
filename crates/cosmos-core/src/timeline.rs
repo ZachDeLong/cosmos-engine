@@ -20,9 +20,11 @@ pub struct Marker {
     pub epoch: u32,
     pub before: f64,
     pub after: f64,
-    /// The moon was moved to an orbit of this radius (`before` and `after`
-    /// are then both the mass in effect).
+    /// The moon was put down at this distance from the planet (`before` and
+    /// `after` are then both the mass in effect).
     pub moved_to: Option<f64>,
+    /// If it was thrown, its orbit's nearest and farthest distance.
+    pub thrown: Option<[f64; 2]>,
 }
 
 /// Where a seek lands.
@@ -73,6 +75,7 @@ impl Timeline {
                     before,
                     after,
                     moved_to: None,
+                    thrown: None,
                 }),
                 Event::Move(m) => {
                     let mass = markers
@@ -84,6 +87,7 @@ impl Timeline {
                         before: mass,
                         after: mass,
                         moved_to: Some(m.radius()),
+                        thrown: m.thrown_range(mass),
                     });
                 }
             }

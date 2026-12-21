@@ -238,11 +238,12 @@ impl Probe for GpuRing {
 
 impl Probe for CpuRing {
     fn probe(&self) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
-        // Removed tracers read as they do from the GPU (ADR-037).
-        let shown = |q: &[cosmos_core::Vec3], removed: [f64; 2]| {
+        // Removed and lost tracers read as they do from the GPU (ADR-037,
+        // ADR-038).
+        let shown = |q: &[cosmos_core::Vec3], parked: [f64; 2]| {
             q.iter()
-                .zip(&self.removed)
-                .map(|(q, gone)| if *gone { removed } else { [q.x, q.y] })
+                .enumerate()
+                .map(|(i, q)| if self.gone(i) { parked } else { [q.x, q.y] })
                 .collect()
         };
         (
@@ -269,9 +270,9 @@ pub(crate) struct Diff {
     pub(crate) max_rel_pos: f64,
     pub(crate) bitwise: bool,
     pub(crate) non_finite: bool,
-    /// Tracers removed near a moved moon in only one of the two runs; they
+    /// Tracers removed or lost after a moon move in only one of the two runs; they
     /// count against `bitwise` but not in the maxima.
-    pub(crate) removed_in_one: usize,
+    pub(crate) gone_in_one: usize,
 }
 
 impl std::fmt::Display for Diff {
@@ -284,12 +285,8 @@ impl std::fmt::Display for Diff {
         if self.non_finite {
             write!(f, ", NON-FINITE values")?;
         }
-        if self.removed_in_one > 0 {
-            write!(
-                f,
-                ", {} tracers removed in one run only",
-                self.removed_in_one
-            )?;
+        if self.gone_in_one > 0 {
+            write!(f, ", {} tracers gone in one run only", self.gone_in_one)?;
         }
         Ok(())
     }
@@ -318,7 +315,7 @@ pub(crate) fn diff(a: &Boundary, b: &Boundary, r0: &[f64]) -> Diff {
         d.bitwise &= same(pa, pb) && same(va, vb);
         let gone = [pa, pb].map(|p| p[0] == PARKED_X as f64);
         if gone[0] != gone[1] {
-            d.removed_in_one += 1;
+            d.gone_in_one += 1;
             continue;
         }
         let dp = norm(pa, pb);

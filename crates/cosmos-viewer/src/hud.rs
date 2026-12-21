@@ -2,6 +2,7 @@
 //! numbers in monospace; colour only where something needs attention.
 
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius, limit_message, limit_notice};
+use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
@@ -55,8 +56,8 @@ pub struct Layout {
     pub notice: Option<egui::Rect>,
     pub telemetry: Option<egui::Rect>,
     pub controls: Option<egui::Rect>,
-    /// The removed-tracers line (after the first moon move, ADR-037).
-    pub removed: Option<egui::Rect>,
+    /// The line about close tracers (after the first moon move).
+    pub moved: Option<egui::Rect>,
 }
 
 const MARGIN: f32 = 14.0;
@@ -149,7 +150,7 @@ pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize, moon_r: f64) 
     if !d.is_finite() {
         return (lead, flagged);
     }
-    if sum.moon_moved {
+    if sum.close_rule.is_some() {
         let rh = hill_radius(gm_moon, moon_r);
         let near = if rh > 0.0 {
             format!("{:.2} R_Hill", d / rh)
@@ -172,7 +173,7 @@ pub fn closest_approach(sum: &Summary, gm_moon: f64, edits: usize, moon_r: f64) 
 }
 
 /// "2 edits", or "2 edits, 1 move" once the moon has been moved. Each item
-/// is the new orbit radius of a move, or `None` for a mass edit.
+/// is where a move or throw put the moon, or `None` for a mass edit.
 fn changes(items: impl Iterator<Item = Option<f64>>) -> String {
     let (moves, edits): (Vec<_>, Vec<_>) = items.partition(Option::is_some);
     let mut s = match edits.len() {
@@ -189,9 +190,12 @@ fn changes(items: impl Iterator<Item = Option<f64>>) -> String {
 
 /// What a timeline marker did.
 fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
-    match m.moved_to {
-        Some(r) => format!("moon moved to orbit radius {r:.3}"),
-        None => format!(
+    match (m.moved_to, m.thrown) {
+        (Some(r), None) => format!("moon moved to orbit radius {r:.3}"),
+        (Some(r), Some([near, far])) => {
+            format!("moon thrown at radius {r:.3} into an orbit from {near:.3} to {far:.3}")
+        }
+        (None, _) => format!(
             "m/M {:.2e} -> {:.2e}",
             m.before / RING_PLANET_MASS,
             m.after / RING_PLANET_MASS
@@ -199,28 +203,81 @@ fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
     }
 }
 
-/// The line shown for the rest of a run once the moon has been moved, and
-/// its hover text.
-fn removed_text(sum: &Summary, tracers: usize) -> (String, String) {
-    let share = 100.0 * sum.removed_tracers as f64 / tracers.max(1) as f64;
-    (
-        format!(
-            "Exploratory: {} tracers removed near the moon ({share:.1}%).",
-            grouped(sum.removed_tracers)
-        ),
-        format!(
-            "You moved the moon. Since then, a tracer that comes within {} Hill radii of the moon \
-             is removed for the rest of the run, because this simulation does not resolve such \
-             close passes. Real particles would scatter, not vanish: the cleared lane shows this \
-             rule and is not a prediction of a gap.",
-            cosmos_core::replay::ENCOUNTER_HILL_FACTOR
-        ),
-    )
+/// Beside the moon while it is dragged: the orbit of `m`, and what the shaded
+/// band of half-width `limit` means.
+pub fn drag_text(m: &MoonMove, mass: f64, limit: f64) -> String {
+    let orbit = match m.thrown_range(mass) {
+        Some([near, far]) => format!("throw: orbit from {near:.3} to {far:.3}"),
+        None => format!("orbit radius {:.3}", m.radius()),
+    };
+    if limit > 0.0 {
+        format!("{orbit} · shaded: tracers passing here are tinted")
+    } else {
+        format!("{orbit} · massless moon, disturbs nothing")
+    }
 }
 
-/// Draw [`removed_text`] at the top of the screen, between the two top
+/// The telemetry panel's description of the moon's present orbit.
+fn orbit_text(a: f64, e: f64) -> String {
+    // A mass edit alone makes the orbit slightly eccentric; not worth saying.
+    if e < 0.005 {
+        format!("orbit radius {a:.3}")
+    } else {
+        format!("orbit from {:.3} to {:.3}", a * (1.0 - e), a * (1.0 + e))
+    }
+}
+
+/// The line shown for the rest of a run once the moon has been moved, and
+/// its hover text.
+fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize) -> (String, String) {
+    let share = |count: u64| 100.0 * count as f64 / tracers.max(1) as f64;
+    let hill = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
+    match rule {
+        CloseRule::Remove => (
+            format!(
+                "Exploratory: {} tracers removed near the moon ({:.1}%).",
+                grouped(sum.removed_tracers),
+                share(sum.removed_tracers)
+            ),
+            format!(
+                "The moon was moved in this older run file. Since then, a tracer that comes \
+                 within {hill} Hill radii of the moon is removed for the rest of the run, because \
+                 this simulation does not resolve such close passes. Real particles would \
+                 scatter, not vanish: the cleared lane shows this rule and is not a prediction of \
+                 a gap."
+            ),
+        ),
+        CloseRule::Mark => {
+            let close = share(sum.marked_tracers);
+            let close = if sum.marked_tracers > 0 && close < 1.0 {
+                "Under 1%".to_string()
+            } else {
+                format!("{close:.0}%")
+            };
+            (
+                format!(
+                    "Exploratory: {close} of the ring has passed close to the moon. Their exact \
+                     paths are not reliable."
+                ),
+                format!(
+                    "Since the moon was first moved, {} tracers have come within {hill} Hill radii \
+                     of it. They are tinted for the rest of the run (in the Density colours), \
+                     because this simulation does not resolve such close passes. Compared with a \
+                     finer method over 20 moon periods, it scattered them about a third too \
+                     weakly, and the ring's density was off by up to 10.5% in the worst radial \
+                     bin. {} of them are lost: their orbit failed or escaped, and they are no \
+                     longer drawn.",
+                    grouped(sum.marked_tracers),
+                    grouped(sum.lost_tracers)
+                ),
+            )
+        }
+    }
+}
+
+/// Draw [`moved_text`] at the top of the screen, between the two top
 /// windows, also with the HUD hidden.
-fn removed_line(
+fn moved_line(
     ctx: &egui::Context,
     layout: Layout,
     show_hud: bool,
@@ -234,7 +291,7 @@ fn removed_line(
         right = layout.controls.map_or(right, |r| r.left());
     }
     let room = (right - left - 2.0 * (MARGIN + PAD)).clamp(150.0, 460.0);
-    egui::Area::new(egui::Id::unique("removed-tracers"))
+    egui::Area::new(egui::Id::unique("moved-moon"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::CENTER_TOP)
         .fixed_pos(egui::pos2((left + right) * 0.5, screen.top() + MARGIN))
@@ -486,9 +543,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
-    d.layout.removed = clock.sim().moon_moved().then(|| {
-        let text = removed_text(&clock.summary, clock.sim().n);
-        removed_line(ctx, d.layout, d.show_hud, text)
+    d.layout.moved = clock.sim().close_rule().map(|rule| {
+        let text = moved_text(&clock.summary, rule, clock.sim().n);
+        moved_line(ctx, d.layout, d.show_hud, text)
     });
     if !d.show_hud {
         return act;
@@ -606,9 +663,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     ui,
                     "Moon",
                     mono(format!(
-                        "m/M = {:.2e}   orbit radius {:.3}   {}",
+                        "m/M = {:.2e}   {}   {}",
                         sim.moon_gm() / RING_PLANET_MASS,
-                        sim.two_body.orbit.a,
+                        orbit_text(sim.two_body.orbit.a, sim.two_body.orbit.e),
                         changes(sim.edits.iter().map(|e| e.moved_to))
                     )),
                 );
@@ -618,7 +675,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     sum,
                     sim.moon_gm(),
                     sim.edits.len(),
-                    sim.two_body.orbit.a,
+                    sim.hill_distance(),
                 );
                 let enc = if flagged {
                     mono(enc).color(WARN)
@@ -711,7 +768,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             }
             if clock.can_move_moon() {
                 ui.label(
-                    RichText::new("Drag the moon to a new circular orbit (radius 0.45 to 1.0). Exploratory: from then on, tracers that come within 3 Hill radii of it are removed.")
+                    RichText::new("Drag the moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Esc cancels. Exploratory: from then on, tracers that come within 3 Hill radii of it are tinted.")
                         .color(DIM)
                         .small(),
                 );
@@ -944,7 +1001,7 @@ fn inspection(
                     .small(),
             );
             ui.collapsing("Model limits", |ui| {
-                let more = if clock.sim().moon_moved() { report::MOVE_LIMITS } else { &[] };
+                let more = report::move_limits(clock.sim().close_rule());
                 for l in report::MODEL_LIMITS.iter().chain(more) {
                     ui.label(RichText::new(format!("• {l}")).color(DIM).small());
                 }
@@ -1162,12 +1219,19 @@ fn comparison(
             );
             let mut caveats = Vec::new();
             if clock.timeline.as_ref().is_some_and(|t| t.moved_at(sm.tick)) {
-                caveats.push(
-                    "the moon was moved: tracers removed near it are missing from the primary \
-                     (counted below as non-finite), so a deficit there shows the removal rule, not \
-                     a predicted gap"
-                        .to_string(),
-                );
+                let caveat = match clock.sim().close_rule() {
+                    Some(CloseRule::Remove) => {
+                        "the moon was moved: tracers removed near it are missing from the primary \
+                         (counted below as non-finite), so a deficit there shows the removal rule, \
+                         not a predicted gap"
+                    }
+                    _ => {
+                        "the moon was moved: close passes are not resolved, and a finer method \
+                         gave densities up to about 10% different in a bin; lost tracers are \
+                         counted below as non-finite"
+                    }
+                };
+                caveats.push(caveat.to_string());
             }
             if min_ctrl < MIN_POISSON_COUNT {
                 caveats.push(format!(
@@ -1634,10 +1698,10 @@ mod tests {
         }
     }
 
-    /// ADR-037: the removed-tracers line is on screen, readable and clear of
-    /// the two top windows, with the HUD shown and hidden, live and replayed.
+    /// ADR-038: the line about close tracers is on screen, readable and clear
+    /// of the two top windows, with the HUD shown and hidden.
     #[test]
-    fn removed_line_shows_after_the_first_move_only() {
+    fn moved_line_shows_after_the_first_move_only() {
         let Ok(gpu) = GpuContext::new() else {
             assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
             return;
@@ -1647,13 +1711,13 @@ mod tests {
         let st = Stats::default();
         for moved in [false, true] {
             if moved {
-                clock.pending_move = Some([0.7, 0.0]);
+                clock.pending_move = Some(([0.7, 0.0], [0.0, 0.1]));
                 clock.plan(0.0);
                 assert!(clock.error.is_none(), "{:?}", clock.error);
                 assert!(clock.summary_outdated());
                 clock.run.frame(300).unwrap();
                 clock.summary = clock.sim().summary(&gpu.client);
-                assert!(clock.summary.removed_tracers > 0);
+                assert!(clock.summary.marked_tracers > 0);
             }
             for size in SIZES {
                 let ctx = egui::Context::default();
@@ -1666,11 +1730,11 @@ mod tests {
                     let out = frames(&ctx, size, |c| {
                         ui(c, &mut clock, &mut d, &st);
                     });
-                    assert_eq!(d.layout.removed.is_some(), moved);
-                    let Some(rect) = d.layout.removed else {
+                    assert_eq!(d.layout.moved.is_some(), moved);
+                    let Some(rect) = d.layout.moved else {
                         continue;
                     };
-                    let want = removed_text(&clock.summary, clock.n).0;
+                    let want = moved_text(&clock.summary, CloseRule::Mark, clock.n).0;
                     assert!(
                         readable(&out, rect).iter().any(|(t, _)| *t == want),
                         "hud {show_hud} at {size:?}: {rect:?}"
@@ -1689,7 +1753,7 @@ mod tests {
     #[test]
     fn moved_moon_gives_hill_radii_of_its_own_orbit() {
         let sum = Summary {
-            moon_moved: true,
+            close_rule: Some(CloseRule::Mark),
             min_moon_distance: 0.04,
             ..Default::default()
         };
@@ -1702,6 +1766,42 @@ mod tests {
             "2 edits, 1 move"
         );
         assert_eq!(changes(std::iter::empty()), "0 edits");
+    }
+
+    #[test]
+    fn moved_text_says_what_the_rule_does() {
+        let sum = Summary {
+            marked_tracers: 620_000,
+            lost_tracers: 1_234,
+            removed_tracers: 205_263,
+            ..Default::default()
+        };
+        let (line, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000);
+        assert_eq!(
+            line,
+            "Exploratory: 62% of the ring has passed close to the moon. Their exact paths are \
+             not reliable."
+        );
+        assert!(hover.contains("a third too weakly") && hover.contains(&grouped(1_234)));
+        let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000);
+        assert!(line.contains("removed near the moon (20.5%)"), "{line}");
+        let few = Summary {
+            marked_tracers: 3,
+            ..sum
+        };
+        let (line, _) = moved_text(&few, CloseRule::Mark, 1_000_000);
+        assert!(line.contains("Under 1% of the ring"), "{line}");
+
+        let m = MoonMove::circular(0, [0.7, 0.0], 0.0);
+        assert!(drag_text(&m, 0.0, 0.0).starts_with("orbit radius 0.700 · massless"));
+        let m = MoonMove::thrown(0, [0.7, 0.0], [0.0, 0.1], 0.0);
+        let text = drag_text(&m, 0.0, 0.03);
+        assert!(
+            text.starts_with("throw: orbit from 0.700 to 0.996"),
+            "{text}"
+        );
+        assert_eq!(orbit_text(0.7, 1e-4), "orbit radius 0.700");
+        assert_eq!(orbit_text(0.7, 0.2), "orbit from 0.560 to 0.840");
     }
 
     fn flagged() -> Summary {

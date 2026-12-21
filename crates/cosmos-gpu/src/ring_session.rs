@@ -6,7 +6,8 @@
 //! new Hill radius), so the viewer and the headless replay check share one
 //! code path. The encounter radius feeds diagnostics only, never the
 //! trajectories, until the moon is moved: from then on it is also the radius
-//! within which tracers are removed (ADR-037).
+//! within which tracers are marked (ADR-038), or removed when a format 2
+//! record is replayed (ADR-037).
 
 use crate::context::{Client, GpuContext};
 use crate::ring::{FUSE_MAX_STEPS, ReplayMode, RingSim, Snapshot};
@@ -661,11 +662,15 @@ impl RingBackend for GpuRing {
 
     fn set_moon_mass(&mut self, mass: f64) -> Result<(), GpuRingError> {
         let gm = self.g * mass;
+        // Before a move this is where the moon is, as it always was.
         let r = self.sim.moon_relative(self.sim.time()).norm();
         self.sim
             .set_moon_gm(gm)
             .map_err(|e| GpuRingError(format!("moon edit: {e:?}")))?;
-        self.sim.encounter_radius = self.hill_factor * hill_radius(gm, r);
+        let o = &self.sim.two_body.orbit;
+        let rule = self.sim.close_rule();
+        let d = rule.map_or(r, |rule| rule.hill_distance(r, o.a, o.e));
+        self.sim.encounter_radius = self.hill_factor * hill_radius(gm, d);
         self.sim.reset_closest(&self.client);
         Ok(())
     }
@@ -675,9 +680,12 @@ impl RingBackend for GpuRing {
             .move_moon(
                 Vec3::new(m.pos[0], m.pos[1], 0.0),
                 Vec3::new(m.vel[0], m.vel[1], 0.0),
+                m.close,
             )
             .map_err(|e| GpuRingError(format!("moon move: {e:?}")))?;
-        self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), m.radius());
+        let o = &self.sim.two_body.orbit;
+        let d = m.close.hill_distance(m.radius(), o.a, o.e);
+        self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), d);
         self.sim.reset_closest(&self.client);
         Ok(())
     }

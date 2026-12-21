@@ -158,13 +158,15 @@ impl Overlay {
     }
 }
 
-/// The moon being dragged: its new circular orbit through `pos`, the band of
-/// half-width `limit` around that orbit from which tracers would be removed,
-/// and where the moon would be put.
+/// The moon being dragged: the orbit it would get if let go now, the band of
+/// half-width `limit` around it in which tracers would be marked, and where
+/// the moon would be put. `orbit` is a closed path.
 pub fn paint_drag(
     ctx: &egui::Context,
     pos: [f64; 2],
+    orbit: &[[f64; 2]],
     limit: f64,
+    text: &str,
     view_proj: Mat4,
     size_px: (f32, f32),
 ) {
@@ -172,10 +174,24 @@ pub fn paint_drag(
     const LINE: Color32 = Color32::from_rgb(240, 200, 130);
     let ppp = ctx.pixels_per_point();
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let r = pos[0].hypot(pos[1]);
-    let ring = |r: f64| circle(view_proj, r as f32, size_px, ppp);
+    let path = |shift: f64| -> Vec<Option<Pos2>> {
+        orbit
+            .iter()
+            .map(|p| {
+                let r = p[0].hypot(p[1]);
+                let k = (r + shift).max(0.0) / r;
+                project(
+                    view_proj,
+                    (p[0] * k) as f32,
+                    (p[1] * k) as f32,
+                    size_px,
+                    ppp,
+                )
+            })
+            .collect()
+    };
     if limit > 0.0 {
-        let (inner, outer) = (ring((r - limit).max(0.0)), ring(r + limit));
+        let (inner, outer) = (path(-limit), path(limit));
         let mut mesh = egui::Mesh::default();
         for (a, b) in inner.windows(2).zip(outer.windows(2)) {
             if let ([Some(a0), Some(a1)], [Some(b0), Some(b1)]) = (a, b) {
@@ -189,22 +205,17 @@ pub fn paint_drag(
         }
         painter.add(Shape::mesh(mesh));
     }
-    for run in runs(&ring(r)) {
+    for run in runs(&path(0.0)) {
         painter.add(Shape::line(run.clone(), Stroke::new(3.4, HALO)));
         painter.add(Shape::line(run, Stroke::new(1.5, LINE)));
     }
     if let Some(p) = project(view_proj, pos[0] as f32, pos[1] as f32, size_px, ppp) {
         painter.circle(p, 8.0, LINE.gamma_multiply(0.55), Stroke::new(1.5, LINE));
-        let text = if limit > 0.0 {
-            format!("orbit radius {r:.3} · shaded: tracers removed")
-        } else {
-            format!("orbit radius {r:.3} · massless moon, removes nothing")
-        };
         backed_text(
             &painter,
             p - egui::vec2(0.0, 14.0),
             Align2::CENTER_BOTTOM,
-            &text,
+            text,
             FontId::proportional(12.0),
             TEXT,
         );

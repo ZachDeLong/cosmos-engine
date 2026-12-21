@@ -2,6 +2,8 @@
 
 Design · 21 December 2026 · Claude · **Approved by Zach and built** as Tier 1 work with one Tier 2 note (ADR-036). The decision is [ADR-037](../decisions/ADR-037.json).
 
+**Superseded in part.** Since [ADR-038](../decisions/ADR-038.json) close tracers are kept and tinted instead of removed, and the moon can be thrown ([design](MOON-THROW.md)). The removal described here applies only when an older format 2 run file is replayed.
+
 **Goal.** Pick up the moon, drop it anywhere near the ring, and watch the ring respond. Save it, replay it, and compare it with the run where the moon never moved.
 
 **No accuracy claim.** The integrator is unchanged and close passes are not solved. A tracer that comes too close is removed, and the screen says so.

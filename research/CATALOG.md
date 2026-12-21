@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 36 records
+### [Architecture decisions](#architecture-decisions), 37 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -90,7 +90,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-033](#adr-033) · **accepted** · Release configuration after Milestone 4A: A′+A+B+D+F seek path, full release at 10k, 100k and 1M tracers on the qualified Windows RTX stack
 - [ADR-035](#adr-035) · **accepted** · Guarded session limit before 2^32-1 (W-H): mitigate EXP-048 by an explicit, recoverable refusal
 - [ADR-036](#adr-036) · **accepted** · Match research process to what the result is used for
-- [ADR-037](#adr-037) · **accepted** · Allow moon dragging as a labelled exploratory mode
+- [ADR-037](#adr-037) · **superseded** · Allow moon dragging as a labelled exploratory mode
+- [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1545,7 +1546,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ASM-004](#asm-004) · [EXP-029](#exp-029)
 
-**Used by** [ADR-015](#adr-015) · [ADR-025](#adr-025) · [ADR-037](#adr-037)
+**Used by** [ADR-015](#adr-015) · [ADR-025](#adr-025) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
 **Git** `1754b4c291`
 
@@ -1841,7 +1842,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
-**Used by** [ADR-031](#adr-031) · [ADR-037](#adr-037) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
+**Used by** [ADR-031](#adr-031) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-sundman.md](../docs/validation/encounter-sundman.md)
 
@@ -1885,7 +1886,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
+**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
@@ -1973,11 +1974,11 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
 ### ADR-037
 
-**Allow moon dragging as a labelled exploratory mode** · 2026-12-21 · accepted · [record](../decisions/ADR-037.json)
+**Allow moon dragging as a labelled exploratory mode** · 2026-12-21 · superseded · [record](../decisions/ADR-037.json)
 
 **Decision** The moon can be dragged to a new circular orbit (radius 0.45 to 1.0) in a recorded live run. From the first move on, a tracer that comes within 3 Hill radii of the moon is removed for the rest of the run. The screen says the run is exploratory and how many tracers were removed. Moves are recorded and replay exactly. wh_polar, the default solver and runs without a move are unchanged. Zach approved the design (docs/MOON-DRAG.md) on 21 December 2026; Claude wrote and built it.
 
@@ -1991,7 +1992,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
+**Used by** [ADR-038](#adr-038)
+
 **Evidence** [moon-in-ring.md](../research/notes/moon-in-ring.md) · [moon-in-ring.py](../research/notes/moon-in-ring.py)
+
+### ADR-038
+
+**Allow throwing the moon, and mark close tracers instead of removing them** · 2026-12-21 · accepted · [record](../decisions/ADR-038.json)
+
+**Decision** In a recorded live run the moon can be dragged to a circular orbit or let go while moving, which throws it onto an eccentric one. Throws are forward only, with eccentricity up to 0.3, pericentre at least 0.45 and release radius 0.45 to 1.0; a harder flick is scaled back until it fits. From the first move on, a tracer that comes within 3 Hill radii of the moon stays in the ring and is tinted for the rest of the run. This replaces the removal rule of ADR-037, for dragging too. Marked tracers whose orbit fails or escapes are no longer drawn and are counted as lost. The screen says the run is exploratory, what share of the ring has passed close, and that those paths are not reliable. New run files with a move are format 3. Format 2 files keep the removal rule and replay as before. wh_polar, the default solver and runs without a move are unchanged. Zach approved the design (docs/MOON-THROW.md) on 21 December 2026; Claude wrote and built it.
+
+**Why** In the Tier 2 note, removal deleted tracers that really stay: 87% of the removed ones for a circular drag and 98% for a throw. The ring's density was off by 59 to 87% in its worst radial bin with removal and by 2 to 10.5% without it. The orbit limits come from the same note: at normal mass the error outside 3 Hill radii stayed near 4% of the moon's real effect up to eccentricity 0.3, was 10% at 0.35, and was over 30 times the real effect for backward orbits.
+
+**Alternatives** Keep removing close tracers, which was at least seven times worse in density in all six setups. Keep them without a tint, which hides which paths are unreliable. Refuse a flick outside the limits instead of scaling it back, which would make some throws do nothing. Wait for an encounter solver, which has no date.
+
+**Limits** No accuracy claim. Close passes are not resolved: scattering is about a third too weak, and with a moon of 1e-4 or more the number of tracers leaving the ring is off by about 3 percentage points over 20 starting-moon periods. Keeping close tracers missed at least one pass level of the note in four of six setups. Only radial density was compared, for one throw per run, up to 100 starting-moon periods. The requirement that a solver passes stays for any unlabelled version. Builds from before this decision refuse format 3.
+
+**Revisit** If people read the tinted paths as predictions, or once an encounter solver passes.
+
+**Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
+
+**Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
 ## Assumptions
 
