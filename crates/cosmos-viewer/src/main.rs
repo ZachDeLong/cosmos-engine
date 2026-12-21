@@ -306,6 +306,15 @@ fn parse_args() -> Args {
                 a.screenshot_after = next(i).parse().expect("--after FRAMES");
                 i += 1;
             }
+            // EXP-050 G2, validation builds only: lower the last supported
+            // tick for this process (the same production guard refuses there).
+            #[cfg(feature = "validation")]
+            "--validation-limit" => {
+                let n = next(i).parse().expect("--validation-limit TICK");
+                cosmos_core::replay::set_validation_limit(n);
+                eprintln!("validation build: effective last tick {n}");
+                i += 1;
+            }
             other => panic!("unknown argument {other}"),
         }
         i += 1;
@@ -1218,9 +1227,18 @@ impl Gfx {
         }
         self.finished = true;
         let run = &self.clock.run;
+        // EXP-050: reaching the simulation limit is a state, not an error.
+        let at_limit = self
+            .clock
+            .limit_reached
+            .map(|limit| sim::limit_message(limit, run.mode()));
         if let Some(e) = &self.clock.error {
-            eprintln!("run error: {e}");
-            self.exit_code = 1;
+            if at_limit.as_ref() == Some(e) {
+                eprintln!("limit: {e}");
+            } else {
+                eprintln!("run error: {e}");
+                self.exit_code = 1;
+            }
         }
         match run.player() {
             Some(p) if p.is_finished() => {
@@ -1266,6 +1284,13 @@ impl Gfx {
                 "final state digest {:#018x} at tick {} (raw tracer state bits and moon mass)",
                 state_digest(&state, sim.moon_gm()),
                 self.clock.run.tick()
+            );
+            // EXP-050: the limit state and the session's health at exit.
+            eprintln!(
+                "limit reached: {:?}; halted: {:?}; message: {:?}",
+                self.clock.limit_reached,
+                self.clock.run.halted(),
+                self.clock.error
             );
             eprintln!(
                 "frame time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",

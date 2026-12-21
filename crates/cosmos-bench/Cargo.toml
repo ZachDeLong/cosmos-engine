@@ -15,5 +15,10 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = "=0.10.9"
 
+[features]
+# EXP-050 validation-only hooks (reduced effective limit, ring placement).
+# Never enabled in release builds; built in a separate target directory.
+validation = ["cosmos-gpu/validation", "cosmos-core/validation"]
+
 [lints]
 workspace = true

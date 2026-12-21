@@ -86,6 +86,62 @@ pub const PHASE_CLOCK_WRAP: u64 = 1 << 32;
 /// Most steps one GPU dispatch takes (`RingSim::advance`).
 pub const MAX_DISPATCH_STEPS: u64 = u32::MAX as u64 / 2;
 
+/// The last tick a session may reach (EXP-050, W-H). The shipped GPU
+/// kernels record a first-encounter step S = k + 1 ≤ k1 in a u32 whose
+/// `u32::MAX` means "none", and a dispatch ending at a multiple of 2³²
+/// executes no steps (EXP-048). Every dispatch ending at or below
+/// 2³² − 2 avoids both. This guards the defect; it does not fix it.
+pub const LAST_SUPPORTED_TICK: u64 = PHASE_CLOCK_WRAP - 2;
+
+/// The limit every guard checks: [`LAST_SUPPORTED_TICK`] in every
+/// production build.
+#[cfg(not(feature = "validation"))]
+#[inline]
+pub const fn effective_last_tick() -> u64 {
+    LAST_SUPPORTED_TICK
+}
+
+#[cfg(feature = "validation")]
+static VALIDATION_LIMIT: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(LAST_SUPPORTED_TICK);
+
+/// The limit every guard checks. Validation builds only: lowered for the
+/// process by [`set_validation_limit`] (EXP-050 G2), otherwise
+/// [`LAST_SUPPORTED_TICK`].
+#[cfg(feature = "validation")]
+#[inline]
+pub fn effective_last_tick() -> u64 {
+    VALIDATION_LIMIT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// EXP-050 G2 (validation builds only): lower the limit every guard checks
+/// for this process, so a genuine run from tick 0 reaches it. It can only
+/// be lowered, never raised past [`LAST_SUPPORTED_TICK`].
+#[cfg(feature = "validation")]
+#[doc(hidden)]
+pub fn set_validation_limit(limit: u64) {
+    assert!(
+        limit <= LAST_SUPPORTED_TICK,
+        "the validation limit only lowers L"
+    );
+    VALIDATION_LIMIT.store(limit, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Check that `steps` steps from tick `start` end at or before
+/// [`effective_last_tick`]; returns the end tick. The one predicate every
+/// layer uses (EXP-050); u64 overflow is refused by the same check.
+pub fn check_limit(start: u64, steps: u64) -> Result<u64, ReplayError> {
+    let limit = effective_last_tick();
+    match start.checked_add(steps) {
+        Some(end) if end <= limit => Ok(end),
+        _ => Err(ReplayError::BeyondSupportedLimit {
+            start,
+            steps,
+            limit,
+        }),
+    }
+}
+
 /// Smallest encoded event (seq + tag + advance length).
 const MIN_EVENT_BYTES: u64 = 8 + 1 + 8;
 /// Largest encoded event (seq + tag + tick + before + after).
@@ -301,6 +357,13 @@ pub enum ReplayError {
         start: u64,
         steps: u64,
     },
+    /// `steps` steps from tick `start` would pass the last tick the GPU step
+    /// clock supports (EXP-050). The run is intact; nothing was done.
+    BeyondSupportedLimit {
+        start: u64,
+        steps: u64,
+        limit: u64,
+    },
     HashMismatch {
         expected: u64,
         found: u64,
@@ -380,6 +443,16 @@ impl fmt::Display for ReplayError {
                 f,
                 "{steps} steps from tick {start} would pass tick {}",
                 u64::MAX
+            ),
+            BeyondSupportedLimit {
+                start,
+                steps,
+                limit,
+            } => write!(
+                f,
+                "simulation limit: {steps} steps from tick {start} would pass tick {limit}, \
+                 the last tick the GPU step clock supports (EXP-048, about 1.1e8 moon periods); \
+                 nothing was done and the run is intact"
             ),
             HashMismatch { expected, found } => write!(
                 f,
@@ -832,6 +905,10 @@ pub struct Recorder {
     events: Vec<Event>,
     tick: u64,
     moon_mass: f64,
+    /// Tests only: events counted as already recorded, so the
+    /// [`MAX_EVENTS`] refusal can be reached without 2²⁴ allocations.
+    #[cfg(test)]
+    phantom_events: u64,
 }
 
 impl Recorder {
@@ -844,11 +921,20 @@ impl Recorder {
             receipt,
             events: Vec::new(),
             tick: 0,
+            #[cfg(test)]
+            phantom_events: 0,
         })
     }
 
     pub fn header(&self) -> &Header {
         &self.header
+    }
+
+    /// Tests only: count `n` events as already recorded (see
+    /// `phantom_events`).
+    #[cfg(test)]
+    pub(crate) fn set_phantom_events(&mut self, n: u64) {
+        self.phantom_events = n;
     }
 
     /// Completed steps so far.
@@ -862,7 +948,10 @@ impl Recorder {
     }
 
     fn room(&self) -> Result<u64, ReplayError> {
+        #[cfg(not(test))]
         let seq = self.events.len() as u64;
+        #[cfg(test)]
+        let seq = self.events.len() as u64 + self.phantom_events;
         if seq >= MAX_EVENTS {
             return Err(ReplayError::TooLarge {
                 what: "event count",

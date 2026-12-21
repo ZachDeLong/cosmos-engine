@@ -42,6 +42,7 @@ mod report;
 mod seek_stage0;
 mod seek_verify;
 mod svg;
+mod wrapcmp;
 
 use cosmos_core::Softening;
 use cosmos_core::scenario;
@@ -73,7 +74,17 @@ const GATE_COM: f64 = 1e-10;
 const GATE_RATIO: (f64, f64) = (3.0, 5.0);
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    #[allow(unused_mut)]
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // EXP-050, validation builds only: a leading `--validation-limit TICK`
+    // lowers the last supported tick for this process.
+    #[cfg(feature = "validation")]
+    if args.first().map(String::as_str) == Some("--validation-limit") {
+        let n: u64 = args[1].parse().expect("--validation-limit TICK");
+        cosmos_core::replay::set_validation_limit(n);
+        eprintln!("validation build: effective last tick {n}");
+        args.drain(..2);
+    }
     match args.first().map(String::as_str) {
         Some("run") => {
             let mut out = PathBuf::from(BASELINE_DEFAULT);
@@ -105,6 +116,7 @@ fn main() -> ExitCode {
         Some("m2-cost") => m2cost::run(&args[1..]),
         Some("qualify") => qualify::run(&args[1..]),
         Some("seek-stage0") => seek_stage0::run(&args[1..]),
+        Some("wrapcmp") => wrapcmp::run(&args[1..]),
         Some("seek-verify") => seek_verify::run(&args[1..]),
         Some("freeze") => freeze::run(&args[1..]),
         Some("encounter") => encounter::run(&args[1..]),

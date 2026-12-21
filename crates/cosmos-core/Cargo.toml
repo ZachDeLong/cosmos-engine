@@ -6,5 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# EXP-050 validation-only hooks (reduced effective limit, ring placement).
+# Never enabled in release builds; built in a separate target directory.
+validation = []
+
 [lints]
 workspace = true

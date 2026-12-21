@@ -22,5 +22,10 @@ winit = "=0.30.13"
 glam = "0.34.3"
 png = "0.18.1"
 
+[features]
+# EXP-050 validation-only hooks (reduced effective limit, ring placement).
+# Never enabled in release builds; built in a separate target directory.
+validation = ["cosmos-gpu/validation", "cosmos-core/validation"]
+
 [lints]
 workspace = true
