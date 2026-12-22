@@ -91,6 +91,8 @@ The four approved presets are in `crates/cosmos-viewer/src/presets.rs`. The view
 
 **Checks 1 to 4 pass** ([results](../research/notes/several-moons-checks.md)). Check 5 is open. At 50M, eight moons hold 60 fps at 1 period/s but not at 5.
 
+Repeated after merging the ring patch, checks 1 to 3 gave the same results. In check 4, p95 at 1M was 4.7 ms. At 50M and 5 periods/s, four moons kept up this time, at a median of 20 ms; the first run had 33 ms and fell behind. Eight moons fell behind both times, at 3.2 and 3.3 periods/s.
+
 ## Decisions
 
 Zach approved both on 21 December 2026.

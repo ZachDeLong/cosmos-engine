@@ -734,8 +734,9 @@ fn part_c(all: &[Fixture], rows: &[Row]) -> PartC {
 // ---------------------------------------------------------------- Part D
 
 /// EXP-038's input corrector (operators from research/reviews/
-/// gpu-efficiency-001/correctors/src/sim.rs at 732da58; coefficients of
-/// Wisdom, Holman & Touma 1996 as used by REBOUND WHFast).
+/// gpu-efficiency-001/correctors/src/sim.rs at 732da58). Coefficients:
+/// Wisdom, Holman & Touma 1996, corrected in Wisdom 2006 (AJ 131, 2294),
+/// appendix; REBOUND WHFast uses the same values.
 #[allow(clippy::excessive_precision)]
 mod c5 {
     #[derive(Clone, Copy)]
