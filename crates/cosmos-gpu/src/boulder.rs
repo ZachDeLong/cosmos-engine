@@ -721,6 +721,7 @@ fn is_free(
 /// The boulder's part of a picture ([`Shown`]).
 #[derive(Clone)]
 pub struct ShownBoulder {
+    pub radius: f64,
     /// Place and radius, then speed and mass, at the moment shown: 8 f32.
     pub ball: Handle,
     /// The same at the last step.
@@ -786,6 +787,33 @@ impl Patch {
 
     pub fn has_boulder(&self) -> bool {
         self.boulder.is_some()
+    }
+
+    /// Draw a boulder that is not in the ring, as long as there is none in it.
+    pub fn show_boulder(&mut self, b: Option<Boulder>) {
+        self.preview = b;
+    }
+
+    /// The buffers to draw the boulder from, if there is one.
+    pub(super) fn drawn_boulder(&mut self, client: &Client) -> Option<ShownBoulder> {
+        let Some(body) = &self.boulder else {
+            // Not from the ring: just the numbers.
+            let b = self.preview.as_ref()?;
+            let state = Body::new(client, b).state;
+            return Some(ShownBoulder {
+                radius: b.radius,
+                ball: state.clone(),
+                state,
+            });
+        };
+        let before = self.under_way.as_ref().and_then(|u| u.boulder.as_ref());
+        let state = before.unwrap_or(&body.state).clone();
+        let ball = self.ball.get_or_insert_with(|| client.empty(32)).clone();
+        Some(ShownBoulder {
+            radius: body.radius,
+            ball,
+            state,
+        })
     }
 
     /// Read the boulder back. Waits for the device.
@@ -934,16 +962,14 @@ impl Patch {
         );
     }
 
-    /// [`between`] with the boulder whose buffer before the step is `state`.
-    /// `now` is when that was, in steps.
-    #[allow(clippy::too_many_arguments)]
+    /// [`between`] with the boulder, `ahead` of the state `now`, when the edges
+    /// had slid by `from`.
     pub(super) fn pass_between(
         &self,
         client: &Client,
-        [pos, vel]: [&Handle; 2],
+        [pos, vel]: &[Handle; 2],
         [shown, cells, slots]: [&Handle; 3],
-        state: &Handle,
-        ball: &Handle,
+        b: &ShownBoulder,
         from: f64,
         ahead: f64,
     ) {
@@ -957,8 +983,8 @@ impl Patch {
             arg(shown, n),
             arg(cells, n),
             arg(slots, n),
-            arg(state, BODY),
-            arg(ball, 2),
+            arg(&b.state, BODY),
+            arg(&b.ball, 2),
             n as u32,
             self.m,
             ahead as f32,

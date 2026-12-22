@@ -13,6 +13,7 @@ use super::*;
 use crate::camera::ring_plane;
 use crate::flick::Flick;
 use crate::guides::project;
+use crate::patch_draw::HEIGHT;
 use cosmos_gpu::patch::Shown;
 use cosmos_gpu::patch::boulder::{Boulder, Kept, Moves, PARTS_OF_STEP};
 use cosmos_gpu::render::SharedAllocation;
@@ -81,14 +82,18 @@ pub(super) struct Player {
     again: Option<Again>,
     /// The view goes along.
     follows: bool,
-    /// Bring it, take it out, or throw it again before the next frame.
+    /// Bring it, put it away, take it out of the ring, or throw it again, before
+    /// the next frame.
     pub bring: bool,
+    pub cancel: bool,
     pub take: bool,
     pub repeat: bool,
     /// A throw from the command line: size, speed and direction.
     pub script: Option<[f64; 3]>,
     /// Throws so far. Decides where particles in its way go.
     throws: u32,
+    /// The size of the last throw's loop, and when it was.
+    spray: Option<(f64, f64)>,
     /// The boulder's place in the last picture is read back through it.
     look: Look,
 }
@@ -190,10 +195,12 @@ impl Player {
             again: None,
             follows: false,
             bring: false,
+            cancel: false,
             take: false,
             repeat: false,
             script: None,
             throws: 0,
+            spray: None,
             look: Look::new(device),
         }
     }
@@ -208,6 +215,7 @@ impl Player {
         self.is = Is::Away;
         self.again = None;
         self.follows = false;
+        self.spray = None;
     }
 
     /// Where it would be now if nothing had touched it since it was last seen.
@@ -244,6 +252,9 @@ impl PatchMode {
         }
         if std::mem::take(&mut self.boulder.bring) {
             self.bring_boulder(ctx);
+        }
+        if std::mem::take(&mut self.boulder.cancel) {
+            self.put_boulder_away(ctx);
         }
         if std::mem::take(&mut self.boulder.take) {
             self.land(ctx);
@@ -308,9 +319,12 @@ impl PatchMode {
     }
 
     /// Put it back where it was, or away.
-    pub(super) fn put_boulder_away(&mut self, ctx: &GpuContext) -> bool {
+    fn put_boulder_away(&mut self, ctx: &GpuContext) {
+        if !self.boulder.holds_time() {
+            return;
+        }
         let Is::InHand(held) = std::mem::replace(&mut self.boulder.is, Is::Away) else {
-            return false;
+            return;
         };
         if held.was_loose {
             self.patch.go_back(&ctx.client, &held.before);
@@ -322,11 +336,13 @@ impl PatchMode {
                 slowed: 1.0,
             });
         }
-        true
     }
 
     /// The boulder enters the ring with the speed `vel`.
     fn let_go(&mut self, ctx: &GpuContext, vel: [f64; 3]) {
+        if !self.boulder.holds_time() {
+            return;
+        }
         let Is::InHand(held) = std::mem::replace(&mut self.boulder.is, Is::Away) else {
             return;
         };
@@ -350,6 +366,7 @@ impl PatchMode {
             slowed: 1.0,
         });
         self.boulder.follows = b.speed() > 0.0;
+        self.boulder.spray = Some((b.reach(), self.time()));
         self.paused = false;
         self.part = 0.0;
         self.divide_steps(self.choice.speed);
@@ -415,6 +432,20 @@ impl PatchMode {
         self.camera.now.target += step;
         self.camera.goal.target = (to / unit).as_vec2().extend(0.0);
         true
+    }
+
+    /// How far from the plane there may be ice to draw.
+    pub(super) fn boulder_spray(&self) -> f32 {
+        let highest = match self.boulder.spray {
+            // It flies up to 0.9 of the throw's speed high at first, and falls
+            // back into the ring twice an orbit.
+            Some((speed, since)) => {
+                let orbits = (self.time() - since) / std::f64::consts::TAU;
+                0.9 * speed * (1.5 - 0.5 * orbits).clamp(0.0, 1.0)
+            }
+            None => 0.0,
+        };
+        HEIGHT.max(highest as f32)
     }
 
     /// The boulder that is only drawn, with its middle in the middle patch.

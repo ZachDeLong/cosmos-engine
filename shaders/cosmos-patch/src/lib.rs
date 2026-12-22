@@ -16,6 +16,9 @@
 //! 4. `shrink_fs`: a small, blurred copy, for a glow around what is bright.
 //! 5. `final_fs`: smooth outlines, the glow and the tone curve.
 //!
+//! A boulder, if there is one, joins 1 to 3 with shaders of its own
+//! (`boulder.rs`).
+//!
 //! The patch repeats without end. Its images are `x + L, y - shift` and
 //! `y + L`, so the first sun map is laid out in the coordinates
 //! `(x / L, (y + x shift / L) / L)`, in which every image is a whole number
@@ -32,7 +35,9 @@ use spirv_std::spirv;
 use spirv_std::image::{sample_with::lod, ImageWithMethods};
 use spirv_std::{Image, Sampler};
 
+pub mod boulder;
 mod far;
+use boulder::BOULDER;
 use far::Far;
 
 type Flat = Image!(2D, type = f32, sampled);
@@ -62,7 +67,8 @@ pub struct View {
     pub near: Vec4,
     /// (the three distances of [`Far`], glow)
     pub far: Vec4,
-    /// (its height and depth, about how far apart clumps are, 0)
+    /// (its height and depth, about how far apart clumps are, radius of the
+    /// boulder or 0)
     pub level: Vec4,
     /// The map of how densely particles lie: (squares along its finest level,
     /// the number of its coarsest level, root mean square height of particles
@@ -667,10 +673,35 @@ fn open_sky(
     i: u32,
     out: Vec3,
 ) -> f32 {
-    let m = view.count.y as i32;
-    let c = cells[i as usize] as i32;
-    let (cx, cy) = (c / m, c % m);
     let me = shown[i as usize].truncate();
+    open_at(view, shown, start, cells[i as usize], me, i, out)
+}
+
+/// The cell of a place in the middle patch, or a little outside of it.
+fn cell_of(view: &View, p: Vec3) -> u32 {
+    let (size, m) = (view.lattice.x, view.count.y);
+    let k = (p.x / size).round();
+    let x = p.x / size - k + 0.5;
+    let y = (p.y + k * view.lattice.z) / size;
+    let y = y - y.round() + 0.5;
+    let at = |q: f32| ((q * m as f32).max(0.0) as u32).min(m - 1);
+    at(x) * m + at(y)
+}
+
+/// [`open_sky`] for a unit sphere at `me` in cell `cell`, leaving out particle
+/// `i`.
+fn open_at(
+    view: &View,
+    shown: &[Vec4],
+    start: &[u32],
+    cell: u32,
+    me: Vec3,
+    i: u32,
+    out: Vec3,
+) -> f32 {
+    let m = view.count.y as i32;
+    let c = cell as i32;
+    let (cx, cy) = (c / m, c % m);
     let per_cell = view.lattice.x / m as f32;
     let mut open = 1.0;
     let mut k = 0;
@@ -725,6 +756,7 @@ pub fn shade_fs(
     #[spirv(storage_buffer, descriptor_set = 0, binding = 3)] cells: &[u32],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] start: &[u32],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 6)] cover: &[f32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] boulder: &[Vec4],
     #[spirv(descriptor_set = 1, binding = 0)] sun_map: &Flat,
     #[spirv(descriptor_set = 1, binding = 1)] near_map: &Flat,
     #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
@@ -755,6 +787,19 @@ pub fn shade_fs(
     }
     if id.x == 0 {
         *out = all * share + Vec3::ZERO.extend(behind) * (1.0 - share);
+        return;
+    }
+    if id.x >= BOULDER {
+        let image = images[(id.x - BOULDER) as usize];
+        let one = boulder::shade(
+            view, shown, start, boulder, image, sun_map, near_map, dir,
+        );
+        // What is above the plane is in front of the ring's light.
+        let mut share = share * far_away(one.w);
+        if one.w < away {
+            share = 0.0;
+        }
+        *out = all * share + one.truncate().extend(1.0) * (1.0 - share);
         return;
     }
     let n = view.count.x;
@@ -804,6 +849,7 @@ pub fn shade_fs(
     if near > 0.0 {
         open += (open_sky(view, shown, cells, start, i, round) - open) * near;
     }
+    open *= boulder::leaves(view, boulder, ball.truncate(), round);
     let mut lit = 0.0;
     if round.dot(view.sun.truncate()) > -0.1 {
         lit = sunlight(view, sun_map, near_map, p, round);
@@ -830,12 +876,26 @@ fn tone(view: &View, c: Vec3) -> Vec3 {
 
 /// How far the pixel's centre is inside the outline of sphere `id`, in pixels.
 /// Rgb of the result is the way out in the world, w that distance.
-fn inside(view: &View, shown: &[Vec4], images: &[Vec4], id: u32, dir: Vec3) -> Vec4 {
+fn inside(
+    view: &View,
+    shown: &[Vec4],
+    images: &[Vec4],
+    boulder: &[Vec4],
+    id: u32,
+    dir: Vec3,
+) -> Vec4 {
+    if id >= BOULDER {
+        return boulder::within(view, boulder, images[(id - BOULDER) as usize], dir);
+    }
     let n = view.count.x;
     let ball = shown[((id - 1) % n) as usize];
     let image = images[((id - 1) / n) as usize];
     let to = ball.truncate() + image.truncate() - view.eye.truncate();
-    let r = radius(view, to.length(), ball.w, image.w);
+    outline(view, to, radius(view, to.length(), ball.w, image.w), dir)
+}
+
+/// The same for a sphere of radius `r` whose middle is at `to` from the eye.
+fn outline(view: &View, to: Vec3, r: f32, dir: Vec3) -> Vec4 {
     let along = to.dot(dir);
     let miss = dir * along - to;
     let l = miss.length();
@@ -850,6 +910,7 @@ pub fn final_fs(
     #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
     #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] boulder: &[Vec4],
     #[spirv(descriptor_set = 1, binding = 2)] blurred: &Flat,
     #[spirv(descriptor_set = 1, binding = 3)] smp: &Sampler,
     #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
@@ -888,7 +949,7 @@ pub fn final_fs(
     let mut c = color(x, y);
     if id != 0 {
         // Just inside its own outline: some of what is behind shows.
-        let e = inside(view, shown, images, id, dir);
+        let e = inside(view, shown, images, boulder, id, dir);
         if e.w < 0.5 {
             let sx = e.truncate().dot(view.right.truncate());
             let sy = -e.truncate().dot(view.up.truncate());
@@ -918,7 +979,7 @@ pub fn final_fs(
         };
         let other = id_at(x + dx, y + dy);
         if other != 0 && other != id {
-            let e = inside(view, shown, images, other, dir);
+            let e = inside(view, shown, images, boulder, other, dir);
             if e.w > -0.5 && e.w < 0.0 {
                 c = mix(c, color(x + dx, y + dy), 0.5 + e.w);
             }

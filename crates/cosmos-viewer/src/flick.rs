@@ -31,7 +31,7 @@ impl Flick {
 
     /// Mean pointer velocity over the [`WINDOW`] before `now`. A pointer that
     /// has stopped sends no samples, so this falls to zero on its own.
-    fn velocity(&self, now: f64) -> [f64; 2] {
+    pub fn velocity(&self, now: f64) -> [f64; 2] {
         let (Some(first), Some(last)) = (self.samples.front(), self.samples.back()) else {
             return [0.0; 2];
         };

@@ -42,7 +42,7 @@ use std::f64::consts::{PI, TAU};
 
 #[path = "boulder.rs"]
 pub mod boulder;
-use boulder::{Body, Moves, PARTS_OF_STEP, ShownBoulder};
+use boulder::{Body, Boulder, Moves, PARTS_OF_STEP, ShownBoulder};
 
 /// Threads per cube in every kernel here.
 const CUBE: u32 = 256;
@@ -1005,6 +1005,8 @@ pub struct Patch {
     moves: Moves,
     /// Where the boulder is drawn, once there was one.
     ball: Option<Handle>,
+    /// A boulder that is not in the ring yet ([`Self::show_boulder`]).
+    preview: Option<Boulder>,
 }
 
 impl Patch {
@@ -1076,6 +1078,7 @@ impl Patch {
             boulder: None,
             moves: Moves::default(),
             ball: None,
+            preview: None,
         })
     }
 
@@ -1677,7 +1680,7 @@ impl Patch {
                 (each, [counts, map])
             })
             .clone();
-        if self.step == 0 && self.under_way.is_none() {
+        if self.now() == 0.0 && self.under_way.is_none() {
             self.pass_sort(client);
             self.keep_sorted();
         }
@@ -1685,26 +1688,19 @@ impl Patch {
             Some(u) => ([&u.before[0], &u.before[1]], &u.before[2], u.shift),
             None => ([&self.pos, &self.vel], &self.start, self.shift),
         };
-        let (start, before) = (start.clone(), self.under_way.as_ref());
-        let boulder = self.boulder.as_ref().map(|b| {
-            let ball = self.ball.get_or_insert_with(|| client.empty(32)).clone();
-            let state = before.and_then(|u| u.boulder.as_ref()).unwrap_or(&b.state);
-            ShownBoulder {
-                ball,
-                state: state.clone(),
-            }
-        });
+        let (now, start) = (now.map(Handle::clone), start.clone());
+        let boulder = self.drawn_boulder(client);
         match &boulder {
-            Some(b) => {
+            Some(b) if self.has_boulder() => {
                 let to = [&pos, &cells, &slots];
-                self.pass_between(client, now, to, &b.state, &b.ball, step_shift, ahead);
+                self.pass_between(client, &now, to, b, step_shift, ahead);
             }
-            None => between::launch(
+            _ => between::launch(
                 client,
                 Self::cubes(n),
                 CubeDim::new_1d(CUBE),
-                arg(now[0], n),
-                arg(now[1], n),
+                arg(&now[0], n),
+                arg(&now[1], n),
                 arg(&pos, n),
                 arg(&cells, n),
                 arg(&slots, n),
