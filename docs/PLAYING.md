@@ -13,6 +13,8 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 1. Extract the whole zip into a folder of your own, such as Documents. Do not run it from inside the zip: saved runs would be lost.
 2. Open `cosmos-engine.exe`. Windows may say "Windows protected your PC", because the program is not signed. If you got it from the project's own GitHub page, choose **More info**, then **Run anyway**.
 
+It opens on a live run in which something is already happening, with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. For an untouched ring, choose **One moon outside the ring** under **Start with**.
+
 ## Controls
 
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
@@ -26,9 +28,9 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 ## Try first
 
-1. Let it run for a minute. The moon slowly shapes the ring.
-2. Drag the moon into the ring and let go while the mouse is moving. Tinted particles have passed close to it.
-3. Drag the bar at the bottom back to just before the throw, and throw it another way.
+1. Drag the moon through the ring and let go while the mouse is moving. Tinted particles have passed close to it.
+2. Let it run for a minute. The moon slowly shapes the ring.
+3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
 4. Raise the moon mass, press **Apply**, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.

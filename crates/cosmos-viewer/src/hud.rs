@@ -1,6 +1,7 @@
 //! Heads-up display: telemetry and controls. Restrained dark styling;
 //! numbers in monospace; colour only where something needs attention.
 
+use crate::opening::Guide;
 use crate::presets::PRESETS;
 use crate::render::Theme;
 use crate::sim::MoonChange;
@@ -29,6 +30,8 @@ pub struct Display {
     pub show_guides: bool,
     pub show_aliases: bool,
     pub show_hud: bool,
+    /// In place of the panels when the program was started without a choice.
+    pub guide: Option<Guide>,
     /// Every telemetry row, not just the few a player needs.
     pub details: bool,
     /// Device bytes free for a new ring, found out when the list of counts
@@ -110,6 +113,7 @@ impl Default for Display {
             show_guides: true,
             show_aliases: false,
             show_hud: true,
+            guide: None,
             details: true,
             room: None,
             start_error: None,
@@ -877,6 +881,10 @@ fn loading_box(ctx: &egui::Context, text: &str) {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
+    if d.show_hud && d.guide.take().is_some() {
+        // The panels take over from here.
+        (d.follow, d.show_guides) = (false, true);
+    }
     let tick = clock.run.tick();
     let seek = clock.seek.as_ref();
     let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
@@ -891,13 +899,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let shown = at_limit.as_ref();
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
-    if !d.show_hud {
+    if !d.show_hud && d.guide.is_none() {
         d.layout.timeline = None;
     }
     let above = d.layout.timeline.map_or(0.0, |r| r.height() + MARGIN);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body, above));
     let now = ctx.input(|i| i.time);
-    d.layout.moved = clock.sim().close_rule().map(|rule| {
+    let mut warning = None;
+    let moved = clock.sim().close_rule().map(|rule| {
         let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let mut text = moved_text(&clock.summary, rule, clock.sim().n, several);
@@ -908,15 +917,23 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
         }
+        if d.guide.is_some() {
+            warning = Some(text);
+            return None;
+        }
         if now - first < FIRST_MOVE_SECONDS {
             text.0 = FIRST_MOVE.into();
         }
-        moved_line(ctx, d.layout, d.show_hud, text)
+        Some(moved_line(ctx, d.layout, d.show_hud, text))
     });
+    d.layout.moved = moved.flatten();
     if d.layout.moved.is_none() {
         d.first_move = None;
     }
     if !d.show_hud {
+        if d.guide.is_some() {
+            crate::opening::show(ctx, clock, d, &mut act, warning);
+        }
         return act;
     }
     let numbers = viewer_numbers(clock, st);
