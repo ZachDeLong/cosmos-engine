@@ -111,12 +111,21 @@ pub fn threads() -> usize {
     all.saturating_sub(2).clamp(1, 32)
 }
 
+/// The name of all threads here. If one of them panics, there is no ring, but
+/// the program can go on.
+pub const THREAD: &str = "loading";
+
+pub(crate) fn named() -> std::thread::Builder {
+    std::thread::Builder::new().name(THREAD.into())
+}
+
 /// Do `work` on a thread of its own. CubeCL then runs its kernels in one order
 /// with those of the thread that calls this, and in the same memory. Otherwise
 /// each thread has a stream of its own.
 pub fn spawn<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
     let stream = StreamId::current();
-    std::thread::spawn(move || stream.executes(work))
+    let thread = named().spawn(move || stream.executes(work));
+    thread.expect("a thread")
 }
 
 /// Let the other threads go first, above all the window's. Only on Windows; on
@@ -186,7 +195,8 @@ pub fn ring_in(
     progress.start(n as u64 * (MAKE + HIGH + SUM + FIX));
     std::thread::scope(|s| {
         for _ in 0..threads {
-            s.spawn(|| job.work());
+            let thread = named().spawn_scoped(s, || job.work());
+            thread.expect("a thread");
         }
     });
     let shared = job.shared.into_inner();

@@ -8,7 +8,7 @@
 
 use crate::compact::{CHUNK, View};
 use crate::context::GpuContext;
-use crate::loading::{Progress, ring_in};
+use crate::loading::{Progress, named, ring_in};
 use crate::moons;
 use crate::ring_session::GpuRing;
 use cosmos_core::replay::MoonMove;
@@ -35,7 +35,7 @@ impl Rehearsal {
         let first = Arc::<OnceLock<()>>::default();
         let stop = Arc::<AtomicBool>::default();
         let (ctx, tell, told) = (ctx.clone(), Arc::clone(&first), Arc::clone(&stop));
-        let thread = std::thread::spawn(move || {
+        let thread = named().spawn(move || {
             // Whoever waits must not wait for ever if this fails.
             let _tell = Tell(&tell);
             let Some(ctx) = ctx.aside() else { return };
@@ -54,7 +54,7 @@ impl Rehearsal {
         Self {
             first,
             stop,
-            thread: Some(thread),
+            thread: Some(thread.expect("a thread")),
         }
     }
 
