@@ -22,6 +22,8 @@
 //! `--patch` opens the ring patch (docs/RING-PATCH.md), `--patch-set KEY=VALUE`
 //! sets it up, `--patch-at SECOND:KEY=VALUE` changes it while it runs, and
 //! `--patch-unpaced` does not hold it to 60 frames a second;
+//! `--record FILE` records the window to a video as it runs (`record.rs`), and
+//! `--record-master` does so almost without loss, to be converted afterwards;
 //! `--script-moon FRAME:add,MASS,X,Y[,PX,PY]` adds a moon there, and
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
@@ -58,12 +60,14 @@ mod fatal;
 mod flick;
 mod guides;
 mod hud;
+mod opening;
 mod patch_draw;
 mod patch_mode;
 mod presets;
 mod qualify;
 mod record;
 mod render;
+mod rewind;
 mod sim;
 mod slow;
 #[cfg(test)]
@@ -182,6 +186,8 @@ pub struct Args {
     pub theme: Theme,
     /// Start from this preset, a place in [`presets::PRESETS`].
     pub preset: usize,
+    /// Start as [`opening`] says, a place in [`opening::OPENINGS`].
+    pub opening: Option<usize>,
     /// Turn the view with the first moon, also without a preset that does.
     pub follow: bool,
     /// Particles splash off the moons (ADR-043), without slow motion.
@@ -209,6 +215,8 @@ pub struct Args {
     pub speed: Option<f64>,
     /// Scripted seeks: (frame, tick).
     pub script_seeks: Vec<(u64, u64)>,
+    /// Pause or play at these frames, as Space does.
+    pub script_pauses: Vec<u64>,
     pub paused: bool,
     pub expect_tick: Option<u64>,
     /// Open the comparison at startup: Some(with the unedited twin).
@@ -249,6 +257,7 @@ fn parse_args() -> Args {
         radial: false,
         theme: Theme::default(),
         preset: 0,
+        opening: None,
         follow: false,
         solid: false,
         no_slow: false,
@@ -263,6 +272,7 @@ fn parse_args() -> Args {
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
+        script_pauses: Vec::new(),
         paused: false,
         expect_tick: None,
         compare: None,
@@ -290,9 +300,11 @@ fn parse_args() -> Args {
         seconds: 10.0,
         views: Vec::new(),
         hud: false,
+        master: false,
         throws: Vec::new(),
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
+    a.opening = opening::unasked(&v);
     let mut i = 0;
     while i < v.len() {
         let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
@@ -343,6 +355,12 @@ fn parse_args() -> Args {
                 let k = next(i).parse().ok();
                 let k = k.filter(|k| (1..presets::PRESETS.len()).contains(k));
                 a.preset = k.expect("--preset NUMBER, from 1");
+                i += 1;
+            }
+            "--opening" => {
+                let k = next(i).parse().ok().and_then(|k: usize| k.checked_sub(1));
+                let k = k.filter(|k| *k < opening::OPENINGS.len());
+                a.opening = Some(k.expect("--opening NUMBER, from 1"));
                 i += 1;
             }
             "--follow-moon" => a.follow = true,
@@ -409,6 +427,11 @@ fn parse_args() -> Args {
                 ));
                 i += 1;
             }
+            "--script-pause" => {
+                let f = next(i).parse().expect("--script-pause FRAME");
+                a.script_pauses.push(f);
+                i += 1;
+            }
             "--record" => {
                 rec.file = PathBuf::from(next(i));
                 i += 1;
@@ -427,6 +450,7 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--record-hud" => rec.hud = true,
+            "--record-master" => rec.master = true,
             "--record-throw" => {
                 let v = next(i);
                 let usage = "--record-throw SECOND:OUTWARD,FORWARD";
@@ -559,6 +583,8 @@ struct Gfx {
     egui_state: egui_winit::State,
     egui_renderer: egui_wgpu::Renderer,
     clock: Clock,
+    /// What **R** starts again, unless the player has chosen a preset.
+    opening: Option<&'static opening::Opening>,
     guides: guides::Overlay,
     camera: Camera,
     display: hud::Display,
@@ -723,15 +749,21 @@ impl App {
         };
         let mut clock = clock;
         let clock_preset = clock.preset;
+        let opening = self.args.opening.map(|k| &opening::OPENINGS[k]);
+        let opening = opening.filter(|_| self.args.replay.is_none());
+        // Before an opening moves its moons: after that it is too late.
+        if self.args.solid && !clock.is_playback() {
+            clock.want_solid(&ctx, true);
+        }
+        if let Some(o) = opening {
+            o.begin(&ctx, &mut clock);
+        }
         let clock_build_ms = built.elapsed().as_secs_f64() * 1e3;
         if let Some(v) = self.args.speed {
             clock.speed = v;
         }
         clock.paused = self.args.paused;
         clock.slow.on = !self.args.no_slow;
-        if self.args.solid && !clock.is_playback() {
-            clock.want_solid(&ctx, true);
-        }
         if let Some(u) = self.args.compare
             && let Err(e) = clock.open_compare(&ctx, u)
         {
@@ -771,12 +803,14 @@ impl App {
             egui_state,
             egui_renderer,
             guides: guides::Overlay::new(clock.dt()),
-            clock,
+            opening,
             camera: Camera::new(),
             display: hud::Display {
                 color_mode: self.args.radial as u32,
                 theme: self.args.theme,
-                follow: self.args.follow || presets::PRESETS[clock_preset].follow,
+                follow: self.args.follow
+                    || presets::PRESETS[clock_preset].follow
+                    || opening.is_some(),
                 solid: self.args.solid,
                 tint: !self.args.no_tint,
                 run_path: self
@@ -791,10 +825,12 @@ impl App {
                 details: fixed || self.args.inspect,
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
-                show_hud: self.args.record.as_ref().is_none_or(|r| r.hud),
-                show_guides: self.args.record.as_ref().is_none_or(|r| r.hud),
+                show_hud: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
+                show_guides: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
+                guide: opening.map(|o| opening::Guide::new(o, &clock)),
                 ..Default::default()
             },
+            clock,
             stats,
             frame_times: Default::default(),
             all_frame_times: Vec::new(),
@@ -1022,6 +1058,9 @@ impl Gfx {
         if args.script_cancels.contains(&self.frames) {
             self.clock.cancel_seek();
         }
+        if args.script_pauses.contains(&self.frames) {
+            self.clock.toggle_pause();
+        }
         let sync0 = self.clock.sync.ms;
         if let Some(q) = self.qualify.as_mut() {
             let counters = qualify::Counters {
@@ -1071,6 +1110,13 @@ impl Gfx {
             }
         }
         self.camera.update(real_dt as f32);
+        // A recording of the opening starts with it.
+        if let Some(g) = self.display.guide.as_mut()
+            && (args.record.is_none() || self.record.is_some())
+        {
+            let thrown = g.tick(real_dt, &mut self.clock, &mut self.camera);
+            self.display.follow &= !thrown;
+        }
         self.prepare_moons();
 
         // Physics: whole steps only, fixed dt; timing sampled without blocking.
@@ -1087,7 +1133,7 @@ impl Gfx {
             e.physics(&self.ctx, &mut ring.sim)
         } else {
             let budget = self.clock.plan(real_dt);
-            if self.record.is_none() {
+            if self.record.is_none() || self.display.guide.is_some() {
                 self.follow_moon(budget);
             }
             if self.clock.sim().is_compact() {
@@ -1118,7 +1164,9 @@ impl Gfx {
         self.clock.sample_profiles(&self.ctx);
         if let Some(r) = self.clock.seek_report.take() {
             eprintln!("{r}");
-            self.display.file_status = Some((true, r));
+            if self.clock.is_playback() {
+                self.display.file_status = Some((true, r));
+            }
         }
         if let Some((fut, n)) = self.pending_physics.as_mut()
             && let Poll::Ready(ms) = poll_once(fut)
@@ -1263,6 +1311,9 @@ impl Gfx {
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
             }
             guides::paint_names(ui.ctx(), &names, vp, px, clip);
+            if let Some(g) = &self.display.guide {
+                g.paint(ui.ctx(), &moons, vp, px, clip);
+            }
             if let Some((pos, orbit, limit, text)) = &drag {
                 guides::paint_drag(ui.ctx(), *pos, orbit, *limit, text, vp, px);
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -1447,7 +1498,7 @@ impl Gfx {
             });
         }
         let finished_replay =
-            args.until_finished && self.clock.run.player().is_some_and(|p| p.is_finished());
+            args.until_finished && self.clock.is_playback() && self.clock.run.is_finished();
         if finished_replay || args.frames.is_some_and(|n| self.frames >= n) {
             self.finish(args);
             el.exit();
@@ -1462,6 +1513,7 @@ impl Gfx {
         if actions.start.is_some() || actions.preset.is_some() {
             let n = actions.start.unwrap_or(self.clock.n);
             let preset = actions.preset.unwrap_or(self.clock.preset);
+            self.opening = self.opening.filter(|_| actions.preset.is_none());
             self.queue(Job::Start(n, preset));
         }
         if actions.solid && !self.clock.want_solid(&self.ctx, self.display.solid) {
@@ -1687,7 +1739,7 @@ impl Gfx {
         ok
     }
 
-    /// Seek the replay to tick `k` (lands on the last recorded boundary at
+    /// Seek to tick `k` of the record (lands on the last recorded boundary at
     /// or before it).
     fn seek(&mut self, k: u64) {
         match self.clock.request_seek(&self.ctx, k) {
@@ -1736,7 +1788,7 @@ impl Gfx {
                 self.exit_code = 1;
             }
         }
-        match run.player() {
+        match run.player().filter(|_| self.clock.is_playback()) {
             Some(p) if p.is_finished() => {
                 eprintln!("replay finished at tick {}", run.tick());
             }
@@ -1929,10 +1981,17 @@ impl Gfx {
         let slow = self.clock.slow.on;
         self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
         self.clock.slow.on = slow;
+        // Before an opening moves its moons: after that it is too late.
         if self.display.solid && !self.clock.want_solid(&self.ctx, true) {
             self.display.solid = false;
         }
-        self.display.follow = presets::PRESETS[self.clock.preset].follow;
+        if let Some(o) = self.opening {
+            o.begin(&self.ctx, &mut self.clock);
+            let guide = self.display.guide.take();
+            self.display.guide = guide.map(|_| opening::Guide::new(o, &self.clock));
+        }
+        self.display.follow =
+            presets::PRESETS[self.clock.preset].follow || self.display.guide.is_some();
         self.display.ratio_of = None;
         self.camera.turn = 0.0;
         self.followed = None;
@@ -1957,6 +2016,7 @@ impl Gfx {
             c.error = Some(format!("comparison refused: {e}"));
         }
         self.clock = c;
+        self.opening = None;
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
@@ -1977,7 +2037,11 @@ impl Gfx {
         let moons = self.clock.sim().shown_moons(self.clock.tau());
         let near = moons.iter().filter_map(|m| Some((away(m)?, m)));
         let (away, moon) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
-        if away > GRAB_POINTS * self.window.scale_factor() {
+        // Easier to catch while the screen asks for it.
+        let asked = self.display.guide.as_ref();
+        let asked = asked.is_some_and(|g| g.asks_for_the_moon());
+        let reach = GRAB_POINTS * if asked { 2.5 } else { 1.0 };
+        if away > reach * self.window.scale_factor() {
             return None;
         }
         let p = camera::ring_plane(vp, self.mouse, size)?;
@@ -2022,6 +2086,8 @@ impl Gfx {
                 let (id, pos) = (d.id, d.pos);
                 let throw = sim::MoonChange::Throw { id, pos, push };
                 self.clock.pending_moons.push(throw);
+                // Whoever went back to throw it another way wants to see it.
+                self.clock.paused &= !self.clock.looking_back();
             }
         }
     }
@@ -2029,6 +2095,14 @@ impl Gfx {
     fn input(&mut self, event: &WindowEvent) {
         let over_ui =
             self.egui_ctx.egui_wants_pointer_input() || self.egui_ctx.is_pointer_over_egui();
+        if let Some(g) = self.display.guide.as_mut()
+            && matches!(
+                event,
+                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }
+            )
+        {
+            g.leave_camera();
+        }
         match event {
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = *state == ElementState::Pressed && !over_ui;
@@ -2076,7 +2150,14 @@ impl Gfx {
                     Key::Named(NamedKey::Escape) if self.drag.is_some() => self.end_drag(false),
                     // The run stays paused while the moon is held.
                     Key::Named(NamedKey::Space) if self.drag.is_some() => {}
-                    Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
+                    Key::Named(NamedKey::Space) => self.clock.toggle_pause(),
+                    Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight))
+                        if self.drag.is_none() =>
+                    {
+                        if let Some(k) = self.clock.jump(*k == NamedKey::ArrowRight) {
+                            self.seek(k);
+                        }
+                    }
                     Key::Named(NamedKey::Escape) => {
                         self.clock.cancel_seek();
                     }

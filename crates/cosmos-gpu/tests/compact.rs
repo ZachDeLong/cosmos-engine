@@ -14,7 +14,7 @@ use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_core::state::{State, Tracers};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::{CHUNK, UNITS, View};
+use cosmos_gpu::compact::{CHUNK, TWO_WRITES_FROM, UNITS, View};
 use cosmos_gpu::ring_session::{GpuRing, LARGE_RING, SeekCandidates, check_memory, fits_memory};
 use cubecl::prelude::*;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -405,6 +405,49 @@ fn the_image_shows_every_visible_tracer_once() {
         ..v
     };
     assert_eq!(light(&image(ctx, &ring, close_up)), 0);
+}
+
+/// Drawing alone takes two writes per tracer, 16 bits for each pixel. The image
+/// must be the one that four writes make, also when a pixel has more light than
+/// 16 bits hold, and for the images after that.
+#[test]
+fn an_image_is_the_same_with_two_writes_as_with_four() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    TWO_WRITES_FROM.store(0, std::sync::atomic::Ordering::Relaxed);
+    let n = 200_000;
+    let (h, sc) = Header::ring_scenario(12, n).unwrap();
+    let mut ring = GpuRing::compact(ctx, &sc, h.dt, h.encounter_hill_factor, 70_000).unwrap();
+    // Some marked tracers, for the second plane.
+    ring.move_moon(&MoonMove::circular(0, [0.7, 0.0], 1e-5))
+        .unwrap();
+    ring.advance(200).unwrap();
+    let mut most = [0; 2];
+    // A scale of 40 puts the ring into a few dozen pixels, one of 2000 into four.
+    let scales = [1.2, 40.0, 1.2, 2000.0, 0.3, 1.2];
+    let rest = std::iter::repeat_n(1.2, 65);
+    for (k, scale) in scales.into_iter().chain(rest).enumerate() {
+        let size = [(600, 500), (601, 333)][k % 2];
+        let plane = (size.0 * size.1) as usize;
+        let tau = k as f64 * 1e-4;
+        let v = View {
+            tau,
+            ..from_above(scale, size)
+        };
+        let two = image(ctx, &ring, v);
+        // By radial velocity the first plane has all light, by four writes.
+        let four = image(ctx, &ring, View { radial: true, ..v });
+        for i in 0..plane {
+            assert_eq!(two[i] + two[plane + i], four[i], "image {k}, pixel {i}");
+        }
+        for (m, x) in most.iter_mut().zip([&two[..plane], &two[plane..]]) {
+            *m = x.iter().copied().max().unwrap().max(*m);
+        }
+    }
+    assert!(
+        most[0] > 1 << 16 && most[1] > 1 << 16,
+        "nothing spilled: {most:?}"
+    );
 }
 
 #[test]

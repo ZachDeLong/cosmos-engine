@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 42 records
+### [Architecture decisions](#architecture-decisions), 43 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -94,6 +94,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
 - [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
 - [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
+- [ADR-041](#adr-041) · **accepted** · Go back in a live run by replaying its own record
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
 - [ADR-043](#adr-043) · **provisional** · Solid moons: ring particles splash off a moon by a simple rule
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
@@ -1935,7 +1936,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-032](#adr-032) · [ADR-031](#adr-031) · [EXP-047](#exp-047) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
 
-**Used by** [ADR-035](#adr-035) · [EXP-050](#exp-050)
+**Used by** [ADR-035](#adr-035) · [ADR-041](#adr-041) · [EXP-050](#exp-050)
 
 **Evidence** [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [seek-default-promotion.md](../docs/validation/seek-default-promotion.md) · [](../research/archive/seek-default/)
 
@@ -2037,7 +2038,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
-**Used by** [ADR-040](#adr-040) · [ADR-043](#adr-043) · [ADR-044](#adr-044)
+**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044)
 
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
@@ -2057,9 +2058,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-043](#adr-043) · [ADR-044](#adr-044)
+**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
+
+### ADR-041
+
+**Go back in a live run by replaying its own record** · 2026-12-22 · accepted · [record](../decisions/ADR-041.json)
+
+**Decision** The timeline works in a live run too. To go back, the run stops recording, restores a copy of its start that the GPU keeps, and replays its own record to the chosen step, as a saved file does. Until the player plays on or changes a moon the whole record is kept, so going ahead again loses nothing. Then the recorder is cut to that step and records on. The run file has no trace of what was dropped, and its format is unchanged. A refused change drops nothing. Zach's lead session asked for it on 22 December 2026; Claude designed and wrote it.
+
+**Why** Nothing new has to be proved: seeking in a saved run was already checked bit for bit (EXP-047, ADR-033, ADR-039, ADR-040), and going back uses the same code. Tests go back to several steps, forward again and on from there, at 20,001, 1 million and 2.5 million tracers with one moon and with two that merge, and get the same words and the same file as a run that never went back.
+
+**Alternatives** Copies of the state every few seconds: instant, but 1.2 GB each at 50 million tracers, and each needs its own bookkeeping when the run goes on from before it. Building the ring again instead of keeping a copy of its start: no extra memory, but seconds of waiting and about 2.6 GB of ordinary memory for a moment, which can fail in the middle of a run. Marking dropped parts in the file: a new format for something nobody asked to keep.
+
+**Limits** Going back replays from the start, so it takes as long as the run is old. Measured at 50 million tracers on one RTX 5060 Ti: about 670 steps a second, or 1.7 s for each minute played at the starting speed and 13.4 s for 9,000 steps; it shows progress and Esc stops it. The copy takes 1.14 GB there and 84 MB at 1 million; large rings always had to leave room for it before they start, so going back never asks for more. A change can be undone only by going to the step before it.
+
+**Revisit** If players of large rings wait too long: a second copy, made just before the last change of a moon, would make throwing it again instant for another 1.2 GB. Also when tracers start to collide and the state is no longer a function of the record alone.
+
+**Depends on** [ADR-033](#adr-033) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Evidence** [rewind-results.txt](../research/notes/rewind-results.txt)
 
 ### ADR-042
 

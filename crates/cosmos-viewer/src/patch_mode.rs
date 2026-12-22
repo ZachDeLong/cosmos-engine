@@ -633,8 +633,13 @@ impl Gfx {
         // A slow screen holds the frames by itself.
         let fast = self.refresh_mhz.is_none_or(|m| m > 75_000);
         let p = self.patch.as_ref().expect("the patch is open");
-        if fast && !args.patch_unpaced && p.choice.step_ms() > LONG_STEP {
-            hold_until(self.last_frame + FRAME);
+        if fast && !args.patch_unpaced {
+            if let Some(r) = &self.record {
+                // At any other pace the video would skip a frame now and then.
+                hold_until(self.last_frame + r.until_next());
+            } else if p.choice.step_ms() > LONG_STEP {
+                hold_until(self.last_frame + FRAME);
+            }
         }
         let now = Instant::now();
         let real_dt = (now - self.last_frame).as_secs_f64();

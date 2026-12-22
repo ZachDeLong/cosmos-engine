@@ -50,6 +50,7 @@ One step reads and writes about 50 bytes per tracer. At 50M that is 2.5 GB, whic
 - **Leaving the solver's loop as it was, without the checks.** Faster, but the driver then unrolled the loop and rounded some sums differently. Leaving the loop with `break` keeps the bits.
 - **Unrolling the loop by hand,** fully or in part: other bits as well.
 - **Light counters packed into bytes:** same bits, but slower.
+- **8 instead of 16 bytes for a tracer's position and speed.** A format exists that is accurate enough, but with drawing it saves only about 10% at one step per frame and is slower at several. [Note](../research/notes/small-state.md).
 
 ## A driver reset on the way
 
@@ -57,6 +58,5 @@ A single batch of 2,000 steps at 50M took about 2.4 seconds in one submission. W
 
 ## Not tried yet
 
-- 8 instead of 16 bytes for a tracer's position and speed. By the count above that is 1.5 times faster at best, and it changes results, so it needs the accuracy checks.
 - Not storing the motion of tracers that a moon barely touches, and working out where they are when they are drawn.
 - Other graphics cards. Everything here is one card and one driver.

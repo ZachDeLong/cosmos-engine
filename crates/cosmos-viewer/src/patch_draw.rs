@@ -40,6 +40,11 @@ const OCTAVE: f32 = 4.0;
 const GROUP: u32 = 26;
 /// No particle worth drawing is this far from the plane z = 0.
 const HEIGHT: f32 = 60.0;
+/// Most particles are no further from it than this.
+const USUAL: f32 = 5.0;
+/// The finer sun map reaches this many times as far as the camera looks. The
+/// other one is too coarse for spheres closer than that.
+const CLOSE: f32 = 3.5;
 /// Between two steps particles leave the patch by at most this share of its
 /// side: at 500 steps an orbit, the edges slide by 0.0095 of it.
 const BEYOND: f32 = 0.01;
@@ -418,6 +423,78 @@ impl Look {
     }
 }
 
+/// The finer sun map.
+#[derive(Clone, Copy, Debug, Default)]
+struct Near {
+    at: Vec2,
+    /// Half its width.
+    half: f32,
+    /// Texels along one side.
+    texels: u32,
+}
+
+/// The finer sun map covers what a camera at `eye` sees of the ring, up to
+/// `CLOSE` times as far away as the point it looks at, or as far as fits into a
+/// patch of side `side`. `None` if the other map will do, or nothing in view is
+/// that close. A pixel is `pixel` wide at distance 1.
+fn near_map(
+    eye: Vec3,
+    right: Vec3,
+    up: Vec3,
+    tan: [f32; 2],
+    middle: f32,
+    side: f32,
+    pixel: f32,
+) -> Option<Near> {
+    let wanted = SUN_TEXEL * pixel * middle;
+    let too_coarse = side / MAP as f32 / wanted;
+    if too_coarse <= 1.0 {
+        return None;
+    }
+    // It starts out as coarse as the other one, so that the change does not show.
+    let texel = wanted * (1.0 - 0.6 * ((too_coarse - 1.0) / 0.5).min(1.0));
+    let ahead = up.cross(right);
+    // Along the lower and the upper edge of the picture, and how far away the
+    // ring's two sides are there.
+    let rays: [(Vec3, f32); 12] = std::array::from_fn(|k| {
+        let [x, y, z] = [k % 3, k / 3 % 2, k / 6].map(|k| k as f32);
+        let across = right * (tan[0] * (x - 1.0)) + up * (tan[1] * (2.0 * y - 1.0));
+        let dir = (ahead + across).normalize();
+        let hit = (USUAL * (2.0 * z - 1.0) - eye.z) / dir.z;
+        (dir, if hit > 0.0 { hit } else { f32::MAX })
+    });
+    // What is above the plane casts its shadow to the side.
+    let sun = SUN.normalize();
+    let beside = USUAL * sun.truncate().length() / sun.z + 2.0;
+    let cover = |most: f32| {
+        let at = rays.map(|(dir, hit)| (eye + dir * hit.min(most)).truncate());
+        let lo = at.into_iter().reduce(Vec2::min).expect("twelve");
+        let hi = at.into_iter().reduce(Vec2::max).expect("twelve");
+        // The shaders leave out the outermost two in a hundred.
+        let half = (0.5 * (hi - lo).max_element() + beside) / 0.97;
+        (0.5 * (lo + hi), half)
+    };
+    let limit = 0.42 * side;
+    let mut most = CLOSE * middle;
+    if cover(most).1 > limit {
+        let (mut fits, mut too_much) = (0.0, most);
+        for _ in 0..20 {
+            let half_way = 0.5 * (fits + too_much);
+            match cover(half_way).1 > limit {
+                true => too_much = half_way,
+                false => fits = half_way,
+            }
+        }
+        most = fits;
+    }
+    let nearest = rays.iter().map(|r| r.1).fold(f32::MAX, f32::min);
+    (nearest < most).then(|| {
+        let (at, half) = cover(most);
+        let texels = ((2.0 * half / texel) as u32).clamp(256, NEAR_MAP);
+        Near { at, half, texels }
+    })
+}
+
 /// Images that need about as many spheres.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Group {
@@ -709,11 +786,8 @@ impl PatchDraw {
         let offsets: Vec<_> = images.iter().map(|s| s.at.extend(first(s))).collect();
         ctx.queue.write_buffer(&self.images, 0, &words(&offsets));
 
-        // The finer sun map covers what is in front of the camera.
-        let target = scene.camera.now.target * UNIT;
-        // From far enough away the other one is as fine.
-        let half = (1.3 * scene.camera.now.distance * UNIT).max(8.0);
-        let half = if half < 0.35 * side { half } else { 0.0 };
+        let near = near_map(eye, right, up, [tan * aspect, tan], middle, side, pixel);
+        let near = near.unwrap_or_default();
         let texel = (SUN_TEXEL * pixel * middle).min(SUN_RADII);
         let sun_used = ((side / texel) as u32).clamp(256, MAP);
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
@@ -730,12 +804,12 @@ impl PatchDraw {
                 scene.shown.step_shift as f32,
                 size.0 as f32,
             ),
-            Vec4::new(target.x, target.y, half, size.1 as f32),
+            Vec4::new(near.at.x, near.at.y, near.half, size.1 as f32),
             Vec4::new(look.far.from, look.far.start, look.far.end, GLOW),
             Vec4::new(look.far.height, look.far.depth, 0.0, 0.0),
         ]);
         let mut frame = words(&frame);
-        let mut whole = vec![[n, scene.shown.m, sun_used, NEAR_MAP]];
+        let mut whole = vec![[n, scene.shown.m, sun_used, near.texels]];
         whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, 0]));
         frame.extend(whole.as_flattened().iter().flat_map(|k| k.to_le_bytes()));
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
@@ -768,10 +842,10 @@ impl PatchDraw {
             ..wgpu::Color::BLACK
         });
         let sides = if n <= EDGES { 4 } else { 1 };
-        let near_count = if half > 0.0 { n } else { 0 };
+        let near_count = if near.texels > 0 { n } else { 0 };
         for (map, used, pipe, count) in [
             (&self.sun_map, sun_used, &self.sun_pipe, sides * n),
-            (&self.near_map, NEAR_MAP, &self.near_pipe, near_count),
+            (&self.near_map, near.texels, &self.near_pipe, near_count),
         ] {
             if count == 0 {
                 continue;
@@ -966,6 +1040,66 @@ mod tests {
             }
             assert!(drawn > 500, "only {drawn} points in view");
         }
+    }
+
+    /// Everything close in view has its shadow from the finer sun map, and that
+    /// never covers the patch twice.
+    #[test]
+    fn the_finer_sun_map_covers_what_is_close() {
+        let side = 614.0;
+        let sun = SUN.normalize();
+        for (yaw, pitch, distance) in [
+            (0.45, 0.55, 0.25),
+            (0.75, 0.2, 0.16),
+            (4.0, 1.5, 0.5),
+            (2.0, -0.4, 0.3),
+            (0.52, 0.25, 1.2),
+            (0.55, 0.45, 1.9),
+        ] {
+            let mut cam = Camera::new();
+            cam.now = Pose {
+                target: Vec3::new(0.3, -0.2, 0.0),
+                yaw,
+                pitch,
+                distance,
+            };
+            let (_, right, up) = cam.matrices(1.78);
+            let tan = (0.5 * cam.fov_y).tan();
+            let (eye, middle) = (cam.eye() * UNIT, distance * UNIT);
+            let near = near_map(eye, right, up, [1.78 * tan, tan], middle, side, tan / 540.0);
+            let Near { at, half, texels } = near.expect("the ring is close");
+            assert!((256..=NEAR_MAP).contains(&texels));
+            assert!(2.0 * half / texels as f32 <= 1.01 * side / MAP as f32);
+            assert!(half <= 0.42 * side, "{half} at {distance}");
+            // Larger ones have to stop short, but not of what is in front.
+            let reach = if distance < 1.0 { CLOSE } else { 1.0 } * middle;
+            let mut seen = 0;
+            for i in 0..5_000 {
+                let (a, b) = (i as f32 * 0.754_877_7, i as f32 * 0.569_840_3);
+                let (x, y) = (2.0 * a.fract() - 1.0, 2.0 * b.fract() - 1.0);
+                let dir = up.cross(right) + right * (1.78 * tan * x) + up * (tan * y);
+                let z = [-USUAL, 0.0, USUAL][i % 3];
+                let p = eye + dir * ((z - eye.z) / dir.z);
+                if (p - eye).dot(dir) <= 0.0 || p.distance(eye) > reach {
+                    continue;
+                }
+                seen += 1;
+                let ray = p - sun * (p.z / sun.z);
+                let off = (ray.truncate() - at).abs().max_element();
+                assert!(off < 0.98 * half, "{p} is {off} from the middle of {half}");
+            }
+            assert!(seen > 100, "{seen} points in view");
+        }
+        // From further away the other map is as fine.
+        let up = Vec3::new(1.0, 0.0, 0.0);
+        let near = |high: f32| {
+            let eye = Vec3::new(0.0, 0.0, high);
+            near_map(eye, Vec3::NEG_Y, up, [0.61, 0.344], high, side, 6.4e-4)
+        };
+        assert!(near(200.0).is_none());
+        let start = near(195.0).expect("just close enough");
+        let ratio = 2.0 * start.half / start.texels as f32 / (side / MAP as f32);
+        assert!((0.95..1.01).contains(&ratio), "{ratio} times as coarse");
     }
 
     /// Every sphere has a number of its own, there are no more than the GPU can

@@ -1397,6 +1397,28 @@ impl Recorder {
         self.tick
     }
 
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// This recorder as it was after its first `events` events.
+    pub(crate) fn cut(&self, events: usize) -> Result<Self, ReplayError> {
+        let mut new = self.clone();
+        new.events.clear();
+        new.tick = 0;
+        new.moon_mass = self.header.moon_mass;
+        new.moons = Living::new(&self.header, &self.start)?;
+        for &e in &self.events[..events] {
+            match e {
+                Event::Advance(steps) => new.tick += steps,
+                Event::Edit(m) => new.moon_mass = m.after,
+                Event::Move(_) | Event::Moons(_) => {}
+            }
+            new.push(e);
+        }
+        Ok(new)
+    }
+
     /// Moon mass in effect.
     pub fn moon_mass(&self) -> f64 {
         self.moon_mass
@@ -1560,6 +1582,17 @@ impl Player {
             credit: 0,
         };
         Ok((player, scenario))
+    }
+
+    /// A player that has handed out all of `replay`, for a simulation that has
+    /// just made it.
+    pub(crate) fn at_end(replay: Arc<Replay>) -> Self {
+        Self {
+            next: replay.events.len(),
+            tick: replay.final_tick,
+            credit: 0,
+            replay,
+        }
     }
 
     /// The record being played.
