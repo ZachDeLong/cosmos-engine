@@ -38,7 +38,7 @@ At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three
 
 ## How it was made
 
-Directed by Zach DeLong and built with AI coding agents (Claude and Codex). Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
+By Zach DeLong. Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
 
 **Next:** several moons, a better-looking planet and a Windows download. [Roadmap](docs/RING-MILESTONES.md).
 
