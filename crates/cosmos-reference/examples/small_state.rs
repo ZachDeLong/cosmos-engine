@@ -39,10 +39,18 @@ enum Store {
     F32,
     /// Bits and range (±) of δr, u, w and φ. The rest of 64 bits picks one of
     /// 2^`scales` ranges, each 8 times smaller than the one before.
-    Motion { bits: [u32; 4], range: [f64; 4], scales: u32 },
+    Motion {
+        bits: [u32; 4],
+        range: [f64; 4],
+        scales: u32,
+    },
     /// The same for the orbit's elements, which only the moon changes: 1/a − 1,
     /// the two parts of the eccentricity, and the mean longitude.
-    Orbit { bits: [u32; 4], range: [f64; 4], scales: u32 },
+    Orbit {
+        bits: [u32; 4],
+        range: [f64; 4],
+        scales: u32,
+    },
 }
 
 fn wrap(x: f64) -> f64 {
@@ -167,7 +175,15 @@ struct End {
 }
 
 /// `steps` steps of size `dt`, each cut into `cut`.
-fn run(t: &Tracer, start: State, m: &Moon, dt: f64, steps: u32, cut: u32, how: Store) -> Option<End> {
+fn run(
+    t: &Tracer,
+    start: State,
+    m: &Moon,
+    dt: f64,
+    steps: u32,
+    cut: u32,
+    how: Store,
+) -> Option<End> {
     let (h, dt) = (t.h / cut as f64, dt / cut as f64);
     let mut s = start;
     let (mut closest, mut outside, mut largest) = (f64::MAX, 0, 0);
@@ -185,13 +201,21 @@ fn run(t: &Tracer, start: State, m: &Moon, dt: f64, steps: u32, cut: u32, how: S
                 s = s.map(|x| x as f32 as f64);
                 (false, false)
             }
-            Store::Motion { bits, range, scales } => {
+            Store::Motion {
+                bits,
+                range,
+                scales,
+            } => {
                 s[3] = wrap(s[3]);
                 let (y, out, big) = round(s, bits, range, scales);
                 s = y;
                 (out, big)
             }
-            Store::Orbit { bits, range, scales } => {
+            Store::Orbit {
+                bits,
+                range,
+                scales,
+            } => {
                 let (y, out, big) = round(elements(s, first + s[3]), bits, range, scales);
                 s = motion(y, first);
                 (out, big)
@@ -202,15 +226,33 @@ fn run(t: &Tracer, start: State, m: &Moon, dt: f64, steps: u32, cut: u32, how: S
     }
     let th = t.th0 + (steps * cut) as f64 * h + s[3];
     let r = t.r0 * (1.0 + s[0]);
-    (r.is_finite()).then_some(End { at: [r * th.cos(), r * th.sin()], closest, outside, largest })
+    (r.is_finite()).then_some(End {
+        at: [r * th.cos(), r * th.sin()],
+        closest,
+        outside,
+        largest,
+    })
 }
 
-fn all(ts: &[(Tracer, State)], m: &Moon, dt: f64, steps: u32, cut: u32, how: Store) -> Vec<Option<End>> {
+fn all(
+    ts: &[(Tracer, State)],
+    m: &Moon,
+    dt: f64,
+    steps: u32,
+    cut: u32,
+    how: Store,
+) -> Vec<Option<End>> {
     let part = ts.len().div_ceil(8);
     std::thread::scope(|sc| {
         let jobs: Vec<_> = ts
             .chunks(part)
-            .map(|c| sc.spawn(move || c.iter().map(|(t, s)| run(t, *s, m, dt, steps, cut, how)).collect::<Vec<_>>()))
+            .map(|c| {
+                sc.spawn(move || {
+                    c.iter()
+                        .map(|(t, s)| run(t, *s, m, dt, steps, cut, how))
+                        .collect::<Vec<_>>()
+                })
+            })
             .collect();
         jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
     })
@@ -227,8 +269,21 @@ fn main() {
             let (r, v) = (wh.r[i], wh.v[i]);
             let r0 = r.norm();
             let vc = (gm / r0).sqrt();
-            let t = Tracer { r0, vc, h: dt * vc / r0, th0: r.y.atan2(r.x) };
-            (t, [0.0, r.dot(v) / (r0 * vc), (r.x * v.y - r.y * v.x) / (r0 * vc) - 1.0, 0.0])
+            let t = Tracer {
+                r0,
+                vc,
+                h: dt * vc / r0,
+                th0: r.y.atan2(r.x),
+            };
+            (
+                t,
+                [
+                    0.0,
+                    r.dot(v) / (r0 * vc),
+                    (r.x * v.y - r.y * v.x) / (r0 * vc) - 1.0,
+                    0.0,
+                ],
+            )
         })
         .collect();
     // The two ways of writing a state must agree, or the comparison is void.
@@ -248,21 +303,86 @@ fn main() {
     // u only bends an orbit; δr and w change its period, which adds up.
     let ways: Vec<(&str, Store)> = vec![
         ("f32, 16 bytes", Store::F32),
-        ("motion, 12 bytes, 24 bits each", Store::Motion { bits: [24; 4], range: wide, scales: 0 }),
-        ("motion, 8 bytes, 16 bits each", Store::Motion { bits: [16; 4], range: wide, scales: 0 }),
-        ("motion, 8 bytes, 4 ranges", Store::Motion { bits: [17, 13, 17, 15], range: wide, scales: 2 }),
-        ("orbit, 12 bytes, 24 bits each", Store::Orbit { bits: [24; 4], range: wide, scales: 0 }),
-        ("orbit, 8 bytes, 16 bits each", Store::Orbit { bits: [16; 4], range: wide, scales: 0 }),
-        ("orbit, 8 bytes, 4 ranges", Store::Orbit { bits: [19, 14, 14, 15], range: wide, scales: 2 }),
-        ("orbit, 8 bytes, 8 ranges", Store::Orbit { bits: [19, 13, 13, 16], range: wide, scales: 3 }),
+        (
+            "motion, 12 bytes, 24 bits each",
+            Store::Motion {
+                bits: [24; 4],
+                range: wide,
+                scales: 0,
+            },
+        ),
+        (
+            "motion, 8 bytes, 16 bits each",
+            Store::Motion {
+                bits: [16; 4],
+                range: wide,
+                scales: 0,
+            },
+        ),
+        (
+            "motion, 8 bytes, 4 ranges",
+            Store::Motion {
+                bits: [17, 13, 17, 15],
+                range: wide,
+                scales: 2,
+            },
+        ),
+        (
+            "orbit, 12 bytes, 24 bits each",
+            Store::Orbit {
+                bits: [24; 4],
+                range: wide,
+                scales: 0,
+            },
+        ),
+        (
+            "orbit, 8 bytes, 16 bits each",
+            Store::Orbit {
+                bits: [16; 4],
+                range: wide,
+                scales: 0,
+            },
+        ),
+        (
+            "orbit, 8 bytes, 4 ranges",
+            Store::Orbit {
+                bits: [19, 14, 14, 15],
+                range: wide,
+                scales: 2,
+            },
+        ),
+        (
+            "orbit, 8 bytes, 8 ranges",
+            Store::Orbit {
+                bits: [19, 13, 13, 16],
+                range: wide,
+                scales: 3,
+            },
+        ),
     ];
     let period = TAU / moon(head.moon_mass, start.norm()).rate;
     let mass = head.moon_mass;
     for (name, m, periods) in [
-        ("moon left alone, 10 periods", moon(mass, start.norm()), 10.0),
-        ("moon left alone, 100 periods", moon(mass, start.norm()), 100.0),
-        ("moon parked in the ring at 0.75, 10 periods", moon(mass, 0.75), 10.0),
-        ("10 times the mass, parked at 0.75, 10 periods", moon(mass * 10.0, 0.75), 10.0),
+        (
+            "moon left alone, 10 periods",
+            moon(mass, start.norm()),
+            10.0,
+        ),
+        (
+            "moon left alone, 100 periods",
+            moon(mass, start.norm()),
+            100.0,
+        ),
+        (
+            "moon parked in the ring at 0.75, 10 periods",
+            moon(mass, 0.75),
+            10.0,
+        ),
+        (
+            "10 times the mass, parked at 0.75, 10 periods",
+            moon(mass * 10.0, 0.75),
+            10.0,
+        ),
     ] {
         let steps = (periods * period / dt).round() as u32;
         let exact = all(&ts, &m, dt, steps, 1, Store::Exact);
@@ -289,11 +409,16 @@ fn main() {
             let q = |p: f64| far[((far.len() - 1) as f64 * p) as usize];
             println!(
                 "{name:<32} p50 {:.1e}  p99 {:.1e}  max {:.1e}  close {close}  lost {lost}  outside {outside}  largest range {large}",
-                q(0.5), q(0.99), q(1.0)
+                q(0.5),
+                q(0.99),
+                q(1.0)
             );
         };
         if periods < 50.0 {
-            report("the method, against 16x the steps", &all(&ts, &m, dt, steps, 16, Store::Exact));
+            report(
+                "the method, against 16x the steps",
+                &all(&ts, &m, dt, steps, 16, Store::Exact),
+            );
         }
         for (name, how) in &ways {
             report(name, &all(&ts, &m, dt, steps, 1, *how));
