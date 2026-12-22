@@ -184,18 +184,11 @@ impl Recorder {
             final_encounter_tracers: u64,
             notes: Vec<&'a str>,
         }
-        let git = |a: &[&str]| {
-            std::process::Command::new("git")
-                .args(a)
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default()
-        };
+        let (git_commit, git_dirty) = crate::sim::built_from();
         let out = Out {
             schema: "cosmos-viewer/phase2a-bench/v1",
-            git_commit: git(&["rev-parse", "HEAD"]),
-            git_dirty: !git(&["status", "--porcelain"]).is_empty(),
+            git_commit,
+            git_dirty,
             adapter,
             surface: st.surface,
             present_mode: &st.present_mode,

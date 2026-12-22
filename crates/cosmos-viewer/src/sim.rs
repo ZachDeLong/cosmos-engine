@@ -268,6 +268,13 @@ pub struct SyncStats {
 /// if there were uncommitted changes, or "unknown" if git could not say.
 const REVISION: &str = env!("COSMOS_REVISION");
 
+/// The same for benchmark reports: the full commit, and whether there were
+/// uncommitted changes.
+pub fn built_from() -> (String, bool) {
+    let commit = env!("COSMOS_COMMIT").to_string();
+    (commit, REVISION.ends_with("-dirty"))
+}
+
 /// Where this build ran: revision, adapter and driver. Informational.
 fn receipt(ctx: &GpuContext) -> Receipt {
     let clip = |mut s: String| {
@@ -1301,6 +1308,8 @@ mod tests {
             && REVISION != "unknown"
         {
             assert_eq!(REVISION.trim_end_matches("-dirty"), now);
+            let (commit, dirty) = built_from();
+            assert!(commit.len() >= 40 && dirty == (REVISION != now), "{commit}");
         }
     }
 

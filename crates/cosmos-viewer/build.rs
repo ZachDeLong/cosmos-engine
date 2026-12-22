@@ -1,5 +1,5 @@
-//! Builds the source revision into the viewer, for the receipt in its run
-//! files. A downloaded program has no repository to ask.
+//! Builds the source revision into the viewer, for its run files and benchmark
+//! reports. A downloaded program has no repository to ask.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -41,6 +41,9 @@ fn main() {
     });
     let revision = revision.unwrap_or_else(|| "unknown".into());
     println!("cargo::rustc-env=COSMOS_REVISION={revision}");
+    let commit = own.then(|| git(&["rev-parse", "HEAD"])).flatten();
+    let commit = commit.unwrap_or_else(|| "unknown".into());
+    println!("cargo::rustc-env=COSMOS_COMMIT={commit}");
 
     // Ask again after a source change, commit or checkout. A path that does not
     // exist would make every build ask again.
