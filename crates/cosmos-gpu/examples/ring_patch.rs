@@ -15,9 +15,9 @@
 //! With gravity:
 //! `pull`: every particle's pull against the CPU model, and its limit.
 //! `free`: momentum and energy without collisions, on both.
-//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [twice]`: 20 orbits, written as
-//! `ring-patch wakes` does for `ring-patch.py measure`. `twice` repeats the run
-//! and compares bits.
+//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [mesh] [twice]`: 20 orbits, written
+//! as `ring-patch wakes` does for `ring-patch.py measure`. `mesh` puts gravity on
+//! a mesh (a trial). `twice` repeats the run and compares bits.
 //! `overlap TAU HILL EPS SIZE SEED [PUSH]`: how far particles sink into each
 //! other, orbit by orbit. `overlap-file FILE...`: the same for the last
 //! snapshot of a wake run.
@@ -474,6 +474,7 @@ fn wakes(
     size: f64,
     seed: u64,
     push: f64,
+    mesh: bool,
     twice: bool,
 ) {
     const SETTLE: u32 = 5 * STEPS;
@@ -493,7 +494,11 @@ fn wakes(
         contacts: true,
         push,
     };
-    let new = || Patch::new(c, setup, &pos, &vel).expect("patch");
+    let new = || {
+        let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+        p.use_mesh(mesh);
+        p
+    };
     let mut p = new();
     let mut shots = Vec::new();
     // Per block: c2, Wxx, Wyy, Wzz, Wxy, samples, then flow.
@@ -552,7 +557,8 @@ fn wakes(
     let lam = 48.0 * PI * hill.powi(3) * tau;
     let m = 2 * (12.8 * size / lam).round() as usize;
     let mut line = format!(
-        "contact=Together tau={tau} size={size} n={n} steps={STEPS} eps={eps} seed={seed} real=32 hill={hill} push={push}"
+        "contact=Together tau={tau} size={size} n={n} steps={STEPS} eps={eps} seed={seed} real=32 hill={hill} push={push} gravity={}",
+        if mesh { "mesh" } else { "direct" }
     );
     for (k, name) in ["c2", "Wxx", "Wyy", "Wzz", "Wxy", "nu"].iter().enumerate() {
         let mean = rows.iter().map(|q| q[k]).sum::<f64>() / BLOCKS as f64;
@@ -774,7 +780,7 @@ fn main() {
             let [tau, hill, eps, size, seed] =
                 std::array::from_fn(|k| number(k + 2).expect("DIR TAU HILL EPS SIZE SEED"));
             let push = number(7).unwrap_or(0.0);
-            let twice = args.last().is_some_and(|a| a == "twice");
+            let [mesh, twice] = ["mesh", "twice"].map(|w| args.iter().any(|a| a == w));
             return wakes(
                 &ctx,
                 &args[1],
@@ -784,6 +790,7 @@ fn main() {
                 size,
                 seed as u64,
                 push,
+                mesh,
                 twice,
             );
         }

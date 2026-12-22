@@ -27,7 +27,7 @@ const PUSH: f64 = 10.0;
 /// The most particles that attract each other, all pairs being added up.
 pub const MOST_WITH_GRAVITY: usize = 60_000;
 /// The same with gravity on a mesh, a trial (docs/RING-PATCH-MESH.md).
-const MOST_WITH_MESH: usize = 1_000_000;
+const MOST_WITH_MESH: usize = 3_000_000;
 const COUNTS: [usize; 8] = [
     5_000, 15_000, 30_000, 45_000, 60_000, 250_000, 1_000_000, 3_000_000,
 ];
@@ -132,11 +132,15 @@ impl Choice {
     }
 
     /// Estimated GPU time of a step in ms, measured on an RTX 5060 Ti
-    /// (ring-patch-gravity.md, ring-patch-gpu.md).
+    /// (ring-patch-gravity.md, ring-patch-gpu.md, ring-patch-mesh-gpu.md).
     fn step_ms(&self) -> f64 {
         let n = self.particles as f64;
-        let pairs = if self.attracts() { n * n / 3.5e8 } else { 0.0 };
-        0.07 + 0.9e-6 * n + pairs
+        let pull = match (self.attracts(), self.mesh) {
+            (false, _) => 0.0,
+            (true, false) => n * n / 3.5e8,
+            (true, true) => 0.1 + 4.6e-6 * n,
+        };
+        0.07 + 0.9e-6 * n + pull
     }
 }
 
@@ -173,7 +177,7 @@ pub struct Plan {
 impl Plan {
     pub const USAGE: &str = "--patch-set KEY=VALUE or --patch-at SECOND:KEY=VALUE, with \
         particles, density, bounce, hill, speed or gravity=on|off|mesh (mesh is a trial, for \
-        up to 1,000,000 particles); --patch-set also takes \
+        up to 3,000,000 particles); --patch-set also takes \
         warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close";
 
     pub fn set(&mut self, text: &str) -> Option<()> {
@@ -908,6 +912,21 @@ mod tests {
         assert!(!c.attracts() && c.setup().hill == 0.0);
         c.particles = 5_000;
         assert!(c.attracts());
+    }
+
+    /// The mesh is a trial: off unless asked for, and then for more particles.
+    #[test]
+    fn the_mesh_takes_more_particles() {
+        assert!(!Choice::default().mesh);
+        let mut p = Plan::default();
+        assert_eq!(p.set("particles=1000000"), Some(()));
+        assert!(!p.choice.attracts());
+        assert_eq!(p.set("gravity=mesh"), Some(()));
+        assert!(p.choice.attracts() && p.choice.mesh);
+        assert_eq!(p.set("gravity=off"), Some(()));
+        assert!(!p.choice.attracts());
+        assert_eq!(p.set("gravity=on"), Some(()));
+        assert!(p.choice.attracts() && p.choice.mesh);
     }
 
     /// About 9 hours at 100,000 km from Saturn.

@@ -8,9 +8,11 @@
 //! `fft`: the Fourier transform against an f64 one on the CPU, there and back,
 //! and its time at 16 real layers of 256, 512 and 1,024 nodes a side.
 //! `pull FILE...`: the pull on every particle of a state that
-//! `ring-patch-mesh.rs` wrote, against that program's mesh and, for the first
-//! 1,000 particles, the exact endless patch. `tile=K` before a file lays it out
-//! K times each way.
+//! `ring-patch-mesh.rs` wrote, against that program's mesh at four offsets of
+//! the edge.
+//! `exact FILE...`: the same against the exact endless patch, which that program
+//! keeps in FILE.exact64. `tile=K` before a file lays it out K times each way,
+//! and `nodes=M,LAYERS` sets the shape of the mesh.
 //! `time N...`: milliseconds per step and of each part once wakes have formed.
 
 #[path = "../tests/patch_mesh_cpu/mod.rs"]
@@ -206,10 +208,15 @@ const WAKES: Setup = Setup {
     push: 0.0,
 };
 
-fn pull(ctx: &GpuContext, file: &str, tile: usize) {
-    let c = &ctx.client;
+/// A patch at rest from a state file, with its own offset of the edge.
+fn at_rest(
+    ctx: &GpuContext,
+    file: &str,
+    tile: usize,
+    shape: Option<(u32, usize)>,
+) -> (Patch, f64, f32) {
     let head = std::fs::read_to_string(file).expect("state file");
-    let hill: f64 = head
+    let hill = head
         .split_whitespace()
         .find_map(|w| w.strip_prefix("hill="))
         .and_then(|w| w.parse().ok())
@@ -222,54 +229,82 @@ fn pull(ctx: &GpuContext, file: &str, tile: usize) {
         (pos, size, own)
     };
     let still = vec![[0.0; 3]; pos.len()];
-    let mut p = Patch::new(
-        c,
-        Setup {
-            size,
-            hill,
-            ..WAKES
-        },
-        &pos,
-        &still,
-    )
-    .expect("patch");
-    p.use_mesh(true);
-    let shifts = if tile > 1 {
-        vec![own]
-    } else {
-        vec![own, 0.0, 0.25 * size as f32, 0.73 * size as f32]
+    let setup = Setup {
+        size,
+        hill,
+        ..WAKES
     };
-    for shift in shifts {
+    let mut p = Patch::new(&ctx.client, setup, &pos, &still).expect("patch");
+    p.use_mesh(true);
+    p.shape_mesh(shape);
+    (p, size, own)
+}
+
+fn shape_text(p: &Patch) -> String {
+    let mesh = p.mesh().expect("mesh");
+    format!(
+        "n={} nodes {} layers {} spacing {:.2} reach {:.2}",
+        p.len(),
+        mesh.side(),
+        mesh.layers(),
+        p.setup().size / mesh.side() as f64,
+        mesh.reach()
+    )
+}
+
+fn name(file: &str) -> &str {
+    file.rsplit(['/', '\\']).next().unwrap_or(file)
+}
+
+fn pull(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>) {
+    let c = &ctx.client;
+    let (mut p, size, own) = at_rest(ctx, file, tile, shape);
+    for shift in [own, 0.0, 0.25 * size as f32, 0.73 * size as f32] {
         let gpu = p.pull(c, shift as f64);
         let at: Vec<[f32; 3]> = p.bodies(c).pos.iter().map(|q| [q[0], q[1], q[2]]).collect();
         let mesh = p.mesh().expect("mesh");
-        let (side, layers) = (mesh.side(), mesh.layers());
+        let want = cpu::mesh_pull(&at, size, shift, mesh.side(), mesh.layers());
         println!(
-            "{} n={} shift={:.3} nodes {side} layers {layers} reach {:.2}",
-            file.rsplit(['/', '\\']).next().unwrap_or(file),
-            at.len(),
+            "{} {} shift={:.3}: against the CPU version {}",
+            name(file),
+            shape_text(&p),
             shift as f64 / size,
-            mesh.reach()
+            gap(&gpu, &want)
         );
-        println!(
-            "   against the CPU mesh in f64: {}",
-            gap(&gpu, &cpu::mesh_pull(&at, size, shift, side, layers))
-        );
-        if at.len() < 100_000 {
-            println!(
-                "   against the endless patch:   {}",
-                gap(&gpu, &cpu::exact_pull(&at, size, shift, 1000))
-            );
-        }
     }
 }
 
-fn time(ctx: &GpuContext, n: usize) {
+fn exact(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>) {
+    let (mut p, _, own) = at_rest(ctx, file, tile, shape);
+    let gpu = p.pull(&ctx.client, own as f64);
+    // Back to the order of the file.
+    let mut by_number = vec![[0.0f32; 3]; gpu.len()];
+    for (q, f) in p.bodies(&ctx.client).pos.iter().zip(&gpu) {
+        by_number[q[3] as usize] = *f;
+    }
+    let want: Vec<[f64; 3]> = std::fs::read_to_string(format!("{file}.exact64"))
+        .expect("run `ring-patch-mesh force FILE` first")
+        .lines()
+        .map(|l| {
+            let mut q = l.split(' ').map(|w| w.parse().expect("number"));
+            std::array::from_fn(|_| q.next().expect("three numbers"))
+        })
+        .collect();
+    println!(
+        "{} {}: against the endless patch {}",
+        name(file),
+        shape_text(&p),
+        gap(&by_number, &want)
+    );
+}
+
+fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>) {
     let c = &ctx.client;
     let size = side(n, 0.5);
     let (pos, vel) = start::start_with(0.5, size, 1, WAKES.hill);
     let mut p = Patch::new(c, Setup { size, ..WAKES }, &pos, &vel).expect("patch");
     p.use_mesh(true);
+    p.shape_mesh(shape);
     let whole = |p: &mut Patch| {
         let mut wall: Vec<f64> = (0..20)
             .map(|_| {
@@ -328,18 +363,24 @@ fn main() {
     println!("# {}", ctx.adapter_summary());
     match args.first().map(String::as_str) {
         Some("fft") => fft(&ctx),
-        Some("pull") => {
-            let mut tile = 1;
+        Some(what @ ("pull" | "exact" | "time")) => {
+            let (mut tile, mut shape) = (1, None);
             for a in &args[1..] {
-                match a.strip_prefix("tile=") {
-                    Some(k) => tile = k.parse().expect("tile=K"),
-                    None => pull(&ctx, a, tile),
+                if let Some(k) = a.strip_prefix("tile=") {
+                    tile = k.parse().expect("tile=K");
+                } else if let Some(k) = a.strip_prefix("nodes=") {
+                    let (m, k) = k.split_once(',').expect("nodes=M,LAYERS");
+                    let m: u32 = m.parse().expect("nodes");
+                    shape = Some((m.ilog2(), k.parse().expect("layers"))).filter(|_| m > 0);
+                } else if what == "pull" {
+                    pull(&ctx, a, tile, shape);
+                } else if what == "exact" {
+                    exact(&ctx, a, tile, shape);
+                } else {
+                    time(&ctx, a.parse().expect("a number of particles"), shape);
                 }
             }
         }
-        Some("time") => args[1..]
-            .iter()
-            .for_each(|n| time(&ctx, n.parse().expect("a number of particles"))),
-        _ => eprintln!("fft | pull FILE... | time N..."),
+        _ => eprintln!("fft | pull FILE... | exact FILE... | time N..."),
     }
 }

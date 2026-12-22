@@ -668,8 +668,10 @@ pub struct Patch {
     tally: Handle,
     /// Made by the first [`Patch::shown`].
     drawn: Option<[Handle; 3]>,
-    /// Whether gravity goes over a mesh, and that mesh with its shape.
+    /// Whether gravity goes over a mesh, a shape asked for by hand, and the
+    /// mesh in use with its shape.
     meshed: bool,
+    mesh_shape: Option<(u32, usize)>,
     mesh: Option<((u32, usize), Mesh)>,
 }
 
@@ -733,6 +735,7 @@ impl Patch {
             ),
             drawn: None,
             meshed: false,
+            mesh_shape: None,
             mesh: None,
         })
     }
@@ -744,12 +747,19 @@ impl Patch {
         self.mesh = None;
     }
 
+    /// For tests: 2^`shape.0` nodes a side and `shape.1` layers, instead of
+    /// what [`Mesh::shape`] finds fitting.
+    pub fn shape_mesh(&mut self, shape: Option<(u32, usize)>) {
+        self.mesh_shape = shape;
+    }
+
     /// The mesh for this strength of gravity, if one is wanted.
     fn fit_mesh(&mut self, client: &Client) {
         if !self.meshed || self.setup.hill == 0.0 {
             return;
         }
-        let shape = Mesh::shape(self.setup.size, self.n, self.setup.hill);
+        let fitting = || Mesh::shape(self.setup.size, self.n, self.setup.hill);
+        let shape = self.mesh_shape.unwrap_or_else(fitting);
         if self.mesh.as_ref().is_none_or(|(s, _)| *s != shape) {
             self.mesh = None;
             let made = Mesh::new(client, self.setup.size, shape.0, shape.1);

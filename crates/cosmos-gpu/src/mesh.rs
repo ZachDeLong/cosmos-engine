@@ -262,7 +262,7 @@ impl Transform {
     }
 
     /// [`Self::rows`] on `nodes`, which has two counters per point of `mesh`.
-    fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle) {
+    fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle, unit: f32) {
         let (cubes, dim) = self.shape();
         // SAFETY: as in `rows`, and `nodes` holds two sets of words as large as
         // `mesh`. The word below the second set is not read for layer 0.
@@ -276,6 +276,7 @@ impl Transform {
                 arg(mesh, self.len()),
                 arg(&self.waves, self.side()),
                 self.layers as u32,
+                unit,
                 self.log2,
             );
         }
@@ -314,10 +315,6 @@ fn v4(a: f32, b: f32, c: f32, d: f32) -> V4 {
 
 /// Threads per cube of the passes over particles.
 const CUBE: u32 = 256;
-/// Counters hold weights in units of 2^-12, two layers to a word, 16 bits each.
-/// The weights of a particle add up to 1, so a node overflows only above 15
-/// particles' worth. At most 6 fit into its share of space, h = 3.5 radii.
-const UNIT: f32 = 4096.0;
 /// The near pull reaches `REACH / a`, and `a` is `SHARP / h`, with `h` the
 /// distance between nodes. Layers are `FLAT * h` apart.
 const REACH: f64 = 2.2;
@@ -405,8 +402,8 @@ fn slopes(t: f32) -> V4 {
 /// Add every particle's weights to its 64 nodes, with 32 additions: layers next
 /// to each other share a word. A particle's lowest layer can be even or odd, so
 /// there are two sets of words, one that pairs layers 0 and 1 and one that pairs
-/// 1 and 2. Whole numbers add up to the same total in any order, so a run
-/// repeats bit for bit.
+/// 1 and 2. A weight of 1 counts as `units`, see [`Mesh::units`]. Whole numbers
+/// add up to the same total in any order, so a run repeats bit for bit.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn spread(
@@ -417,6 +414,7 @@ fn spread(
     lean: f32,
     per: f32,
     up: f32,
+    units: f32,
     #[comptime] layers: u32,
 ) {
     let i = ABSOLUTE_POS as u32;
@@ -429,7 +427,7 @@ fn spread(
         #[unroll]
         for a in 0..4usize {
             let x = (at.x + comptime![a as u32]) & (m - 1u32);
-            let w = wx.extract(a) * UNIT;
+            let w = wx.extract(a) * units;
             #[unroll]
             for c in 0..2usize {
                 let row = ((set + comptime![c as u32]) * m + x) * m;
@@ -452,7 +450,14 @@ fn spread(
 /// It reads all it needs before it writes, or every read would wait for the
 /// one before.
 #[cube(launch_unchecked)]
-fn load_rows(nodes: &[u32], mesh: &mut [C], waves: &[C], pairs: u32, #[comptime] log2: u32) {
+fn load_rows(
+    nodes: &[u32],
+    mesh: &mut [C],
+    waves: &[C],
+    pairs: u32,
+    unit: f32,
+    #[comptime] log2: u32,
+) {
     let quarter = comptime![1u32 << (log2 - 2)];
     let side = quarter * 4;
     let at = CUBE_POS as u32;
@@ -464,14 +469,22 @@ fn load_rows(nodes: &[u32], mesh: &mut [C], waves: &[C], pairs: u32, #[comptime]
     let two = one + pairs * plane;
     let below = two - plane;
     let first = layer == 0u32;
-    let a = take(nodes, one, two, below, first);
-    let b = take(nodes, one + quarter, two + quarter, below + quarter, first);
+    let a = take(nodes, one, two, below, first, unit);
+    let b = take(
+        nodes,
+        one + quarter,
+        two + quarter,
+        below + quarter,
+        first,
+        unit,
+    );
     let c = take(
         nodes,
         one + quarter * 2,
         two + quarter * 2,
         below + quarter * 2,
         first,
+        unit,
     );
     let d = take(
         nodes,
@@ -479,6 +492,7 @@ fn load_rows(nodes: &[u32], mesh: &mut [C], waves: &[C], pairs: u32, #[comptime]
         two + quarter * 3,
         below + quarter * 3,
         first,
+        unit,
     );
     let v = line(Four { a, b, c, d }, waves, log2, false);
     mesh[one as usize] = v.a;
@@ -490,7 +504,7 @@ fn load_rows(nodes: &[u32], mesh: &mut [C], waves: &[C], pairs: u32, #[comptime]
 /// The totals of one node in layers 2 e and 2 e + 1, from the three words that
 /// have a part of them.
 #[cube]
-fn take(nodes: &[u32], one: u32, two: u32, below: u32, first: bool) -> C {
+fn take(nodes: &[u32], one: u32, two: u32, below: u32, first: bool, unit: f32) -> C {
     let p = nodes[one as usize];
     let q = nodes[two as usize];
     let mut low = p & 65535u32;
@@ -498,16 +512,15 @@ fn take(nodes: &[u32], one: u32, two: u32, below: u32, first: bool) -> C {
         low += nodes[below as usize] >> 16u32;
     }
     let high = (p >> 16u32) + (q & 65535u32);
-    let unit = 1.0f32 / UNIT;
     complex(f32::cast_from(low) * unit, f32::cast_from(high) * unit)
 }
 
-/// Zero the counters for the next pull.
+/// Zero counters `from` to `from + len`, four at a time.
 #[cube(launch_unchecked)]
-fn clear(nodes: &mut [V4U], len: u32) {
+fn clear(nodes: &mut [V4U], from: u32, len: u32) {
     let i = ABSOLUTE_POS as u32;
     if i < len {
-        nodes[i as usize] = V4U::new(0u32);
+        nodes[(from + i) as usize] = V4U::new(0u32);
     }
 }
 
@@ -1001,16 +1014,35 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Nodes along a side and layers for a patch `size` wide of `n` particles
-    /// with this Hill ratio: nodes 1.8 to 3.5 radii apart, and layers up to
-    /// 0.3 critical wavelengths above and below the middle.
+    /// Nodes along a side, as a power of two, and layers for a patch `size` wide
+    /// of `n` particles with this Hill ratio. Fewer nodes mean more near pairs,
+    /// so it takes what should be fastest on an RTX 5060 Ti. The error hardly
+    /// depends on it (research/notes/ring-patch-mesh-gpu.md).
     pub fn shape(size: f64, n: usize, hill: f64) -> (u32, usize) {
-        let log2 = (size / 2.5).log2().round().clamp(5.0, 11.0) as u32;
-        let apart = FLAT * size / f64::from(1u32 << log2);
+        // Milliseconds of the passes over 16 layers of 32 to 2,048 nodes a side.
+        // Up to 512 a side they fit into the card's cache.
+        const PASSES: [f64; 7] = [0.02, 0.03, 0.05, 0.13, 0.44, 2.6, 10.4];
         let depth = n as f64 * PI / (size * size);
         let wavelength = 48.0 * PI * hill.powi(3) * depth;
-        let pairs = ((0.6 * wavelength / apart + 4.0) / 2.0).round();
-        (log2, (2.0 * pairs).clamp(16.0, MOST_LAYERS as f64) as usize)
+        let fit = |k: usize| {
+            let apart = size / f64::from(32u32 << k);
+            let pairs = ((0.6 * wavelength / (FLAT * apart) + 4.0) / 2.0).round();
+            let layers = (2.0 * pairs).clamp(16.0, MOST_LAYERS as f64);
+            let reach = REACH / SHARP * apart;
+            let near = n as f64 * 1e-6 * (0.46 + 0.0084 * depth * reach * reach);
+            let fits = size > 2.0 * reach + 8.0;
+            let cost = PASSES[k] * layers / 16.0 + near;
+            (
+                if fits { cost } else { f64::MAX },
+                k as u32 + 5,
+                layers as usize,
+            )
+        };
+        let best = (0..PASSES.len())
+            .map(fit)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let (_, log2, layers) = best.expect("seven to choose from");
+        (log2, layers)
     }
 
     pub fn new(client: &Client, size: f64, log2: u32, layers: usize) -> Self {
@@ -1050,6 +1082,15 @@ impl Mesh {
         self.layers
     }
 
+    /// What the counters call a weight of 1. They have 16 bits, so it is as
+    /// large as fits twice the particles that can touch each other in a node's
+    /// share of space: 64% of it filled, 0.153 particles per cubic radius.
+    fn units(&self) -> f32 {
+        let apart = self.size / self.side() as f64;
+        let most = 2.0 * 0.153 * FLAT * apart.powi(3);
+        2f32.powi((65_536.0 / most).log2().floor() as i32)
+    }
+
     /// How far pairs are added by hand.
     pub fn reach(&self) -> f64 {
         REACH / SHARP * self.size / self.side() as f64
@@ -1065,13 +1106,19 @@ impl Mesh {
     }
 
     fn clear(&self, client: &Client) {
+        // One dispatch takes at most 65,535 cubes.
+        const MOST: usize = 65_535 * CUBE as usize;
         let quads = self.transform.len() / 2;
-        let (cubes, dim) = Self::cubes(quads);
-        // SAFETY: `nodes` holds two words per point of the mesh, so half as
-        // many vectors of four as there are points.
-        #[allow(unsafe_code)]
-        unsafe {
-            clear::launch_unchecked(client, cubes, dim, arg(&self.nodes, quads), quads as u32);
+        for from in (0..quads).step_by(MOST) {
+            let len = (quads - from).min(MOST);
+            let (cubes, dim) = Self::cubes(len);
+            let nodes = arg(&self.nodes, quads);
+            // SAFETY: `nodes` holds two words per point of the mesh, so half as
+            // many vectors of four as there are points.
+            #[allow(unsafe_code)]
+            unsafe {
+                clear::launch_unchecked(client, cubes, dim, nodes, from as u32, len as u32);
+            }
         }
     }
 
@@ -1103,12 +1150,14 @@ impl Mesh {
                         lean,
                         per,
                         up,
+                        self.units(),
                         layers,
                     );
                 }
             }
             1 => {
-                self.transform.load(client, &self.nodes, &self.mesh);
+                self.transform
+                    .load(client, &self.nodes, &self.mesh, 1.0 / self.units());
                 self.clear(client);
             }
             2 => self.transform.columns(client, &self.mesh, false),

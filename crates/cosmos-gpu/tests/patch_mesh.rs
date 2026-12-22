@@ -102,6 +102,9 @@ fn the_transform_is_a_fourier_transform() {
 /// The pull on every particle, at offsets of the sliding edge where the mesh
 /// leans by nothing, a little and the most. The second patch is so dense that
 /// it needs more layers than are written out in the kernel.
+///
+/// The limit is that of docs/RING-PATCH-MESH.md, a third of the method's own
+/// error. The counters' 16 bits make about 0.03% here.
 #[test]
 fn the_pull_matches_the_cpu_version() {
     let Some(ctx) = context() else { return };
@@ -124,7 +127,7 @@ fn the_pull_matches_the_cpu_version() {
                 mesh.layers(),
                 100.0 * off / size
             );
-            assert!(off < 1e-4 * size, "depth {tau}, shift {shift}");
+            assert!(off < 1e-3 * size, "depth {tau}, shift {shift}");
         }
     }
 }
