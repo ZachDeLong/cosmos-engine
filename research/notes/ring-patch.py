@@ -126,6 +126,20 @@ def wakes(pairs, positions, png):
                     if s > best[0]:
                         best = (s, (ti, to, xb))
         print(f"  ridge out to {reach} lambda_cr: inner {best[1][0]:.0f}, outer {best[1][1]:.0f} degrees, break at {best[1][2]} lambda_cr")
+    # Plainer, added after the first results because the fit above moves with the length: where the excess peaks across
+    # the wakes at each y, and a straight line through that near and far from the centre.
+    ys = np.arange(0.12, 1.6, 0.04)
+    peak = []
+    for y in ys:
+        x = np.linspace(-1.5, 0.8, 921)
+        cut = at(x * lam, np.full_like(x, y * lam))
+        top = cut > 0.8 * cut.max()
+        peak.append((x[top] * cut[top]).sum() / cut[top].sum())
+    peak = np.array(peak)
+    for name, a, b in (("near", 0.12, 0.5), ("far", 0.7, 1.6)):
+        k = (ys >= a) & (ys <= b)
+        slope = np.polyfit(ys[k], peak[k], 1)[0]
+        print(f"  peak line {name} (|y| {a} to {b} lambda_cr): {np.degrees(np.arctan(-slope)):.1f} degrees")
     # Spacing: the first side peak across the wakes, following cuts at fixed y (Daisaka & Ida 1999, Figure 14).
     for y in (0.0, 0.5, 1.0):
         x = np.linspace(-3, 3, 1201)

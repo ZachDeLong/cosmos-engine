@@ -236,7 +236,8 @@ impl Patch {
                             let (dx, dy) = image(x[i] - x[j], y[i] - y[j], l, shift);
                             let dz = z[i] - z[j];
                             let r2 = dx * dx + dy * dy + dz * dz;
-                            let f = if r2 > 0.0 { 1.0 / (r2 * r2.sqrt()) } else { 0.0 };
+                            let r2 = r2.max(4.0); // overlapping pairs pull as if just touching
+                            let f = 1.0 / (r2 * r2.sqrt());
                             ax[q] -= f * dx;
                             ay[q] -= f * dy;
                             az[q] -= f * dz;
@@ -351,7 +352,7 @@ fn simulate(s: &Setup, mut each: impl FnMut(f64, &Patch)) -> Outcome {
         let mut flow = 0.0;
         if s.contact == Contact::Spring {
             p.pairs(&mut g);
-            for h in &g.found { deepest = deepest.max(2.0 - h.r as f64); }
+            if step > settle { for h in &g.found { deepest = deepest.max(2.0 - h.r as f64); } }
             let r = collide(&mut p, &mut g, s, dt, &mut count, &mut rng);
             flow = r.0;
             if step > settle { hits += r.1; }
