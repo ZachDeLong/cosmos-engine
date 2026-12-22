@@ -49,7 +49,8 @@ pub struct Frame {
     pub p1: Vec4,
     /// Orbit line colour (rgb, alpha as intensity).
     pub line: Vec4,
-    /// (light per counter unit of a large ring, 0, 0, 0)
+    /// (light per counter unit of a large ring, the starting ring's inner and
+    /// outer radius, 0)
     pub light: Vec4,
     /// (the camera's position, the planet's drawn radius)
     pub eye: Vec4,
@@ -69,6 +70,36 @@ fn ray(frame: &Frame, at: Vec4) -> Vec3 {
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).max(0.0).min(1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Decoration: the share of sunlight that reaches a point of the ring past the
+/// planet. Shaded tracers keep a little light, so that they can still be seen.
+fn past_planet(frame: &Frame, p: Vec3) -> f32 {
+    let sun = frame.sun.truncate();
+    let along = p.dot(sun);
+    if along >= 0.0 {
+        return 1.0;
+    }
+    let off = (p - sun * along).length() / frame.eye.w;
+    // The edge softens with the distance from the planet.
+    let soft = 0.015 - 0.03 * along;
+    0.07 + 0.93 * smoothstep(1.0 - soft, 1.0 + soft, off)
+}
+
+/// Decoration: the share of sunlight that reaches a point of the planet past
+/// the ring. This does not read the tracers: it is the shadow of an even ring
+/// between the starting radii, so it does not change when a moon stirs the
+/// ring. Summing the real density every frame would cost another pass.
+fn past_ring(frame: &Frame, p: Vec3) -> f32 {
+    let sun = frame.sun.truncate();
+    if p.z >= 0.0 || sun.z <= 0.0 {
+        return 1.0;
+    }
+    let r = (p - sun * (p.z / sun.z)).length();
+    let soft = 0.012;
+    let ring = smoothstep(frame.light.y - soft, frame.light.y + soft, r)
+        * (1.0 - smoothstep(frame.light.z - soft, frame.light.z + soft, r));
+    1.0 - 0.78 * ring
 }
 
 fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
@@ -174,6 +205,7 @@ pub fn ring_vs(
     if v.w > 0.5 {
         rgb = Vec3::new(1.0, 0.56, 0.30);
     }
+    rgb *= past_planet(frame, Vec3::new(x, y, p.z));
     if frame.p1.y > 0.5 {
         // Measured radial velocity as a fraction of orbital speed.
         let speed = (v.x * v.x + v.y * v.y).sqrt();
@@ -206,6 +238,10 @@ pub fn light_fs(
     let first = image[i as usize] as f32;
     let second = image[(i + plane) as usize] as f32;
     let mut rgb = Vec3::new(0.86, 0.89, 1.0) * first + Vec3::new(1.0, 0.56, 0.30) * second;
+    // The ring lies in the plane z = 0.
+    let eye = frame.eye.truncate();
+    let dir = ray(frame, at);
+    rgb *= past_planet(frame, eye - dir * (eye.z / dir.z));
     if frame.p1.y > 0.5 {
         let t = second / first.max(1.0) / 16.0 - 1.0;
         rgb = diverging(t) * first;
@@ -311,7 +347,11 @@ pub fn disc_fs(
         spirv_std::arch::kill();
     }
     let n = hit.normal;
-    let sun = daylight(n.dot(frame.sun.truncate()));
+    let day = daylight(n.dot(frame.sun.truncate()));
+    let mut sun = day;
+    if color.w > 0.5 {
+        sun *= past_ring(frame, n * disc.w);
+    }
     let facing = (-n.dot(dir)).max(0.0);
     let rgb = if color.w > 0.5 {
         let rim = (1.0 - facing).powf(3.5) * sun;
@@ -320,7 +360,7 @@ pub fn disc_fs(
         let low = mix(
             Vec3::new(1.0, 0.66, 0.42),
             Vec3::ONE,
-            smoothstep(0.0, 0.35, sun),
+            smoothstep(0.0, 0.35, day),
         );
         bands(n, hit.pixel) * low * (1.45 * sun * limb)
             + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)

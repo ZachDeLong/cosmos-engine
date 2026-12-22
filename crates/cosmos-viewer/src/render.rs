@@ -9,6 +9,7 @@
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
+use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::render::DRAW_SPV;
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
@@ -20,7 +21,7 @@ pub const ORBIT_POINTS: usize = 512;
 const QUERY_SLOTS: usize = 4;
 /// Towards the sun, in world space (z is the ring's normal). Decoration: from
 /// the starting view it lights the planet from the left, low over the ring.
-const SUN: Vec3 = Vec3::new(0.03, -0.95, 0.30);
+const SUN: Vec3 = Vec3::new(0.03, -0.95, 0.21);
 
 /// Host mirror of the shader `Frame` uniform (std140, 208 bytes).
 #[derive(Clone, Copy, Debug)]
@@ -67,7 +68,7 @@ impl FrameUniform {
             self.exposure,
         ]);
         f.extend_from_slice(&self.line);
-        f.extend_from_slice(&[self.light, 0.0, 0.0, 0.0]);
+        f.extend_from_slice(&[self.light, RING_R_MIN as f32, RING_R_MAX as f32, 0.0]);
         f.extend_from_slice(&[self.eye.x, self.eye.y, self.eye.z, self.planet_radius]);
         f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
         f.iter().flat_map(|x| x.to_le_bytes()).collect()

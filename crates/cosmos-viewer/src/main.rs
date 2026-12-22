@@ -82,7 +82,7 @@ pub fn process_ms() -> f64 {
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
 /// Radii of the discs that stand for the planet and the moon.
-const PLANET_DISC: f32 = 0.26;
+const PLANET_DISC: f32 = 0.30;
 const MOON_DISC: f32 = 0.022;
 /// Light one tracer's sprite adds at brightness 1 and the default size: the
 /// sprite's falloff summed over its 1.25 px half-width.
