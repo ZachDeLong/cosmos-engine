@@ -29,8 +29,7 @@ const PI: f32 = std::f32::consts::PI;
 const NONE: u32 = 99;
 
 /// What a step of this kernel may take, in steps of the shipped one: with
-/// steps about a moon in one part, and in several. Measured at most 1.8 and 2.8
-/// (research/notes/near-moon.md).
+/// steps about a moon in one part, and in several. Measured at most 2.0 and 2.8.
 const COST: [u64; 2] = [2, 3];
 
 // ---------------------------------------------------------------- kernels

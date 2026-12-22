@@ -41,7 +41,8 @@ pub const STEP_BUDGET: u64 = 1024;
 /// The same with steps about the moons, which are recorded in one batch and so
 /// come back as one when a run is played on another computer. For a million
 /// tracers 1024 of them take integrated graphics about as long as Windows lets a
-/// driver be busy. At 46 frames a second this is still the fastest speed on offer.
+/// driver be busy. It costs no speed: an RTX 5060 Ti takes 256 in 11 to 15 ms,
+/// which is 430 to 600 periods a second, and 300 are the most on offer.
 const ABOUT_STEP_BUDGET: u64 = 256;
 /// The same for a large ring, in tracer-steps, if that is more than
 /// [`FEW_STEPS`]. With fewer, a frame's fixed cost would begin to tell.

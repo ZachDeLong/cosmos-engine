@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! cargo run --release -p cosmos-gpu --example near_cost -- time 1000000,50000000 12
+//! cargo run --release -p cosmos-gpu --example near_cost -- time 1000000 12 256 1024
 //! cargo run --release -p cosmos-gpu --example near_cost -- pictures OUT
 //! ```
 //!
@@ -52,7 +53,7 @@ fn place(ring: &mut GpuRing, gm: f64, a: f64, e: f64) {
     ring.sim.reset_closest(&client);
 }
 
-fn time(ctx: &GpuContext, n: u64, rounds: usize) {
+fn time(ctx: &GpuContext, n: u64, rounds: usize, more: &[u64]) {
     let (h, sc) = Header::ring_scenario(12, n).expect("ring");
     let new = GpuRing::compact(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, CHUNK);
     let mut ring = new.expect("ring");
@@ -61,7 +62,10 @@ fn time(ctx: &GpuContext, n: u64, rounds: usize) {
     let sync = || cubecl::future::block_on(client.sync()).expect("sync");
     let fresh = ring.sim.snapshot(&client).expect("snapshot");
     // Steps in one call, and whether it draws.
-    let calls = [(1u64, true), (12, true), (1, false), (64, false)];
+    let mut calls = vec![(1u64, true), (12, true), (1, false), (64, false)];
+    if !more.is_empty() {
+        calls = more.iter().map(|&steps| (steps, true)).collect();
+    }
     println!("\n{n} tracers, {rounds} rounds, ms: least / median, today and trial");
     for (name, gm, a, e) in [
         ("own mass, parked", 1e-5, 0.7, 0.0),
@@ -176,16 +180,14 @@ fn main() {
     println!("{}", ctx.adapter_summary());
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["time", sizes, rounds] => {
+        ["time", sizes, rounds, ref more @ ..] => {
+            let more: Vec<u64> = more.iter().map(|s| s.parse().expect("steps")).collect();
             for n in sizes.split(',') {
-                time(
-                    &ctx,
-                    n.parse().expect("a size"),
-                    rounds.parse().expect("rounds"),
-                );
+                let (n, rounds) = (n.parse().expect("a size"), rounds.parse().expect("rounds"));
+                time(&ctx, n, rounds, &more);
             }
         }
         ["pictures", dir] => pictures(&ctx, dir),
-        _ => panic!("time SIZE[,SIZE] ROUNDS, or pictures OUT"),
+        _ => panic!("time SIZE[,SIZE] ROUNDS [STEPS ...], or pictures OUT"),
     }
 }

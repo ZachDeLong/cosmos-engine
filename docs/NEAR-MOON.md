@@ -35,7 +35,7 @@ Only once a moon has been moved or added. Median milliseconds at 1080p on an RTX
 | Twelve steps and drawing, usual mass | 17.3 | 23.4 |
 | Twelve steps and drawing, heaviest moon | 18.7 | 31.6 |
 
-At normal speed it costs nothing you could notice: moving data is what takes the time there. (The small gains in the table are not a promise.) When time runs fast, frames take a third longer with the usual moon and up to two thirds longer with the heaviest. At 50 million that lowers the top speed from about 17 to 13 moon periods a second with the usual moon, and to 10 with the heaviest. At 1 million, twelve steps take under a millisecond either way.
+At normal speed it costs nothing you could notice: moving data is what takes the time there. (The small gains in the table are not a promise.) When time runs fast, frames take a third longer with the usual moon and up to two thirds longer with the heaviest. At 50 million that lowers the top speed from about 17 to 13 moon periods a second with the usual moon, and to 10 with the heaviest. At 1 million the fastest speed on offer, 300 periods a second, stays within reach.
 
 A slower card takes fewer of these steps in a frame, so that no frame needs much over a tenth of a second. The run then goes slower and stays the same run.
 
