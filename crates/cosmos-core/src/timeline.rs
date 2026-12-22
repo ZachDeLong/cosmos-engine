@@ -93,24 +93,38 @@ pub struct Timeline {
     pub final_tick: u64,
     /// The fixture's moon mass (epoch 0).
     pub initial_mass: f64,
+    /// Every moon's mass, by number, once there may be several.
+    masses: Vec<(u32, f64)>,
+    /// How many of the record's events are in it.
+    seen: usize,
 }
 
 impl Timeline {
     pub fn new(replay: &Replay) -> Self {
-        let mut boundaries = vec![0u64];
-        let mut markers = Vec::new();
-        let mut tick = 0u64;
-        // Every moon's mass, by number, once there may be several.
-        let mut masses = match replay.several().map(|s| &s.start) {
-            Some(Start::Moons(list)) => list.iter().map(|m| (m.id, m.mass)).collect(),
-            _ => Vec::new(),
+        let mut new = Self {
+            boundaries: vec![0],
+            markers: Vec::new(),
+            final_tick: 0,
+            initial_mass: replay.header().moon_mass,
+            masses: match replay.several().map(|s| &s.start) {
+                Some(Start::Moons(list)) => list.iter().map(|m| (m.id, m.mass)).collect(),
+                _ => Vec::new(),
+            },
+            seen: 0,
         };
-        for ev in replay.events() {
+        new.follow(replay.events());
+        new
+    }
+
+    /// Take in what a live run has added to the `events` this was made from.
+    pub fn follow(&mut self, events: &[Event]) {
+        let markers = &mut self.markers;
+        for ev in &events[self.seen..] {
             match *ev {
                 Event::Advance(n) => {
                     // Validated records cannot overflow.
-                    tick += n;
-                    boundaries.push(tick);
+                    self.final_tick += n;
+                    self.boundaries.push(self.final_tick);
                 }
                 Event::Edit(MassEdit {
                     tick: t,
@@ -126,9 +140,7 @@ impl Timeline {
                     moons: None,
                 }),
                 Event::Move(m) => {
-                    let mass = markers
-                        .last()
-                        .map_or(replay.header().moon_mass, |k: &Marker| k.after);
+                    let mass = markers.last().map_or(self.initial_mass, |k| k.after);
                     markers.push(Marker {
                         tick: m.tick,
                         epoch: markers.len() as u32 + 1,
@@ -139,9 +151,11 @@ impl Timeline {
                         moons: None,
                     });
                 }
-                Event::Moons(m @ MoonEvent::HandOver { .. }) => _ = change(&mut masses, &m),
+                Event::Moons(m @ MoonEvent::HandOver { .. }) => {
+                    _ = change(&mut self.masses, &m);
+                }
                 Event::Moons(m) => {
-                    let (before, after) = change(&mut masses, &m);
+                    let (before, after) = change(&mut self.masses, &m);
                     let ended = matches!(m, MoonEvent::Ended { .. });
                     let mut marker = Marker {
                         tick: m.tick(),
@@ -167,12 +181,7 @@ impl Timeline {
                 }
             }
         }
-        Self {
-            boundaries,
-            markers,
-            final_tick: tick,
-            initial_mass: replay.header().moon_mass,
-        }
+        self.seen = events.len();
     }
 
     /// Where a seek to `k` lands: the last boundary at or before `k` (with
@@ -280,6 +289,17 @@ mod tests {
         assert_eq!(t.prev_edit(150), Some(0));
         assert_eq!(t.next_edit(150), Some(400));
         assert_eq!(t.next_edit(400), None);
+    }
+
+    #[test]
+    fn following_a_run_gives_the_timeline_of_its_record() {
+        let r = record();
+        let start = Replay::new(*r.header(), vec![], Receipt::default()).unwrap();
+        let mut t = Timeline::new(&start);
+        for n in 0..=r.events().len() {
+            t.follow(&r.events()[..n]);
+        }
+        assert_eq!(t, Timeline::new(&r));
     }
 
     #[test]

@@ -228,7 +228,7 @@ pub struct Clock {
     /// The simulation limit was reached at this tick (EXP-050): the run is
     /// intact and paused there; not an error state.
     pub limit_reached: Option<u64>,
-    /// Timeline of the record being replayed.
+    /// Timeline of the record made so far, or of the one being replayed.
     pub timeline: Option<Timeline>,
     pub seek: Option<Seek>,
     /// Where the last seek landed, for the HUD.
@@ -351,6 +351,10 @@ impl Clock {
             .or(header
                 .is_none()
                 .then_some("tracer count outside the run record's limits"));
+        let ring = match reason {
+            Some(_) => ring,
+            None => ring.with_candidates(crate::rewind::candidates()),
+        };
         let run = match (reason, header) {
             (Some(why), _) if chosen.moons().is_some() => {
                 return Err(format!("cannot start with other moons: {why}"));
@@ -367,6 +371,7 @@ impl Clock {
             ),
         };
         let mut new = Self::with_run(run, n, seed, kernel, None);
+        new.timeline = new.run.replay().ok().map(|r| Timeline::new(&r));
         (new.preset, new.throw, new.speed) = (preset, chosen.throw, chosen.speed);
         Ok(new)
     }
@@ -631,7 +636,9 @@ impl Clock {
 
     /// Whether the user may move the moon now: only in a recorded live run.
     pub fn can_move_moon(&self) -> bool {
-        self.run.mode() == Mode::Recording && self.run.halted().is_none() && self.seek.is_none()
+        matches!(self.run.mode(), Mode::Recording | Mode::LookingBack)
+            && self.run.halted().is_none()
+            && self.seek.is_none()
     }
 
     /// The diagnostics no longer describe the run after a move: another
@@ -645,6 +652,7 @@ impl Clock {
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
         self.selected = self.heir();
+        let later = self.go_on();
         if let Some(gm) = self.pending_gm.take() {
             if self.seek.is_some() {
                 self.error = Some("moon edit refused: a seek is in progress".into());
@@ -710,6 +718,7 @@ impl Clock {
                 }
             }
         }
+        self.went_on(later);
         if self.paused || self.seek.is_some() {
             self.limited = false;
             return 0;
@@ -781,22 +790,32 @@ impl Clock {
         b
     }
 
-    /// Start a seek to tick `k` of the replayed record: it lands on the last
+    /// Start a seek to tick `k` of the record: it lands on the last
     /// recorded boundary at or before `k`. A seek behind the current tick
-    /// replays from the fixture (a new GPU ring); a seek ahead continues in
-    /// whole recorded batches. No snapshots. Refused for a live run.
+    /// replays from the start (a copy the GPU kept, or a new ring); a seek
+    /// ahead continues in whole recorded batches. A live run then waits there
+    /// until the player goes on ([`Clock::go_on`]).
     pub fn request_seek(&mut self, ctx: &GpuContext, k: u64) -> Result<Landing, String> {
         let Some(timeline) = &self.timeline else {
-            return Err("seek needs a replayed run: save this run and open it".into());
+            return Err("this run is not recorded".into());
         };
         if let Some(why) = self.run.halted() {
             return Err(format!("cannot seek a stopped run: {why}"));
         }
         let landing = timeline.landing(k);
+        let live = !self.is_playback();
+        if live {
+            if self.run.mode() == Mode::Recording && landing.tick == self.run.tick() {
+                return Ok(landing);
+            }
+            self.run.look_back().map_err(|e| e.to_string())?;
+            self.limit_reached = None;
+        }
         let resume = match self.seek {
             Some(s) => s.resume,
-            None => !self.paused,
+            None => !self.paused && !live,
         };
+        self.paused |= live;
         let op_t = std::time::Instant::now();
         // C: start from the newest verified keyframe all rings hold, if it
         // saves replay; a keyframe that fails verification forces tick 0.
@@ -826,6 +845,9 @@ impl Clock {
             let rebuild_t = op_t;
             // B: restore the rings' own tick-0 copies; otherwise rebuild.
             let rewound = self.run.rewind().map_err(|e| e.to_string())?;
+            if !rewound && live {
+                return Err("this run kept no copy of its start".into());
+            }
             if !rewound {
                 self.retire_rings(true);
                 let replay = Arc::clone(self.run.player().expect("playback").replay());
@@ -1211,6 +1233,7 @@ impl Clock {
                 self.last_landing = Some(s.landing);
                 self.paused = !s.resume;
                 self.landed = true;
+                self.back_at_the_end();
             }
             return steps;
         }
@@ -1220,6 +1243,9 @@ impl Clock {
         {
             c.frame(budget);
             c.check_lockstep(self.run.tick());
+        }
+        if let Some(tl) = self.timeline.as_mut() {
+            tl.follow(self.run.events());
         }
         match result {
             Ok(f) => f.steps,
@@ -1258,8 +1284,8 @@ impl Clock {
 /// The viewer's simulation-limit message (EXP-050).
 pub fn limit_message(limit: u64, mode: Mode) -> String {
     let what = match mode {
-        Mode::Recording => "Save it to rewind or seek within it.",
-        Mode::Playback => "Seek or rewind within it.",
+        Mode::Recording => "Save it, or go back in it.",
+        Mode::Playback | Mode::LookingBack => "Seek or rewind within it.",
         Mode::Unrecorded(_) => "It is not recorded, so it cannot be saved or rewound.",
     };
     format!(
@@ -1273,14 +1299,16 @@ pub fn limit_message(limit: u64, mode: Mode) -> String {
 pub fn limit_notice(limit: u64, mode: Mode) -> String {
     let what = match mode {
         Mode::Recording => {
-            "The run is paused and intact. Save it to keep it; open the saved file to \
-             rewind or seek. Reset simulation starts a new run."
+            "The run is paused and intact. Save it to keep it, or go back on the \
+             timeline. Reset simulation starts a new run."
         }
         Mode::Unrecorded(_) => {
             "The run is paused and intact, and you can still inspect it. It is not \
              recorded, so it cannot be saved or rewound. Reset simulation starts a new run."
         }
-        Mode::Playback => "The run is paused and intact. Rewind or seek on the timeline.",
+        Mode::Playback | Mode::LookingBack => {
+            "The run is paused and intact. Rewind or seek on the timeline."
+        }
     };
     format!("Step {limit} is the last step this version supports. {what}")
 }

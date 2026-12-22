@@ -36,6 +36,9 @@ use crate::scenario::Scenario;
 use std::fmt;
 use std::sync::Arc;
 
+mod rewind;
+pub use rewind::Later;
+
 /// A ring simulation the session can step and edit.
 pub trait RingBackend {
     type Error: fmt::Display + From<&'static str>;
@@ -154,6 +157,9 @@ pub enum Mode {
     Unrecorded(&'static str),
     /// Faithful playback of a saved record.
     Playback,
+    /// A live run that has gone back: its own record is being replayed until it
+    /// goes on from here (ADR-041).
+    LookingBack,
 }
 
 /// What one call to [`Session::frame`] executed.
@@ -186,6 +192,8 @@ pub struct Session<B> {
     backend: B,
     state: State,
     halted: Option<String>,
+    /// The recorder of a live run that has gone back.
+    aside: Option<Box<Recorder>>,
 }
 
 impl<B: RingBackend> Session<B> {
@@ -196,6 +204,7 @@ impl<B: RingBackend> Session<B> {
             backend,
             state: State::Recording(Box::new(Recorder::new(header, receipt)?)),
             halted: None,
+            aside: None,
         })
     }
 
@@ -214,6 +223,7 @@ impl<B: RingBackend> Session<B> {
             backend,
             state: State::Recording(Box::new(rec)),
             halted: None,
+            aside: None,
         })
     }
 
@@ -228,6 +238,7 @@ impl<B: RingBackend> Session<B> {
                 moon_mass,
             },
             halted: None,
+            aside: None,
         }
     }
 
@@ -267,6 +278,7 @@ impl<B: RingBackend> Session<B> {
                 moon_mass,
             },
             halted: None,
+            aside: None,
         })
     }
 
@@ -288,6 +300,7 @@ impl<B: RingBackend> Session<B> {
         match &self.state {
             State::Recording(_) => Mode::Recording,
             State::Unrecorded { reason, .. } => Mode::Unrecorded(reason),
+            State::Playback { .. } if self.aside.is_some() => Mode::LookingBack,
             State::Playback { .. } => Mode::Playback,
         }
     }
