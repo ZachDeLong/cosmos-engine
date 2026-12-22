@@ -797,6 +797,25 @@ impl Compact {
         }
     }
 
+    /// See `RingSim::prepare_move`: compiles, writes nothing.
+    pub fn prepare_move(&self, client: &Client) {
+        let c = &self.chunks[0];
+        crate::ring::reset_closest::launch(
+            client,
+            CubeCount::Static(1, 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&c.state, c.n * 4),
+            arg(&c.params, c.n * 4),
+            arg(&c.clock, c.n * 2),
+            arg(&c.emin, c.n),
+            0,
+            0,
+            0.0,
+            0.0,
+            0.0,
+        );
+    }
+
     pub fn totals(&self, client: &Client) -> Totals {
         let mut start = [0u32; 9];
         start[8] = u32::MAX;

@@ -46,6 +46,7 @@ mod flick;
 mod guides;
 mod hud;
 mod qualify;
+mod record;
 mod render;
 mod sim;
 
@@ -70,6 +71,9 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
+
+/// A recording starts here, after the first uneven frames.
+const RECORD_FROM: u64 = 60;
 
 static PROCESS_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
@@ -192,6 +196,8 @@ pub struct Args {
     pub inspect: bool,
     /// Release qualification trial (EXP-045).
     pub qualify: Option<qualify::Plan>,
+    /// Record the window to a video file.
+    pub record: Option<record::Plan>,
     /// End a `--frames` replay as soon as it finishes.
     pub until_finished: bool,
 }
@@ -228,6 +234,7 @@ fn parse_args() -> Args {
         #[cfg(feature = "validation")]
         hide_limit_notice: false,
         qualify: None,
+        record: None,
         until_finished: false,
     };
     let mut q_warm = 10.0;
@@ -236,6 +243,14 @@ fn parse_args() -> Args {
     let mut q_out = PathBuf::from("target/qualify/trial.json");
     let mut q_workload = None;
     let mut seek_flag: Option<String> = None;
+    let mut rec = record::Plan {
+        file: PathBuf::new(),
+        seconds: 10.0,
+        spin: 0.0,
+        view: None,
+        hud: false,
+        throws: Vec::new(),
+    };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -315,6 +330,40 @@ fn parse_args() -> Args {
                 a.script_seeks.push((
                     f.parse().expect("--script-seek FRAME:TICK"),
                     t.parse().expect("--script-seek FRAME:TICK"),
+                ));
+                i += 1;
+            }
+            "--record" => {
+                rec.file = PathBuf::from(next(i));
+                i += 1;
+            }
+            "--record-seconds" => {
+                rec.seconds = next(i).parse().expect("--record-seconds S");
+                i += 1;
+            }
+            "--record-spin" => {
+                rec.spin = next(i).parse().expect("--record-spin RADIANS_PER_S");
+                i += 1;
+            }
+            "--record-view" => {
+                let usage = "--record-view YAW,PITCH,DISTANCE";
+                let p: Vec<f32> = next(i)
+                    .split(',')
+                    .map(|x| x.parse().expect(usage))
+                    .collect();
+                rec.view = Some(p.try_into().expect(usage));
+                i += 1;
+            }
+            "--record-hud" => rec.hud = true,
+            "--record-throw" => {
+                let v = next(i);
+                let usage = "--record-throw SECOND:OUTWARD,FORWARD";
+                let (t, p) = v.split_once(':').expect(usage);
+                let (o, f) = p.split_once(',').expect(usage);
+                rec.throws.push((
+                    t.parse().expect(usage),
+                    o.parse().expect(usage),
+                    f.parse().expect(usage),
                 ));
                 i += 1;
             }
@@ -422,6 +471,7 @@ fn parse_args() -> Args {
             out: q_out,
         });
     }
+    a.record = (!rec.file.as_os_str().is_empty()).then_some(rec);
     a
 }
 
@@ -456,6 +506,7 @@ struct Gfx {
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
+    record: Option<record::Recorder>,
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
     qualify_render: Vec<f64>,
@@ -610,6 +661,7 @@ impl App {
         let refresh_mhz = window
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz());
+        clock.sim().prepare_move(&ctx.client);
         self.gfx = Some(Gfx {
             window,
             surface,
@@ -635,6 +687,8 @@ impl App {
                 inspect: self.args.inspect,
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
+                show_hud: self.args.record.as_ref().is_none_or(|r| r.hud),
+                show_guides: self.args.record.as_ref().is_none_or(|r| r.hud),
                 ..Default::default()
             },
             stats,
@@ -652,6 +706,7 @@ impl App {
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
+            record: None,
             qualify_physics: Vec::new(),
             qualify_render: Vec::new(),
             clock_build_ms,
@@ -738,6 +793,36 @@ impl Gfx {
         self.frames += 1;
         if self.frames > 2 {
             self.frame_stats(real_dt);
+        }
+        if let (1, Some([yaw, pitch, distance])) =
+            (self.frames, args.record.as_ref().and_then(|r| r.view))
+        {
+            self.camera.goal.yaw = yaw;
+            self.camera.goal.pitch = pitch;
+            self.camera.goal.distance = distance;
+            self.camera.now = self.camera.goal;
+        }
+        if self.frames == RECORD_FROM
+            && let Some(plan) = args.record.clone()
+        {
+            let size = (self.config.width, self.config.height);
+            match record::Recorder::new(plan, size, self.config.format) {
+                Ok(r) => self.record = Some(r),
+                Err(e) => return self.record_failed(el, e),
+            }
+        } else if let Some(r) = self.record.as_mut() {
+            self.camera.goal.yaw += r.spin() * real_dt as f32;
+            if let Some((outward, forward)) = r.tick(real_dt) {
+                let sim = self.clock.sim();
+                let at = sim.moon_relative(sim.time() + self.clock.tau());
+                let radius = at.x.hypot(at.y);
+                let v = (self.clock.run.moon_mass() + 1.0).sqrt() / (radius * radius.sqrt());
+                let push = [
+                    v * (outward * at.x - forward * at.y),
+                    v * (outward * at.y + forward * at.x),
+                ];
+                self.clock.pending_move = Some(([at.x, at.y], push));
+            }
         }
         // Scripted edits enter exactly like the HUD's Apply button.
         for &(f, gm) in &args.script_edits {
@@ -1063,6 +1148,10 @@ impl Gfx {
                     bench::encode_capture(&self.ctx.device, &mut enc, &tex.texture),
                 )
             });
+        let recorded = self
+            .record
+            .as_mut()
+            .is_some_and(|r| r.capture(&self.ctx.device, &mut enc, &tex.texture));
         let submitted = self.ctx.queue.submit([enc.finish()]);
         self.in_flight = self.clock.sim().is_compact().then_some(submitted);
         self.renderer.after_submit();
@@ -1090,6 +1179,24 @@ impl Gfx {
         self.window.pre_present_notify();
         self.ctx.queue.present(tex);
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        if let Some(r) = self.record.as_mut() {
+            if recorded {
+                r.after_submit();
+            }
+            let ended = match r.collect() {
+                Ok(()) if r.done() => r.finish(&self.ctx.device).map(Some),
+                other => other.map(|()| None),
+            };
+            match ended {
+                Ok(None) => {}
+                Ok(Some(done)) => {
+                    eprintln!("{done}");
+                    el.exit();
+                    return;
+                }
+                Err(e) => return self.record_failed(el, e),
+            }
+        }
 
         if let Some(e) = self.enc.as_ref()
             && e.finished()
@@ -1396,6 +1503,13 @@ impl Gfx {
             }
             Err(e) => self.clock.error = Some(format!("seek refused: {e}")),
         }
+    }
+
+    fn record_failed(&mut self, el: &ActiveEventLoop, e: std::io::Error) {
+        eprintln!("cannot record: {e} (recording needs ffmpeg on the path)");
+        self.record = None;
+        self.exit_code = 1;
+        el.exit();
     }
 
     /// Report the run's state, save it if asked, and set the exit status.

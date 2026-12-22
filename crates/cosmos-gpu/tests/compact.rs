@@ -405,3 +405,21 @@ fn the_image_shows_every_visible_tracer_once() {
     };
     assert_eq!(light(&image(ctx, &ring, close_up)), 0);
 }
+
+#[test]
+fn preparing_for_a_moon_move_writes_nothing() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(12, 5_000).unwrap();
+    let rings = [
+        GpuRing::plain(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None),
+        GpuRing::compact(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, 2000),
+    ];
+    for ring in rings {
+        let mut ring = ring.unwrap();
+        ring.advance(40).unwrap();
+        let before = words(&ring);
+        ring.sim.prepare_move(ring.client());
+        assert!(words(&ring) == before);
+    }
+}

@@ -778,6 +778,46 @@ impl RingSim {
         self.dispatches += 1;
     }
 
+    /// Compile what the first moon move needs, so that throwing the moon does
+    /// not stall a frame. Launched over no tracers: nothing is written.
+    pub fn prepare_move(&self, client: &Client) {
+        let one = || (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
+        let (groups, dim) = one();
+        if let Some(c) = &self.compact {
+            return c.prepare_move(client);
+        }
+        let state = || arg(&self.state, self.n * 4);
+        let emin = || arg(&self.emin, self.n);
+        reset_closest::launch(
+            client,
+            groups,
+            dim,
+            state(),
+            arg(&self.params, self.n * 4),
+            arg(&self.clock, self.n * 2),
+            emin(),
+            0,
+            0,
+            0.0,
+            0.0,
+            0.0,
+        );
+        let (groups, dim) = one();
+        mark_close::launch(
+            client,
+            groups,
+            dim,
+            state(),
+            arg(&self.diag, self.n * DIAG_U),
+            emin(),
+            arg(&self.out_pos, self.n * 4),
+            arg(&self.out_vel, self.n * 4),
+            0,
+            0.0,
+            f32::NAN,
+        );
+    }
+
     /// Apply the rule in force to tracers that have passed close.
     fn apply_close_rule(&mut self, client: &Client) {
         let Some(rule) = self.close_rule else { return };

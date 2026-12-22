@@ -281,10 +281,10 @@ impl Recorder {
 }
 
 pub struct Capture {
-    buffer: wgpu::Buffer,
-    width: u32,
-    height: u32,
-    row: u32,
+    pub buffer: wgpu::Buffer,
+    pub width: u32,
+    pub height: u32,
+    pub row: u32,
 }
 
 /// Copy the presented frame (scene + HUD) into a mappable buffer.
