@@ -1,9 +1,9 @@
-//! Prototype of run-file format 4: runs with several moons (ADR-040,
-//! docs/SEVERAL-MOONS.md, not adopted).
+//! Run-file format 4: runs with several moons (ADR-040,
+//! docs/SEVERAL-MOONS.md).
 //!
-//! [`crate::replay::Replay`] still refuses version 4, and no shipped code
-//! writes it. A run that only ever has the ring's own moon stays in formats 1
-//! and 3. [`read`] opens any version.
+//! A run that only ever has the ring's own moon stays in formats 1 and 3, and
+//! [`crate::replay::Replay`] reads and writes those as it always did. It calls
+//! this module for version 4 only.
 //!
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
@@ -43,15 +43,17 @@
 //! stores where the first moon was, bit for bit, because the exact orbit used
 //! until then calls the platform's `sin` and `cos`.
 //!
+//! Until then the moon's changes are [`Event::Edit`] and [`Event::Move`], as in
+//! formats 1 to 3. Afterwards every change is a [`MoonEvent`].
+//!
 //! **Ended** is a check, not a command. Playback works out for itself that two
 //! moons merged, and refuses to go on if the file says otherwise.
 
 use crate::hash::StableHasher;
 use crate::replay::{
-    CloseRule, Header, Kernel, MAGIC, MAX_EVENTS, MoonMove, Reader, Receipt, Replay, ReplayError,
-    is_valid_mass, validate_receipt,
+    CloseRule, Event, Header, Kernel, MAGIC, MAX_EVENTS, MAX_RECEIPT_FIELD, MassEdit, MoonMove,
+    Reader, Receipt, Replay, ReplayError, is_valid_mass,
 };
-use crate::scenario::Scenario;
 use crate::state::ForceModel;
 
 pub const FORMAT_VERSION_MOONS: u32 = 4;
@@ -62,6 +64,12 @@ const TRACER_METHOD: u32 = 1;
 const MOON_METHOD: u32 = 1;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
+/// An encoded moon.
+pub(crate) const MOON_BYTES: u64 = 4 + 5 * 8;
+/// At least what this header has beyond that of formats 1 to 3: ring, preset,
+/// methods, starting moons and the final hash.
+pub(crate) const MORE_HEADER_BYTES: u64 =
+    8 + 4 + MAX_RECEIPT_FIELD as u64 + 8 + 5 + MAX_MOONS as u64 * MOON_BYTES + 8;
 
 /// A moon relative to the planet, in the ring plane (G = 1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -90,11 +98,10 @@ pub enum End {
     Escaped,
 }
 
+/// What happens to one of several moons at a step boundary, except for
+/// [`MoonEvent::Ended`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Event {
-    Advance {
-        steps: u64,
-    },
+pub enum MoonEvent {
     Mass {
         tick: u64,
         id: u32,
@@ -127,14 +134,11 @@ pub enum Event {
     },
 }
 
+/// What a format 4 record holds beyond the header, receipt and events.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Run {
-    /// The standard ring, as formats 1 to 3 store it.
-    pub header: Header,
+pub struct Several {
     pub preset: String,
     pub start: Start,
-    pub receipt: Receipt,
-    pub events: Vec<Event>,
     /// [`hash_moons`] at the final tick.
     pub moons_hash: u64,
 }
@@ -174,304 +178,318 @@ fn check_place(seq: u64, mass: f64, pos: [f64; 2], vel: [f64; 2]) -> Result<(), 
     m.check(seq, mass)
 }
 
-impl Run {
-    /// Check everything that needs no simulation; returns the final tick.
-    pub fn validate(&self) -> Result<u64, ReplayError> {
-        self.header.validate()?;
-        validate_receipt(&self.receipt)?;
-        if self.events.len() as u64 > MAX_EVENTS {
-            return Err(ReplayError::TooLarge {
-                what: "event count",
-                found: self.events.len() as u64,
-                limit: MAX_EVENTS,
-            });
+impl MoonEvent {
+    pub fn tick(&self) -> u64 {
+        match *self {
+            Self::Mass { tick, .. }
+            | Self::Move { tick, .. }
+            | Self::HandOver { tick, .. }
+            | Self::Add { tick, .. }
+            | Self::Remove { tick, .. }
+            | Self::Ended { tick, .. } => tick,
         }
-        // Living moons and their masses.
-        let mut alive = vec![(0u32, self.header.moon_mass)];
-        let mut several = false;
-        if let Start::Moons(list) = &self.start {
-            several = true;
-            alive.clear();
+    }
+}
+
+/// The moons of a record as its events go by: their numbers and masses, and
+/// the rules every event must keep.
+#[derive(Clone, Debug)]
+pub(crate) struct Living {
+    /// Number and mass, oldest first.
+    pub alive: Vec<(u32, f64)>,
+    /// The number the next moon gets.
+    pub next: u32,
+    /// The moons pull on each other: from tick 0, or since the hand-over.
+    pub several: bool,
+    pub tick: u64,
+    /// The tick of the last end in the present advance, if one may follow.
+    last_end: Option<u64>,
+}
+
+impl Living {
+    pub fn new(header: &Header, start: &Start) -> Result<Self, ReplayError> {
+        let mut new = Self {
+            alive: vec![(0, header.moon_mass)],
+            next: 1,
+            several: false,
+            tick: 0,
+            last_end: None,
+        };
+        if let Start::Moons(list) = start {
+            new.several = true;
+            new.alive.clear();
             for (k, m) in list.iter().enumerate() {
                 if m.id != k as u32 || k >= MAX_MOONS {
                     return Err(ReplayError::HeaderMismatch("list of moons"));
                 }
                 check_place(0, m.mass, m.pos, m.vel)?;
-                alive.push((m.id, m.mass));
+                new.alive.push((m.id, m.mass));
             }
+            new.next = list.len() as u32;
         }
-        let mut next = alive.len() as u32;
-        let mut tick = 0u64;
-        // The tick of the last end in the present advance, if one may follow.
-        let mut last_end = None;
-        for (i, e) in self.events.iter().enumerate() {
-            let seq = i as u64;
-            let bad = |why| Err(ReplayError::InvalidMove { seq, why });
-            let at = |id: u32, alive: &[(u32, f64)]| {
-                let found = alive.iter().position(|m| m.0 == id);
-                let why = "there is no such moon";
-                found.ok_or(ReplayError::InvalidMove { seq, why })
-            };
-            match *e {
-                Event::Advance { steps: 0 } => return Err(ReplayError::ZeroAdvance { seq }),
-                Event::Advance { steps } => {
-                    last_end = Some(tick.saturating_add(1));
-                    tick = tick
-                        .checked_add(steps)
-                        .ok_or(ReplayError::Overflow { seq })?;
-                    continue;
-                }
-                Event::Ended { tick: t, id, how } => {
-                    if !several || last_end.is_none_or(|l| t < l) || t > tick {
-                        return bad("a moon cannot end here");
-                    }
-                    last_end = Some(t);
-                    let (_, mass) = alive.remove(at(id, &alive)?);
-                    if let End::Merged { into } = how {
-                        let k = at(into, &alive)?;
-                        alive[k].1 += mass;
-                    }
-                    continue;
-                }
-                Event::Mass { tick: t, .. }
-                | Event::Move { tick: t, .. }
-                | Event::HandOver { tick: t, .. }
-                | Event::Add { tick: t, .. }
-                | Event::Remove { tick: t, .. }
-                    if t != tick =>
-                {
-                    return Err(ReplayError::EditTickMismatch {
-                        seq,
-                        expected: tick,
-                        found: t,
-                    });
-                }
-                Event::Mass {
-                    id, before, after, ..
-                } => {
-                    let k = at(id, &alive)?;
-                    check_mass(seq, before)?;
-                    check_mass(seq, after)?;
-                    if before.to_bits() != alive[k].1.to_bits() {
-                        return Err(ReplayError::InconsistentBefore {
-                            seq,
-                            expected: alive[k].1.to_bits(),
-                            found: before.to_bits(),
-                        });
-                    }
-                    if after.to_bits() == before.to_bits() {
-                        return Err(ReplayError::NoOpEdit { seq });
-                    }
-                    alive[k].1 = after;
-                }
-                Event::Move { id, pos, vel, .. } => {
-                    check_place(seq, alive[at(id, &alive)?].1, pos, vel)?;
-                }
-                Event::HandOver { first, .. } => {
-                    // A start with several moons may have none left, or none at all.
-                    let own = alive.first().map(|m| (m.0, m.1.to_bits()));
-                    let same = own == Some((first.id, first.mass.to_bits()));
-                    let state = [first.pos, first.vel].concat();
-                    if several || !same || !state.iter().all(|x| x.is_finite()) {
-                        return bad("the hand-over does not fit");
-                    }
-                    several = true;
-                }
-                Event::Add { moon, .. } => {
-                    if !several || moon.id != next || alive.len() >= MAX_MOONS {
-                        return bad("the moon cannot be added");
-                    }
-                    check_place(seq, moon.mass, moon.pos, moon.vel)?;
-                    next += 1;
-                    alive.push((moon.id, moon.mass));
-                }
-                Event::Remove { id, .. } => {
-                    if !several {
-                        return bad("the ring's own moon cannot be removed yet");
-                    }
-                    alive.remove(at(id, &alive)?);
-                }
-            }
-            last_end = None;
-        }
-        if !several {
-            return Err(ReplayError::HeaderMismatch("format version"));
-        }
-        Ok(tick)
+        Ok(new)
     }
 
-    /// Regenerate the ring and check it against the header.
-    pub fn scenario(&self) -> Result<Scenario, ReplayError> {
-        self.header.scenario()
+    fn at(&self, seq: u64, id: u32) -> Result<usize, ReplayError> {
+        let found = self.alive.iter().position(|m| m.0 == id);
+        let why = "there is no such moon";
+        found.ok_or(ReplayError::InvalidMove { seq, why })
     }
 
-    pub fn encode(&self) -> Result<Vec<u8>, ReplayError> {
-        let final_tick = self.validate()?;
-        let h = &self.header;
-        let mut out = Out(MAGIC.to_vec());
-        out.u32(FORMAT_VERSION_MOONS);
-        out.u32(STANDARD_RING);
-        out.string("");
-        out.string(&self.preset);
-        out.u32(h.generator_version);
-        out.u64(h.seed);
-        out.u64(h.tracers);
-        out.f64s(&[h.encounter_hill_factor, h.dt, h.moon_mass]);
-        out.u64(h.initial_hash);
-        out.u32(TRACER_METHOD);
-        out.u32(MOON_METHOD);
-        match &self.start {
-            Start::Ring => out.0.push(0),
-            Start::Moons(list) => {
-                out.0.push(1);
-                out.u32(list.len() as u32);
-                list.iter().for_each(|m| out.moon(m));
-            }
+    fn change_mass(&mut self, seq: u64, k: usize, by: [f64; 2]) -> Result<(), ReplayError> {
+        let [before, after] = by;
+        check_mass(seq, before)?;
+        check_mass(seq, after)?;
+        if before.to_bits() != self.alive[k].1.to_bits() {
+            return Err(ReplayError::InconsistentBefore {
+                seq,
+                expected: self.alive[k].1.to_bits(),
+                found: before.to_bits(),
+            });
         }
-        let r = &self.receipt;
-        for s in [&r.revision, &r.backend, &r.driver] {
-            out.string(s);
+        if after.to_bits() == before.to_bits() {
+            return Err(ReplayError::NoOpEdit { seq });
         }
-        out.u64(self.events.len() as u64);
-        for e in &self.events {
-            match e {
-                Event::Advance { steps } => {
-                    out.0.push(1);
-                    out.u64(*steps);
-                }
-                Event::Mass {
-                    tick,
-                    id,
-                    before,
-                    after,
-                } => {
-                    out.tag(2, *tick);
-                    out.u32(*id);
-                    out.f64s(&[*before, *after]);
-                }
-                Event::Move { tick, id, pos, vel } => {
-                    out.tag(3, *tick);
-                    out.u32(*id);
-                    out.f64s(pos);
-                    out.f64s(vel);
-                }
-                Event::HandOver { tick, first } => {
-                    out.tag(4, *tick);
-                    out.moon(first);
-                }
-                Event::Add { tick, moon } => {
-                    out.tag(5, *tick);
-                    out.moon(moon);
-                }
-                Event::Remove { tick, id } => {
-                    out.tag(6, *tick);
-                    out.u32(*id);
-                }
-                Event::Ended { tick, id, how } => {
-                    out.tag(7, *tick);
-                    out.u32(*id);
-                    let (code, into) = match *how {
-                        End::Merged { into } => (1, into),
-                        End::HitPlanet => (2, 0),
-                        End::Escaped => (3, 0),
-                    };
-                    out.0.push(code);
-                    out.u32(into);
-                }
-            }
-        }
-        out.u64(final_tick);
-        out.u64(self.moons_hash);
-        Ok(out.0)
+        self.alive[k].1 = after;
+        Ok(())
     }
 
-    pub fn decode(bytes: &[u8]) -> Result<Self, ReplayError> {
-        let mut r = Reader { bytes, pos: 0 };
-        if r.take(MAGIC.len())? != MAGIC {
-            return Err(ReplayError::BadMagic);
-        }
-        let version = r.u32()?;
-        if version != FORMAT_VERSION_MOONS {
-            return Err(ReplayError::UnsupportedVersion(version));
-        }
-        let kind = r.u32()?;
-        if kind != STANDARD_RING || !r.string()?.is_empty() {
-            return Err(ReplayError::HeaderMismatch("ring"));
-        }
-        let preset = r.string()?;
-        let header = Header {
-            generator_version: r.u32()?,
-            seed: r.u64()?,
-            tracers: r.u64()?,
-            force: ForceModel::NEWTON_NBODY,
-            kernel: Kernel::WhPolar,
-            encounter_hill_factor: r.f64()?,
-            dt: r.f64()?,
-            moon_mass: r.f64()?,
-            initial_hash: r.u64()?,
-        };
-        if (r.u32()?, r.u32()?) != (TRACER_METHOD, MOON_METHOD) {
-            return Err(ReplayError::HeaderMismatch("method"));
-        }
-        let start = match r.u8()? {
-            0 => Start::Ring,
-            1 => {
-                let count = r.u32()? as usize;
-                if count > MAX_MOONS {
-                    return Err(ReplayError::HeaderMismatch("list of moons"));
+    /// Check event number `seq` and apply it. On error the moons may be half
+    /// changed: check on a clone.
+    pub fn take(&mut self, seq: u64, e: &Event) -> Result<(), ReplayError> {
+        let bad = |why| Err(ReplayError::InvalidMove { seq, why });
+        let tick = match *e {
+            Event::Advance(0) => return Err(ReplayError::ZeroAdvance { seq }),
+            Event::Advance(steps) => {
+                self.last_end = Some(self.tick.saturating_add(1));
+                let end = self.tick.checked_add(steps);
+                self.tick = end.ok_or(ReplayError::Overflow { seq })?;
+                return Ok(());
+            }
+            Event::Moons(MoonEvent::Ended { tick: t, id, how }) => {
+                if !self.several || self.last_end.is_none_or(|l| t < l) || t > self.tick {
+                    return bad("a moon cannot end here");
                 }
-                Start::Moons((0..count).map(|_| moon(&mut r)).collect::<Result<_, _>>()?)
+                self.last_end = Some(t);
+                let (_, mass) = self.alive.remove(self.at(seq, id)?);
+                if let End::Merged { into } = how {
+                    let k = self.at(seq, into)?;
+                    self.alive[k].1 += mass;
+                }
+                return Ok(());
             }
-            code => {
-                return Err(ReplayError::UnknownCode {
-                    field: "start",
-                    code,
-                });
+            Event::Edit(m) => m.tick,
+            Event::Move(m) => m.tick,
+            Event::Moons(m) => m.tick(),
+        };
+        if tick != self.tick {
+            return Err(ReplayError::EditTickMismatch {
+                seq,
+                expected: self.tick,
+                found: tick,
+            });
+        }
+        self.last_end = None;
+        match *e {
+            Event::Advance(_) => {}
+            Event::Edit(_) | Event::Move(_) if self.several => {
+                return bad("it does not say which moon");
             }
-        };
-        let receipt = Receipt {
-            revision: r.string()?,
-            backend: r.string()?,
-            driver: r.string()?,
-        };
-        let count = r.u64()?;
-        let left = (bytes.len() - r.pos) as u64;
-        if count > MAX_EVENTS || count * MIN_EVENT_BYTES > left {
-            return Err(ReplayError::TooLarge {
-                what: "event count",
-                found: count,
-                limit: MAX_EVENTS.min(left / MIN_EVENT_BYTES),
-            });
+            Event::Edit(m) => self.change_mass(seq, 0, [m.before, m.after])?,
+            Event::Move(m) if m.close != CloseRule::Mark => {
+                return bad("close tracers are marked in this format");
+            }
+            Event::Move(m) => m.check(seq, self.alive[0].1)?,
+            Event::Moons(MoonEvent::HandOver { first, .. }) => {
+                let own = self.alive.first().map(|m| (m.0, m.1.to_bits()));
+                let same = own == Some((first.id, first.mass.to_bits()));
+                let state = [first.pos, first.vel].concat();
+                if self.several || !same || !state.iter().all(|x| x.is_finite()) {
+                    return bad("the hand-over does not fit");
+                }
+                self.several = true;
+            }
+            Event::Moons(_) if !self.several => {
+                return bad("the moons do not pull on each other yet");
+            }
+            Event::Moons(MoonEvent::Mass {
+                id, before, after, ..
+            }) => {
+                let k = self.at(seq, id)?;
+                self.change_mass(seq, k, [before, after])?;
+            }
+            Event::Moons(MoonEvent::Move { id, pos, vel, .. }) => {
+                check_place(seq, self.alive[self.at(seq, id)?].1, pos, vel)?;
+            }
+            Event::Moons(MoonEvent::Add { moon, .. }) => {
+                if self.alive.len() >= MAX_MOONS {
+                    return bad("there are eight moons already");
+                }
+                if moon.id != self.next {
+                    return bad("the new moon has the wrong number");
+                }
+                check_place(seq, moon.mass, moon.pos, moon.vel)?;
+                self.next += 1;
+                self.alive.push((moon.id, moon.mass));
+            }
+            Event::Moons(MoonEvent::Remove { id, .. }) => {
+                self.alive.remove(self.at(seq, id)?);
+            }
+            Event::Moons(MoonEvent::Ended { .. }) => unreachable!("taken above"),
         }
-        let mut events = Vec::with_capacity(count as usize);
-        for _ in 0..count {
-            events.push(event(&mut r)?);
-        }
-        let final_tick = r.u64()?;
-        let moons_hash = r.u64()?;
-        if r.pos != bytes.len() {
-            return Err(ReplayError::TrailingBytes {
-                offset: r.pos,
-                extra: bytes.len() - r.pos,
-            });
-        }
-        let run = Self {
-            header,
-            preset,
-            start,
-            receipt,
-            events,
-            moons_hash,
-        };
-        let expected = run.validate()?;
-        if expected != final_tick {
-            return Err(ReplayError::FinalTickMismatch {
-                expected,
-                found: final_tick,
-            });
-        }
-        Ok(run)
+        Ok(())
     }
+}
+
+/// Check everything that needs no simulation; returns the final tick.
+pub(crate) fn validate(
+    header: &Header,
+    part: &Several,
+    events: &[Event],
+) -> Result<u64, ReplayError> {
+    header.validate()?;
+    let too_long = |what, found: usize, limit| ReplayError::TooLarge {
+        what,
+        found: found as u64,
+        limit,
+    };
+    if events.len() as u64 > MAX_EVENTS {
+        return Err(too_long("event count", events.len(), MAX_EVENTS));
+    }
+    let most = MAX_RECEIPT_FIELD as u64;
+    if part.preset.len() as u64 > most {
+        return Err(too_long("preset name length", part.preset.len(), most));
+    }
+    let mut moons = Living::new(header, &part.start)?;
+    for (seq, e) in events.iter().enumerate() {
+        moons.take(seq as u64, e)?;
+    }
+    if !moons.several {
+        return Err(ReplayError::HeaderMismatch("format version"));
+    }
+    Ok(moons.tick)
+}
+
+pub(crate) fn encode(r: &Replay, part: &Several) -> Vec<u8> {
+    let h = r.header();
+    let mut out = Out(MAGIC.to_vec());
+    out.u32(FORMAT_VERSION_MOONS);
+    out.u32(STANDARD_RING);
+    out.string("");
+    out.string(&part.preset);
+    out.u32(h.generator_version);
+    out.u64(h.seed);
+    out.u64(h.tracers);
+    out.f64s(&[h.encounter_hill_factor, h.dt, h.moon_mass]);
+    out.u64(h.initial_hash);
+    out.u32(TRACER_METHOD);
+    out.u32(MOON_METHOD);
+    match &part.start {
+        Start::Ring => out.0.push(0),
+        Start::Moons(list) => {
+            out.0.push(1);
+            out.u32(list.len() as u32);
+            list.iter().for_each(|m| out.moon(m));
+        }
+    }
+    let by = r.receipt();
+    for s in [&by.revision, &by.backend, &by.driver] {
+        out.string(s);
+    }
+    out.u64(r.events().len() as u64);
+    r.events().iter().for_each(|e| out.event(e));
+    out.u64(r.final_tick());
+    out.u64(part.moons_hash);
+    out.0
+}
+
+/// Read a version 4 record from its first byte.
+pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
+    let mut r = Reader { bytes, pos: 0 };
+    if r.take(MAGIC.len())? != MAGIC {
+        return Err(ReplayError::BadMagic);
+    }
+    let version = r.u32()?;
+    if version != FORMAT_VERSION_MOONS {
+        return Err(ReplayError::UnsupportedVersion(version));
+    }
+    let kind = r.u32()?;
+    if kind != STANDARD_RING || !r.string()?.is_empty() {
+        return Err(ReplayError::HeaderMismatch("ring"));
+    }
+    let preset = r.string()?;
+    let header = Header {
+        generator_version: r.u32()?,
+        seed: r.u64()?,
+        tracers: r.u64()?,
+        force: ForceModel::NEWTON_NBODY,
+        kernel: Kernel::WhPolar,
+        encounter_hill_factor: r.f64()?,
+        dt: r.f64()?,
+        moon_mass: r.f64()?,
+        initial_hash: r.u64()?,
+    };
+    if (r.u32()?, r.u32()?) != (TRACER_METHOD, MOON_METHOD) {
+        return Err(ReplayError::HeaderMismatch("method"));
+    }
+    let start = match r.u8()? {
+        0 => Start::Ring,
+        1 => {
+            let count = r.u32()? as usize;
+            if count > MAX_MOONS {
+                return Err(ReplayError::HeaderMismatch("list of moons"));
+            }
+            Start::Moons((0..count).map(|_| moon(&mut r)).collect::<Result<_, _>>()?)
+        }
+        code => {
+            return Err(ReplayError::UnknownCode {
+                field: "start",
+                code,
+            });
+        }
+    };
+    let receipt = Receipt {
+        revision: r.string()?,
+        backend: r.string()?,
+        driver: r.string()?,
+    };
+    let count = r.u64()?;
+    let left = (bytes.len() - r.pos) as u64;
+    if count > MAX_EVENTS || count * MIN_EVENT_BYTES > left {
+        return Err(ReplayError::TooLarge {
+            what: "event count",
+            found: count,
+            limit: MAX_EVENTS.min(left / MIN_EVENT_BYTES),
+        });
+    }
+    let mut events = Vec::with_capacity(count as usize);
+    let mut several = start != Start::Ring;
+    for _ in 0..count {
+        let e = event(&mut r, several)?;
+        several |= matches!(e, Event::Moons(MoonEvent::HandOver { .. }));
+        events.push(e);
+    }
+    let final_tick = r.u64()?;
+    let moons_hash = r.u64()?;
+    if r.pos != bytes.len() {
+        return Err(ReplayError::TrailingBytes {
+            offset: r.pos,
+            extra: bytes.len() - r.pos,
+        });
+    }
+    let part = Several {
+        preset,
+        start,
+        moons_hash,
+    };
+    let replay = Replay::with_moons(header, part, events, receipt)?;
+    if replay.final_tick() != final_tick {
+        return Err(ReplayError::FinalTickMismatch {
+            expected: replay.final_tick(),
+            found: final_tick,
+        });
+    }
+    Ok(replay)
 }
 
 struct Out(Vec<u8>);
@@ -503,6 +521,59 @@ impl Out {
         self.u32(m.id);
         self.f64s(&[m.mass, m.pos[0], m.pos[1], m.vel[0], m.vel[1]]);
     }
+
+    fn mass(&mut self, tick: u64, id: u32, by: [f64; 2]) {
+        self.tag(2, tick);
+        self.u32(id);
+        self.f64s(&by);
+    }
+
+    fn placed(&mut self, tick: u64, id: u32, pos: [f64; 2], vel: [f64; 2]) {
+        self.tag(3, tick);
+        self.u32(id);
+        self.f64s(&pos);
+        self.f64s(&vel);
+    }
+
+    fn event(&mut self, e: &Event) {
+        match *e {
+            Event::Advance(steps) => self.tag(1, steps),
+            Event::Edit(m) => self.mass(m.tick, 0, [m.before, m.after]),
+            Event::Move(m) => self.placed(m.tick, 0, m.pos, m.vel),
+            Event::Moons(MoonEvent::Mass {
+                tick,
+                id,
+                before,
+                after,
+            }) => self.mass(tick, id, [before, after]),
+            Event::Moons(MoonEvent::Move { tick, id, pos, vel }) => {
+                self.placed(tick, id, pos, vel);
+            }
+            Event::Moons(MoonEvent::HandOver { tick, first }) => {
+                self.tag(4, tick);
+                self.moon(&first);
+            }
+            Event::Moons(MoonEvent::Add { tick, moon }) => {
+                self.tag(5, tick);
+                self.moon(&moon);
+            }
+            Event::Moons(MoonEvent::Remove { tick, id }) => {
+                self.tag(6, tick);
+                self.u32(id);
+            }
+            Event::Moons(MoonEvent::Ended { tick, id, how }) => {
+                self.tag(7, tick);
+                self.u32(id);
+                let (code, into) = match how {
+                    End::Merged { into } => (1, into),
+                    End::HitPlanet => (2, 0),
+                    End::Escaped => (3, 0),
+                };
+                self.0.push(code);
+                self.u32(into);
+            }
+        }
+    }
 }
 
 fn moon(r: &mut Reader) -> Result<MoonState, ReplayError> {
@@ -514,33 +585,61 @@ fn moon(r: &mut Reader) -> Result<MoonState, ReplayError> {
     })
 }
 
-fn event(r: &mut Reader) -> Result<Event, ReplayError> {
+/// `several`: the moons pull on each other by now, so a change of mass or
+/// place is a [`MoonEvent`].
+fn event(r: &mut Reader, several: bool) -> Result<Event, ReplayError> {
     let code = r.u8()?;
-    let first = r.u64()?;
-    let tick = first;
+    let tick = r.u64()?;
+    let own = |id: u32| match id {
+        0 => Ok(()),
+        _ => Err(ReplayError::HeaderMismatch(
+            "moon number before a hand-over",
+        )),
+    };
     Ok(match code {
-        1 => Event::Advance { steps: first },
-        2 => Event::Mass {
-            tick,
-            id: r.u32()?,
-            before: r.f64()?,
-            after: r.f64()?,
-        },
-        3 => Event::Move {
-            tick,
-            id: r.u32()?,
-            pos: [r.f64()?, r.f64()?],
-            vel: [r.f64()?, r.f64()?],
-        },
-        4 => Event::HandOver {
+        1 => Event::Advance(tick),
+        2 => {
+            let (id, before, after) = (r.u32()?, r.f64()?, r.f64()?);
+            if several {
+                Event::Moons(MoonEvent::Mass {
+                    tick,
+                    id,
+                    before,
+                    after,
+                })
+            } else {
+                own(id)?;
+                Event::Edit(MassEdit {
+                    tick,
+                    before,
+                    after,
+                })
+            }
+        }
+        3 => {
+            let id = r.u32()?;
+            let (pos, vel) = ([r.f64()?, r.f64()?], [r.f64()?, r.f64()?]);
+            if several {
+                Event::Moons(MoonEvent::Move { tick, id, pos, vel })
+            } else {
+                own(id)?;
+                Event::Move(MoonMove {
+                    tick,
+                    pos,
+                    vel,
+                    close: CloseRule::Mark,
+                })
+            }
+        }
+        4 => Event::Moons(MoonEvent::HandOver {
             tick,
             first: moon(r)?,
-        },
-        5 => Event::Add {
+        }),
+        5 => Event::Moons(MoonEvent::Add {
             tick,
             moon: moon(r)?,
-        },
-        6 => Event::Remove { tick, id: r.u32()? },
+        }),
+        6 => Event::Moons(MoonEvent::Remove { tick, id: r.u32()? }),
         7 => {
             let id = r.u32()?;
             let how = match (r.u8()?, r.u32()?) {
@@ -549,7 +648,7 @@ fn event(r: &mut Reader) -> Result<Event, ReplayError> {
                 (3, 0) => End::Escaped,
                 (code, _) => return Err(ReplayError::UnknownCode { field: "end", code }),
             };
-            Event::Ended { tick, id, how }
+            Event::Moons(MoonEvent::Ended { tick, id, how })
         }
         code => {
             return Err(ReplayError::UnknownCode {
@@ -560,175 +659,159 @@ fn event(r: &mut Reader) -> Result<Event, ReplayError> {
     })
 }
 
-/// A run file of any version.
-#[derive(Clone, Debug, PartialEq)]
-pub enum AnyRun {
-    /// Formats 1 to 3, read by the code that always read them.
-    OneMoon(Replay),
-    Several(Run),
-}
-
-pub fn read(bytes: &[u8]) -> Result<AnyRun, ReplayError> {
-    match Replay::decode(bytes) {
-        Err(ReplayError::UnsupportedVersion(FORMAT_VERSION_MOONS)) => {
-            Run::decode(bytes).map(AnyRun::Several)
-        }
-        other => other.map(AnyRun::OneMoon),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::replay::Recorder;
 
     fn put(id: u32, mass: f64, pos: [f64; 2]) -> MoonState {
-        let m = MoonMove::circular(0, pos, mass);
         MoonState {
             id,
             mass,
             pos,
-            vel: m.vel,
+            vel: MoonMove::circular(0, pos, mass).vel,
         }
     }
 
-    /// One of every event, twice over for the moons that merge.
-    fn sample() -> Run {
-        let header = Header::ring(5, 16).unwrap();
-        let first = put(0, 2e-5, [0.0, 0.9]);
+    /// One of every event, and a merger.
+    fn sample() -> (Several, Vec<Event>) {
         let how = End::Merged { into: 2 };
-        let vel = put(2, 3e-5, [0.6, 0.0]).vel;
-        let events = vec![
-            Event::Advance { steps: 7 },
-            Event::Mass {
+        let add = |tick, moon| MoonEvent::Add { tick, moon };
+        let mut events = vec![
+            Event::Advance(7),
+            Event::Edit(MassEdit {
                 tick: 7,
-                id: 0,
-                before: header.moon_mass,
+                before: Header::ring(5, 16).unwrap().moon_mass,
                 after: 2e-5,
-            },
-            Event::HandOver { tick: 7, first },
-            Event::Add {
+            }),
+            Event::Moons(MoonEvent::HandOver {
                 tick: 7,
-                moon: put(1, 1e-6, [0.7, 0.0]),
-            },
-            Event::Add {
-                tick: 7,
-                moon: put(2, 3e-5, [0.0, 0.7]),
-            },
-            Event::Advance { steps: 50 },
-            Event::Ended {
+                first: put(0, 2e-5, [0.0, 0.9]),
+            }),
+            Event::Moons(add(7, put(1, 1e-6, [0.7, 0.0]))),
+            Event::Moons(add(7, put(2, 3e-5, [0.0, 0.7]))),
+            Event::Advance(50),
+        ];
+        let later = [
+            MoonEvent::Ended {
                 tick: 31,
                 id: 0,
                 how,
             },
-            Event::Mass {
+            MoonEvent::Mass {
                 tick: 57,
                 id: 2,
                 before: 3e-5 + 2e-5,
                 after: 3e-5,
             },
-            Event::Move {
+            MoonEvent::Move {
                 tick: 57,
                 id: 2,
                 pos: [0.6, 0.0],
-                vel,
+                vel: put(2, 3e-5, [0.6, 0.0]).vel,
             },
-            Event::Remove { tick: 57, id: 1 },
-            Event::Add {
-                tick: 57,
-                moon: put(3, 0.0, [0.8, 0.0]),
-            },
-            Event::Advance { steps: 1 },
+            MoonEvent::Remove { tick: 57, id: 1 },
+            add(57, put(3, 0.0, [0.8, 0.0])),
         ];
-        Run {
-            header,
+        events.extend(later.map(Event::Moons));
+        events.push(Event::Advance(1));
+        let part = Several {
             preset: "Mond über Ring".into(),
             start: Start::Ring,
-            receipt: Receipt::default(),
-            events,
             moons_hash: 9,
-        }
+        };
+        (part, events)
+    }
+
+    fn build(part: Several, events: Vec<Event>) -> Result<Replay, ReplayError> {
+        let header = Header::ring(5, 16).unwrap();
+        Replay::with_moons(header, part, events, Receipt::default())
     }
 
     #[test]
     fn every_event_survives_the_round_trip() {
-        let run = sample();
-        let bytes = run.encode().unwrap();
-        assert_eq!(Run::decode(&bytes).unwrap(), run);
-        assert_eq!(read(&bytes).unwrap(), AnyRun::Several(run.clone()));
-        // The shipped reader refuses it.
-        let refused = Err(ReplayError::UnsupportedVersion(4));
-        assert_eq!(Replay::decode(&bytes), refused);
+        let (part, events) = sample();
+        let run = build(part.clone(), events).unwrap();
+        let bytes = run.encode();
+        assert_eq!(run.format_version(), 4);
+        assert_eq!(Replay::decode(&bytes).unwrap(), run);
         for n in 0..bytes.len() {
-            assert!(Run::decode(&bytes[..n]).is_err(), "cut at {n}");
+            assert!(Replay::decode(&bytes[..n]).is_err(), "cut at {n}");
         }
         let start = Start::Moons(vec![put(0, 1e-5, [0.7, 0.0]), put(1, 1e-6, [0.0, 0.8])]);
-        let events = vec![Event::Advance { steps: 3 }];
-        let run = Run {
-            start,
-            events,
-            ..run
-        };
-        assert_eq!(Run::decode(&run.encode().unwrap()).unwrap(), run);
+        let run = build(Several { start, ..part }, vec![Event::Advance(3)]).unwrap();
+        assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
     }
 
-    /// Formats 1 and 3 come back as the very record the old reader gives,
-    /// and write the same bytes.
+    /// The recorder keeps the same rules, and a refusal changes nothing.
     #[test]
-    fn older_files_are_read_by_the_old_reader() {
-        let mut rec = Recorder::new(Header::ring(5, 16).unwrap(), Receipt::default()).unwrap();
-        rec.advance(10).unwrap();
-        for _ in 0..2 {
-            let bytes = rec.replay().encode();
-            let AnyRun::OneMoon(r) = read(&bytes).unwrap() else {
-                panic!("not a one-moon run")
-            };
-            assert_eq!(r, rec.replay());
-            assert_eq!(r.encode(), bytes);
-            rec.move_moon([0.7, 0.0]).unwrap();
+    fn the_recorder_makes_the_same_record() {
+        let (part, events) = sample();
+        let header = Header::ring(5, 16).unwrap();
+        let mut rec = Recorder::new(header, Receipt::default()).unwrap();
+        for e in &events {
+            match *e {
+                Event::Advance(n) => rec.advance(n).unwrap(),
+                Event::Edit(m) => assert!(rec.set_moon_mass(m.after).unwrap()),
+                Event::Move(m) => _ = rec.place_moon(m.pos, m.vel).unwrap(),
+                Event::Moons(m) => rec.moon_event(m).unwrap(),
+            }
         }
+        let made = rec.replay();
+        assert_eq!(made.events(), events);
+        assert_eq!(made.format_version(), 4);
+        assert_eq!(made.several().unwrap().start, part.start);
+        let wrong = MoonEvent::Remove { tick: 58, id: 0 };
+        assert!(rec.moon_event(wrong).is_err());
+        assert!(rec.set_moon_mass(1e-6).is_err(), "which moon?");
+        assert!(rec.place_moon([0.7, 0.0], [0.0, 1.2]).is_err());
+        assert_eq!(rec.replay(), made);
     }
 
     #[test]
     fn impossible_runs_are_refused() {
-        let refuse = |change: &dyn Fn(&mut Run)| {
-            let mut run = sample();
-            change(&mut run);
-            assert!(run.encode().is_err(), "{:?}", run.events);
+        let refuse = |change: &dyn Fn(&mut Several, &mut Vec<Event>)| {
+            let (mut part, mut events) = sample();
+            change(&mut part, &mut events);
+            assert!(build(part, events.clone()).is_err(), "{events:?}");
         };
         // A one-moon run belongs in format 1 or 3.
-        refuse(&|r| r.events.truncate(2));
+        refuse(&|_, e| e.truncate(2));
         // Adding before the hand-over, and handing over twice.
-        refuse(&|r| _ = r.events.remove(2));
-        refuse(&|r| r.events.insert(3, r.events[2]));
+        refuse(&|_, e| _ = e.remove(2));
+        refuse(&|_, e| e.insert(3, e[2]));
         // A number used again, one left out, and a moon that is not there.
-        refuse(&|r| r.events[4] = r.events[3]);
-        refuse(&|r| _ = r.events.remove(3));
-        refuse(&|r| r.events.push(Event::Remove { tick: 58, id: 0 }));
+        refuse(&|_, e| e[4] = e[3]);
+        refuse(&|_, e| _ = e.remove(3));
+        refuse(&|_, e| e.push(Event::Moons(MoonEvent::Remove { tick: 58, id: 0 })));
         // An end outside the advance before it, or into a moon that is gone.
         for (tick, into) in [(7, 2), (58, 2), (31, 0), (31, 9)] {
             let how = End::Merged { into };
-            refuse(&|r| r.events[6] = Event::Ended { tick, id: 0, how });
+            refuse(&|_, e| e[6] = Event::Moons(MoonEvent::Ended { tick, id: 0, how }));
         }
-        // The mass after a merger.
-        refuse(&|r| _ = r.events.remove(6));
-        refuse(&|r| {
-            let more = (4..12).map(|k| Event::Add {
+        // The mass after a merger, and an edit that names no moon.
+        refuse(&|_, e| _ = e.remove(6));
+        refuse(&|_, e| {
+            e.push(Event::Edit(MassEdit {
+                tick: 58,
+                before: 3e-5,
+                after: 1e-5,
+            }));
+        });
+        refuse(&|_, e| {
+            let more = (4..12).map(|k| MoonEvent::Add {
                 tick: 58,
                 moon: put(k, 1e-7, [0.5, 0.0]),
             });
-            r.events.extend(more);
+            e.extend(more.map(Event::Moons));
         });
-        refuse(&|r| r.start = Start::Moons(vec![put(1, 1e-5, [0.7, 0.0])]));
-        refuse(&|r| r.start = Start::Moons(Vec::new()));
-        refuse(&|r| {
-            let steps = u64::MAX;
-            r.events.push(Event::Advance { steps });
-        });
-        refuse(&|r| {
-            let steps = u64::MAX - 58;
-            r.events.push(Event::Advance { steps });
-            r.events.push(Event::Advance { steps: 1 });
+        refuse(&|p, _| p.start = Start::Moons(vec![put(1, 1e-5, [0.7, 0.0])]));
+        refuse(&|p, _| p.start = Start::Moons(Vec::new()));
+        refuse(&|p, _| p.preset = "x".repeat(5000));
+        refuse(&|_, e| e.push(Event::Advance(u64::MAX)));
+        refuse(&|_, e| {
+            e.push(Event::Advance(u64::MAX - 58));
+            e.push(Event::Advance(1));
         });
     }
 }

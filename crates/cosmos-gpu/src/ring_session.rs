@@ -16,8 +16,10 @@ use crate::wh::CUBE;
 use crate::wh_x::XCfg;
 use cosmos_core::Vec3;
 use cosmos_core::replay::{Header, Kernel, MoonMove};
+use cosmos_core::run4::{MoonEvent, MoonState};
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::{RingBackend, Session};
+use cosmos_reference::moons::Moon;
 use std::fmt;
 
 /// Hill radius of a moon of G·m `gm_moon` at `distance` from the planet;
@@ -40,6 +42,12 @@ impl fmt::Display for GpuRingError {
 }
 
 impl std::error::Error for GpuRingError {}
+
+impl From<&'static str> for GpuRingError {
+    fn from(why: &'static str) -> Self {
+        Self(why.into())
+    }
+}
 
 /// EXP-047 seek candidates (docs/validation/seek-performance-protocol.md).
 /// All off is the incumbent. Only seeks change: live runs and normal-speed
@@ -733,22 +741,28 @@ impl RingBackend for GpuRing {
     fn advance(&mut self, steps: u64) -> Result<(), GpuRingError> {
         // EXP-050: the ring refuses before any dispatch; counters move only
         // after success.
-        let start = self.sim.step;
+        let (start, moons) = (self.sim.step, self.sim.moon_count());
         self.sim
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
-        self.analytic_upload_bytes += self.uploads(start, &[steps], ReplayMode::default());
+        self.analytic_upload_bytes += match moons {
+            Some(m) => crate::moons::expected_upload_bytes(m, &[steps]),
+            None => self.uploads(start, &[steps], ReplayMode::default()),
+        };
         Ok(())
     }
 
     fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), GpuRingError> {
         // EXP-050: the whole request is validated before any batch runs or
         // any counter moves.
-        let start = self.sim.step;
+        let (start, moons) = (self.sim.step, self.sim.moon_count());
         self.sim
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
-        self.analytic_upload_bytes += self.uploads(start, batches, self.mode);
+        self.analytic_upload_bytes += match moons {
+            Some(m) => crate::moons::expected_upload_bytes(m, batches),
+            None => self.uploads(start, batches, self.mode),
+        };
         Ok(())
     }
 
@@ -790,6 +804,44 @@ impl RingBackend for GpuRing {
         self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), d);
         self.sim.reset_closest(&self.client);
         Ok(())
+    }
+
+    fn moons(&self) -> Option<Vec<MoonState>> {
+        self.sim.moons().map(|m| m.states())
+    }
+
+    fn first_moon(&self) -> Result<MoonState, GpuRingError> {
+        let m = Moon::first(&self.sim.two_body, self.sim.time());
+        m.map(|m| m.state())
+            .map_err(|e| GpuRingError(format!("hand-over: {e:?}")))
+    }
+
+    fn start_moons(&mut self, moons: &[MoonState]) -> Result<(), GpuRingError> {
+        self.hand_over(moons.iter().map(Moon::from).collect())?;
+        // The copy taken when the ring was built has the ring's own moon.
+        if self.tick0.is_some() {
+            self.tick0 = self.sim.snapshot(&self.client);
+        }
+        Ok(())
+    }
+
+    fn moon_event(&mut self, e: &MoonEvent) -> Result<(), GpuRingError> {
+        if let MoonEvent::HandOver { first, .. } = e {
+            return self.hand_over(vec![first.into()]);
+        }
+        Ok(self.sim.change_moons(e)?)
+    }
+
+    fn take_ended(&mut self) -> Vec<MoonEvent> {
+        self.sim.take_ended()
+    }
+}
+
+impl GpuRing {
+    fn hand_over(&mut self, moons: Vec<Moon>) -> Result<(), GpuRingError> {
+        self.sim
+            .hand_over(&self.client, moons)
+            .map_err(|e| GpuRingError(format!("hand-over: {e:?}")))
     }
 }
 

@@ -1,18 +1,19 @@
-//! Prototype for ADR-040 (docs/SEVERAL-MOONS.md): the several-moon kernel
-//! against the shipped one with one moon, against f64 with several, and a
-//! format 4 file that plays back to the same words.
+//! Rings with several moons (ADR-040, docs/SEVERAL-MOONS.md): the kernel
+//! against the shipped one with one moon, against f64 with several, and
+//! recorded runs that play back and seek to the same words.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::Vec3;
-use cosmos_core::replay::{Header, MoonMove, Receipt};
-use cosmos_core::run4::{AnyRun, End, Event, MoonState, Run, Start, hash_moons, read};
-use cosmos_core::session::RingBackend;
+use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Event, Header, MoonMove, Receipt, Replay};
+use cosmos_core::run4::{End, MoonEvent, MoonState};
+use cosmos_core::scenario::Scenario;
+use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::View;
-use cosmos_gpu::moons::{MoonRing, ended_event, play};
+use cosmos_gpu::compact::{CHUNK, View};
+use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
 use cosmos_reference::moons::{Moon, MoonTracers, Moons};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 fn context() -> Option<&'static GpuContext> {
     static CTX: OnceLock<Option<GpuContext>> = OnceLock::new();
@@ -39,15 +40,6 @@ fn at(id: u32, gm: f64, d: f64, turn: f64) -> Moon {
     Moon::circular(id, gm, Vec3::new(d * c, d * s, 0.0), 1.0)
 }
 
-fn state(m: &Moon) -> MoonState {
-    MoonState {
-        id: m.id,
-        mass: m.gm,
-        pos: [m.r.x, m.r.y],
-        vel: [m.v.x, m.v.y],
-    }
-}
-
 fn view() -> View {
     let mut m = [0.0f32; 16];
     (m[0], m[5], m[10], m[15]) = (0.8, 0.8, -0.01, 1.0);
@@ -63,9 +55,23 @@ fn view() -> View {
     }
 }
 
-fn marks(ring: &MoonRing) -> Vec<u32> {
-    let diag = ring.ring.sim.read_diag(ring.ring.client());
+fn marks(ring: &GpuRing) -> Vec<u32> {
+    let diag = ring.sim.read_diag(ring.client());
     diag.chunks(8).map(|d| d[7]).collect()
+}
+
+/// A ring in chunks of `chunk`, or a plain one.
+fn ring(ctx: &GpuContext, sc: &Scenario, dt: f64, chunk: Option<usize>) -> GpuRing {
+    let factor = ENCOUNTER_HILL_FACTOR;
+    match chunk {
+        Some(c) => GpuRing::compact(ctx, sc, dt, factor, c).unwrap(),
+        None => GpuRing::plain(ctx, sc, dt, factor, None).unwrap(),
+    }
+}
+
+fn bits(x: &[[f32; 4]]) -> Vec<[u32; 4]> {
+    let one = |x: f32| if x.is_nan() { u32::MAX } else { x.to_bits() };
+    x.iter().map(|t| t.map(one)).collect()
 }
 
 /// E6, one moon: before any move, and with the moon inside the ring, heavy and
@@ -75,29 +81,37 @@ fn with_one_moon_the_state_is_the_shipped_kernels_bit_for_bit() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let (h, sc) = Header::ring_scenario(12, 50_003).unwrap();
-    for moved in [false, true] {
+    for (moved, chunk) in [
+        (false, Some(17_000)),
+        (true, Some(17_000)),
+        (false, None),
+        (true, None),
+    ] {
         let make = || {
-            let mut r = MoonRing::new(ctx, &sc, h.dt, 17_000).unwrap();
-            r.advance(&[100, 1, 49], None).unwrap();
+            let mut r = ring(ctx, &sc, h.dt, chunk);
+            r.advance_batches(&[100, 1, 49], true).unwrap();
             if moved {
                 let m = MoonMove::thrown(150, [0.7, 0.0], [0.05, 0.1], h.moon_mass);
-                r.ring.move_moon(&m).unwrap();
-                r.ring.set_moon_mass(3e-4).unwrap();
+                r.move_moon(&m).unwrap();
+                r.set_moon_mass(3e-4).unwrap();
             }
             r
         };
-        let (mut a, mut b) = (make(), make().with_one_moon_kernel());
+        let (mut a, mut b) = (make(), make());
+        b.sim.use_moons_kernel(&ctx.client);
         for batches in [&[1u64; 20][..], &[180, 7, 193], &[400]] {
-            a.advance(batches, None).unwrap();
-            b.advance(batches, Some(view())).unwrap();
-            let bits = |r: &MoonRing| -> Vec<[u32; 4]> {
-                let s = r.ring.sim.read_state(r.ring.client());
-                let one = |x: f32| if x.is_nan() { u32::MAX } else { x.to_bits() };
-                s.into_iter().map(|t| t.map(one)).collect()
-            };
-            let (x, y) = (bits(&a), bits(&b));
+            a.advance_batches(batches, true).unwrap();
+            b.sim.want_image(view());
+            b.advance_batches(batches, true).unwrap();
+            let state = |r: &GpuRing| bits(&r.sim.read_state(r.client()));
+            let (x, y) = (state(&a), state(&b));
             let off = x.iter().zip(&y).filter(|(x, y)| x != y).count();
             assert_eq!(off, 0, "moved {moved}: tracers that differ");
+            let drawn = |r: &GpuRing| {
+                let (p, v) = r.sim.read_outputs(r.client());
+                (bits(&p), bits(&v))
+            };
+            assert!(drawn(&a) == drawn(&b), "moved {moved}: what is drawn");
             let (x, y) = (marks(&a), marks(&b));
             assert_eq!(x.contains(&1), moved);
             assert_eq!(x.contains(&2), moved);
@@ -131,13 +145,15 @@ fn several_moons_agree_with_f64() {
         ("one thrown", thrown),
     ];
     for (name, list) in systems {
-        let mut ring = MoonRing::new(ctx, &sc, h.dt, 4_000).unwrap();
-        ring = ring.with_moons(list.clone());
+        let mut ring = ring(ctx, &sc, h.dt, (name != "four").then_some(4_000));
+        let states: Vec<MoonState> = list.iter().map(Moon::state).collect();
+        ring.start_moons(&states).unwrap();
         // Short and long batches; f64 has no batches.
         let mut left = steps;
         for b in [1, 1, 60, 3].into_iter().cycle() {
             let b = b.min(left);
-            assert!(ring.advance(&[b], None).unwrap().is_empty());
+            ring.advance(b).unwrap();
+            assert!(ring.take_ended().is_empty());
             left -= b;
             if left == 0 {
                 break;
@@ -150,9 +166,11 @@ fn several_moons_agree_with_f64() {
         for _ in 0..steps {
             cpu.step();
         }
-        assert_eq!(ring.moons(), Some(&cpu.moons), "same moons");
+        assert_eq!(ring.sim.moons(), Some(&cpu.moons), "same moons");
 
-        let gpu = ring.read_cartesian();
+        let (gpu, _) = ring.sim.read_outputs(ring.client());
+        let at = |p: &[f32; 4]| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
+        let gpu: Vec<Vec3> = gpu.iter().map(at).collect();
         let marks = marks(&ring);
         let differ = (0..n).filter(|&i| (marks[i] > 0) != (cpu.near[i] < 1.0));
         let differ = differ.count() as f64 / n as f64;
@@ -166,14 +184,14 @@ fn several_moons_agree_with_f64() {
             }
             h
         };
-        let a = bins(&mut gpu.iter().map(|x| x.0.norm()));
+        let a = bins(&mut gpu.iter().map(|x| x.norm()));
         let b = bins(&mut cpu.r.iter().map(|x| x.norm()));
         let full = a.iter().zip(&b).filter(|(_, b)| **b >= 250.0);
         let worst = full.map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
         let marked = marks.iter().filter(|m| **m > 0).count() as f64 / n as f64;
         let mut apart: Vec<f64> = (0..n)
             .filter(|&i| marks[i] == 0 && cpu.near[i] >= 1.0)
-            .map(|i| (gpu[i].0 - cpu.r[i]).norm())
+            .map(|i| (gpu[i] - cpu.r[i]).norm())
             .collect();
         apart.sort_by(f64::total_cmp);
         println!(
@@ -188,140 +206,188 @@ fn several_moons_agree_with_f64() {
     }
 }
 
-/// Everything a format 4 file can say, played back twice.
+fn sum(s: &Session<GpuRing>) -> u64 {
+    s.backend().sim.checksum_live(s.backend().client())
+}
+
+fn play(
+    ctx: &GpuContext,
+    r: &Arc<Replay>,
+    c: SeekCandidates,
+    chunk: Option<usize>,
+) -> Session<GpuRing> {
+    let build =
+        |r: &Replay, sc: Scenario| Ok(ring(ctx, &sc, r.header().dt, chunk).with_candidates(c));
+    Session::play(Arc::clone(r), build).unwrap()
+}
+
+/// Play every way there is to the end and back to each of `stops`.
+fn replay_every_way(
+    ctx: &GpuContext,
+    bytes: &[u8],
+    chunk: Option<usize>,
+    stops: &[(u64, u64)],
+    moons: &[MoonState],
+) {
+    let r = Arc::new(Replay::decode(bytes).unwrap());
+    assert_eq!(r.format_version(), 4);
+    assert_eq!(r.encode(), bytes);
+    let end = *stops.last().unwrap();
+    let mut each = SeekCandidates::QUALIFIED;
+    each.keyframes = chunk.is_none();
+    for c in [SeekCandidates::QUALIFIED, SeekCandidates::INCUMBENT, each] {
+        let mut p = play(ctx, &r, c, chunk);
+        let back = stops.iter().rev().chain([&end]);
+        for &(t, want) in back {
+            if t < p.tick() && !p.rewind().unwrap() {
+                drop(p);
+                p = play(ctx, &r, c, chunk);
+            }
+            while !p.seek_done(t) {
+                p.seek_toward_capped(t, 64, 0, u64::MAX).unwrap();
+            }
+            assert_eq!((p.tick(), sum(&p)), (t, want), "{}", c.label());
+        }
+        assert_eq!(p.moons().unwrap(), moons);
+        let ring = p.backend();
+        assert_eq!(ring.sim.upload_bytes, ring.analytic_upload_bytes);
+    }
+    // In frames, as the viewer plays it.
+    let mut p = play(ctx, &r, SeekCandidates::QUALIFIED, chunk);
+    while !p.is_finished() {
+        p.frame(50).unwrap();
+    }
+    assert_eq!((p.tick(), sum(&p)), end);
+}
+
+/// One of everything a player can do to moons.
+fn busy_run(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
+    let (header, sc) = Header::ring_scenario(seed, n).unwrap();
+    let ring = ring(ctx, &sc, header.dt, chunk);
+    drop(sc);
+    let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+    let mut stops = Vec::new();
+    let still = [0.0, 0.0];
+    let go = |s: &mut Session<GpuRing>, stops: &mut Vec<(u64, u64)>, batches: &[u64]| {
+        // Not where the moons change next: a seek there makes the change.
+        for (i, &b) in batches.iter().enumerate() {
+            if i > 0 && i + 1 == batches.len() {
+                stops.push((s.tick(), sum(s)));
+            }
+            s.frame(b).unwrap();
+        }
+    };
+    // The one moon, by the shipped code, then thrown.
+    go(&mut s, &mut stops, &[100, 3, 57]);
+    s.throw_moon([0.8, 0.0], [0.02, 0.05]).unwrap();
+    go(&mut s, &mut stops, &[1, 1, 98]);
+    // Two more moons, which meet after 2,180 steps or so without the first.
+    assert_eq!(s.add_moon(1e-5, [0.7, 0.0], still), Ok(1));
+    let turn = 0.1 * std::f64::consts::TAU;
+    let two = [0.735 * turn.cos(), 0.735 * turn.sin()];
+    assert_eq!(s.add_moon(1e-5, two, still), Ok(2));
+    go(&mut s, &mut stops, &[1, 7, 400]);
+    // One dropped on top of the first merges at once.
+    let first = s.moons().unwrap()[0].pos;
+    let far = first[0].hypot(first[1]);
+    let near = first.map(|x| x * 0.8 / far);
+    s.throw_moon_of(0, near, still).unwrap();
+    assert_eq!(s.add_moon(5e-5, near.map(|x| x * 1.001), still), Ok(3));
+    go(&mut s, &mut stops, &[1, 200]);
+    let how = End::Merged { into: 3 };
+    let merged = Event::Moons(MoonEvent::Ended {
+        tick: 669,
+        id: 0,
+        how,
+    });
+    assert!(s.replay().unwrap().events().contains(&merged));
+    // The merged moon is made light, and the other two go on until they meet.
+    s.edit_mass_of(3, 1e-6).unwrap();
+    go(&mut s, &mut stops, &[2000, 1500]);
+    s.throw_moon_of(3, [0.0, 0.6], [0.05, 0.0]).unwrap();
+    go(&mut s, &mut stops, &[100, 200]);
+    // No moons at all, and one again.
+    for m in s.moons().unwrap() {
+        s.remove_moon(m.id).unwrap();
+    }
+    assert!(s.moons().unwrap().is_empty());
+    go(&mut s, &mut stops, &[40, 1]);
+    assert_eq!(s.add_moon(3e-5, [0.7, 0.1], still), Ok(4));
+    go(&mut s, &mut stops, &[90]);
+    stops.push((s.tick(), sum(&s)));
+
+    let marked = s.backend().sim.summary(s.backend().client()).marked_tracers;
+    assert!(marked > n / 20, "{marked} marked");
+    let (bytes, moons) = (s.encode().unwrap(), s.moons().unwrap());
+    println!("{} bytes, {} tracers, {marked} marked", bytes.len(), n);
+    drop(s);
+    replay_every_way(ctx, &bytes, chunk, &stops, &moons);
+}
+
 #[test]
 fn a_run_with_several_moons_plays_back_to_the_same_words() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let chunk = 6_000;
-    let (header, sc) = Header::ring_scenario(12, 20_001).unwrap();
-    let mut ring = MoonRing::new(ctx, &sc, header.dt, chunk).unwrap();
-    let mut events = Vec::new();
-    let go = |ring: &mut MoonRing, events: &mut Vec<Event>, batches: &[u64]| {
-        for &steps in batches {
-            events.push(Event::Advance { steps });
-            let ended = ring.advance(&[steps], None).unwrap();
-            events.extend(ended.into_iter().map(|(t, e)| ended_event(t, e)));
+    busy_run(ctx, 12, 20_001, Some(6_000));
+    busy_run(ctx, 12, 20_001, None);
+}
+
+/// "Done when" check 2 without the separate process.
+#[test]
+#[ignore = "1M and 50M tracers: minutes and several GB"]
+fn large_runs_with_several_moons_play_back_to_the_same_words() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    busy_run(ctx, 83, 1_000_000, None);
+    busy_run(ctx, 84, 50_000_000, Some(CHUNK));
+}
+
+/// A run may start with other moons than the ring's own, also when seeking
+/// back to its start.
+#[test]
+fn a_run_that_starts_with_several_moons_plays_back() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
+    for chunk in [Some(2_000), None] {
+        let list = [at(0, 1e-5, 0.6, 0.0), at(1, 3e-5, 0.8, 0.4)];
+        let list = list.iter().map(Moon::state).collect();
+        let ring = ring(ctx, &sc, header.dt, chunk);
+        let by = Receipt::default();
+        let mut s = Session::record_with_moons(ring, header, by, "two moons", list).unwrap();
+        let mut stops = vec![(0, sum(&s))];
+        for b in [1, 80, 7] {
+            s.frame(b).unwrap();
+            stops.push((s.tick(), sum(&s)));
         }
-    };
-    let add = |ring: &mut MoonRing, events: &mut Vec<Event>, m: Moon| {
-        let (tick, moon) = (ring.step(), state(&m));
-        ring.put_moon(&moon).unwrap();
-        events.push(Event::Add { tick, moon });
-    };
+        let (bytes, moons) = (s.encode().unwrap(), s.moons().unwrap());
+        replay_every_way(ctx, &bytes, chunk, &stops, &moons);
+    }
+}
 
-    // The one moon, by the shipped code, then thrown.
-    go(&mut ring, &mut events, &[100, 3, 57]);
-    let m = MoonMove::thrown(160, [0.8, 0.0], [0.02, 0.05], header.moon_mass);
-    ring.ring.move_moon(&m).unwrap();
-    let (tick, id, pos, vel) = (160, 0, m.pos, m.vel);
-    events.push(Event::Move { tick, id, pos, vel });
-    go(&mut ring, &mut events, &[1, 1, 98]);
-    // Two more moons, which meet after 2,180 steps or so without the first.
-    let first = ring.first_moon().unwrap();
-    ring.hand_over(&first);
-    events.push(Event::HandOver { tick: 260, first });
-    add(&mut ring, &mut events, at(1, 1e-5, 0.7, 0.0));
-    add(&mut ring, &mut events, at(2, 1e-5, 0.735, 0.1));
-    let early = ring.save().unwrap();
-    let from = events.len();
-    go(&mut ring, &mut events, &[1, 7, 400]);
-    // One dropped on top of the first merges at once.
-    let mut on_top = *ring.moons().unwrap().get(0).unwrap();
-    (on_top.id, on_top.gm) = (3, 5e-5);
-    on_top.r = on_top.r * 1.001;
-    let on_top = Moon::circular(3, on_top.gm, on_top.r * (0.8 / on_top.r.norm()), 1.0);
-    let here = MoonMove::circular(ring.step(), [on_top.r.x, on_top.r.y], 1e-5);
-    let mut zero = state(ring.moons().unwrap().get(0).unwrap());
-    (zero.pos, zero.vel) = (here.pos, here.vel);
-    ring.put_moon(&zero).unwrap();
-    events.push(Event::Move {
-        tick: ring.step(),
-        id: 0,
-        pos: zero.pos,
-        vel: zero.vel,
-    });
-    add(&mut ring, &mut events, on_top);
-    go(&mut ring, &mut events, &[1, 200]);
-    let how = End::Merged { into: 3 };
-    let merged = Event::Ended {
-        tick: 669,
-        id: 0,
-        how,
-    };
-    assert!(events.contains(&merged), "{events:?}");
-    // The merged moon goes, and the other two go on until they meet.
-    let tick = ring.step();
-    let mut heavy = state(ring.moons().unwrap().get(3).unwrap());
-    let before = heavy.mass;
-    heavy.mass = 1e-6;
-    ring.put_moon(&heavy).unwrap();
-    let (id, after) = (3, heavy.mass);
-    events.push(Event::Mass {
-        tick,
-        id,
-        before,
-        after,
-    });
-    go(&mut ring, &mut events, &[2000, 1500]);
-
-    let moons_hash = hash_moons(&ring.moon_states());
-    let run = Run {
-        header,
-        preset: String::new(),
-        start: Start::Ring,
-        receipt: Receipt::default(),
-        events,
-        moons_hash,
-    };
-    let bytes = run.encode().unwrap();
-    let AnyRun::Several(back) = read(&bytes).unwrap() else {
-        panic!("format 4")
-    };
-    assert_eq!(back, run);
-    println!("{} bytes, ends: {:?}", bytes.len(), {
-        let ended = run.events.iter();
-        let ended = ended.filter(|e| matches!(e, Event::Ended { .. }));
-        ended.collect::<Vec<_>>()
-    });
-    let words = |r: &MoonRing| r.ring.sim.checksum_live(r.ring.client());
-    let want = words(&ring);
-    let again = play(ctx, &back, chunk).unwrap();
-    assert_eq!(words(&again), want);
-    assert_eq!(again.moons(), ring.moons());
-    drop(again);
-
-    // Back to a saved step, and forward again.
-    ring.restore(&early);
-    assert_eq!(ring.step(), 260);
-    for e in &run.events[from..] {
-        match *e {
-            Event::Advance { steps } => _ = ring.advance(&[steps], None).unwrap(),
-            Event::Add { ref moon, .. } => ring.put_moon(moon).unwrap(),
-            Event::Move { id, pos, vel, .. } => {
-                let mass = ring.moons().unwrap().get(id).unwrap().gm;
-                ring.put_moon(&MoonState { id, mass, pos, vel }).unwrap();
+/// Compiling the kernels ahead of need writes nothing. Prints what it costs.
+#[test]
+fn preparing_for_more_moons_writes_nothing() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
+    for chunk in [Some(2_000), None] {
+        let mut ring = ring(ctx, &sc, header.dt, chunk);
+        ring.advance(30).unwrap();
+        let before = ring.sim.checksum_live(&ctx.client);
+        let first = ring.first_moon().unwrap();
+        for more in [false, true] {
+            if more {
+                ring.start_moons(&[first]).unwrap();
             }
-            Event::Mass { id, after, .. } => {
-                let mut m = state(ring.moons().unwrap().get(id).unwrap());
-                m.mass = after;
-                ring.put_moon(&m).unwrap();
+            let at = ring.sim.checksum_live(&ctx.client);
+            for moons in 0..=8 {
+                let t = std::time::Instant::now();
+                ring.sim.prepare_moons(&ctx.client, moons);
+                assert_eq!(ring.sim.checksum_live(&ctx.client), at);
+                println!("{moons} moons: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
             }
-            _ => {}
+            assert_eq!(at == before, !more);
         }
     }
-    assert_eq!(words(&ring), want);
-
-    // A file that leaves out an end, or ends the moons elsewhere, is refused.
-    let mut wrong = run.clone();
-    wrong.moons_hash ^= 1;
-    assert!(play(ctx, &wrong, chunk).is_err());
-    let mut wrong = run;
-    let k = wrong.events.iter().position(|e| *e == merged).unwrap();
-    wrong.events[k] = Event::Ended {
-        tick: 669,
-        id: 0,
-        how: End::HitPlanet,
-    };
-    assert!(play(ctx, &wrong, chunk).is_err());
 }

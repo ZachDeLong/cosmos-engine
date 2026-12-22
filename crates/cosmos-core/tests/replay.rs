@@ -132,7 +132,7 @@ fn timeline(events: &[Event]) -> Vec<Ev> {
                 before: m.before,
                 after: m.after,
             },
-            Event::Move(_) => panic!("no moves in these cases"),
+            Event::Move(_) | Event::Moons(_) => panic!("no moves in these cases"),
         })
         .collect()
 }
@@ -206,7 +206,7 @@ fn spent(actions: &[Action]) -> u64 {
         .iter()
         .map(|a| match a {
             Action::Advance { steps, .. } => *steps,
-            Action::Edit(_) | Action::Move(_) => 0,
+            Action::Edit(_) | Action::Move(_) | Action::Moons(_) => 0,
         })
         .sum()
 }
@@ -524,7 +524,7 @@ fn small_irregular_budgets_hand_out_exact_batches() {
         for a in &actions {
             match *a {
                 Action::Advance { start, steps } => paid_at.push((f, start, steps)),
-                Action::Edit(_) | Action::Move(_) => panic!("no edits in the split case"),
+                _ => panic!("no edits in the split case"),
             }
         }
         assert_eq!(cumulative(f), p.tick() + p.credit(), "frame {f}");
@@ -706,8 +706,8 @@ fn decode_rejects_malformed_bytes() {
     assert_eq!(decode(&b), Err(ReplayError::BadMagic));
 
     let mut b = good.clone();
-    b[off::VERSION..off::VERSION + 4].copy_from_slice(&4u32.to_le_bytes());
-    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(4)));
+    b[off::VERSION..off::VERSION + 4].copy_from_slice(&5u32.to_le_bytes());
+    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(5)));
 
     // Version 2 is only for records that move the moon.
     let mut b = good.clone();

@@ -40,12 +40,19 @@ const LARGE_STEP_BUDGET: u64 = 600_000_000;
 /// their fixed cost of drawing is high and nobody steers during a seek.
 const LARGE_SEEK_WORK: u64 = 3;
 
-/// Most physics steps dispatched in one frame for `n` tracers.
-pub fn step_budget(n: usize) -> u64 {
+/// `work` steps of a ring with one moon, as steps of one with `moons`, which
+/// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
+fn with_moons(work: u64, moons: usize) -> u64 {
+    (work * 5 / (4 + moons.max(1) as u64)).max(1)
+}
+
+/// Most physics steps dispatched in one frame for `n` tracers and `moons`.
+pub fn step_budget(n: usize, moons: usize) -> u64 {
     if n <= LARGE_RING {
         return STEP_BUDGET;
     }
-    (LARGE_STEP_BUDGET / n as u64).clamp(1, STEP_BUDGET)
+    let work = LARGE_STEP_BUDGET / n as u64;
+    with_moons(work, moons).clamp(1, STEP_BUDGET)
 }
 // Seek budgets (incumbent and EXP-047 candidates) live in
 // `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
@@ -329,6 +336,11 @@ impl Clock {
         self.sim().dt
     }
 
+    /// How many moons there are now.
+    pub fn moon_count(&self) -> usize {
+        self.sim().moons().map_or(1, |m| m.list.len())
+    }
+
     /// The moon's present orbit, once it has been moved in this run.
     pub fn moved_orbit(&self) -> Option<MoonOrbit> {
         let o = self.sim().two_body.orbit;
@@ -395,7 +407,7 @@ impl Clock {
         self.owed += real_dt.min(0.25) * self.speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
-        let most = step_budget(self.n);
+        let most = step_budget(self.n, self.moon_count());
         self.limited = steps > most;
         if self.limited {
             steps = most;
@@ -447,6 +459,7 @@ impl Clock {
         if self.sim().is_compact() {
             b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
         }
+        b.max_work = with_moons(b.max_work, self.moon_count());
         b
     }
 
@@ -958,10 +971,13 @@ mod tests {
     #[test]
     fn only_large_rings_get_a_smaller_step_budget() {
         for n in [1, 10_000, LARGE_RING] {
-            assert_eq!(step_budget(n), STEP_BUDGET);
+            assert_eq!(step_budget(n, 1), STEP_BUDGET);
+            assert_eq!(step_budget(n, 8), STEP_BUDGET);
         }
-        assert_eq!(step_budget(LARGE_RING + 1), 599);
-        assert_eq!(step_budget(50_000_000), 12);
-        assert_eq!(step_budget(usize::MAX), 1);
+        assert_eq!(step_budget(LARGE_RING + 1, 1), 599);
+        assert_eq!(step_budget(50_000_000, 0), 12);
+        assert_eq!(step_budget(50_000_000, 1), 12);
+        assert_eq!(step_budget(50_000_000, 8), 5);
+        assert_eq!(step_budget(usize::MAX, 1), 1);
     }
 }

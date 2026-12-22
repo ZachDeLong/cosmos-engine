@@ -65,7 +65,7 @@ A run that only ever has the ring's own moon is still written as format 1 or 3, 
 - **Moons that ended**, as a check. Playback works out each merger itself and stops if the file disagrees.
 - **A method number and a hash of the final moons**, so a later change to the mover cannot silently alter old runs.
 
-The prototype is a separate module. The shipped reader still refuses version 4.
+The reader and writer are in `crates/cosmos-core/src/run4.rs`.
 
 ## 6. Presets
 
@@ -81,7 +81,7 @@ The prototype is a separate module. The shipped reader still refuses version 4.
 
 ## Not built yet
 
-Adding, choosing and removing moons in the viewer; recording, seeking and keyframes for format 4; drawing sprites at 1M and below (the prototype only uses the large-ring layout, which draws light); hiding tracers behind moons other than the first; resonance guides per moon.
+Adding, choosing and removing moons in the viewer; drawing sprites at 1M and below (the prototype only uses the large-ring layout, which draws light); hiding tracers behind moons other than the first; resonance guides per moon.
 
 ## Done when
 

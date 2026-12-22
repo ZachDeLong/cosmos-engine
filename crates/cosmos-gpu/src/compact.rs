@@ -29,9 +29,11 @@ use crate::wh::{
     CUBE, DIAG_U, GpuWhError, MAX_NEWTON, arg, closest2, polar_ephemeris, polar_init, read_f32,
     read_u32, turn_angle, upload_f32, upload_u32, wh_polar,
 };
+use cosmos_core::Vec3;
 use cosmos_core::replay::CloseRule;
-use cosmos_core::scenario::Scenario;
+use cosmos_core::scenario::{RING_MOON_MASS, Scenario};
 use cosmos_core::state::{State, Tracers};
+use cosmos_reference::moons::{MAX_MOONS, Moon, Moons};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -51,7 +53,8 @@ const WORD_CUBE: u32 = 256;
 /// Most words one copy or fill dispatch covers.
 const MOST_WORDS: usize = 65_535 * WORD_CUBE as usize;
 /// Floats in the camera buffer; see [`add_light`].
-pub(crate) const CAM: usize = 32;
+pub(crate) const CAM: usize = 64;
+const _: () = assert!(CAM >= 26 + 4 * MAX_MOONS);
 const _: () = assert!(MAX_NEWTON < 32, "the worst iteration count has 5 bits");
 const _: () = assert!(CHUNK as u64 <= 65_535 * CUBE as u64);
 
@@ -76,7 +79,8 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
 ///
 /// `cam`: 0–15 the column-major view-projection, 16–18 the eye, 19 the
 /// planet's radius, 20 the sub-step, 21–22 the image size, 23 the colour mode,
-/// 24 the colour gain, 25–27 the moon's position, 28 its radius.
+/// 24 the colour gain, 25 the number of moons, and from 26 each moon's
+/// position and radius.
 ///
 /// The image has two planes of u32. By density: light of unmarked and of
 /// marked tracers. By radial velocity: all light, and light times the
@@ -110,10 +114,17 @@ pub(crate) fn add_light(
         let dy = y - cam[17];
         let dz = 0.0f32 - cam[18];
         let planet = hidden(dx, dy, dz, cam[16], cam[17], cam[18], cam[19]);
-        let mx = cam[16] - cam[25];
-        let my = cam[17] - cam[26];
-        let mz = cam[18] - cam[27];
-        let moon = hidden(dx, dy, dz, mx, my, mz, cam[28]);
+        let mut moon = false;
+        let moons = cam[25] as u32;
+        for j in 0..moons {
+            let c = (26u32 + j * 4u32) as usize;
+            let mx = cam[16] - cam[c];
+            let my = cam[17] - cam[c + 1];
+            let mz = cam[18] - cam[c + 2];
+            if hidden(dx, dy, dz, mx, my, mz, cam[c + 3]) {
+                moon = true;
+            }
+        }
         if !planet && !moon {
             let ix = f32::floor(fx);
             let iy = f32::floor(fy);
@@ -477,7 +488,8 @@ pub struct View {
     /// Column-major view-projection of planet-centred world space.
     pub view_proj: [f32; 16],
     pub eye: [f32; 3],
-    /// Radii of the spheres that hide tracers behind them.
+    /// Radii of the spheres that hide tracers behind them. A moon's is for
+    /// the ring's own moon at its usual mass ([`disc_radius`]).
     pub planet_radius: f32,
     pub moon_radius: f32,
     /// Display-only sub-step past the ring's time.
@@ -486,6 +498,13 @@ pub struct View {
     /// Colour by radial velocity instead of density.
     pub radial: bool,
     pub gain: f32,
+}
+
+/// The radius a moon of G·m `gm` is drawn with, if the ring's own moon is
+/// drawn with `radius`: as the cube root of the mass, within limits, so that
+/// the lightest moon can be seen and the heaviest does not cover the ring.
+pub fn disc_radius(radius: f32, gm: f64) -> f32 {
+    radius * (gm / RING_MOON_MASS).cbrt().clamp(0.4, 2.5) as f32
 }
 
 #[derive(Default)]
@@ -539,6 +558,24 @@ pub(crate) struct Pass {
     pub encounter_radius: f64,
     pub rule: Option<CloseRule>,
     pub edits: usize,
+    /// The moons at `start`, once there may be several.
+    pub moons: Option<Moons>,
+}
+
+impl Pass {
+    /// The moons at `tau` past step `step`. Several are known at `start` only.
+    fn shown(&self, step: u64, tau: f64) -> Vec<Moon> {
+        if let Some(m) = &self.moons {
+            return m.ahead(tau);
+        }
+        let t = step as f64 * self.dt + tau;
+        vec![Moon {
+            id: 0,
+            gm: self.two_body.gm_secondary,
+            r: self.two_body.relative(t).expect("bound moon orbit"),
+            v: Vec3::ZERO,
+        }]
+    }
 }
 
 /// Device state of a large ring.
@@ -562,6 +599,30 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
         0 => 0,
         steps => 16 * (steps + 1) + 4 * batches.iter().filter(|&&b| b > 0).count() as u64,
     }
+}
+
+/// (first batch end, batch count, steps) of one dispatch.
+type Dispatch = (usize, usize, u64);
+
+/// Fuse `batches` from step `start` into dispatches of at most
+/// [`FUSE_MAX_STEPS`] steps (a longer batch gets its own): the dispatches, the
+/// step each batch ends at, and the last of those.
+pub(crate) fn plan(start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
+    let mut plan: Vec<Dispatch> = Vec::new();
+    let mut ends = Vec::with_capacity(batches.len());
+    let mut end = start;
+    for &b in batches.iter().filter(|&&b| b > 0) {
+        end += b;
+        match plan.last_mut() {
+            Some((_, nb, s)) if *s + b <= FUSE_MAX_STEPS => {
+                *nb += 1;
+                *s += b;
+            }
+            _ => plan.push((ends.len(), 1, b)),
+        }
+        ends.push(end as u32);
+    }
+    (plan, ends, end)
 }
 
 pub(crate) fn groups(n: usize, cube: u32) -> CubeCount {
@@ -628,26 +689,23 @@ impl Compact {
         Ok((store, expected_setup_bytes(t.len() as u64)))
     }
 
+    /// A plain ring's own buffers seen as one chunk, with packed diagnostics,
+    /// for the kernel of several moons.
+    pub fn of_plain(client: &Client, chunk: Chunk) -> Self {
+        Self {
+            chunks: vec![chunk],
+            image: Mutex::default(),
+            no_camera: upload_f32(client, &[0.0f32; CAM]),
+            no_image: client.empty(4),
+        }
+    }
+
     /// Step the recorded `batches`, fused into dispatches of at most
     /// [`FUSE_MAX_STEPS`] steps (a longer batch gets its own). If a view is
     /// waiting and `may_draw`, the last dispatch draws it. Returns the bytes
     /// uploaded and the dispatches issued.
     pub fn run(&self, client: &Client, p: &Pass, batches: &[u64], may_draw: bool) -> (u64, u64) {
-        // (first batch end, batch count, steps) per dispatch.
-        let mut plan: Vec<(usize, usize, u64)> = Vec::new();
-        let mut ends = Vec::with_capacity(batches.len());
-        let mut end = p.start;
-        for &b in batches.iter().filter(|&&b| b > 0) {
-            end += b;
-            match plan.last_mut() {
-                Some((_, nb, s)) if *s + b <= FUSE_MAX_STEPS => {
-                    *nb += 1;
-                    *s += b;
-                }
-                _ => plan.push((ends.len(), 1, b)),
-            }
-            ends.push(end as u32);
-        }
+        let (plan, ends, end) = plan(p.start, batches);
         if plan.is_empty() {
             return (0, 0);
         }
@@ -660,7 +718,7 @@ impl Compact {
         } else {
             None
         };
-        let canvas = view.map(|v| self.canvas(client, p, &v, end));
+        let canvas = view.map(|v| self.canvas(client, &v, &p.shown(end, v.tau)));
         let none = (self.no_camera.clone(), self.no_image.clone(), 1usize);
         let rule = match p.rule {
             None => 0u32,
@@ -703,14 +761,24 @@ impl Compact {
             }
         }
         if let Some(v) = view {
-            self.image().drawn = Some((v, end, p.edits));
+            self.now_shows(v, end, p.edits);
         }
         (bytes, dispatches)
     }
 
-    /// A cleared image for `v` and its camera at step `step`:
-    /// (camera, image, image words).
-    fn canvas(&self, client: &Client, p: &Pass, v: &View, step: u64) -> (Handle, Handle, usize) {
+    /// The view waiting to be drawn, if any.
+    pub fn take_wanted(&self) -> Option<View> {
+        self.image().wanted.take()
+    }
+
+    /// The image shows `v` at step `step` after `edits` edits.
+    pub fn now_shows(&self, v: View, step: u64, edits: usize) {
+        self.image().drawn = Some((v, step, edits));
+    }
+
+    /// A cleared image for `v` and its camera, with the moons that hide
+    /// tracers: (camera, image, image words).
+    pub fn canvas(&self, client: &Client, v: &View, moons: &[Moon]) -> (Handle, Handle, usize) {
         let plane = v.size.0 as usize * v.size.1 as usize;
         let words = plane * 2;
         let mut im = self.image();
@@ -719,10 +787,6 @@ impl Compact {
         }
         let (h, _) = im.words.clone().expect("image");
         fill(client, &h, 0, words, 0);
-        let m = p
-            .two_body
-            .relative(step as f64 * p.dt + v.tau)
-            .expect("bound moon orbit");
         let mut cam = v.view_proj.to_vec();
         cam.extend_from_slice(&v.eye);
         cam.extend_from_slice(&[
@@ -732,11 +796,12 @@ impl Compact {
             v.size.1 as f32,
             v.radial as u32 as f32,
             v.gain,
-            m.x as f32,
-            m.y as f32,
-            m.z as f32,
-            v.moon_radius,
+            moons.len() as f32,
         ]);
+        for m in moons {
+            let radius = disc_radius(v.moon_radius, m.gm);
+            cam.extend_from_slice(&[m.r.x as f32, m.r.y as f32, m.r.z as f32, radius]);
+        }
         cam.resize(CAM, 0.0);
         (upload_f32(client, &cam), h, words)
     }
@@ -756,7 +821,7 @@ impl Compact {
         let key = Some((v, p.start, p.edits));
         self.image().wanted = None;
         if self.image().drawn != key {
-            let (cam, image, words) = self.canvas(client, p, &v, p.start);
+            let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
             for c in &self.chunks {
                 draw_compact::launch(
                     client,
@@ -857,6 +922,11 @@ impl Compact {
     pub fn changing(&self) -> Vec<(Handle, usize)> {
         let all = self.chunks.iter().flat_map(Chunk::changing);
         all.map(|(h, words)| (h.clone(), words)).collect()
+    }
+
+    /// The counters last drawn, and how many there are.
+    pub fn last_image(&self) -> Option<(Handle, usize)> {
+        self.image().words.clone()
     }
 
     /// The state was replaced: the image no longer shows it.

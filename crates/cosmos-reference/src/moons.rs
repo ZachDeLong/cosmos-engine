@@ -1,6 +1,6 @@
 //! Several moons that pull on each other, and f64 tracers that feel them all.
-//! Prototype for ADR-040 (docs/SEVERAL-MOONS.md, not adopted). No shipped run
-//! uses it: a run with one moon keeps [`crate::wh::TwoBody`].
+//! ADR-040, docs/SEVERAL-MOONS.md. A run with one moon keeps
+//! [`crate::wh::TwoBody`] and does not come here.
 //!
 //! Moons are kept relative to the planet, like the tracers. Each feels the
 //! planet, the other moons, and the planet's own acceleration towards them:
@@ -19,8 +19,10 @@
 //! step it happens in and is reported as an [`Ended`].
 
 use crate::comparison::closest_approach;
-use crate::kepler::kepler_drift;
+use crate::kepler::{KeplerError, kepler_drift};
+use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
+use cosmos_core::run4::{End, MoonEvent, MoonState};
 use cosmos_core::state::Tracers;
 use cosmos_core::{Vec3, detmath};
 
@@ -57,6 +59,23 @@ pub struct Moon {
 }
 
 impl Moon {
+    /// As a run file spells it (G = 1).
+    pub fn state(&self) -> MoonState {
+        MoonState {
+            id: self.id,
+            mass: self.gm,
+            pos: [self.r.x, self.r.y],
+            vel: [self.v.x, self.v.y],
+        }
+    }
+
+    /// The one moon of a run at time `t`, before others join it.
+    pub fn first(orbit: &TwoBody, t: f64) -> Result<Self, KeplerError> {
+        let (r, v) = orbit.orbit.state(t - orbit.epoch)?;
+        let gm = orbit.gm_secondary;
+        Ok(Self { id: 0, gm, r, v })
+    }
+
     /// A circular orbit through `r`, in the ring plane and direction.
     pub fn circular(id: u32, gm: f64, r: Vec3, gm_central: f64) -> Self {
         let d = r.norm();
@@ -85,6 +104,17 @@ impl Moon {
     }
 }
 
+impl From<&MoonState> for Moon {
+    fn from(m: &MoonState) -> Self {
+        Self {
+            id: m.id,
+            gm: m.mass,
+            r: Vec3::new(m.pos[0], m.pos[1], 0.0),
+            v: Vec3::new(m.vel[0], m.vel[1], 0.0),
+        }
+    }
+}
+
 /// How a moon left the run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
@@ -100,6 +130,19 @@ pub enum Fate {
 pub struct Ended {
     pub id: u32,
     pub fate: Fate,
+}
+
+impl Ended {
+    /// As a run file spells it.
+    pub fn event(&self, tick: u64) -> MoonEvent {
+        let how = match self.fate {
+            Fate::Merged { into } => End::Merged { into },
+            Fate::HitPlanet => End::HitPlanet,
+            Fate::Escaped => End::Escaped,
+        };
+        let id = self.id;
+        MoonEvent::Ended { tick, id, how }
+    }
 }
 
 /// The moons of a run at a step boundary.
@@ -126,6 +169,54 @@ impl Moons {
 
     pub fn get_mut(&mut self, id: u32) -> Option<&mut Moon> {
         self.list.iter_mut().find(|m| m.id == id)
+    }
+
+    /// As a run file spells them, in order.
+    pub fn states(&self) -> Vec<MoonState> {
+        self.list.iter().map(Moon::state).collect()
+    }
+
+    /// Make the change `e` describes. A hand-over makes the first moon, and
+    /// the end of a moon is not a change.
+    pub fn change(&mut self, e: &MoonEvent) -> Result<(), &'static str> {
+        const GONE: &str = "there is no such moon";
+        match *e {
+            MoonEvent::HandOver { ref first, .. } => self.list = vec![first.into()],
+            MoonEvent::Add { ref moon, .. } => {
+                if self.list.len() >= MAX_MOONS {
+                    return Err("there are eight moons already");
+                }
+                self.list.push(moon.into());
+            }
+            MoonEvent::Mass { id, after, .. } => self.get_mut(id).ok_or(GONE)?.gm = after,
+            MoonEvent::Move { id, pos, vel, .. } => {
+                let m = self.get_mut(id).ok_or(GONE)?;
+                m.r = Vec3::new(pos[0], pos[1], 0.0);
+                m.v = Vec3::new(vel[0], vel[1], 0.0);
+            }
+            MoonEvent::Remove { id, .. } => {
+                self.get(id).ok_or(GONE)?;
+                self.list.retain(|m| m.id != id);
+            }
+            MoonEvent::Ended { .. } => {}
+        }
+        Ok(())
+    }
+
+    /// Where the moons will be `tau` later, for drawing between two steps:
+    /// each on its present orbit about the planet.
+    pub fn ahead(&self, tau: f64) -> Vec<Moon> {
+        let one = |m: &Moon| {
+            let mut m = *m;
+            if tau > 0.0 {
+                (m.r, m.v) = match kepler_drift(self.gm_central + m.gm, m.r, m.v, tau) {
+                    Ok((r, v, _)) => (r, v),
+                    Err(_) => (m.r + m.v * tau, m.v),
+                };
+            }
+            m
+        };
+        self.list.iter().map(one).collect()
     }
 
     fn accelerations(&self, r: &Each, out: &mut Each) {

@@ -95,6 +95,7 @@ fn step_through(ctx: &GpuContext, r: &Replay) -> Vec<(u64, u64)> {
             }
             Event::Edit(m) => ring.set_moon_mass(m.after).unwrap(),
             Event::Move(m) => ring.move_moon(&m).unwrap(),
+            Event::Moons(m) => ring.moon_event(&m).unwrap(),
         }
     }
     seen
