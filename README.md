@@ -143,4 +143,4 @@ cargo research run EXP-017    # lanes-f64
 
 ## License
 
-[MIT](LICENSE), except the star table `crates/cosmos-viewer/assets/stars.bin`. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. The catalogue states no licence; see [its notes](crates/cosmos-viewer/assets/STARS.md). The app does not draw these stars yet.
+[MIT](LICENSE), except the star table `crates/cosmos-viewer/assets/stars.bin`. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. The catalogue states no licence; see [its notes](crates/cosmos-viewer/assets/STARS.md). The app draws them, with faint stars brightened.
