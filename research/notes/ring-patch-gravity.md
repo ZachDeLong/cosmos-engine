@@ -74,7 +74,19 @@ With only two CPU seeds in, three of the leans were over their limit, because th
 - **Angles pass.** Inner 26.9° on the GPU (29.5 ± 5), outer 9.4° (12.3 ± 5).
 - **Spacing does not pass.** The averaged map must show a next crest on both sides in three of four seeds. The GPU shows one on both sides in one seed, and on one side in the other three, at 1.13 to 1.17 wavelengths (published 1.21). All three CPU seeds also show only one side. So this looks like the model or the measure, not the GPU.
 
-**Sinking.** At depth 0.5 some resting particles sink almost fully into each other, on both: the deepest overlap is 1.90 to 1.98 of a possible 2. With `push=10` it is 0.84 and 0.90 (CPU 0.93, one seed), c² is 29.8 and 29.5, and the inner angle is 0.5° lower. I would turn it on for the sandbox.
+**Sinking.** Added after the runs above, at the lead session's request, with no limit set. Orbits 6 to 20, all seeds together ([orbit by orbit](ring-patch-gravity-overlap.txt), code 0b6056a):
+
+| | Deepest overlap | Touching pairs over 0.2 radii | Overlap per particle, GPU | CPU |
+|---|---:|---:|---:|---:|
+| `a10` | 1.98 | 2.4% | 0.0122 | 0.0124 |
+| `p10` (`push=10`) | 0.90 | 0.23% | 0.0072 | 0.0072 |
+| `s10` | 0.39 | 0.01% | 0.0027 | 0.0026 |
+
+- The GPU sinks as much as the CPU model does. A full overlap is 2.
+- **It levels off.** At depth 0.5 the share climbs to about 2 to 3% by orbit 5, as the wakes form, and then swings between 1.4 and 4.3% without growing.
+- The deep overlaps in orbit 1 are the random starting positions. They are gone by orbit 2.
+- `push=10` cuts the share about tenfold. c² is then 29.8 and 29.5, and the inner angle 0.5° lower. The option is off by default. Whether to use it waits for the Mac's two `p10` runs; one is in.
+- One snapshot is not enough to compare: the CPU's last ones give 1.4, 2.5 and 1.8%, the GPU's 2.0 to 3.7%.
 
 ### Speed
 
@@ -106,4 +118,4 @@ Another session's CPU jobs, the desktop, a browser and the Claude app were runni
 
 **Next.** Finish test 4 when seed 4 of `a10` and `s10` is in: run the `measure` command below on them and update the table. The GPU side is done. Then drawing and controls. More particles need the mesh.
 
-**Reproduce.** `cargo run --release -p cosmos-gpu --example ring_patch --` with `pull`, `free`, `wake-time 65000`, or `wakes DIR 0.5 0.81 0.5 400.7 1` (`s10`: `0.6 0.675 0.4 278.3 1`; `p10`: add `10`). Then `python ring-patch.py measure DIR`, from commit b2725cf. Picture: `python ring-patch-gravity.py DIR/positions.txt 400.7 out.png`. Small tests: `crates/cosmos-gpu/tests/patch.rs`.
+**Reproduce.** `cargo run --release -p cosmos-gpu --example ring_patch --` with `pull`, `free`, `wake-time 65000`, or `wakes DIR 0.5 0.81 0.5 400.7 1` (`s10`: `0.6 0.675 0.4 278.3 1`; `p10`: add `10`). `overlap` takes the same numbers without DIR. Then `python ring-patch.py measure DIR`, from commit b2725cf. Picture: `python ring-patch-gravity.py DIR/positions.txt 400.7 out.png`. Small tests: `crates/cosmos-gpu/tests/patch.rs`.
