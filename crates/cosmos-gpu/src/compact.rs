@@ -1,4 +1,4 @@
-//! Large rings: the same physics in 48 bytes per tracer, drawn into an image
+//! Large rings: the same physics in 34 bytes per tracer, drawn into an image
 //! (ADR-039, docs/SCALE-PUSH.md).
 //!
 //! A plain ring keeps 108 bytes per tracer and rewrites most of them in every
@@ -26,6 +26,7 @@
 #![allow(clippy::eq_op, clippy::manual_clamp)]
 
 use crate::context::Client;
+use crate::light::{FOUR, Pairs, WAY};
 use crate::packing::{self, Orbit, orbit_at};
 use crate::ring::FUSE_MAX_STEPS;
 use crate::wh::{
@@ -40,7 +41,7 @@ use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_scale};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Tracers in one chunk. One dispatch takes at most 8,388,480.
@@ -55,7 +56,11 @@ pub const UNITS: u32 = 16;
 const WORD_CUBE: u32 = 256;
 /// Most words one copy or fill dispatch covers.
 const MOST_WORDS: usize = 65_535 * WORD_CUBE as usize;
-/// Floats in the camera buffer; see [`add_light`].
+/// A ring of at least this many tracers is drawn with two writes per tracer
+/// when it is not stepped ([`crate::light`]). With fewer, the work per pixel
+/// costs more than that saves. The image is the same; tests lower it.
+pub static TWO_WRITES_FROM: AtomicUsize = AtomicUsize::new(10_000_000);
+/// Floats in the camera buffer; see [`spot`].
 pub(crate) const CAM: usize = 64;
 const _: () = assert!(CAM >= 26 + 4 * MAX_MOONS);
 const _: () = assert!(MAX_NEWTON < 32, "the worst iteration count has 5 bits");
@@ -77,29 +82,32 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
     inside
 }
 
-/// Add one tracer at polar (`rr`, `th`) to the image, moved on along its own
-/// angular rate by the display-only sub-step.
+/// Where a tracer is in the image: its first pixel, and how far it is into the
+/// next ones, in quarters.
+#[derive(CubeType, Clone, Copy)]
+pub(crate) struct Spot {
+    /// In view, and not behind the planet or a moon.
+    pub seen: bool,
+    pub x: u32,
+    pub y: u32,
+    pub px: u32,
+    pub py: u32,
+}
+
+/// The place in the image of a tracer at polar (`rr`, `th`), moved on along its
+/// own angular rate by the display-only sub-step.
 ///
 /// `cam`: 0–15 the column-major view-projection, 16–18 the eye, 19 the
 /// planet's radius, 20 the sub-step, 21–22 the image size, 23 the colour mode,
 /// 24 the colour gain, 25 the number of moons, and from 26 each moon's
 /// position and radius.
-///
-/// The image has two planes of u32. By density: light of unmarked and of
-/// marked tracers. By radial velocity: all light, and light times the
-/// velocity's place on the colour scale, 0 to 32.
 #[cube]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn add_light(
-    cam: &[f32],
-    image: &[Atomic<u32>],
-    rr: f32,
-    th: f32,
-    vc: f32,
-    u: f32,
-    w: f32,
-    mark: u32,
-) {
+pub(crate) fn spot(cam: &[f32], rr: f32, th: f32, vc: f32, w: f32) -> Spot {
+    let mut seen = false;
+    let mut at_x = 0u32;
+    let mut at_y = 0u32;
+    let mut px = 0u32;
+    let mut py = 0u32;
     let a = th + vc * (1.0f32 + w) / rr * cam[20];
     let x = rr * f32::cos(a);
     let y = rr * f32::sin(a);
@@ -131,47 +139,79 @@ pub(crate) fn add_light(
         if !planet && !moon {
             let ix = f32::floor(fx);
             let iy = f32::floor(fy);
-            let px = ((fx - ix) * 4.0f32 + 0.5f32) as u32;
-            let py = ((fy - iy) * 4.0f32 + 0.5f32) as u32;
-            let row = wide as u32;
-            let plane = row * high as u32;
-            let at = iy as u32 * row + ix as u32;
-            let l0 = (4u32 - px) * (4u32 - py);
-            let l1 = px * (4u32 - py);
-            let l2 = (4u32 - px) * py;
-            let l3 = px * py;
-            let mut first = at;
-            if cam[23] < 0.5f32 && mark > 0u32 {
-                first = at + plane;
+            px = ((fx - ix) * 4.0f32 + 0.5f32) as u32;
+            py = ((fy - iy) * 4.0f32 + 0.5f32) as u32;
+            at_x = ix as u32;
+            at_y = iy as u32;
+            seen = true;
+        }
+    }
+    Spot {
+        seen,
+        x: at_x,
+        y: at_y,
+        px,
+        py,
+    }
+}
+
+/// Add one tracer to the image; see [`spot`].
+///
+/// The image has two planes of u32. By density: light of unmarked and of
+/// marked tracers. By radial velocity: all light, and light times the
+/// velocity's place on the colour scale, 0 to 32.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn add_light(
+    cam: &[f32],
+    image: &[Atomic<u32>],
+    rr: f32,
+    th: f32,
+    vc: f32,
+    u: f32,
+    w: f32,
+    mark: u32,
+) {
+    let Spot { seen, x, y, px, py } = spot(cam, rr, th, vc, w);
+    if seen {
+        let row = cam[21] as u32;
+        let plane = row * cam[22] as u32;
+        let at = y * row + x;
+        let l0 = (4u32 - px) * (4u32 - py);
+        let l1 = px * (4u32 - py);
+        let l2 = (4u32 - px) * py;
+        let l3 = px * py;
+        let mut first = at;
+        if cam[23] < 0.5f32 && mark > 0u32 {
+            first = at + plane;
+        }
+        if l0 > 0u32 {
+            image[first as usize].fetch_add(l0);
+        }
+        if l1 > 0u32 {
+            image[(first + 1) as usize].fetch_add(l1);
+        }
+        if l2 > 0u32 {
+            image[(first + row) as usize].fetch_add(l2);
+        }
+        if l3 > 0u32 {
+            image[(first + row + 1) as usize].fetch_add(l3);
+        }
+        if cam[23] > 0.5f32 {
+            let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
+            let mut t = u / speed * cam[24];
+            if t > 1.0f32 {
+                t = 1.0f32;
             }
-            if l0 > 0u32 {
-                image[first as usize].fetch_add(l0);
+            if t < -1.0f32 {
+                t = -1.0f32;
             }
-            if l1 > 0u32 {
-                image[(first + 1) as usize].fetch_add(l1);
-            }
-            if l2 > 0u32 {
-                image[(first + row) as usize].fetch_add(l2);
-            }
-            if l3 > 0u32 {
-                image[(first + row + 1) as usize].fetch_add(l3);
-            }
-            if cam[23] > 0.5f32 {
-                let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
-                let mut t = u / speed * cam[24];
-                if t > 1.0f32 {
-                    t = 1.0f32;
-                }
-                if t < -1.0f32 {
-                    t = -1.0f32;
-                }
-                let q = ((t + 1.0f32) * 16.0f32 + 0.5f32) as u32;
-                let second = at + plane;
-                image[second as usize].fetch_add(l0 * q);
-                image[(second + 1) as usize].fetch_add(l1 * q);
-                image[(second + row) as usize].fetch_add(l2 * q);
-                image[(second + row + 1) as usize].fetch_add(l3 * q);
-            }
+            let q = ((t + 1.0f32) * 16.0f32 + 0.5f32) as u32;
+            let second = at + plane;
+            image[second as usize].fetch_add(l0 * q);
+            image[(second + 1) as usize].fetch_add(l1 * q);
+            image[(second + row) as usize].fetch_add(l2 * q);
+            image[(second + row + 1) as usize].fetch_add(l3 * q);
         }
     }
 }
@@ -409,7 +449,8 @@ fn wh_polar_compact(
     }
 }
 
-/// Draw without stepping: every tracer at step `k`.
+/// Draw without stepping: every tracer at step `k`, unless `asked` and `way`
+/// says that [`crate::light`] has done it.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn draw_compact(
@@ -419,12 +460,18 @@ fn draw_compact(
     flags: &[u32],
     cam: &[f32],
     image: &[Atomic<u32>],
+    way: &[u32],
     n: u32,
     k: u32,
     #[comptime] orbits: bool,
+    #[comptime] asked: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
-    if i < n {
+    let mut go = i < n;
+    if comptime![asked] {
+        go = go && way[FOUR] == 1u32;
+    }
+    if go {
         let b = (i * 4) as usize;
         let o = orbit_at(params, clock, i, orbits);
         let rr = o.r0 * (1.0f32 + state[b]);
@@ -540,6 +587,8 @@ struct Image {
     wanted: Option<View>,
     /// What the counters show: the view, the ring's step and its edit count.
     drawn: Option<(View, u64, usize)>,
+    /// What drawing with two writes needs besides.
+    pairs: Option<Pairs>,
 }
 
 pub(crate) struct Chunk {
@@ -919,6 +968,17 @@ impl Compact {
         self.image().wanted = None;
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
+            // Two writes leave out the colours of velocities, and the light must
+            // add up in 32 bits.
+            let all: usize = self.chunks.iter().map(|c| c.n).sum();
+            let fit = all >= TWO_WRITES_FROM.load(Relaxed) && all < (u32::MAX / UNITS) as usize;
+            let two = !v.radial && fit;
+            let mut im = self.image();
+            let pairs = two.then(|| {
+                let pairs = Pairs::sized(&mut im.pairs, client, v.size);
+                pairs.draw(client, &self.chunks, &cam, &image, p.start as u32);
+                pairs
+            });
             for c in &self.chunks {
                 let (params, clock) = c.orbits();
                 // SAFETY: as in [`Compact::run`].
@@ -934,12 +994,18 @@ impl Compact {
                         arg(&c.flags, c.n),
                         arg(&cam, CAM),
                         arg(&image, words),
+                        match pairs {
+                            Some(p) => arg(&p.way, WAY),
+                            None => arg(&self.no_image, 1),
+                        },
                         c.n as u32,
                         p.start as u32,
                         c.packed,
+                        two,
                     );
                 }
             }
+            drop(im);
             self.image().drawn = key;
         }
         let im = self.image();
