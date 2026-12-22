@@ -372,7 +372,7 @@ pub fn moved_text(
                      lost: their orbit failed or escaped, and they are no longer drawn. In \
                      reality almost all of those would stay. Compared with a much finer method \
                      over 20 moon periods, the heaviest moon threw out up to 8% of the ring \
-                     instead of almost none.",
+                     instead of almost none, and more in longer runs.",
                     grouped(sum.marked_tracers),
                     grouped(sum.lost_tracers)
                 ),
