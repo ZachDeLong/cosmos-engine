@@ -1,0 +1,795 @@
+//! Shaders of the ring patch mode (docs/RING-PATCH.md), authored in Rust and
+//! compiled to SPIR-V with Rust-GPU. The host side is
+//! `crates/cosmos-viewer/src/patch_draw.rs`.
+//!
+//! Particles are spheres of radius 1, the radius they collide with. They are
+//! read straight from the simulation's buffers. In order:
+//!
+//! 1. `sun_*`: how high the layer reaches along every ray of sunlight, for the
+//!    whole patch and again, finer, for what is near the camera.
+//! 2. `top_*`: the patch lit and seen from above, for the ring far away.
+//! 3. `ball_*`: which sphere every pixel shows, with exact depth.
+//! 4. `shade_fs`: light on that sphere, once per pixel, or the far ring.
+//! 5. `shrink_fs`: a small, blurred copy, for a glow around what is bright.
+//! 6. `final_fs`: smooth outlines, the glow and the tone curve.
+//!
+//! The patch repeats without end. Its images are `x + L, y - shift` and
+//! `y + L`, so both maps are laid out in the coordinates
+//! `(x / L, (y + x shift / L) / L)`, in which every image is a whole number
+//! away and the maps wrap without a seam.
+//!
+//! Colours, surfaces and light are decoration. Places and sizes are not.
+
+#![no_std]
+
+use spirv_std::glam::{vec2, vec3, vec4, IVec2, Mat4, UVec4, Vec2, Vec3, Vec4};
+use spirv_std::num_traits::Float;
+use spirv_std::spirv;
+use spirv_std::image::{sample_with::lod, ImageWithMethods};
+use spirv_std::{Image, Sampler};
+
+type Flat = Image!(2D, type = f32, sampled);
+type Ids = Image!(2D, type = u32, sampled);
+
+/// Per-frame uniforms, std140, 208 bytes. Mirrored on the host. Lengths are in
+/// particle radii.
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct View {
+    pub view_proj: Mat4,
+    /// The camera's position. w: width of a pixel at distance 1.
+    pub eye: Vec4,
+    /// Camera right and up. w: tangent of half the field of view.
+    pub right: Vec4,
+    pub up: Vec4,
+    /// Unit vector towards the sun. w: exposure.
+    pub sun: Vec4,
+    /// Unit vector towards the planet's centre. w: share of the sky it fills.
+    pub planet: Vec4,
+    /// (L, shift now, shift at the last step, pixels across the image)
+    pub lattice: Vec4,
+    /// Where the finer sun map is: centre x and y, half its width, or 0 for
+    /// none. w: pixels down the image.
+    pub near: Vec4,
+    /// (radius in pixels where spheres start to give way to the far ring, and
+    /// where they are gone, texels along the finer sun map, glow)
+    pub fade: Vec4,
+    /// (particles, cells along one side, pixels along a sun map, along the top
+    /// map)
+    pub count: UVec4,
+}
+
+fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    a + (b - a) * t
+}
+
+fn clamp01(x: f32) -> f32 {
+    x.max(0.0).min(1.0)
+}
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = clamp01((x - a) / (b - a));
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn hash(mut h: u32) -> f32 {
+    h = (h ^ (h >> 16)).wrapping_mul(0x45d9_f3b5);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+fn hash3(x: i32, y: i32, z: i32) -> f32 {
+    hash(
+        (x as u32).wrapping_mul(0x8da6_b343)
+            ^ (y as u32).wrapping_mul(0xd816_3841)
+            ^ (z as u32).wrapping_mul(0xcb1a_b31f),
+    )
+}
+
+/// Smooth noise in [0, 1], about one feature per unit.
+fn noise(p: Vec3) -> f32 {
+    let f = p.floor();
+    let t = p - f;
+    let t = t * t * (Vec3::splat(3.0) - t * 2.0);
+    let (x, y, z) = (f.x as i32, f.y as i32, f.z as i32);
+    let edge = |dy: i32, dz: i32| {
+        let a = hash3(x, y + dy, z + dz);
+        a + (hash3(x + 1, y + dy, z + dz) - a) * t.x
+    };
+    let near = edge(0, 0) + (edge(1, 0) - edge(0, 0)) * t.y;
+    let far = edge(0, 1) + (edge(1, 1) - edge(0, 1)) * t.y;
+    near + (far - near) * t.z
+}
+
+fn fract(p: Vec2) -> Vec2 {
+    p - p.floor()
+}
+
+/// Lattice coordinates of a point in the plane: whole numbers apart for images
+/// of each other.
+fn to_map(view: &View, q: Vec2) -> Vec2 {
+    let per = 1.0 / view.lattice.x;
+    vec2(q.x * per, (q.y + q.x * per * view.lattice.y) * per)
+}
+
+/// `d` between two particles, taken to the nearest image.
+fn nearest(view: &View, d: Vec2) -> Vec2 {
+    let size = view.lattice.x;
+    let k = (d.x / size).round();
+    let y = d.y + k * view.lattice.y;
+    vec2(d.x - k * size, y - size * (y / size).round())
+}
+
+/// Where the sunlight through `p` crosses the plane z = 0, and how far up that
+/// ray `p` is.
+fn sun_ray(view: &View, p: Vec3) -> Vec3 {
+    let sun = view.sun.truncate();
+    let t = p.z / sun.z;
+    vec3(p.x - sun.x * t, p.y - sun.y * t, t)
+}
+
+/// Corner `k` of a triangle around the unit circle.
+fn corner(k: u32) -> Vec2 {
+    if k == 0 {
+        vec2(-1.732_050_8, -1.0)
+    } else if k == 1 {
+        vec2(1.732_050_8, -1.0)
+    } else {
+        vec2(0.0, 2.0)
+    }
+}
+
+/// Share of the light of the planet and the stars that is kept.
+const BACKDROP: f32 = 0.55;
+/// Nothing is drawn from a triangle with all corners here.
+const NOWHERE: Vec4 = vec4(2.0, 2.0, 2.0, 1.0);
+
+/// Clip position in a map that covers one patch, of a point `off` from a
+/// particle whose map coordinates are `at`. Image 0 has its centre in the map.
+/// 1 to 3 are the images across one edge or both, needed near those edges.
+fn in_map(view: &View, at: Vec2, off: Vec2, image: u32, reach: f32) -> Vec4 {
+    let mut c = fract(at);
+    let r = reach / view.lattice.x;
+    if image % 2 == 1 {
+        c.x += if c.x < 0.5 { 1.0 } else { -1.0 };
+    }
+    if image >= 2 {
+        c.y += if c.y < 0.5 { 1.0 } else { -1.0 };
+    }
+    if c.x < -r || c.x > 1.0 + r || c.y < -2.0 * r || c.y > 1.0 + 2.0 * r {
+        return NOWHERE;
+    }
+    let p = (c + to_map(view, off)) * 2.0 - Vec2::ONE;
+    vec4(p.x, p.y, 0.0, 1.0)
+}
+
+/// From the middle of a particle's shadow on the plane z = 0, an ellipse, to
+/// the place where `uv` of the particle's disc casts its shadow.
+fn shadow(view: &View, uv: Vec2) -> Vec2 {
+    let sun = view.sun.truncate();
+    let flat = (sun.x * sun.x + sun.y * sun.y).sqrt().max(1e-6);
+    let along = vec2(sun.x, sun.y) / flat;
+    let across = vec2(-along.y, along.x);
+    along * (uv.x / sun.z) + across * uv.y
+}
+
+/// Sun map of the whole patch: four instances per particle.
+#[spirv(vertex)]
+pub fn sun_vs(
+    #[spirv(vertex_index)] vertex: u32,
+    #[spirv(instance_index)] instance: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(position)] out_pos: &mut Vec4,
+    out_uv: &mut Vec2,
+    out_t: &mut f32,
+) {
+    let n = view.count.x;
+    let ray = sun_ray(view, shown[(instance % n) as usize].truncate());
+    let uv = corner(vertex);
+    let at = to_map(view, vec2(ray.x, ray.y));
+    let off = shadow(view, uv);
+    *out_pos = in_map(view, at, off, instance / n, 1.0 / view.sun.z);
+    *out_pos = vec4(out_pos.x, out_pos.y, 0.5 * out_pos.w, out_pos.w);
+    *out_uv = uv;
+    *out_t = ray.z;
+}
+
+/// The finer sun map around the camera: the nearest image of each particle.
+#[spirv(vertex)]
+pub fn near_vs(
+    #[spirv(vertex_index)] vertex: u32,
+    #[spirv(instance_index)] instance: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(position)] out_pos: &mut Vec4,
+    out_uv: &mut Vec2,
+    out_t: &mut f32,
+) {
+    let ray = sun_ray(view, shown[instance as usize].truncate());
+    let uv = corner(vertex);
+    let centre = vec2(view.near.x, view.near.y);
+    let d = nearest(view, vec2(ray.x, ray.y) - centre);
+    let half = view.near.z;
+    let reach = half + 1.0 / view.sun.z;
+    let mut p = NOWHERE;
+    if d.x.abs() < reach && d.y.abs() < reach {
+        let q = (d + shadow(view, uv)) / half;
+        p = vec4(q.x, q.y, 0.5, 1.0);
+    }
+    *out_pos = p;
+    *out_uv = uv;
+    *out_t = ray.z;
+}
+
+/// How far up the ray the particle's sunlit side is. The map keeps the most.
+#[spirv(fragment)]
+pub fn sun_fs(
+    uv: Vec2,
+    t: f32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    out: &mut Vec4,
+) {
+    let r2 = uv.dot(uv);
+    if r2 > 1.0 {
+        spirv_std::arch::kill();
+    }
+    let z = view.sun.z;
+    let flat = (1.0 - z * z).max(0.0).sqrt();
+    let top = t - uv.x * flat / z + (1.0 - r2).sqrt();
+    *out = vec4(top, 0.0, 0.0, 0.0);
+}
+
+/// Share of nine texels around `at` (in texels) that the sun reaches at height
+/// `t`, weighted so that it changes smoothly with `at`.
+fn sunlit(map: &Flat, at: Vec2, t: f32, wrap: i32) -> f32 {
+    let base = (at - Vec2::splat(0.5)).round();
+    let off = at - Vec2::splat(0.5) - base;
+    let (x0, y0) = (base.x as i32, base.y as i32);
+    let mut sum = 0.0;
+    let mut all = 0.0;
+    let mut k = 0;
+    while k < 9 {
+        let (i, j) = (k % 3 - 1, k / 3 - 1);
+        let wx = 1.5 - (i as f32 - off.x).abs();
+        let wy = 1.5 - (j as f32 - off.y).abs();
+        let w = wx.max(0.0) * wy.max(0.0);
+        let mut x = x0 + i;
+        let mut y = y0 + j;
+        if wrap > 0 {
+            x = (x + wrap) % wrap;
+            y = (y + wrap) % wrap;
+        }
+        let top: Vec4 = map.fetch_with(IVec2::new(x, y), lod(0u32));
+        if top.x <= t {
+            sum += w;
+        }
+        all += w;
+        k += 1;
+    }
+    sum / all
+}
+
+/// Share of the sunlight that gets past the other particles to `p`, on a
+/// surface facing `n`.
+fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f32 {
+    let texels = view.fade.z;
+    // Moved off the surface by about a texel, so that it does not shade itself.
+    let fine = 2.0 * view.near.z / texels;
+    let ray = sun_ray(view, p + n * (1.2 * fine + 0.004));
+    let q = vec2(ray.x - view.near.x, ray.y - view.near.y) / view.near.z.max(1e-3);
+    if view.near.z > 0.0 && q.x.abs() < 0.98 && q.y.abs() < 0.98 {
+        let at = (vec2(q.x, -q.y) * 0.5 + Vec2::splat(0.5)) * texels;
+        return sunlit(near_map, at, ray.z + 1.2 * fine / view.sun.z, 0);
+    }
+    let texels = view.count.z as f32;
+    let coarse = view.lattice.x / texels;
+    let ray = sun_ray(view, p + n * (1.2 * coarse + 0.004));
+    let c = fract(to_map(view, vec2(ray.x, ray.y)));
+    let at = vec2(c.x, 1.0 - c.y) * texels;
+    sunlit(sun_map, at, ray.z + 1.2 * coarse / view.sun.z, texels as i32)
+}
+
+/// Icy colour of particle `number`: mostly pale, a few warmer or darker.
+fn ice(number: u32) -> Vec3 {
+    let a = hash(number.wrapping_mul(2) + 1);
+    let b = hash(number.wrapping_mul(7) + 0x5bd1);
+    let pale = mix(vec3(0.55, 0.74, 0.95), vec3(0.93, 0.95, 0.96), a.sqrt());
+    let warm = vec3(0.86, 0.66, 0.46);
+    let c = mix(pale, warm, 0.8 * smoothstep(0.80, 1.0, b));
+    c * (0.70 + 0.35 * hash(number.wrapping_mul(13) + 0x71))
+}
+
+/// Light from a surface of colour `base` towards `to_eye`. `lit` is the share
+/// of sunlight that arrives, `open` the share of the sky that is not blocked.
+/// `round` is the sphere's own normal, `n` that of its uneven surface.
+fn light(
+    view: &View,
+    base: Vec3,
+    round: Vec3,
+    n: Vec3,
+    to_eye: Vec3,
+    lit: f32,
+    open: f32,
+) -> Vec3 {
+    let sun = view.sun.truncate();
+    // Bumps catch no light past the edge of night, which is soft: ice lets a
+    // little light through.
+    let day = n.dot(sun).max(0.0) * smoothstep(-0.02, 0.30, round.dot(sun)) * lit;
+    let half = (sun + to_eye).normalize();
+    let facing = clamp01(n.dot(to_eye));
+    let edge = 1.0 - facing;
+    let edge = edge * edge * edge;
+    let glint = clamp01(n.dot(half));
+    let glint = 0.16 * glint.powf(18.0) + 0.9 * glint.powf(160.0);
+    // The planet is a wide, warm lamp. The rest of the sky is almost black, but
+    // the sunlit ring all around gives a little light, more from above.
+    let from_planet = clamp01(0.35 + 0.65 * n.dot(view.planet.truncate()));
+    let warm = vec3(1.0, 0.70, 0.42);
+    let glow = warm * (0.75 * view.planet.w * from_planet * from_planet);
+    let sky = vec3(0.012, 0.018, 0.030) * (0.55 + 0.55 * n.z);
+    // Light seen through thin edges, against the sun and the planet.
+    let against = clamp01(-to_eye.dot(sun));
+    let through = 0.55 * edge * against * against * lit;
+    let behind = clamp01(-to_eye.dot(view.planet.truncate()));
+    let direct = vec3(1.0, 0.955, 0.88) * (2.5 * day * (0.35 + 0.65 * open));
+    base * (direct + (glow + sky) * (open * open))
+        + vec3(1.0, 0.97, 0.92) * (glint * day * open * 1.4)
+        + vec3(0.70, 0.86, 1.0) * through
+        + warm * (0.45 * view.planet.w * edge * behind * open)
+}
+
+/// The patch from above: four instances per particle.
+#[spirv(vertex)]
+pub fn top_vs(
+    #[spirv(vertex_index)] vertex: u32,
+    #[spirv(instance_index)] instance: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(position)] out_pos: &mut Vec4,
+    out_uv: &mut Vec2,
+    #[spirv(flat)] out_ball: &mut Vec4,
+) {
+    let n = view.count.x;
+    let p = shown[(instance % n) as usize];
+    let uv = corner(vertex);
+    let at = to_map(view, vec2(p.x, p.y));
+    // Never thinner than a texel, or it would be missed.
+    let texel = 0.6 * view.lattice.x / view.count.w as f32;
+    let grow = texel.max(1.0);
+    let c = in_map(view, at, uv * grow, instance / n, grow);
+    // Higher is nearer.
+    let depth = 0.5 - 0.5 * (p.z / 200.0).max(-1.0).min(1.0);
+    *out_pos = vec4(c.x, c.y, depth * c.w, c.w);
+    *out_uv = uv;
+    *out_ball = p;
+}
+
+#[spirv(fragment)]
+pub fn top_fs(
+    uv: Vec2,
+    #[spirv(flat)] ball: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(descriptor_set = 1, binding = 0)] sun_map: &Flat,
+    out: &mut Vec4,
+) {
+    let r2 = uv.dot(uv);
+    if r2 > 1.0 {
+        spirv_std::arch::kill();
+    }
+    let n = vec3(uv.x, uv.y, (1.0 - r2).sqrt());
+    let p = ball.truncate() + n;
+    // One texel will do: this is only seen from far away.
+    let texels = view.count.z as f32;
+    let coarse = view.lattice.x / texels;
+    let ray = sun_ray(view, p + n * (1.2 * coarse));
+    let c = fract(to_map(view, vec2(ray.x, ray.y)));
+    let at = IVec2::new((c.x * texels) as i32, ((1.0 - c.y) * texels) as i32);
+    let top: Vec4 = sun_map.fetch_with(at, lod(0u32));
+    let mut lit = 0.0;
+    if top.x <= ray.z + 1.2 * coarse / view.sun.z {
+        lit = 1.0;
+    }
+    let c = light(view, ice(ball.w as u32), n, n, Vec3::Z, lit, 0.7);
+    *out = c.extend(1.0);
+}
+
+/// Full-screen triangle.
+#[spirv(vertex)]
+pub fn full_vs(
+    #[spirv(vertex_index)] vertex: u32,
+    #[spirv(position)] out_pos: &mut Vec4,
+    out_uv: &mut Vec2,
+) {
+    let x = if vertex == 1 { 3.0 } else { -1.0 };
+    let y = if vertex == 2 { 3.0 } else { -1.0 };
+    *out_pos = vec4(x, y, 0.0, 1.0);
+    *out_uv = vec2((x + 1.0) * 0.5, (1.0 - y) * 0.5);
+}
+
+/// The next smaller level of the top map.
+#[spirv(fragment)]
+pub fn shrink_fs(
+    uv: Vec2,
+    #[spirv(descriptor_set = 1, binding = 2)] top_map: &Flat,
+    #[spirv(descriptor_set = 1, binding = 3)] smp: &Sampler,
+    out: &mut Vec4,
+) {
+    *out = top_map.sample_by_lod(*smp, uv, 0.0);
+}
+
+/// A sphere on screen: instance = image times particles + particle.
+#[spirv(vertex)]
+pub fn ball_vs(
+    #[spirv(vertex_index)] vertex: u32,
+    #[spirv(instance_index)] instance: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
+    #[spirv(position)] out_pos: &mut Vec4,
+    #[spirv(flat)] out_ball: &mut Vec3,
+    #[spirv(flat)] out_id: &mut u32,
+) {
+    let n = view.count.x;
+    let p = shown[(instance % n) as usize];
+    let centre = p.truncate() + images[(instance / n) as usize].truncate();
+    let to = centre - view.eye.truncate();
+    let away = to.length();
+    let px = 1.0 / (away * view.eye.w);
+    // Spheres too small to draw give way to the far ring one by one.
+    let keep = smoothstep(view.fade.y, view.fade.x, px);
+    *out_ball = centre;
+    *out_id = instance + 1;
+    if away <= 1.02 || hash(instance.wrapping_mul(3) + 0x9e37) >= keep {
+        *out_pos = NOWHERE;
+        return;
+    }
+    let dir = to / away;
+    let a = dir.cross(view.up.truncate()).normalize();
+    let b = a.cross(dir);
+    // The outline is a little larger than the sphere's own circle.
+    let grow = 1.0 / (1.0 - 1.0 / (away * away)).sqrt();
+    let c = corner(vertex) * grow;
+    *out_pos = view.view_proj * (centre + a * c.x + b * c.y).extend(1.0);
+}
+
+/// Direction from the eye through a pixel, not normalised.
+fn ray(view: &View, at: Vec2) -> Vec3 {
+    let right = view.right.truncate();
+    let up = view.up.truncate();
+    let x = (2.0 * at.x / view.lattice.w - 1.0) * view.right.w;
+    let y = (1.0 - 2.0 * at.y / view.near.w) * view.up.w;
+    up.cross(right) + right * x + up * y
+}
+
+/// Distance along unit vector `dir` to the sphere around `to` (from the eye).
+/// Negative if it is missed.
+fn enter(dir: Vec3, to: Vec3) -> f32 {
+    let along = to.dot(dir);
+    let miss = to - dir * along;
+    let m2 = miss.dot(miss);
+    if m2 > 1.0 {
+        return -1.0;
+    }
+    along - (1.0 - m2).sqrt()
+}
+
+#[spirv(fragment(depth_replacing))]
+pub fn ball_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(flat)] ball: Vec3,
+    #[spirv(flat)] id: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(frag_depth)] out_depth: &mut f32,
+    out: &mut u32,
+) {
+    let eye = view.eye.truncate();
+    let dir = ray(view, vec2(at.x, at.y)).normalize();
+    let t = enter(dir, ball - eye);
+    if t <= 0.0 {
+        spirv_std::arch::kill();
+    }
+    let clip = view.view_proj * (eye + dir * t).extend(1.0);
+    *out_depth = clip.z / clip.w;
+    *out = id;
+}
+
+/// Decoration: the ring far away, where its particles are too small to draw.
+/// It is the patch from above, laid flat in the plane z = 0. Light: rgb, with
+/// how much it hides in w.
+fn far_ring(view: &View, top_map: &Flat, smp: &Sampler, at: Vec2) -> Vec4 {
+    let eye = view.eye.truncate();
+    let hit = |at: Vec2| {
+        let dir = ray(view, at);
+        let s = -eye.z / dir.z;
+        vec3(eye.x + dir.x * s, eye.y + dir.y * s, s)
+    };
+    let p = hit(at);
+    if p.z <= 0.0 || p.z > 1.0e7 {
+        return Vec4::ZERO;
+    }
+    let dir = ray(view, at);
+    let away = p.z * dir.length();
+    let px = 1.0 / (away * view.eye.w);
+    let gone = 1.0 - smoothstep(view.fade.y, view.fade.x, px);
+    if gone <= 0.0 {
+        return Vec4::ZERO;
+    }
+    let q = to_map(view, vec2(p.x, p.y));
+    let flip = |c: Vec2| vec2(c.x, 1.0 - c.y);
+    let right = hit(at + vec2(1.0, 0.0));
+    let up = hit(at + vec2(0.0, 1.0));
+    let gx = to_map(view, vec2(right.x - p.x, right.y - p.y));
+    let mut gy = to_map(view, vec2(up.x - p.x, up.y - p.y));
+    if up.z <= 0.0 {
+        gy = Vec2::ONE;
+    }
+    let c: Vec4 = top_map.sample_by_gradient(
+        *smp,
+        flip(fract(q)),
+        vec2(gx.x, -gx.y),
+        vec2(gy.x, -gy.y),
+    );
+    // A slanted look crosses more of the layer.
+    let slant = (dir.z.abs() / dir.length()).max(0.02);
+    let cover = clamp01(c.w);
+    let hides = 1.0 - (1.0 - cover).max(1e-4).powf(1.0 / slant);
+    // From a low angle it is the particles' sides that show, half in the dark.
+    let low = 0.50 + 0.50 * smoothstep(0.0, 0.7, slant);
+    let mut rgb = c.truncate() * (low / cover.max(1e-3));
+    if eye.z < 0.0 {
+        // The side away from the sun gets what comes through.
+        rgb *= 0.10 + 0.5 * (1.0 - cover);
+    }
+    (rgb * hides * gone).extend(hides * gone)
+}
+
+/// Share of the light from all around that the particles near particle `i` let
+/// through to a point `out` (unit vector) on its surface.
+fn open_sky(
+    view: &View,
+    shown: &[Vec4],
+    cells: &[u32],
+    start: &[u32],
+    i: u32,
+    out: Vec3,
+) -> f32 {
+    let m = view.count.y as i32;
+    let c = cells[i as usize] as i32;
+    let (cx, cy) = (c / m, c % m);
+    let me = shown[i as usize].truncate();
+    let per_cell = view.lattice.x / m as f32;
+    let mut open = 1.0;
+    let mut k = 0;
+    while k < 3 {
+        let mut col = cx + k - 1;
+        let mut row = cy;
+        let mut reach = 1;
+        // Past the inner or outer edge the cells have slid along.
+        if col < 0 || col >= m {
+            let slid = view.lattice.z / per_cell;
+            let to = if col < 0 { slid } else { -slid };
+            // The neighbour across is this column seen from the other side.
+            row = (cy as f32 - to).round() as i32;
+            col = (col + m) % m;
+            reach = 2;
+        }
+        let mut r = -reach;
+        while r <= reach {
+            let line = (row + r + 4 * m) % m;
+            let cell = (col * m + line) as usize;
+            let mut j = start[cell];
+            let end = start[cell + 1];
+            while j < end {
+                if j != i {
+                    let o = shown[j as usize].truncate();
+                    let flat = nearest(view, vec2(o.x - me.x, o.y - me.y));
+                    let d = vec3(flat.x, flat.y, o.z - me.z) - out;
+                    let l2 = d.dot(d).max(1.0);
+                    let l = l2.sqrt();
+                    // Solid angle of the sphere, tilted towards the normal and
+                    // fading at the horizon.
+                    let up = out.dot(d) / l;
+                    let sink = clamp01((up * l + 1.0) * 0.5);
+                    let block = clamp01(up.max(0.0) + 0.25 * sink) / l2;
+                    open *= 1.0 - 0.85 * block.min(1.0) * sink;
+                }
+                j += 1;
+            }
+            r += 1;
+        }
+        k += 1;
+    }
+    open
+}
+
+#[spirv(fragment)]
+pub fn shade_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 3)] cells: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] start: &[u32],
+    #[spirv(descriptor_set = 1, binding = 0)] sun_map: &Flat,
+    #[spirv(descriptor_set = 1, binding = 1)] near_map: &Flat,
+    #[spirv(descriptor_set = 1, binding = 2)] top_map: &Flat,
+    #[spirv(descriptor_set = 1, binding = 3)] smp: &Sampler,
+    #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
+    out: &mut Vec4,
+) {
+    let pixel = vec2(at.x, at.y);
+    let id: UVec4 = ids.fetch_with(
+        IVec2::new(at.x as i32, at.y as i32),
+        lod(0u32),
+    );
+    if id.x == 0 {
+        // The planet and the stars are dimmed, so that the ice stands out.
+        let far = far_ring(view, top_map, smp, pixel);
+        *out = far.truncate().extend(1.0 - (1.0 - far.w) * BACKDROP);
+        return;
+    }
+    let n = view.count.x;
+    let i = (id.x - 1) % n;
+    let ball = shown[i as usize];
+    let number = ball.w as u32;
+    let eye = view.eye.truncate();
+    let to = ball.truncate() + images[((id.x - 1) / n) as usize].truncate() - eye;
+    let dir = ray(view, pixel).normalize();
+    let along = to.dot(dir);
+    let miss = to - dir * along;
+    let t = along - (1.0 - miss.dot(miss)).max(0.0).sqrt();
+    let round = (dir * t - to).normalize();
+    let p = eye + dir * t;
+    let px = 1.0 / (t.max(0.1) * view.eye.w);
+
+    // Decoration: an uneven surface, where there are pixels to show it.
+    let mut base = ice(number);
+    let mut normal = round;
+    let detail = smoothstep(5.0, 22.0, px);
+    if detail > 0.0 {
+        let seed = vec3(
+            hash(number + 11) * 40.0,
+            hash(number + 23) * 40.0,
+            hash(number + 37) * 40.0,
+        );
+        let rough = |q: Vec3| {
+            let q = q + seed;
+            noise(q * 1.7) + 0.35 * noise(q * 3.9) + 0.10 * noise(q * 10.3)
+        };
+        let e = 0.035;
+        let h = rough(round);
+        let slope = vec3(
+            rough(round + vec3(e, 0.0, 0.0)) - h,
+            rough(round + vec3(0.0, e, 0.0)) - h,
+            rough(round + vec3(0.0, 0.0, e)) - h,
+        ) / e;
+        let slope = slope - round * slope.dot(round);
+        normal = (round - slope * (0.15 * detail)).normalize();
+        base *= 1.0 + detail * 0.40 * (h - 0.72);
+    }
+    let mut open = 0.8;
+    let near = smoothstep(1.6, 4.0, px);
+    if near > 0.0 {
+        open += (open_sky(view, shown, cells, start, i, round) - open) * near;
+    }
+    let mut lit = 0.0;
+    if round.dot(view.sun.truncate()) > -0.1 {
+        lit = sunlight(view, sun_map, near_map, p, round);
+    }
+    *out = light(view, base, round, normal, -dir, lit, open).extend(1.0);
+}
+
+/// HDR to display, as the big ring's `tone_fs`: slope 1 at first, then slowly
+/// levelling off, mostly on luminance.
+fn tone(view: &View, c: Vec3) -> Vec3 {
+    let c = c * view.sun.w;
+    let curve = |x: f32| {
+        let k = 1.0 + 0.5 * x;
+        1.0 - 1.0 / (k * k)
+    };
+    let l = c.dot(vec3(0.2126, 0.7152, 0.0722));
+    let kept = c * (curve(l) / l.max(1e-6));
+    let each = vec3(curve(c.x), curve(c.y), curve(c.z));
+    mix(each, kept, 0.6).max(Vec3::ZERO).min(Vec3::ONE)
+}
+
+/// How far the pixel's centre is inside the outline of sphere `id`, in pixels.
+/// Rgb of the result is the way out in the world, w that distance.
+fn inside(view: &View, shown: &[Vec4], images: &[Vec4], id: u32, dir: Vec3) -> Vec4 {
+    let n = view.count.x;
+    let ball = shown[((id - 1) % n) as usize].truncate()
+        + images[((id - 1) / n) as usize].truncate();
+    let to = ball - view.eye.truncate();
+    let along = to.dot(dir);
+    let miss = dir * along - to;
+    let l = miss.length();
+    // At the outline the sphere is seen edge on, at this distance.
+    let away = (to.dot(to) - 1.0).max(0.01).sqrt();
+    (miss / l.max(1e-6)).extend((1.0 - l) / (away * view.eye.w))
+}
+
+#[spirv(fragment)]
+pub fn final_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
+    #[spirv(descriptor_set = 1, binding = 2)] blurred: &Flat,
+    #[spirv(descriptor_set = 1, binding = 3)] smp: &Sampler,
+    #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
+    #[spirv(descriptor_set = 1, binding = 5)] hdr: &Flat,
+    out: &mut Vec4,
+) {
+    // Decoration: a glow, wider and fainter with every level.
+    let uv = vec2(at.x / view.lattice.w, at.y / view.near.w);
+    let mut glow = Vec3::ZERO;
+    let mut level = 0;
+    while level < 5 {
+        let c: Vec4 = blurred.sample_by_lod(*smp, uv, level as f32);
+        glow += c.truncate() * 0.2;
+        level += 1;
+    }
+    let glow = glow * view.fade.w;
+    let (w, h) = (view.lattice.w as i32, view.near.w as i32);
+    let (x, y) = (at.x as i32, at.y as i32);
+    let id_at = |x: i32, y: i32| {
+        let q = IVec2::new(x.max(0).min(w - 1), y.max(0).min(h - 1));
+        let v: UVec4 =
+            ids.fetch_with(q, lod(0u32));
+        v.x
+    };
+    let color = |x: i32, y: i32| {
+        let q = IVec2::new(x.max(0).min(w - 1), y.max(0).min(h - 1));
+        let v: Vec4 = hdr.fetch_with(q, lod(0u32));
+        tone(view, v.truncate() + glow)
+    };
+    let dir = ray(view, vec2(at.x, at.y)).normalize();
+    let id = id_at(x, y);
+    let mut c = color(x, y);
+    if id != 0 {
+        // Just inside its own outline: some of what is behind shows.
+        let e = inside(view, shown, images, id, dir);
+        if e.w < 0.5 {
+            let sx = e.truncate().dot(view.right.truncate());
+            let sy = -e.truncate().dot(view.up.truncate());
+            let (mut dx, mut dy) = (0, 0);
+            if sx.abs() > 0.38 {
+                dx = if sx > 0.0 { 1 } else { -1 };
+            }
+            if sy.abs() > 0.38 {
+                dy = if sy > 0.0 { 1 } else { -1 };
+            }
+            if id_at(x + dx, y + dy) != id {
+                c = mix(color(x + dx, y + dy), c, clamp01(0.5 + e.w));
+            }
+        }
+    }
+    // Just outside the outline of a sphere beside it that is in front.
+    let mut k = 0;
+    while k < 4 {
+        let (dx, dy) = if k == 0 {
+            (1, 0)
+        } else if k == 1 {
+            (-1, 0)
+        } else if k == 2 {
+            (0, 1)
+        } else {
+            (0, -1)
+        };
+        let other = id_at(x + dx, y + dy);
+        if other != 0 && other != id {
+            let e = inside(view, shown, images, other, dir);
+            if e.w > -0.5 && e.w < 0.0 {
+                c = mix(c, color(x + dx, y + dy), 0.5 + e.w);
+            }
+        }
+        k += 1;
+    }
+    // Half a step of noise hides bands in the dark gradients.
+    let n = (hash3(x, y, 1) - 0.5) / 255.0;
+    let step = vec3(c.x.sqrt(), c.y.sqrt(), c.z.sqrt()) * 1.9 + Vec3::splat(0.077);
+    *out = (c + step * n).extend(1.0);
+}

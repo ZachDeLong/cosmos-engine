@@ -1,6 +1,6 @@
 # Ring patch: particles that collide and attract
 
-Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Step 1, collisions on the GPU, passed all four tests the same day ([results](../research/notes/ring-patch-gpu.md)). ADR-042 is reserved for the decision. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Steps 1 and 2, collisions and gravity on the GPU, are done ([collisions](../research/notes/ring-patch-gpu.md), [gravity](../research/notes/ring-patch-gravity.md)), and step 3 is on screen (section 7). [ADR-042](../decisions/ADR-042.json) records the decision. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
 
 **Goal.** A second mode in the sandbox: a small square of ring, seen up close, where particles bounce off each other and clump under their own gravity. **No accuracy claim** until the checks below pass on the GPU.
 
@@ -76,6 +76,37 @@ Collisions only, no window: 100,000 particles at depths 0.5 and 1.5, 500 steps p
 4. One step at 1M takes at most 12 ms.
 
 If 4 fails, report the largest size that passes. **Below 300,000, stop and rethink.** Then direct-sum gravity and the two wake tests, then drawing and controls, then the mesh.
+
+## 7. On screen
+
+The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. Its files are `patch_mode.rs`, `patch_draw.rs` and `shaders/cosmos-patch`. The simulation draws from its own buffers, with no copy through the CPU.
+
+| Choice | Why |
+|---|---|
+| **`push=10` is on.** Overlapping particles are pushed apart | Without it, 2.4% of touching pairs in wakes sink past 0.2 radii, and some almost fully ([note](../research/notes/ring-patch-gravity.md)). With it, 0.2%. The published wake tests were run without it |
+| Particles are drawn as spheres of the radius they collide with, never larger | What touches on screen touches in the simulation. A test checks this, also across the sliding edge |
+| Between steps, each particle is drawn where its own orbit takes it | Slow motion is smooth, and a step ends exactly where the drawing was heading. Only gravity's kick in mid-step is missing, a gap of about 0.001 radii |
+| The patch is repeated around itself, sliding as the simulation has it. Far away, a map of the patch from above takes over | It looks like a ring going on, at a cost that does not depend on the distance |
+| The camera moves along with the particles it looks at | Otherwise, away from the middle, they would race past |
+| Gravity needs 60,000 particles or fewer. More run with collisions only | Direct sum |
+| With long steps, frames are held to 60 a second | Even motion. Otherwise frames with and without a step take turns |
+
+Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0.5 to 0.9, as in section 5. Changing the density or the number starts a new patch. Everything else changes while it runs. Light, colours, surfaces and the planet are decoration. The planet has the size Saturn would have from the distance where solid ice has the chosen Hill ratio.
+
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026:
+
+| Particles | Gravity | Median frame | p95 |
+|---|---|---:|---:|
+| 60,000, wakes formed | On | 16.60 ms | 16.60 ms |
+| The same, not held to 60 a second | On | 3.2 ms | 14.4 ms |
+| 60,000, density 2 and Hill ratio 0.9, not held | On | 14.9 ms | 16.3 ms |
+| 250,000 | Off | 3.6 ms | 4.0 ms |
+| 1 million | Off | 5.9 ms | 6.5 ms |
+| 3 million | Off | 9.9 ms | 10.3 ms |
+
+Drawing took 1.6 ms of GPU time with 60,000 particles, before the glow and the finer shadows were added. A frame with a step takes about 14 ms, so there is little room for a slower card.
+
+**Still to come:** a moonlet, a way in from the big ring, the mesh, and saving and replaying.
 
 **Not in this version:** friction and spin, mixed sizes, sticking or breaking, effects back on the big ring, and claims about large waves in dense rings (overstability).
 

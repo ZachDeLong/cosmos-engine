@@ -7,7 +7,7 @@
 mod cpu;
 
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::patch::{Bodies, Patch, Setup, side};
+use cosmos_gpu::patch::{Bodies, Patch, Setup, scatter_start, side};
 use std::sync::OnceLock;
 
 fn context() -> Option<&'static GpuContext> {
@@ -332,4 +332,86 @@ fn a_run_with_gravity_repeats_bit_for_bit() {
         bits(&p.bodies(&ctx.client))
     };
     assert!(run() == run());
+}
+
+/// What is drawn between two steps ends where the next step puts it, so
+/// nothing jumps, and starts where the last one left it.
+#[test]
+fn drawing_runs_from_one_step_to_the_next() {
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let size = side(5_000, 0.5);
+    let (pos, vel) = scatter_start(5_000, size, 0.0, 3);
+    let setup = Setup {
+        push: 10.0,
+        ..setup(size, false)
+    };
+    let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+    let read = |h: &cubecl::server::Handle| {
+        let b = c.read_one(h.clone()).expect("read");
+        let v = b.as_chunks::<4>().0.iter().map(|q| f32::from_le_bytes(*q));
+        let v: Vec<f32> = v.take(5_000 * 4).collect();
+        let mut v = v.as_chunks::<4>().0.to_vec();
+        v.sort_by(|a, b| a[3].total_cmp(&b[3]));
+        v
+    };
+    for _ in 0..3 {
+        let first = p.shown(c, 0.0);
+        let (a, b) = (read(&first.pos), p.bodies(c).by_number().pos);
+        assert_eq!(a, b, "at the step itself");
+        let last = p.shown(c, p.dt());
+        let (a, shift) = (read(&last.pos), last.shift);
+        p.step(c);
+        assert!((shift - p.shift() as f64).abs() < 1e-3);
+        for (a, b) in a.iter().zip(&p.bodies(c).by_number().pos) {
+            // The step also wraps at the edges.
+            let k = ((a[0] - b[0]) as f64 / size).round();
+            let dx = (a[0] - b[0]) as f64 - k * size;
+            let dy = (a[1] - b[1]) as f64 + k * shift;
+            let dy = dy - size * (dy / size).round();
+            let off = dx.hypot(dy).hypot((a[2] - b[2]) as f64);
+            assert!(off < 2e-4, "{a:?} and {b:?}");
+        }
+    }
+}
+
+/// The sandbox's starting positions do not overlap, at any density it offers.
+#[test]
+fn a_start_has_no_overlaps() {
+    for (n, tau, hill) in [(20_000, 0.1, 0.81), (20_000, 0.5, 0.0), (20_000, 2.0, 0.9)] {
+        let size = side(n, tau);
+        let (pos, vel) = scatter_start(n, size, hill, 7);
+        assert_eq!((pos.len(), vel.len()), (n, n));
+        assert_eq!(cpu::touching(&pos, size, 0.0), Vec::<[u32; 2]>::new());
+    }
+}
+
+/// Switching gravity off and on again without a step in between changes
+/// nothing, and a switched patch goes on exactly as one set up that way.
+#[test]
+fn gravity_switches_between_steps() {
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let size = side(4_000, 0.5);
+    let (pos, vel) = scatter_start(4_000, size, 0.81, 5);
+    let run = |switch: bool| {
+        let setup = Setup {
+            hill: 0.81,
+            ..setup(size, false)
+        };
+        let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+        for k in 0..40 {
+            if switch && k % 7 == 0 {
+                p.change(0.0, 0.2, 10.0);
+                p.change(0.81, 0.5, 0.0);
+            }
+            p.step(c);
+        }
+        let with = p.bodies(c);
+        p.change(0.0, 0.5, 0.0);
+        p.step(c);
+        (with, p.bodies(c))
+    };
+    let (a, b) = (run(false), run(true));
+    assert_eq!(a, b);
 }

@@ -32,6 +32,20 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 5. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
 6. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
+## Ring patch: particles up close
+
+Press **Ring patch** in the Controls panel. You see a small square of ring, repeated in every direction, whose particles bounce off each other and pull on each other. The big ring waits until you press **Back to the big ring**.
+
+1. Watch for ten seconds. Gravity gathers the particles into slanted clumps that keep forming and tearing apart. These are self-gravity wakes, and Saturn's A and B rings have them.
+2. Press **G** to turn gravity off. The clumps dissolve. Press **G** again and they come back.
+3. Zoom in with the wheel until you see single particles, then press **[** a few times for slow motion.
+4. Lower **Distance from the planet**. Closer in, the planet's tide wins and clumps stay small.
+5. Raise the density, or lower the bounciness.
+
+Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
+
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with, but all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
+
 ## More particles
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
@@ -40,7 +54,7 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 ## What it does not model
 
-- Particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The moons feel each other, but not the particles.
+- In the big ring, particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The ring patch has those. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
 - The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles do not land on them.
 - The flash, shock ring and debris of a collision are decoration, like the planet's bands and the shadows. The particles do not feel them.

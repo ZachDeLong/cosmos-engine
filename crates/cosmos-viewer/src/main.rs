@@ -19,6 +19,9 @@
 //! (PX, PY) added to the circular one (ADR-038);
 //! `--preset K` starts from the K-th preset of the Controls panel, and
 //! `--follow-moon` turns the view with the first moon;
+//! `--patch` opens the ring patch (docs/RING-PATCH.md), `--patch-set KEY=VALUE`
+//! sets it up, `--patch-at SECOND:KEY=VALUE` changes it while it runs, and
+//! `--patch-unpaced` does not hold it to 60 frames a second;
 //! `--script-moon FRAME:add,MASS,X,Y[,PX,PY]` adds a moon there, and
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
@@ -55,6 +58,8 @@ mod fatal;
 mod flick;
 mod guides;
 mod hud;
+mod patch_draw;
+mod patch_mode;
 mod presets;
 mod qualify;
 mod record;
@@ -218,6 +223,10 @@ pub struct Args {
     pub record: Option<record::Plan>,
     /// End a `--frames` replay as soon as it finishes.
     pub until_finished: bool,
+    /// Open the ring patch at startup.
+    pub patch: Option<patch_mode::Plan>,
+    /// Let its frames follow each other as fast as they can, to time them.
+    pub patch_unpaced: bool,
 }
 
 fn parse_args() -> Args {
@@ -258,6 +267,8 @@ fn parse_args() -> Args {
         qualify: None,
         record: None,
         until_finished: false,
+        patch: None,
+        patch_unpaced: false,
     };
     let mut q_warm = 10.0;
     let mut q_trial = 30.0;
@@ -326,6 +337,17 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--follow-moon" => a.follow = true,
+            "--patch" => drop(a.patch.get_or_insert_default()),
+            "--patch-unpaced" => a.patch_unpaced = true,
+            "--patch-set" | "--patch-at" => {
+                let p = a.patch.get_or_insert_default();
+                let done = match v[i].as_str() {
+                    "--patch-set" => p.set(&next(i)),
+                    _ => p.set_at(&next(i)),
+                };
+                done.expect(patch_mode::Plan::USAGE);
+                i += 1;
+            }
             "--replay" => {
                 a.replay = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -547,6 +569,8 @@ struct Gfx {
     mouse: (f64, f64),
     buttons: (bool, bool),
     drag: Option<Drag>,
+    /// The ring patch, while it is open.
+    patch: Option<patch_mode::PatchMode>,
     /// Waits for a frame that says it is loading.
     job: Option<Job>,
     bench: Option<bench::Recorder>,
@@ -768,6 +792,7 @@ impl App {
             mouse: (0.0, 0.0),
             buttons: (false, false),
             drag: None,
+            patch: None,
             job: None,
             bench,
             enc,
@@ -780,6 +805,9 @@ impl App {
             exit_code: 0,
             finished: false,
         });
+        if let (Some(g), Some(plan)) = (self.gfx.as_mut(), &self.args.patch) {
+            g.open_patch(plan);
+        }
     }
 }
 
@@ -1403,6 +1431,9 @@ impl Gfx {
         }
         if let Some(job) = job {
             self.run_job(job);
+        }
+        if actions.open_patch {
+            self.open_patch(&patch_mode::Plan::default());
         }
         if actions.start.is_some() || actions.preset.is_some() {
             let n = actions.start.unwrap_or(self.clock.n);
@@ -2054,6 +2085,7 @@ impl ApplicationHandler for App {
                 el.exit()
             }
             WindowEvent::Resized(s) => g.resize(s.width, s.height),
+            WindowEvent::RedrawRequested if g.patch.is_some() => g.redraw_patch(el, &self.args),
             WindowEvent::RedrawRequested => g.redraw(el, &self.args),
             // Pointer moves and releases always reach the camera so drags end
             // cleanly; other input only when egui did not consume it. The
@@ -2065,7 +2097,10 @@ impl ApplicationHandler for App {
                         WindowEvent::MouseInput { .. } | WindowEvent::CursorMoved { .. }
                     )) =>
             {
-                g.input(&event)
+                match g.patch {
+                    Some(_) => g.patch_input(&event),
+                    None => g.input(&event),
+                }
             }
             _ => {}
         }
