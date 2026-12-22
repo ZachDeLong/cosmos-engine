@@ -46,6 +46,8 @@ pub struct Display {
     pub tint: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
+    /// Particles splash off the moons, in this run or from the next one on.
+    pub solid: bool,
     /// When this run's first move was seen, in egui's seconds.
     pub first_move: Option<f64>,
     /// Run file path for Save and Open.
@@ -118,6 +120,7 @@ impl Default for Display {
             ratio_of: None,
             tint: true,
             follow: false,
+            solid: false,
             first_move: None,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
@@ -165,6 +168,8 @@ pub struct Actions {
     pub close_compare: bool,
     pub export_report: bool,
     pub cancel_seek: bool,
+    /// [`Display::solid`] was changed.
+    pub solid: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -371,6 +376,10 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
 const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
      beyond what was tested.";
 const FIRST_MOVE_SECONDS: f64 = 8.0;
+
+/// Added to either while the moons are solid (ADR-043).
+const SPLASHES: &str =
+    " Particles splash off the moon by a simple rule and pass through each other.";
 
 /// Added to [`moved_text`] while the colours in use cannot show the tint.
 const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
@@ -767,7 +776,7 @@ fn preset_list(ui: &mut egui::Ui, now: usize, act: &mut Actions) {
 }
 
 /// The moons: choose, weigh, add and remove them.
-fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
+fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mut Actions) {
     let chosen = clock.selected();
     let id = chosen.map(|m| m.id);
     if d.ratio_of != id {
@@ -848,6 +857,23 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
         );
     }
     ui.checkbox(&mut d.follow, "Turn the view with the selected moon");
+    let mut solid = if live { d.solid } else { clock.run.is_solid() };
+    let hint = "Exploratory. Particles that meet a moon's disc splash off it, up and sideways, by a \
+                simple made-up rule.";
+    let text = "Solid moons: the ring splashes";
+    let tick = ui.add_enabled(live, egui::Checkbox::new(&mut solid, text));
+    if tick.on_hover_text(hint).changed() {
+        d.solid = solid;
+        act.solid = true;
+    }
+    if live && d.solid != clock.run.is_solid() {
+        let text = "From the next run on: press R to start one.";
+        ui.label(RichText::new(text).color(WARN).small());
+    }
+    if solid {
+        let text = "Slow motion when a thrown moon reaches the ring";
+        ui.checkbox(&mut clock.slow.on, text);
+    }
 }
 
 /// Say what is loading, over everything else and in the first frame.
@@ -899,6 +925,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if now - first < FIRST_MOVE_SECONDS {
             text.0 = FIRST_MOVE.into();
         }
+        if clock.sim().splashes() {
+            text.0.push_str(SPLASHES);
+        }
         moved_line(ctx, d.layout, d.show_hud, text)
     });
     if d.layout.moved.is_none() {
@@ -920,6 +949,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
 
     let setup = is_qualified_setup(clock.seed, sim.n, clock.kernel.is_none(), &d.adapter);
     let (acc, less) = match sim.moons() {
+        Some(_) if sim.splashes() => ("exploratory: solid moons, no accuracy claim", true),
         Some(_) => ("exploratory: chosen moons, no accuracy claim", true),
         None => accuracy_text(setup, clock.run.tick(), sim.edits.len(), moved),
     };
@@ -1154,8 +1184,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     .logarithmic(true)
                     .max_decimals(2),
             );
+            if clock.slow.active() {
+                let slow = crate::slow::SLOW.min(clock.speed);
+                let text = format!("Slow motion: {slow} periods / s until the moon has passed.");
+                ui.label(RichText::new(text).color(ACCENT).small());
+            }
             ui.add_space(6.0);
-            moon_controls(ui, clock, d);
+            moon_controls(ui, clock, d, &mut act);
             ui.add_space(6.0);
             ui.label(RichText::new("Run file (record and replay)").color(DIM));
             ui.add(egui::TextEdit::singleline(&mut d.run_path).desired_width(250.0));
@@ -1425,7 +1460,12 @@ fn inspection(
                     Some(_) => report::SEVERAL_LIMITS,
                     None => &[],
                 };
-                for l in report::MODEL_LIMITS.iter().chain(more).chain(several) {
+                let solid: &[&str] = match clock.sim().splashes() {
+                    true => report::SOLID_LIMITS,
+                    false => &[],
+                };
+                let all = report::MODEL_LIMITS.iter().chain(more);
+                for l in all.chain(several).chain(solid) {
                     ui.label(RichText::new(format!("• {l}")).color(DIM).small());
                 }
             });

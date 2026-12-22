@@ -10,7 +10,7 @@ use super::{HDR_FORMAT, pipeline};
 use cosmos_core::Vec3;
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS};
 use cosmos_reference::kepler::kepler_drift;
-use cosmos_reference::moons::{Impact, Moons, PLANET_DISC, disc_radius};
+use cosmos_reference::moons::{Impact, MOON_DISC, Moons, PLANET_DISC, disc_radius};
 
 /// Most sprites at one time: seven full impacts.
 const MOST: usize = 4200;
@@ -106,7 +106,7 @@ pub fn sprites(i: &Impact, age: f64, out: &mut Vec<Sprite>) {
     // The flash, drawn out along the motion in a graze. It stands in front of
     // the merged moon, which would otherwise cut it in half.
     let lift = 0.07;
-    let half = way * (0.045 * big * graze * graze);
+    let half = way * (0.045 * big * graze * graze * (1.0 - (-t / 0.02).exp()));
     let mut light = |kind, wide, color, bright| {
         if bright > 0.01 {
             let c = times(color, bright);
@@ -114,19 +114,23 @@ pub fn sprites(i: &Impact, age: f64, out: &mut Vec<Sprite>) {
         }
     };
     let hard = 0.4 + 0.6 * head_on;
-    let white = 18.0 * hard * (-t / 0.02).exp();
-    light(GLOW, big * 0.085, [1.0, 0.93, 0.82], white);
-    let halo = 0.9 * hard * (-t / 0.05).exp();
-    light(GLOW, big * 0.30, [1.0, 0.56, 0.26], halo);
+    // At first it is smaller than the moons, so that the touch can be seen.
+    let grown = |within: f64| 1.0 - (-t / within).exp();
+    let disc = MOON_DISC * big.sqrt();
+    let white = 14.0 * hard * (-t / 0.02).exp();
+    let wide = disc * (0.7 + 1.6 * grown(0.015));
+    light(GLOW, wide, [1.0, 0.93, 0.82], white);
+    let halo = 0.45 * hard * grown(0.008) * (-t / 0.05).exp();
+    light(GLOW, disc * 7.0, [1.0, 0.56, 0.26], halo);
     // The fireball grows, thins and reddens.
     let x = (t / 0.30).min(1.0);
-    let wide = big * (0.045 + 0.12 * (1.0 - (-t / 0.06).exp()));
-    let fire = 6.0 * hard * (-t / 0.07).exp() * (1.0 - x);
+    let wide = disc * (0.7 + 3.6 * grown(0.06));
+    let fire = 5.0 * hard * (-t / 0.07).exp() * (1.0 - x);
     light(FIRE, wide, [1.0, 0.62 - 0.35 * x, 0.26 - 0.2 * x], fire);
     // What was hit stays hot for a while.
-    let hot = 2.6 * big.min(1.5) * hard * (-t / 0.35).exp();
+    let hot = 2.6 * big.min(1.5) * hard * grown(0.02) * (-t / 0.35).exp();
     if hot > 0.01 {
-        let wide = if planet { 0.07 * big } else { 0.042 };
+        let wide = if planet { 0.07 * big } else { 0.032 };
         let c = times(cooling((0.35 + t / 0.9).min(1.0)), hot);
         out.push(glow(FIRE, hit, hit, wide, c, lift));
     }
@@ -275,7 +279,7 @@ impl ImpactPass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cosmos_reference::moons::{MOON_DISC, Moon};
+    use cosmos_reference::moons::Moon;
 
     const DT: f64 = 0.16;
 
@@ -307,6 +311,9 @@ mod tests {
         let (moons, flash) = after(touch + 1e-6);
         assert!(moons == 1 && flash.len() > 50 && finite(&flash));
         assert!(flash[0][8] > 5.0, "bright at once: {:?}", flash[0]);
+        // It does not cover the two moons it starts between.
+        let widest = flash.iter().map(|s| s[3]).fold(0.0, f32::max);
+        assert!(widest < 1.5 * MOON_DISC as f32, "{widest}");
     }
 
     /// The same simulated time gives the same picture, whichever step it is

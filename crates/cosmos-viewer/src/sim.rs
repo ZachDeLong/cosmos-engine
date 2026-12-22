@@ -22,7 +22,9 @@ use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
-use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory, fits_memory};
+use cosmos_gpu::ring_session::{
+    GpuRing, GpuRingError, LARGE_RING, check_memory, check_solid_memory, fits_memory,
+};
 use cosmos_gpu::ring_session::{memory_for, memory_held};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
@@ -205,6 +207,8 @@ pub struct Clock {
     pub limited: bool,
     /// The preset it started from, a place in [`PRESETS`].
     pub preset: usize,
+    /// Slow motion while a thrown solid moon crosses the ring.
+    pub slow: crate::slow::Slow,
     /// What the preset still has to do. Changing a moon cancels it.
     pub throw: Option<presets::Throw>,
     /// A new mass for the [`Clock::selected`] moon.
@@ -432,6 +436,7 @@ impl Clock {
             owed: 0.0,
             limited: false,
             preset: 0,
+            slow: crate::slow::Slow::default(),
             throw: None,
             pending_gm: None,
             pending_moons: Vec::new(),
@@ -484,6 +489,10 @@ impl Clock {
         let bytes = std::fs::read(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
         let replay = Replay::decode(&bytes).map_err(|e| format!("{shown}: {e}"))?;
         check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
+        if replay.several().is_some_and(|s| s.solid) {
+            check_solid_memory(ctx, replay.header().tracers)
+                .map_err(|e| format!("{shown}: {e}"))?;
+        }
         let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
             .map_err(|e| format!("{shown}: {e}"))?;
         let mut new = Self::from_playback(run, Some(path.to_path_buf()));
@@ -625,6 +634,23 @@ impl Clock {
         })
     }
 
+    /// Make the moons solid or not, as far as this run still allows: once they
+    /// pull on each other it stays as it is. Returns whether it is as wanted.
+    pub fn want_solid(&mut self, ctx: &GpuContext, on: bool) -> bool {
+        if self.run.is_solid() == on || !self.run.can_set_solid() {
+            return self.run.is_solid() == on;
+        }
+        let room = match on {
+            true => check_solid_memory(ctx, self.n as u64).map_err(|e| e.to_string()),
+            false => Ok(()),
+        };
+        let done = room.and_then(|()| self.run.set_solid(on).map_err(|e| e.to_string()));
+        if let Err(e) = &done {
+            self.error = Some(e.clone());
+        }
+        done.is_ok()
+    }
+
     pub fn is_playback(&self) -> bool {
         self.run.mode() == Mode::Playback
     }
@@ -714,7 +740,10 @@ impl Clock {
             self.limited = false;
             return 0;
         }
-        self.owed += real_dt.min(0.25) * self.speed * moon_period();
+        let tau = self.tau();
+        let sim = &self.run.backend().sim;
+        let speed = self.slow.speed(sim, tau, self.speed, real_dt);
+        self.owed += real_dt.min(0.25) * speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
         let most = step_budget(self.n, self.moon_count());
@@ -1211,6 +1240,7 @@ impl Clock {
                 self.last_landing = Some(s.landing);
                 self.paused = !s.resume;
                 self.landed = true;
+                self.slow.reset(&self.run.backend().sim);
             }
             return steps;
         }
@@ -1241,11 +1271,17 @@ impl Clock {
     pub fn tau_after(&self, budget: u64) -> f64 {
         let dt = self.dt();
         let part = self.owed.clamp(0.0, dt * 0.999);
+        // What splashes is worked out for the coming step only.
+        let most = if self.sim().splashes() {
+            0.999
+        } else {
+            MOST_AHEAD
+        };
         match self.run.player() {
             Some(_) if self.seek.is_some() => 0.0,
             Some(p) => p
                 .carried(budget)
-                .map_or(0.0, |steps| (steps as f64 * dt + part).min(MOST_AHEAD * dt)),
+                .map_or(0.0, |steps| (steps as f64 * dt + part).min(most * dt)),
             None => part,
         }
     }
@@ -1501,6 +1537,45 @@ mod tests {
             ends.push(m);
         }
         assert_eq!(ends[0], ends[1]);
+    }
+
+    /// A solid moon thrown into the ring crosses it in slow motion, once: not
+    /// when it comes round again, and not if the user turned that off.
+    #[test]
+    fn a_thrown_solid_moon_brings_slow_motion_once() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let run = |slow: bool, solid: bool| {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            c.slow.on = slow;
+            assert!(c.want_solid(gpu, solid));
+            c.speed = 0.5;
+            c.pending_moons = vec![MoonChange::Throw {
+                id: 0,
+                pos: [0.95, 0.0],
+                push: [-0.28, 0.0],
+            }];
+            // Frames until it is through the ring, and slow frames after.
+            let (mut first, mut later, mut outside) = (0, 0, false);
+            for frame in 0..1500 {
+                let budget = c.plan(1.0 / 60.0);
+                c.step(budget);
+                assert!(c.error.is_none(), "{:?}", c.error);
+                let r = c.sim().shown_moons(c.tau())[0].r.norm();
+                if !outside && frame > 30 && r > 0.9 {
+                    (first, outside) = (frame, true);
+                }
+                later += (outside && frame > first + 120 && c.slow.active()) as u32;
+            }
+            assert!(outside, "it never came out");
+            (first, later)
+        };
+        let ((slow, again), (fast, _), (never, _)) =
+            (run(true, true), run(false, true), run(true, false));
+        println!("{slow} frames with slow motion, {fast} without, {again} slow ones later");
+        assert!(slow > 3 * fast && slow > 120, "{slow} {fast}");
+        assert_eq!((again, never), (0, fast));
     }
 
     /// Two moons collide in slow motion. Every frame of the replay shows what

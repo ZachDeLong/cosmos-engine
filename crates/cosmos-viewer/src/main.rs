@@ -60,6 +60,7 @@ mod qualify;
 mod record;
 mod render;
 mod sim;
+mod slow;
 #[cfg(test)]
 mod test_gpu;
 
@@ -178,6 +179,11 @@ pub struct Args {
     pub preset: usize,
     /// Turn the view with the first moon, also without a preset that does.
     pub follow: bool,
+    /// Particles splash off the moons (ADR-043), without slow motion.
+    pub solid: bool,
+    pub no_slow: bool,
+    /// Start with the tint of disturbed particles off.
+    pub no_tint: bool,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -235,6 +241,9 @@ fn parse_args() -> Args {
         theme: Theme::default(),
         preset: 0,
         follow: false,
+        solid: false,
+        no_slow: false,
+        no_tint: false,
         kernel: None,
         replay: None,
         run_file: None,
@@ -326,6 +335,9 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--follow-moon" => a.follow = true,
+            "--solid" => a.solid = true,
+            "--no-slow" => a.no_slow = true,
+            "--no-tint" => a.no_tint = true,
             "--replay" => {
                 a.replay = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -543,7 +555,7 @@ struct Gfx {
     /// The moon the view turns with, and where it was in the last frame.
     followed: Option<(u32, f64)>,
     /// How many moons the kernels are ready for: plain rings, large rings.
-    prepared: [usize; 2],
+    prepared: [usize; 4],
     mouse: (f64, f64),
     buttons: (bool, bool),
     drag: Option<Drag>,
@@ -692,6 +704,10 @@ impl App {
             clock.speed = v;
         }
         clock.paused = self.args.paused;
+        clock.slow.on = !self.args.no_slow;
+        if self.args.solid && !clock.is_playback() {
+            clock.want_solid(&ctx, true);
+        }
         if let Some(u) = self.args.compare
             && let Err(e) = clock.open_compare(&ctx, u)
         {
@@ -737,6 +753,8 @@ impl App {
                 color_mode: self.args.radial as u32,
                 theme: self.args.theme,
                 follow: self.args.follow || presets::PRESETS[clock_preset].follow,
+                solid: self.args.solid,
+                tint: !self.args.no_tint,
                 run_path: self
                     .args
                     .run_file
@@ -764,7 +782,7 @@ impl App {
             speed_window: (Instant::now(), 0.0),
             orbit_edits: usize::MAX,
             followed: None,
-            prepared: [0; 2],
+            prepared: [0; 4],
             mouse: (0.0, 0.0),
             buttons: (false, false),
             drag: None,
@@ -827,7 +845,8 @@ impl Gfx {
     /// that adding a moon later does not stall one. Writes nothing.
     fn prepare_moons(&mut self) {
         let sim = self.clock.sim();
-        let done = &mut self.prepared[sim.is_compact() as usize];
+        let kind = sim.is_compact() as usize + 2 * sim.is_solid() as usize;
+        let done = &mut self.prepared[kind];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
         if *done <= cosmos_core::run4::MAX_MOONS && !measured {
             sim.prepare_moons(&self.ctx.client, *done);
@@ -1130,6 +1149,8 @@ impl Gfx {
         let tau = self.clock.tau();
         let moons = self.clock.sim().shown_moons(tau);
         let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
+        // With solid moons these are already where they are drawn.
+        let sprites = self.clock.sim().sprites(&self.ctx.client, tau);
         let d = &self.display;
         let frame = FrameUniform {
             view_proj: vp,
@@ -1137,7 +1158,7 @@ impl Gfx {
             up,
             viewport: [size.0 as f32, size.1 as f32],
             sprite_px: d.sprite_px * self.window.scale_factor() as f32,
-            tau: tau as f32,
+            tau: if sprites.is_some() { 0.0 } else { tau as f32 },
             intensity: d.intensity,
             color_mode: d.color_mode as f32,
             color_gain: d.color_gain,
@@ -1243,7 +1264,10 @@ impl Gfx {
         let bytes = sim.n as u64 * 16;
         let handles = match sim.image(&self.ctx.client, self.light_view(tau)) {
             Some(image) => vec![image],
-            None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+            None => match sprites {
+                Some((pos, vel)) => vec![pos, vel],
+                None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+            },
         };
         let shared: Vec<_> = handles
             .iter()
@@ -1408,6 +1432,12 @@ impl Gfx {
             let n = actions.start.unwrap_or(self.clock.n);
             let preset = actions.preset.unwrap_or(self.clock.preset);
             self.queue(Job::Start(n, preset));
+        }
+        if actions.solid && !self.clock.want_solid(&self.ctx, self.display.solid) {
+            // Refused, unless it only has to wait for the next run.
+            if self.clock.run.can_set_solid() {
+                self.display.solid = self.clock.run.is_solid();
+            }
         }
         if actions.find_room {
             let most = *hud::COUNTS.last().expect("counts");
@@ -1865,7 +1895,12 @@ impl Gfx {
     /// A new live run of the same fixture (a new record) with `n` tracers.
     fn start_run(&mut self, n: usize, preset: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
+        let slow = self.clock.slow.on;
         self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
+        self.clock.slow.on = slow;
+        if self.display.solid && !self.clock.want_solid(&self.ctx, true) {
+            self.display.solid = false;
+        }
         self.display.follow = presets::PRESETS[self.clock.preset].follow;
         self.display.ratio_of = None;
         self.camera.turn = 0.0;
@@ -1883,6 +1918,7 @@ impl Gfx {
     fn replace_clock(&mut self, mut c: Clock) {
         c.speed = self.clock.speed;
         c.paused = self.clock.paused;
+        c.slow.on = self.clock.slow.on;
         if let Some(old) = &self.clock.compare
             && c.is_playback()
             && let Err(e) = c.open_compare(&self.ctx, old.unedited.is_some())
