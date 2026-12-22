@@ -15,7 +15,7 @@ use cosmos_core::session::{RingBackend, Session};
 use cosmos_core::state::{State, Tracers};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::{CHUNK, UNITS, View};
-use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
+use cosmos_gpu::ring_session::{GpuRing, LARGE_RING, SeekCandidates, check_memory};
 use cubecl::prelude::*;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -422,4 +422,13 @@ fn preparing_for_a_moon_move_writes_nothing() {
         ring.sim.prepare_move(ring.client());
         assert!(words(&ring) == before);
     }
+}
+
+#[test]
+fn a_ring_the_device_cannot_hold_is_refused_from_its_size_alone() {
+    let Some(ctx) = context() else { return };
+    let _gpu = exclusive();
+    let refused = check_memory(ctx, 1 << 40).unwrap_err().to_string();
+    assert!(refused.contains("not enough graphics memory"), "{refused}");
+    check_memory(ctx, LARGE_RING as u64).unwrap();
 }
