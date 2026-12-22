@@ -47,8 +47,8 @@ pub struct View {
     pub planet: Vec4,
     /// (L, shift now, shift at the last step, pixels across the image)
     pub lattice: Vec4,
-    /// Where the finer sun map is: centre x and y, half its width. w: pixels
-    /// down the image.
+    /// Where the finer sun map is: centre x and y, half its width, or 0 for
+    /// none. w: pixels down the image.
     pub near: Vec4,
     /// (radius in pixels where spheres start to give way to the far ring, and
     /// where they are gone, 0, 0)
@@ -276,8 +276,8 @@ fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f
     // Moved off the surface by about a texel, so that it does not shade itself.
     let fine = 2.0 * view.near.z / texels;
     let ray = sun_ray(view, p + n * (1.2 * fine + 0.004));
-    let q = vec2(ray.x - view.near.x, ray.y - view.near.y) / view.near.z;
-    if q.x.abs() < 0.98 && q.y.abs() < 0.98 {
+    let q = vec2(ray.x - view.near.x, ray.y - view.near.y) / view.near.z.max(1e-3);
+    if view.near.z > 0.0 && q.x.abs() < 0.98 && q.y.abs() < 0.98 {
         let at = (vec2(q.x, -q.y) * 0.5 + Vec2::splat(0.5)) * texels;
         return sunlit(near_map, at, ray.z + 1.2 * fine / view.sun.z, 0);
     }
@@ -292,37 +292,49 @@ fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f
 fn ice(number: u32) -> Vec3 {
     let a = hash(number.wrapping_mul(2) + 1);
     let b = hash(number.wrapping_mul(7) + 0x5bd1);
-    let pale = mix(vec3(0.70, 0.80, 0.93), vec3(0.93, 0.93, 0.92), a);
-    let warm = vec3(0.80, 0.68, 0.54);
-    let c = mix(pale, warm, 0.75 * smoothstep(0.78, 1.0, b));
-    c * (0.72 + 0.33 * hash(number.wrapping_mul(13) + 0x71))
+    let pale = mix(vec3(0.55, 0.74, 0.95), vec3(0.93, 0.95, 0.96), a.sqrt());
+    let warm = vec3(0.86, 0.66, 0.46);
+    let c = mix(pale, warm, 0.8 * smoothstep(0.80, 1.0, b));
+    c * (0.70 + 0.35 * hash(number.wrapping_mul(13) + 0x71))
 }
 
 /// Light from a surface of colour `base` towards `to_eye`. `lit` is the share
 /// of sunlight that arrives, `open` the share of the sky that is not blocked.
-fn light(view: &View, base: Vec3, n: Vec3, to_eye: Vec3, lit: f32, open: f32) -> Vec3 {
+/// `round` is the sphere's own normal, `n` that of its uneven surface.
+fn light(
+    view: &View,
+    base: Vec3,
+    round: Vec3,
+    n: Vec3,
+    to_eye: Vec3,
+    lit: f32,
+    open: f32,
+) -> Vec3 {
     let sun = view.sun.truncate();
-    let mu = n.dot(sun);
-    // Ice lets a little light through, which softens the edge of night.
-    let day = ((mu + 0.08) / 1.08).max(0.0) * lit;
+    // Bumps catch no light past the edge of night, which is soft: ice lets a
+    // little light through.
+    let day = n.dot(sun).max(0.0) * smoothstep(-0.02, 0.30, round.dot(sun)) * lit;
     let half = (sun + to_eye).normalize();
     let facing = clamp01(n.dot(to_eye));
     let edge = 1.0 - facing;
     let edge = edge * edge * edge;
     let glint = clamp01(n.dot(half));
-    let glint = 0.10 * glint.powf(24.0) + 0.35 * glint.powf(220.0);
-    // The planet is a wide, warm lamp; the rest of the sky is almost black.
-    let from_planet = 0.5 + 0.5 * n.dot(view.planet.truncate());
-    let glow = vec3(1.0, 0.76, 0.52) * (0.16 * view.planet.w * from_planet * from_planet);
-    let sky = vec3(0.012, 0.016, 0.026);
-    // Sunlight seen through thin edges against the sun.
+    let glint = 0.16 * glint.powf(18.0) + 0.9 * glint.powf(160.0);
+    // The planet is a wide, warm lamp. The rest of the sky is almost black, but
+    // the sunlit ring all around gives a little light, more from above.
+    let from_planet = clamp01(0.35 + 0.65 * n.dot(view.planet.truncate()));
+    let warm = vec3(1.0, 0.70, 0.42);
+    let glow = warm * (0.75 * view.planet.w * from_planet * from_planet);
+    let sky = vec3(0.012, 0.019, 0.034) * (0.75 + 0.5 * n.z);
+    // Light seen through thin edges, against the sun and the planet.
     let against = clamp01(-to_eye.dot(sun));
-    let through = 0.5 * edge * against * against * lit;
-    let direct = vec3(1.0, 0.965, 0.90) * (2.3 * day * (0.45 + 0.55 * open));
-    base * (direct + (glow + sky) * open)
-        + vec3(1.0, 0.97, 0.92) * (glint * day * open * 1.6)
-        + vec3(0.75, 0.88, 1.0) * through
-        + vec3(1.0, 0.76, 0.52) * (0.05 * view.planet.w * edge * open)
+    let through = 0.55 * edge * against * against * lit;
+    let behind = clamp01(-to_eye.dot(view.planet.truncate()));
+    let direct = vec3(1.0, 0.955, 0.88) * (2.5 * day * (0.35 + 0.65 * open));
+    base * (direct + (glow + sky) * (open * open))
+        + vec3(1.0, 0.97, 0.92) * (glint * day * open * 1.4)
+        + vec3(0.70, 0.86, 1.0) * through
+        + warm * (0.45 * view.planet.w * edge * behind * open)
 }
 
 /// The patch from above: four instances per particle.
@@ -357,7 +369,6 @@ pub fn top_fs(
     #[spirv(flat)] ball: Vec4,
     #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
     #[spirv(descriptor_set = 1, binding = 0)] sun_map: &Flat,
-    #[spirv(descriptor_set = 1, binding = 1)] near_map: &Flat,
     out: &mut Vec4,
 ) {
     let r2 = uv.dot(uv);
@@ -366,8 +377,18 @@ pub fn top_fs(
     }
     let n = vec3(uv.x, uv.y, (1.0 - r2).sqrt());
     let p = ball.truncate() + n;
-    let lit = sunlight(view, sun_map, near_map, p, n);
-    let c = light(view, ice(ball.w as u32), n, Vec3::Z, lit, 0.8);
+    // One texel will do: this is only seen from far away.
+    let texels = view.count.z as f32;
+    let coarse = view.lattice.x / texels;
+    let ray = sun_ray(view, p + n * (1.2 * coarse));
+    let c = fract(to_map(view, vec2(ray.x, ray.y)));
+    let at = IVec2::new((c.x * texels) as i32, ((1.0 - c.y) * texels) as i32);
+    let top: Vec4 = sun_map.fetch_with(at, lod(0u32));
+    let mut lit = 0.0;
+    if top.x <= ray.z + 1.2 * coarse / view.sun.z {
+        lit = 1.0;
+    }
+    let c = light(view, ice(ball.w as u32), n, n, Vec3::Z, lit, 0.7);
     *out = c.extend(1.0);
 }
 
@@ -628,7 +649,7 @@ pub fn shade_fs(
         );
         let rough = |q: Vec3| {
             let q = q + seed;
-            noise(q * 2.1) + 0.45 * noise(q * 4.7) + 0.22 * noise(q * 10.3)
+            noise(q * 1.7) + 0.35 * noise(q * 3.9) + 0.10 * noise(q * 10.3)
         };
         let e = 0.035;
         let h = rough(round);
@@ -638,8 +659,8 @@ pub fn shade_fs(
             rough(round + vec3(0.0, 0.0, e)) - h,
         ) / e;
         let slope = slope - round * slope.dot(round);
-        normal = (round - slope * (0.20 * detail)).normalize();
-        base *= 1.0 + detail * 0.32 * (h - 0.84);
+        normal = (round - slope * (0.15 * detail)).normalize();
+        base *= 1.0 + detail * 0.40 * (h - 0.72);
     }
     let mut open = 0.8;
     let near = smoothstep(1.6, 4.0, px);
@@ -650,7 +671,7 @@ pub fn shade_fs(
     if round.dot(view.sun.truncate()) > -0.1 {
         lit = sunlight(view, sun_map, near_map, p, round);
     }
-    *out = light(view, base, normal, -dir, lit, open).extend(1.0);
+    *out = light(view, base, round, normal, -dir, lit, open).extend(1.0);
 }
 
 /// HDR to display, as the big ring's `tone_fs`: slope 1 at first, then slowly

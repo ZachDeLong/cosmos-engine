@@ -202,9 +202,9 @@ pub struct PatchMode {
 
 const HOME: Pose = Pose {
     target: glam::Vec3::ZERO,
-    yaw: 0.42,
-    pitch: 0.42,
-    distance: 2.4,
+    yaw: 0.45,
+    pitch: 0.24,
+    distance: 2.0,
 };
 
 fn start(ctx: &GpuContext, choice: &Choice, seed: u64) -> Result<Patch, String> {
@@ -360,7 +360,7 @@ impl PatchMode {
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(Color32::from_black_alpha(150))
+                    .fill(Color32::from_black_alpha(215))
                     .corner_radius(4)
                     .inner_margin(egui::Margin::symmetric(10, 5))
                     .show(ui, |ui| ui.label(RichText::new(HONEST).color(WARN)));

@@ -18,13 +18,13 @@ pub const UNIT: f32 = 100.0;
 
 /// Pixels along the sun maps and the map from above.
 const MAP: u32 = 2048;
-const TOP: u32 = 2048;
-const TOP_LEVELS: u32 = 10;
+const TOP: u32 = 1024;
+const TOP_LEVELS: u32 = 9;
 /// Most images of the patch, and most spheres sent to the GPU, in one frame.
 const IMAGES: usize = 1024;
 const SPHERES: usize = 5_000_000;
 /// Radius in pixels below which spheres give way to the far ring.
-const SMALLEST: f32 = 1.0;
+const SMALLEST: f32 = 1.4;
 /// Up to this many particles, those on the edges of the maps are drawn on both
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
@@ -515,7 +515,9 @@ impl PatchDraw {
 
         // The finer sun map covers what is in front of the camera.
         let target = scene.camera.now.target * UNIT;
-        let half = (1.3 * scene.camera.now.distance * UNIT).clamp(8.0, 0.45 * side);
+        // From far enough away the other one is as fine.
+        let half = (1.3 * scene.camera.now.distance * UNIT).max(8.0);
+        let half = if half < 0.35 * side { half } else { 0.0 };
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
         let mut frame: Vec<Vec4> = (0..4).map(|k| view_proj.col(k)).collect();
         frame.extend([
@@ -567,8 +569,15 @@ impl PatchDraw {
         let sides = if n <= EDGES { 4 } else { 1 };
         for (map, pipe, count) in [
             (&self.sun_map, &self.sun_pipe, sides * n),
-            (&self.near_map, &self.near_pipe, n),
+            (
+                &self.near_map,
+                &self.near_pipe,
+                if half > 0.0 { n } else { 0 },
+            ),
         ] {
+            if count == 0 {
+                continue;
+            }
             let mut p = pass(encoder, "patch sun map", map, low, None);
             p.set_pipeline(pipe);
             p.set_bind_group(0, &data, &[]);
