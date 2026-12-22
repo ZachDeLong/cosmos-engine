@@ -834,6 +834,10 @@ impl Renderer {
         pass.set_bind_group(0, &self.disc_bind, &[]);
         pass.set_pipeline(&self.sky_pipe);
         pass.draw(0..3, 0..1);
+        pass.set_pipeline(&self.star_pipe);
+        pass.set_bind_group(0, &self.star_bind, &[]);
+        pass.draw(0..6, 0..self.star_count);
+        pass.set_bind_group(0, &self.disc_bind, &[]);
         pass.set_pipeline(&self.disc_pipe);
         pass.draw(0..6, 0..1);
         pass.set_pipeline(&self.halo_pipe);
