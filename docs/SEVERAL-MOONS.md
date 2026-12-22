@@ -33,7 +33,7 @@ Allow **up to eight moons that pull on each other and merge when they touch**. T
 
 Each extra moon adds about **0.008 ns per tracer-step at 50M and 0.012 at 1M, a fifth to a quarter of a step**. I had predicted 5–12%. At one step per frame it barely shows, because moving data costs more. At 50M and 5 periods/s, about three steps per frame, eight moons would need roughly 20 to 25 ms, so simulated time would slow down.
 
-The ring fills up before the GPU does: four moons at today's mass pass close to 56% of it in 20 periods. The first use of each moon count compiles a kernel, up to about 0.16 s, which can be done at start-up.
+The ring fills up before the GPU does: four moons at today's mass pass close to 56% of it in 20 periods. The first use of each moon count compiles a kernel, up to about 0.16 s, so the viewer does it in the first frames.
 
 ## 3. Moons that meet
 
@@ -43,7 +43,7 @@ The ring fills up before the GPU does: four moons at today's mass pass close to 
 - **A moon that reaches the planet or escapes** is removed, with a line on screen.
 - **Limits.** Placing and throwing keep today's limits (radius 0.45 to 1.0, eccentricity up to 0.3). Moons can push each other past them. The run then continues with: **"A moon has left the tested range of orbits."**
 
-The viewer draws a moon at 0.022, four times its real size, so two moons overlap on screen before they merge. Drawing size by mass would help.
+The viewer draws today's moon at 0.022, four times its real size, and others by the cube root of their mass within limits. Two moons still overlap on screen before they merge.
 
 ## 4. Marking and the warning
 
@@ -51,7 +51,7 @@ A tracer is marked when it comes within 3 Hill radii of **any** moon, using each
 
 **"Exploratory: 62% of the ring has passed close to a moon. Their exact paths are not reliable."**
 
-Outside 3 Hill radii the error in orbit size was at most 0.5% of the moons' real effect, with one to eight moons. With marked tracers kept, no radial bin was off by more than 7%. The GPU marked exactly the tracers the f64 method did in five systems of 10,000. Since several moons soon tint most of the ring, the viewer should have a switch for the tint, but not for the text.
+Outside 3 Hill radii the error in orbit size was at most 0.5% of the moons' real effect, with one to eight moons. With marked tracers kept, no radial bin was off by more than 7%. The GPU marked exactly the tracers the f64 method did in five systems of 10,000. Since several moons soon tint most of the ring, the viewer has a switch for the tint, but not for the text.
 
 ## 5. Run files: format 4
 
@@ -79,9 +79,7 @@ The reader and writer are in `crates/cosmos-core/src/run4.rs`.
 
 **Real gaps with sharp edges, and rings held narrow, need tracers that collide**, and in places the ring's own gravity. Milestone 4 is that work. Real moons are also too light to see here: Pan is about 9×10⁻¹² of Saturn's mass and Mimas 7×10⁻⁸, against 10⁻⁵ for our moon. The model has no planetary oblateness either.
 
-## Not built yet
-
-Adding, choosing and removing moons in the viewer; presets.
+The four approved presets are in `crates/cosmos-viewer/src/presets.rs`. The view can turn with a moon, which shows two moons sharing an orbit approach, swap and part. Sunlight and sky turn along, or the planet would flicker.
 
 ## Done when
 

@@ -54,6 +54,9 @@ impl Pose {
 pub struct Camera {
     pub goal: Pose,
     pub now: Pose,
+    /// Turned about the ring's axis by this much on top of the poses, to keep
+    /// a moon in place on screen. Within one turn.
+    pub turn: f32,
     pub fov_y: f32,
 }
 
@@ -62,6 +65,7 @@ impl Camera {
         Self {
             goal: Pose::HOME,
             now: Pose::HOME,
+            turn: 0.0,
             fov_y: 38f32.to_radians(),
         }
     }
@@ -104,16 +108,25 @@ impl Camera {
         (right, up, fwd)
     }
 
+    /// The present pose in the ring's own axes.
+    fn turned(&self) -> Pose {
+        Pose {
+            target: glam::Quat::from_rotation_z(self.turn) * self.now.target,
+            yaw: self.now.yaw + self.turn,
+            ..self.now
+        }
+    }
+
     /// Where the camera is now.
     pub fn eye(&self) -> Vec3 {
-        self.now.eye()
+        self.turned().eye()
     }
 
     /// (view-projection, camera right, camera up) for the current pose.
     pub fn matrices(&self, aspect: f32) -> (Mat4, Vec3, Vec3) {
-        let eye = self.now.eye();
-        let (right, up, _) = self.basis(&self.now);
-        let view = look_at(eye, self.now.target, up);
+        let now = self.turned();
+        let (right, up, _) = self.basis(&now);
+        let view = look_at(now.eye(), now.target, up);
         let near = (self.now.distance * 0.01).max(1e-4);
         let proj = perspective(self.fov_y, aspect, near, self.now.distance * 50.0 + 10.0);
         (proj * view, right, up)
@@ -137,6 +150,23 @@ pub fn ring_plane(view_proj: Mat4, px: (f64, f64), size_px: (f32, f32)) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Turned with a moon, the view shows it where it was.
+    #[test]
+    fn a_turned_view_keeps_a_moon_in_place() {
+        let size = (1600.0, 960.0);
+        let mut cam = Camera::new();
+        cam.now.target = Vec3::new(0.2, 0.1, 0.0);
+        let mut seen = Vec::new();
+        for turn in [0.0f32, 1.0, 4.0] {
+            cam.turn = turn;
+            let (vp, _, _) = cam.matrices(size.0 / size.1);
+            let (s, c) = (turn + 0.3).sin_cos();
+            let at = crate::guides::project(vp, 0.7 * c, 0.7 * s, size, 1.0);
+            seen.push(at.unwrap());
+        }
+        assert!(seen.iter().all(|p| p.distance(seen[0]) < 0.1), "{seen:?}");
+    }
 
     #[test]
     fn ring_plane_inverts_the_projection() {

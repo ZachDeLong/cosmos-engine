@@ -248,6 +248,39 @@ pub fn project(view_proj: Mat4, x: f32, y: f32, size_px: (f32, f32), ppp: f32) -
     ))
 }
 
+/// Each moon's number below it, clear of the resonance labels above; the selected one's in a stronger colour. Each
+/// has its place in the ring plane and the radius of its disc.
+pub fn paint_names(
+    ctx: &egui::Context,
+    names: &[(String, [f32; 2], f32, bool)],
+    view_proj: Mat4,
+    size_px: (f32, f32),
+    clip: Option<egui::Rect>,
+) {
+    const CHOSEN: Color32 = Color32::from_rgb(255, 255, 255);
+    let ppp = ctx.pixels_per_point();
+    let mut painter = ctx.layer_painter(egui::LayerId::background());
+    if let Some(c) = clip {
+        painter = painter.with_clip_rect(c);
+    }
+    for (name, [x, y], radius, chosen) in names {
+        let Some(at) = project(view_proj, *x, *y, size_px, ppp) else {
+            continue;
+        };
+        // How large its disc looks: w is the distance along the view.
+        let w = (view_proj * Vec4::new(*x, *y, 0.0, 1.0)).w;
+        let scale = view_proj.row(1).truncate().length() * 0.5 * size_px.1 / ppp;
+        let r = radius * scale / w;
+        let color = if *chosen { CHOSEN } else { ALIAS_TEXT };
+        if *chosen {
+            painter.circle_stroke(at, r + 4.0, Stroke::new(1.5, CHOSEN));
+        }
+        let below = at + egui::vec2(0.0, r + 7.0);
+        let font = FontId::proportional(12.0);
+        backed_text(&painter, below, Align2::CENTER_TOP, name, font, color);
+    }
+}
+
 /// A closed circle of radius `r`, one entry per vertex (the first repeated
 /// at the end), `None` where a vertex cannot be drawn.
 fn circle(view_proj: Mat4, r: f32, size_px: (f32, f32), ppp: f32) -> Vec<Option<Pos2>> {

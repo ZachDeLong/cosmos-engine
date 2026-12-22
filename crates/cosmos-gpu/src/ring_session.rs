@@ -300,6 +300,9 @@ pub fn fits_memory(n: u64, free: u64) -> Result<(), GpuRingError> {
 /// A [`RingSim`] driven through a [`cosmos_core::session::Session`].
 pub struct GpuRing {
     pub sim: RingSim,
+    /// The last moon that merged, escaped or reached the planet, for display.
+    /// After a seek back it may lie ahead of the present step.
+    pub last_ended: Option<MoonEvent>,
     client: Client,
     hill_factor: f64,
     g: f64,
@@ -553,6 +556,7 @@ impl GpuRing {
                 expected_setup_bytes(n)
             },
             sim,
+            last_ended: None,
             client: ctx.client.clone(),
             hill_factor,
             g: sc.force.g(),
@@ -857,7 +861,9 @@ impl RingBackend for GpuRing {
     }
 
     fn take_ended(&mut self) -> Vec<MoonEvent> {
-        self.sim.take_ended()
+        let ended = self.sim.take_ended();
+        self.last_ended = ended.last().copied().or(self.last_ended);
+        ended
     }
 }
 

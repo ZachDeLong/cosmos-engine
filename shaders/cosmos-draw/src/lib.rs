@@ -54,13 +54,21 @@ pub struct Frame {
     pub light: Vec4,
     /// (the camera's position, the planet's drawn radius)
     pub eye: Vec4,
-    /// (unit vector towards the sun, 0)
+    /// (unit vector towards the sun, how far the view has turned with a moon in
+    /// radians). The sunlight, sky and surfaces turn along: they would flicker.
     pub sun: Vec4,
     /// Colour theme: the ring's colour at its starting inner and outer edge,
-    /// and that of a tracer marked for passing close to a moved moon.
+    /// and that of a tracer marked for passing close to a moon.
     pub inner: Vec4,
     pub outer: Vec4,
+    /// w = 1: marked tracers are not told apart.
     pub mark: Vec4,
+}
+
+/// `v` without the turn of the view.
+fn unturned(frame: &Frame, v: Vec3) -> Vec3 {
+    let (s, c) = (frame.sun.w.sin(), frame.sun.w.cos());
+    Vec3::new(v.x * c + v.y * s, v.y * c - v.x * s, v.z)
 }
 
 /// Decoration: the theme's colour at distance `r`. The host gives both ends
@@ -69,6 +77,11 @@ fn ring_color(frame: &Frame, r: f32) -> Vec3 {
     let (from, to) = (frame.light.y, frame.light.z);
     let t = ((r - from) / (to - from)).max(0.0).min(1.0);
     mix(frame.inner.truncate(), frame.outer.truncate(), t)
+}
+
+/// Colour of a marked tracer at distance `r`.
+fn mark_color(frame: &Frame, r: f32) -> Vec3 {
+    mix(frame.mark.truncate(), ring_color(frame, r), frame.mark.w)
 }
 
 /// Direction from the eye through a pixel, not normalised.
@@ -215,9 +228,9 @@ pub fn ring_vs(
 
     let intensity = frame.p1.x;
     let mut rgb = ring_color(frame, r2.sqrt());
-    // Marked: the tracer has passed close to a moved moon (ADR-038).
+    // Marked: the tracer has passed close to a moon (ADR-038).
     if v.w > 0.5 {
-        rgb = frame.mark.truncate();
+        rgb = mark_color(frame, r2.sqrt());
     }
     rgb *= past_planet(frame, Vec3::new(x, y, p.z));
     if frame.p1.y > 0.5 {
@@ -255,7 +268,8 @@ pub fn light_fs(
     let eye = frame.eye.truncate();
     let dir = ray(frame, at);
     let p = eye - dir * (eye.z / dir.z);
-    let mut rgb = ring_color(frame, p.length()) * first + frame.mark.truncate() * second;
+    let r = p.length();
+    let mut rgb = ring_color(frame, r) * first + mark_color(frame, r) * second;
     rgb *= past_planet(frame, p);
     if frame.p1.y > 0.5 {
         let t = second / first.max(1.0) / 16.0 - 1.0;
@@ -377,12 +391,13 @@ pub fn disc_fs(
             Vec3::ONE,
             smoothstep(0.0, 0.35, day),
         );
-        bands(n, hit.pixel) * low * (1.75 * sun * limb)
+        bands(unturned(frame, n), hit.pixel) * low * (1.75 * sun * limb)
             + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)
             + Vec3::new(0.0022, 0.0028, 0.0045)
     } else {
         sun *= past_planet(frame, disc.truncate() + n * disc.w);
         // A moon is a handle, so its night side stays visible.
+        let n = unturned(frame, n);
         let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
         color.truncate() * (spots * (0.10 + 1.25 * sun))
     };
@@ -487,7 +502,7 @@ pub fn sky_fs(
     #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
     out: &mut Vec4,
 ) {
-    let d = ray(frame, at).normalize();
+    let d = unturned(frame, ray(frame, at).normalize());
     // At least a 1080-line image's pixel, so stars do not vanish above that.
     let pixel = 2.0 * frame.up.w / frame.p0.y.min(1080.0);
     let mut rgb = Vec3::new(0.0010, 0.0012, 0.0019);

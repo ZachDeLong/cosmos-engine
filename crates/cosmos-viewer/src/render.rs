@@ -114,10 +114,10 @@ impl FrameUniform {
         (m.transpose().inverse() * at).as_vec3()
     }
 
-    fn bytes(&self, planet_radius: f32, theme: Theme) -> Vec<u8> {
+    fn bytes(&self, planet_radius: f32, theme: Theme, tint: bool, turn: f32) -> Vec<u8> {
         // Tangents of half the field of view, from the projection's scale.
         let tan = |row: usize| self.view_proj.row(row).truncate().length_recip();
-        let sun = SUN.normalize();
+        let sun = glam::Quat::from_rotation_z(turn) * SUN.normalize();
         let mut f = Vec::with_capacity(64);
         f.extend_from_slice(&self.view_proj.to_cols_array());
         f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, tan(0)]);
@@ -133,10 +133,11 @@ impl FrameUniform {
         f.extend_from_slice(&[self.light, RING_R_MIN as f32, RING_R_MAX as f32, 0.0]);
         let eye = self.eye();
         f.extend_from_slice(&[eye.x, eye.y, eye.z, planet_radius]);
-        f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
+        f.extend_from_slice(&[sun.x, sun.y, sun.z, turn]);
         let [inner, outer] = theme.ring();
-        for c in [inner, outer, theme.mark()] {
-            f.extend_from_slice(&[c.x, c.y, c.z, 0.0]);
+        let hide = !tint as u32 as f32;
+        for (c, w) in [(inner, 0.0), (outer, 0.0), (theme.mark(), hide)] {
+            f.extend_from_slice(&[c.x, c.y, c.z, w]);
         }
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
@@ -166,6 +167,10 @@ struct QuerySlot {
 
 pub struct Renderer {
     pub theme: Theme,
+    /// Tell tracers that passed close to a moon apart by colour.
+    pub tint: bool,
+    /// How far the view has turned with a moon in radians.
+    pub turn: f32,
     /// Radius of the planet's disc, from [`Renderer::set_discs`].
     planet_radius: f32,
     /// How many discs and orbits there are to draw.
@@ -483,6 +488,8 @@ impl Renderer {
             .collect();
         Self {
             theme: Theme::default(),
+            tint: true,
+            turn: 0.0,
             planet_radius: 0.0,
             disc_count: 0,
             orbit_count: 0,
@@ -612,7 +619,7 @@ impl Renderer {
         queue.write_buffer(
             &self.uniform,
             0,
-            &frame.bytes(self.planet_radius, self.theme),
+            &frame.bytes(self.planet_radius, self.theme, self.tint, self.turn),
         );
         let (layout, pipe, buffers, draw) = match ring {
             RingSource::Sprites(b, n) => (&self.ring_layout, &self.ring_pipe, b.to_vec(), (6, n)),
