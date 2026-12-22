@@ -20,7 +20,8 @@
 //! `--preset K` starts from the K-th preset of the Controls panel, and
 //! `--follow-moon` turns the view with the first moon;
 //! `--patch` opens the ring patch (docs/RING-PATCH.md), `--patch-set KEY=VALUE`
-//! sets it up and `--patch-at SECOND:KEY=VALUE` changes it while it runs;
+//! sets it up, `--patch-at SECOND:KEY=VALUE` changes it while it runs, and
+//! `--patch-unpaced` does not hold it to 60 frames a second;
 //! `--script-moon FRAME:add,MASS,X,Y[,PX,PY]` adds a moon there, and
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
@@ -222,6 +223,8 @@ pub struct Args {
     pub until_finished: bool,
     /// Open the ring patch at startup.
     pub patch: Option<patch_mode::Plan>,
+    /// Let its frames follow each other as fast as they can, to time them.
+    pub patch_unpaced: bool,
 }
 
 fn parse_args() -> Args {
@@ -263,6 +266,7 @@ fn parse_args() -> Args {
         record: None,
         until_finished: false,
         patch: None,
+        patch_unpaced: false,
     };
     let mut q_warm = 10.0;
     let mut q_trial = 30.0;
@@ -332,6 +336,7 @@ fn parse_args() -> Args {
             }
             "--follow-moon" => a.follow = true,
             "--patch" => drop(a.patch.get_or_insert_default()),
+            "--patch-unpaced" => a.patch_unpaced = true,
             "--patch-set" | "--patch-at" => {
                 let p = a.patch.get_or_insert_default();
                 let done = match v[i].as_str() {

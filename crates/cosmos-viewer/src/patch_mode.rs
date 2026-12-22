@@ -13,7 +13,7 @@ use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
 use egui::{Color32, RichText};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, NamedKey};
@@ -31,6 +31,12 @@ const COUNTS: [usize; 8] = [
 ];
 /// GPU time that the steps of one frame may take, in ms, if more than one.
 const STEP_BUDGET: f64 = 10.0;
+
+/// With steps longer than this, in ms, frames are held to 60 a second. Without
+/// that, frames with a step and quick ones without take turns, and motion looks
+/// uneven although every position is right.
+const LONG_STEP: f64 = 3.0;
+const FRAME: Duration = Duration::from_micros(16_600);
 
 type Range = std::ops::RangeInclusive<f64>;
 const DENSITY: Range = 0.1..=2.0;
@@ -529,6 +535,17 @@ fn two_digits(x: f64) -> usize {
     ((x / unit).round() * unit).round() as usize
 }
 
+/// Sleep, and then spin for the last bit, which a sleep may overshoot.
+fn hold_until(then: Instant) {
+    let left = then.saturating_duration_since(Instant::now());
+    if left > Duration::from_millis(2) {
+        std::thread::sleep(left - Duration::from_millis(2));
+    }
+    while Instant::now() < then {
+        std::hint::spin_loop();
+    }
+}
+
 impl Gfx {
     pub fn open_patch(&mut self, plan: &Plan) {
         self.patch = Some(PatchMode::new(&self.ctx, self.config.format, plan));
@@ -590,6 +607,12 @@ impl Gfx {
                 submission_index: Some(index),
                 timeout: None,
             });
+        }
+        // A slow screen holds the frames by itself.
+        let fast = self.refresh_mhz.is_none_or(|m| m > 75_000);
+        let p = self.patch.as_ref().expect("the patch is open");
+        if fast && !args.patch_unpaced && p.choice.step_ms() > LONG_STEP {
+            hold_until(self.last_frame + FRAME);
         }
         let now = Instant::now();
         let real_dt = (now - self.last_frame).as_secs_f64();
