@@ -97,29 +97,61 @@ impl Patch {
         let [x, y, z] = &self.x;
         let (x, y, z) = (&x[..], &y[..], &z[..]);
         rows(n, threads, move |i| {
+            // Eight at a time, one operation after the other, so that the compiler uses vectors.
             const W: usize = 8;
-            let (mut ax, mut ay, mut az) = ([0.0 as F; W], [0.0 as F; W], [0.0 as F; W]);
-            let mut one = |j: usize, q: usize| {
-                let (dx, dy) = image(x[i] - x[j], y[i] - y[j], l, shift);
-                let dz = z[i] - z[j];
-                let r2 = (dx * dx + dy * dy + dz * dz).max(4.0); // overlapping pairs pull as if just touching
+            type V = [F; W];
+            let (mut ax, mut ay, mut az): (V, V, V) = ([0.0; W], [0.0; W], [0.0; W]);
+            let (xi, yi, zi) = (x[i], y[i], z[i]);
+            for ((x, y), z) in x.chunks_exact(W).zip(y.chunks_exact(W)).zip(z.chunks_exact(W)) {
+                let (mut dx, mut dy, mut dz, mut f): (V, V, V, V) = ([0.0; W], [0.0; W], [0.0; W], [0.0; W]);
+                for q in 0..W { dx[q] = xi - x[q]; dy[q] = yi - y[q]; dz[q] = zi - z[q]; }
+                for q in 0..W { (dx[q], dy[q]) = image(dx[q], dy[q], l, shift); }
+                for q in 0..W { f[q] = (dx[q] * dx[q] + dy[q] * dy[q] + dz[q] * dz[q]).max(4.0); } // overlapping pairs pull as if just touching
+                for q in 0..W { f[q] = 1.0 / (f[q] * f[q].sqrt()); }
+                for q in 0..W { ax[q] -= f[q] * dx[q]; ay[q] -= f[q] * dy[q]; az[q] -= f[q] * dz[q]; }
+            }
+            for j in n / W * W..n {
+                let (dx, dy) = image(xi - x[j], yi - y[j], l, shift);
+                let dz = zi - z[j];
+                let r2 = (dx * dx + dy * dy + dz * dz).max(4.0);
                 let f = 1.0 / (r2 * r2.sqrt());
-                ax[q] -= f * dx;
-                ay[q] -= f * dy;
-                az[q] -= f * dz;
-            };
-            for c in 0..n / W { for q in 0..W { one(c * W + q, q); } }
-            for j in n / W * W..n { one(j, 0); }
+                ax[0] -= f * dx;
+                ay[0] -= f * dy;
+                az[0] -= f * dz;
+            }
             [ax.iter().sum(), ay.iter().sum(), az.iter().sum()]
         })
     }
 
+    /// The same endless ring as a patch `k` times as wide, copy after copy. Every copy of a particle has the same pull,
+    /// so this checks sizes that the exact sum cannot reach.
+    fn tiled(&self, k: usize) -> Patch {
+        let (l, wide) = (self.size as f64, self.size as f64 * k as f64);
+        let lean = self.shift as f64 / l - (self.shift as f64 / l).round();
+        let mut p = Patch { size: wide as F, shift: (lean.rem_euclid(1.0) * wide) as F, ..Default::default() };
+        let off = |i: usize| (i as f64 - 0.5 * (k - 1) as f64) * l;
+        for q in 0..k * k {
+            for i in 0..self.len() {
+                let (x, y) = (self.x[0][i] as f64, self.x[1][i] as f64);
+                let y = y + lean * x; // periodic in these coordinates
+                let (x, y) = (x + off(q / k), y - l * (y / l).round() + off(q % k));
+                let y = y - lean * x;
+                p.x[0].push(x as F);
+                p.x[1].push((y - wide * (y / wide).round()) as F);
+                p.x[2].push(self.x[2][i]);
+                for u in &mut p.u { u.push(0.0); }
+            }
+        }
+        p
+    }
+
     /// Direct sum leaves out the ring beyond its square. An even sheet there pulls every particle back towards the
-    /// middle plane, by 8 sqrt(2) n / size^3 times its height. This adds that.
-    fn sheet(&self, f: &mut V3) {
+    /// middle plane, by 8 sqrt(2) n / size^3 times its height. This adds that, `part` times: 1 completes direct sum,
+    /// -1 gives a mesh the same gap.
+    fn sheet(&self, f: &mut V3, part: f64) {
         let n = self.len() as f64;
         let mean = self.x[2].iter().map(|z| *z as f64).sum::<f64>() / n;
-        let c = 8.0 * 2f64.sqrt() * n / (self.size as f64).powi(3);
+        let c = part * 8.0 * 2f64.sqrt() * n / (self.size as f64).powi(3);
         for (f, z) in f[2].iter_mut().zip(&self.x[2]) { *f -= (c * (*z as f64 - mean)) as F; }
     }
 
@@ -523,12 +555,13 @@ struct Setup {
     tau: f64, size: f64, steps: usize, eps: f64, settle: f64, orbits: f64, seed: u64, hill: f64, push: f64, threads: usize,
     mesh: usize, // cells along a side; 0 is direct sum
     order: usize, layers: usize, kind: Layers, a: f64, cut: f64, ik: bool, fixed: bool, exact: bool, noise: f64, sample: usize,
-    sheet: bool, // direct sum with the even sheet beyond its square
+    sheet: f64, // how much of the pull of the ring beyond the square to add
+    tile: usize, // `force` lays the patch out this many times each way
 }
 
 fn parse(args: &[String]) -> Setup {
     let mut s = Setup { tau: 0.5, size: 160.0, steps: 500, eps: 0.5, settle: 5.0, orbits: 10.0, seed: 1, hill: 0.0, push: 10.0,
-        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true, noise: 0.0, sample: usize::MAX, sheet: false };
+        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true, noise: 0.0, sample: usize::MAX, sheet: 0.0, tile: 1 };
     // Lengths in radii: h is the mesh spacing asked for in z, ah = a * spacing in x and y, cut in units of 1/a.
     let (mut ah, mut acut, mut hz, mut top) = (0.65, 2.6, 0.0, 0.0);
     for q in args {
@@ -541,7 +574,7 @@ fn parse(args: &[String]) -> Setup {
             "order" => s.order = f as usize, "layers" => s.layers = f as usize, "ah" => ah = f, "acut" => acut = f,
             "hz" => hz = f, "top" => top = f, "ik" => s.ik = f != 0.0, "fixed" => s.fixed = f != 0.0, "exact" => s.exact = f != 0.0,
             "sample" => s.sample = f as usize, // particles given the exact sum, the first ones: their order is random
-            "sheet" => s.sheet = f != 0.0,
+            "sheet" => s.sheet = f, "tile" => s.tile = f as usize,
             "noise" => s.noise = f, // error put into every sine and cosine of the transform
             _ => panic!("unknown key {k}"),
         }
@@ -565,8 +598,8 @@ impl Setup {
         })
     }
     fn name(&self) -> String {
-        if self.mesh == 0 { return format!("gravity=direct sheet={}", self.sheet as u8); }
-        format!("gravity=mesh mesh={} order={} layers={} kind={:?} a={:.4} cut={:.2} ik={} fixed={}", self.mesh, self.order, self.layers, self.kind, self.a, self.cut, self.ik as u8, self.fixed as u8)
+        if self.mesh == 0 { return format!("gravity=direct sheet={}", self.sheet); }
+        format!("gravity=mesh sheet={} mesh={} order={} layers={} kind={:?} a={:.4} cut={:.2} ik={} fixed={}", self.sheet, self.mesh, self.order, self.layers, self.kind, self.a, self.cut, self.ik as u8, self.fixed as u8)
     }
 }
 
@@ -591,7 +624,8 @@ fn simulate(s: &Setup, mut each: impl FnMut(f64, &Patch)) -> String {
         if s.hill > 0.0 {
             p.shift = place((step as f64 - 0.5) * dt);
             p.drift(0.5 * dt);
-            let f = match &mesh { Some(m) => { let r = m.pull(&p, &mut cells); near += r.1[0]; r.0 } None => { let mut f = p.direct(s.threads); if s.sheet { p.sheet(&mut f); } f } };
+            let mut f = match &mesh { Some(m) => { let r = m.pull(&p, &mut cells); near += r.1[0]; r.0 } None => p.direct(s.threads) };
+            if s.sheet != 0.0 { p.sheet(&mut f, s.sheet); }
             let mean: Vec<f64> = f.iter().map(|a| a.iter().map(|q| *q as f64).sum::<f64>() / n as f64).collect();
             net = net.max(mean[0].hypot(mean[1]) * gm);
             for k in 0..3 { for i in 0..n { p.u[k][i] += (gm * dt) as F * f[k][i]; } }
@@ -675,7 +709,7 @@ fn gap(a: &V3, b: &V3) -> String {
 fn force(file: &str, args: &[String]) {
     let p = load(file);
     let mut args = args.to_vec();
-    args.push(format!("size={}", p.size));
+    args.push(format!("size={}", p.size as f64 * parse(&args).tile as f64));
     let s = parse(&args);
     let kept = |name: &str, make: &dyn Fn() -> V3| -> V3 {
         // The slow sums are kept beside the state.
@@ -696,11 +730,13 @@ fn force(file: &str, args: &[String]) {
         if let Some(e) = &exact {
             println!("  direct against periodic: {}", gap(&direct, e));
             let mut f = direct.clone();
-            p.sheet(&mut f);
+            p.sheet(&mut f, 1.0);
             println!("  direct with the sheet:   {}", gap(&f, e));
         }
         return;
     };
+    let small = p.len();
+    let p = p.tiled(s.tile);
     let clock = std::time::Instant::now();
     let (f, [near, seen]) = mesh.pull(&p, &mut Cells::default());
     let ms = clock.elapsed().as_secs_f64() * 1e3;
@@ -708,6 +744,14 @@ fn force(file: &str, args: &[String]) {
     println!("n={} real={} {} near={near:.1} seen={seen:.1} ms={ms:.0} net={:.1e},{:.1e},{:.1e}", p.len(), size_of::<F>() * 8, s.name(), net[0], net[1], net[2]);
     if let Some(e) = &exact { println!("  mesh against periodic:   {}", gap(&f, e)); }
     println!("  mesh against direct:     {}", gap(&f, &direct));
+    let mut less = f.clone();
+    p.sheet(&mut less, -(s.tile as f64)); // what a square as wide as the small patch leaves out
+    println!("  mesh without the sheet:  {} (against direct)", gap(&less, &direct));
+    if s.tile > 1 {
+        // The copies among themselves: the last one against the first.
+        let part = |from: usize| -> V3 { std::array::from_fn(|k| f[k][from..from + small].to_vec()) };
+        println!("  last copy against first: {}", gap(&part(p.len() - small), &part(0)));
+    }
 }
 
 fn wakes(prefix: &str, s: &Setup) {

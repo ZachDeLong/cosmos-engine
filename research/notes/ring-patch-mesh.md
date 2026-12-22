@@ -29,6 +29,8 @@ Wake runs: 160 radii wide, 500 steps per orbit, 5 orbits to settle, 15 measured,
 
 "Gives the same" means within two standard errors.
 
+**Changed while they ran.** After three seeds the finer mesh gave 3.66, in the middle, so four seeds cannot settle it. Fixed before any further run: eight seeds each for direct sum, the mesh, the finer mesh, and a third test, the mesh with the outer sheet's pull taken away. Direct sum with that pull added stays at four. If the outer sheet is the cause, the mesh without it gives direct sum's c² and not the mesh's.
+
 ## Results
 
 Not written yet.
