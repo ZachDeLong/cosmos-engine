@@ -15,7 +15,7 @@ OLD=${OLD:-target/package/cosmos-engine-0.2.0-windows-x64/cosmos-engine.exe}
 BASE=${BASE:-target/base-viewer.exe}
 PY=${PY:-python}
 E=target/release/examples/exp055.exe
-NEW=target/release/cosmos-viewer.exe
+NEW=${NEW:-target/release/cosmos-viewer.exe}
 HALVED=parked-0.62-3e-4,throw-0.66-3e-4,steep-0.61-3e-4,steep-0.61-2e-4,throw-0.75-2e-4
 HALVED=$HALVED,edge-0.90-2e-4,seven-mixed,crossing-two,heavy-apart,session
 mkdir -p "$OUT/logs" "$OUT/runs"
@@ -26,7 +26,7 @@ turn() {
     rmdir "$TURN"
     return $code
 }
-idle() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/idle-seconds.ps1 | tr -d '\r'; }
+idle() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/idle-seconds.ps1 </dev/null | tr -d '\r'; }
 # play VIEWER ARGUMENTS...: what matters of what a viewer says at its end. Its
 # window takes the keyboard, so it waits until nobody has used that for QUIET
 # seconds, and says if somebody did meanwhile.
@@ -34,7 +34,7 @@ play() {
     local log="$OUT/logs/viewer.log" begin
     until [ "$(idle)" -ge "${QUIET:-120}" ]; do sleep 20; done
     begin=$SECONDS
-    "$@" >"$log" 2>&1; local code=$?
+    "$@" >"$log" 2>&1 </dev/null; local code=$?
     [ "$(idle)" -ge $((SECONDS - begin)) ] || echo "TOUCHED"
     grep -E "digest|lost|after the first|moons \(|saved|error|cannot|panic" "$log"
     [ $code = 0 ] || echo "EXIT $code"
