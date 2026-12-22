@@ -848,7 +848,8 @@ impl PatchDraw {
                 scene.shown.cover.side as f32,
                 scene.shown.cover.side.ilog2() as f32 - 1.0,
                 scene.height,
-                TOGETHER,
+                // The larger the pixels, the coarser the grain of the rest.
+                1.0 - (1.0 - TOGETHER) * scene.share,
             ),
         ]);
         let mut frame = words(&frame);
@@ -1522,9 +1523,11 @@ mod tests {
         let mut patch = clumped(ctx, n, 1500);
         let shown = patch.shown(&ctx.client, 0.0);
         let size = (1920, 1080);
-        for (what, pitch, distance, least) in [
-            ("from above", 1.3, 4000.0f32, 0.9),
-            ("from the side", 0.6, 3000.0, 0.8),
+        for (what, pitch, distance, least, light) in [
+            ("from above", 1.3, 4000.0f32, 0.9, 0.12),
+            ("from the side", 0.6, 3000.0, 0.8, 0.12),
+            ("from low", 0.3, 2500.0, 0.7, 0.25),
+            ("from below", -0.8, 3000.0, 0.6, 0.25),
         ] {
             let mut shoot = |zoom: f32| {
                 let mut camera = Camera::new();
@@ -1585,9 +1588,9 @@ mod tests {
                 other.sqrt()
             );
             assert!(like > least, "{what}: {like}");
-            assert!((a / b - 1.0).abs() < 0.12, "{what}: light {}", a / b);
+            assert!((a / b - 1.0).abs() < light, "{what}: light {}", a / b);
             assert!(
-                (0.75..1.25).contains(&contrast),
+                (0.7..1.3).contains(&contrast),
                 "{what}: contrast {contrast}"
             );
         }

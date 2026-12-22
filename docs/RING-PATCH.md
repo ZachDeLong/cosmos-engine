@@ -1,6 +1,6 @@
 # Ring patch: particles that collide and attract
 
-Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Steps 1 and 2, collisions and gravity on the GPU, are done ([collisions](../research/notes/ring-patch-gpu.md), [gravity](../research/notes/ring-patch-gravity.md)), and step 3 is on screen (section 7). [ADR-042](../decisions/ADR-042.json) records the decision. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Built so far: [collisions](../research/notes/ring-patch-gpu.md), [gravity between all pairs](../research/notes/ring-patch-gravity.md), [gravity on a mesh](RING-PATCH-MESH.md) for more particles and for slower cards, and the mode in the viewer (section 7). [ADR-042](../decisions/ADR-042.json) and [ADR-047](../decisions/ADR-047.json) record the decisions. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
 
 **Goal.** A second mode in the sandbox: a small square of ring, seen up close, where particles bounce off each other and clump under their own gravity. **No accuracy claim** until the checks below pass on the GPU.
 
@@ -35,7 +35,7 @@ It cannot check friction, spin or speed. It resolves collisions in random order,
 
 ## 4. Particle count and speed
 
-**Measured after this table was written, collisions only, no clumps:** 8 million fits (at most 7.1 ms a step), and 16 million is on the line. The table is the estimate from before. Its gravity rows are still estimates.
+**Measured after this table was written:** collisions only, no clumps, 8 million fit (at most 7.1 ms a step) and 16 million are on the line. With gravity between all pairs, 65,000. With the mesh, 3 million at a depth of 0.5 (12.4 ms), and about 1 million in the most crowded patch. The table is the estimate from before.
 
 For an RTX 5060 Ti at 60 fps, one step per frame, 12 ms for physics:
 
@@ -86,38 +86,51 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 | **`push=10` is on.** Overlapping particles are pushed apart | Without it, 2.4% of touching pairs in wakes sink past 0.2 radii, and some almost fully ([note](../research/notes/ring-patch-gravity.md)). With it, 0.2%. The published wake tests were run without it |
 | Particles are drawn as spheres of the radius they collide with | What touches on screen touches in the simulation. A test checks this, also across the sliding edge |
 | Where a particle would be smaller than about a pixel, fewer are drawn, each larger. They are the same ones in every frame, at their own places | All of them would be millions of flickering dots. This way light, colours, grain and gaps go on into the distance. A test compares it with an enlarged view in which every particle is drawn |
+| Further away still, the light of all particles together makes up most of the picture | See below. It is how clumps show from far above |
 | Between steps, each particle is drawn where its own orbit takes it | Slow motion is smooth, and a step ends exactly where the drawing was heading. Only gravity's kick in mid-step is missing, a gap of about 0.001 radii |
 | The patch is repeated around itself, sliding as the simulation has it. Towards the horizon the ring thins out | It looks like a ring going on, and not like a square |
 | The camera moves along with the particles it looks at | Otherwise, away from the middle, they would race past |
-| Gravity needs 60,000 particles or fewer. More run with collisions only | Direct sum |
+| Up to 60,000 particles the pull is added up between all pairs, if the card can do that in the time of a frame. Otherwise, and for up to 2 million, it goes over a mesh | [ADR-047](../decisions/ADR-047.json). The program times it when it makes a patch (`patch_fit.rs`), and keeps the choice while that runs. The screen says which one is on |
 | With long steps, frames are held to 60 a second | Even motion. Otherwise frames with and without a step take turns |
+| A step that does not fit into a frame beside the drawing is spread over several. Time then runs slower, the screen says so, and a button offers a number of particles that runs at full speed | The picture stays smooth on any card, also in dense patches. `patch_pace.rs` learns from the card's own clock what each pass takes. The result has the same bits as whole steps |
+| A card that takes more than 10 ms for the pixels draws fewer of them, down to 40% a side, and enlarges the picture | On graphics built into a processor, light and outlines take nearly all of a frame. An RTX 5060 Ti needs 1 to 2 ms, so there nothing changes |
+| A new number of particles or density gets a new patch, made beside the running one (`patch_load.rs`) | The window does not stop |
 
 Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0.5 to 0.9, as in section 5. Changing the density or the number starts a new patch. Everything else changes while it runs. Light, colours, surfaces and the planet are decoration. The planet has the size Saturn would have from the distance where solid ice has the chosen Hill ratio.
 
-**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit ffc8f6a. The first 300 frames are left out. Before and after, no other program used more than 0.2 processor cores.
+**From far above** a sphere stands for ten particles or more, and chance decides which ones are drawn. Clumps drowned in that noise. Now a map of the patch counts all particles, about three radii to a square, and each pixel far away shows how densely they lie where it looks: how much of it they cover, how many are in the sun, and what light such spheres give on average. The formulas are the usual ones for a layer of particles. Three numbers in them are fitted to views in which every particle is drawn, at five settings and four angles. Against such a view, squares of six pixels from above went from a correlation of 0.70 to 0.95, with 5% more contrast and 7% more light. It is less exact at low angles (0.81, and 11% more light) and from below (0.74, 5% less). A fifth of the picture stays spheres, for the grain. Clumps more than 50 pixels apart are left to the spheres unless seen from above, because there their height matters, and the map does not have it.
 
-| Particles | Gravity | Median frame | p95 |
-|---|---|---:|---:|
-| 60,000, wakes formed | On | 16.60 ms | 16.60 ms |
-| The same, not held to 60 a second | On | 3.0 ms | 14.2 ms |
-| 60,000 at density 2 | On | 16.60 ms | 16.60 ms |
-| 60,000 at density 2, Hill ratio 0.9 and bounciness 0.1 | On | 16.60 ms | 16.63 ms |
-| The same, not held to 60 a second | On | 14.3 ms | 16.3 ms |
-| 250,000 | Off | 3.3 ms | 3.6 ms |
-| 1 million | Off | 4.0 ms | 4.5 ms |
-| 3 million | Off | 7.0 ms | 8.8 ms |
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, after 5 orbits, first 300 frames left out. Another study kept 95% of the processor busy.
 
-Density 2 with Hill ratio 0.9 and bounciness 0.1 is the most crowded setting there is. It holds 60 with almost nothing to spare: one frame in a hundred takes 17 ms, and an earlier build had a p95 of up to 17.8 ms while other programs were busy. Where the time of a frame goes:
+| Particles | Default density | | Density 2, Hill ratio 0.9 | |
+|---|---:|---:|---:|---:|
+| | Median frame, p95 | Speed of time | Median frame, p95 | Speed of time |
+| 60,000, all pairs | 16.60, 16.75 ms | 1 | 16.60, 16.87 ms | 1 |
+| 100,000 | 4.7, 5.9 | 1 | | |
+| 250,000 | 5.1, 7.0 | 1 | 7.7, 9.3 | 1 |
+| 500,000 | 5.6, 7.2 | 1 | 16.60, 16.64 | 1 |
+| 1 million | 16.60, 16.60 | 1 | 16.60, 17.13 | 0.70 |
+| 2 million | 16.60, 16.87 | 1 | 16.60, 17.21 | 0.23 |
 
-| Median | Default | Most crowded |
+16.60 ms is the pace of 60 frames a second that it holds with steps over 3 ms. Drawing takes 1.7 ms with 60,000 particles, 4.2 with 2 million, and 9 in the most crowded patch.
+
+**On the graphics built into a Ryzen 7 9700X** (two compute units, driver 25.10.36), 1600 × 960:
+
+| Particles | Median frame, p95 | Speed of time |
 |---|---:|---:|
-| The step, about 99% of it gravity | 11 ms | 10 to 11 ms |
-| Drawing | 1.5 ms | 3.3 ms |
-| Panels and commands, on the processor | 0.9 ms | 1.0 ms |
+| 5,000, all pairs | 16.6, 19.2 ms | 1 |
+| 15,000 | 13.2, 17.4 | 1 |
+| 30,000 | 16.6, 18.0 | 0.92 |
+| 60,000 | 16.6, 18.9 | 0.38 |
+| 100,000 | 16.6, 17.9 | 0.20 |
 
-There is little room for a slower card. Fewer particles are the way out: gravity's share falls with the square of their number. Nothing here comes near the two seconds after which Windows resets a graphics driver: the longest frame was 17 ms, and a frame takes one step, or as many as fit into 10 ms.
+The same 60,000 took 337 ms a frame before, and time ran at 0.05. A step between all pairs takes 284 ms there, and 5 to 8 on the mesh. Drawing took 48 ms even with 5,000 particles: 28 for the light on each pixel, 9 for smooth outlines and 7 for the planet and the sky. That is arithmetic for every pixel, so fewer pixels are the cure. With 40% of them a side, drawing takes 10 ms. In a window of 1920 × 1080, 60,000 particles run at 54 frames a second.
 
-**Still to come:** a moonlet, a way in from the big ring, the mesh, and saving and replaying.
+**Another number of particles** takes 0.3 s until 60,000 are there, 0.3 to 1.1 for 250,000 and 1.9 to 3.8 for 2 million. The longest frame meanwhile was 25 to 67 ms.
+
+All of these are in the [note](../research/notes/ring-patch-any-card.md), with the raw output.
+
+**Still to come:** a moonlet, a way in from the big ring, and saving and replaying.
 
 **Not in this version:** friction and spin, mixed sizes, sticking or breaking, effects back on the big ring, and claims about large waves in dense rings (overstability).
 

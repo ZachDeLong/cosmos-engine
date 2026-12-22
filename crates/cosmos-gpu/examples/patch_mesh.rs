@@ -1,5 +1,5 @@
 //! Mesh gravity for the ring patch (docs/RING-PATCH-MESH.md). No window. Results
-//! are in research/notes/ring-patch-mesh-gpu.md.
+//! are in research/notes/ring-patch-mesh-gpu.md and ring-patch-any-card.md.
 //!
 //! ```sh
 //! cargo run --release -p cosmos-gpu --example patch_mesh -- fft

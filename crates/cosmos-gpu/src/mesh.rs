@@ -1071,8 +1071,8 @@ pub fn wavelength(size: f64, n: usize, hill: f64) -> f64 {
 impl Shape {
     /// The shape that should be fastest on an RTX 5060 Ti for a patch `size`
     /// wide of `n` particles with this Hill ratio. Fewer nodes mean more near
-    /// pairs. The error hardly depends on it
-    /// (research/notes/ring-patch-mesh-gpu.md).
+    /// pairs, and a pull that is a little less exact
+    /// (research/notes/ring-patch-any-card.md).
     pub fn fit(size: f64, n: usize, hill: f64) -> Self {
         Self::fit_to(&CARDS[0], size, n, hill)
     }
@@ -1395,10 +1395,27 @@ mod tests {
         assert_eq!(shape(1_000_000, 0.5, 0.81), (512, 16));
         assert_eq!(shape(2_000_000, 0.5, 0.81), (1024, 16));
         assert!(shape(1_000_000, 2.0, 0.9).1 >= 48);
-        // The smallest patches the viewer offers.
-        for depth in [0.1, 0.5, 2.0] {
-            shape(1_000, depth, 0.9);
+        // Everything the viewer offers has nodes as far apart as those whose
+        // pull was checked, and room for the thickest wakes.
+        let mut apart = Vec::new();
+        for n in [5_000, 15_000, 30_000, 60_000, 250_000, 1_000_000, 2_000_000] {
+            for depth in [0.1, 0.2, 0.5, 1.0, 2.0] {
+                let size = size(n, depth);
+                for s in Shape::candidates(size, n, 0.9) {
+                    let h = size / f64::from(1u32 << s.log2);
+                    let needed = 0.6 * wavelength(size, n, 0.9) / (FLAT * h) + 4.0;
+                    assert!(
+                        s.fits(size) && s.layers as f64 + 0.5 > needed,
+                        "{n} {depth}"
+                    );
+                    apart.push(h);
+                }
+            }
         }
+        apart.sort_by(f64::total_cmp);
+        let (least, most) = (apart[0], apart[apart.len() - 1]);
+        eprintln!("nodes {least:.2} to {most:.2} radii apart");
+        assert!(least > 2.0 && most < 15.6, "{least} to {most}");
         // Built-in graphics were fastest with these, of all that were tried.
         for (n, nodes) in [
             (60_000, 128),

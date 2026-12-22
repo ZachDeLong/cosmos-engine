@@ -1,0 +1,449 @@
+Raw output for ring-patch-any-card.md. 22 December 2026, 11:36 to 15:00. RTX 5060 Ti, driver 621.47, and the graphics built into a Ryzen 7 9700X, driver 25.10.36. After 13:00 other programs kept up to 95% of the processor busy. In frame reports 'images' and 'spheres' are what was drawn in the last frame.
+
+######## Built-in graphics: a step with all pairs and with meshes of several shapes, evenly spread particles ########
+# turn taken 11:36:58 after 72 s
+# AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+n=5000 even, all pairs: step 2.242 ms (best 2.229, worst 2.348 of 20 batches of 50)
+n=15000 even, all pairs: step 18.342 ms (best 18.326, worst 18.375 of 20 batches of 10)
+n=30000 even, all pairs: step 72.050 ms (best 72.008, worst 72.126 of 20 batches of 2)
+n=60000 even, all pairs: step 284.035 ms (best 283.940, worst 284.130 of 20 batches of 1)
+n=60000 even, nodes 64 layers 16 reach 32.47, 0 MB: step 7.257 ms (best 7.113, worst 7.553 of 20 batches of 27)
+   the pull 6.396: spread 0.616, rows there, clear 0.048, columns there 0.077, solve 0.033, columns back 0.077, rows back 0.020, read the mesh 0.233, near pairs 5.292
+n=60000 even, nodes 128 layers 16 reach 16.24, 2 MB: step 4.708 ms (best 4.556, worst 5.070 of 20 batches of 38)
+   the pull 4.320: spread 1.339, rows there, clear 0.096, columns there 0.383, solve 0.085, columns back 0.382, rows back 0.044, read the mesh 0.260, near pairs 1.732
+n=60000 even, nodes 256 layers 16 reach 8.12, 8 MB: step 7.873 ms (best 7.483, worst 8.263 of 20 batches of 23)
+   the pull 7.676: spread 2.310, rows there, clear 0.327, columns there 1.666, solve 0.241, columns back 1.665, rows back 0.154, read the mesh 0.669, near pairs 0.644
+n=100000 even, nodes 128 layers 16 reach 20.96, 2 MB: step 8.116 ms (best 7.981, worst 8.456 of 20 batches of 23)
+   the pull 7.103: spread 1.507, rows there, clear 0.096, columns there 0.386, solve 0.087, columns back 0.381, rows back 0.046, read the mesh 0.395, near pairs 4.203
+n=100000 even, nodes 256 layers 16 reach 10.48, 8 MB: step 10.008 ms (best 9.463, worst 11.007 of 20 batches of 18)
+   the pull 9.780: spread 3.384, rows there, clear 0.333, columns there 1.684, solve 0.248, columns back 1.683, rows back 0.165, read the mesh 0.773, near pairs 1.510
+n=250000 even, nodes 256 layers 16 reach 16.57, 8 MB: step 20.134 ms (best 19.472, worst 21.695 of 20 batches of 9)
+   the pull 17.713: spread 5.042, rows there, clear 0.347, columns there 1.692, solve 0.265, columns back 1.693, rows back 0.179, read the mesh 1.296, near pairs 7.198
+n=250000 even, nodes 512 layers 16 reach 8.29, 33 MB: step 45.361 ms (best 44.267, worst 46.559 of 20 batches of 4)
+   the pull 44.370: spread 9.154, rows there, clear 1.555, columns there 13.081, solve 0.980, columns back 12.946, rows back 0.868, read the mesh 3.022, near pairs 2.763
+n=500000 even, nodes 256 layers 16 reach 23.43, 8 MB: step 43.969 ms (best 42.837, worst 45.919 of 20 batches of 4)
+   the pull 38.843: spread 7.653, rows there, clear 0.410, columns there 1.720, solve 0.296, columns back 1.714, rows back 0.208, read the mesh 2.066, near pairs 24.776
+n=500000 even, nodes 512 layers 16 reach 11.72, 33 MB: step 59.985 ms (best 58.648, worst 61.695 of 20 batches of 3)
+   the pull 55.086: spread 13.891, rows there, clear 1.526, columns there 12.586, solve 0.948, columns back 12.592, rows back 0.842, read the mesh 4.342, near pairs 8.359
+n=1000000 even, nodes 512 layers 16 reach 16.57, 33 MB: step 95.883 ms (best 95.223, worst 96.662 of 20 batches of 2)
+   the pull 84.056: spread 20.245, rows there, clear 1.569, columns there 12.659, solve 0.988, columns back 12.545, rows back 0.862, read the mesh 6.060, near pairs 29.128
+n=1000000 even, nodes 1024 layers 16 reach 8.29, 134 MB: step 223.807 ms (best 219.589, worst 235.639 of 20 batches of 1)
+   the pull 226.549: spread 33.957, rows there, clear 10.173, columns there 71.201, solve 5.685, columns back 70.877, rows back 7.149, read the mesh 15.430, near pairs 12.076
+# turn over 11:38:31
+
+######## Built-in graphics before, commit b570934 and scale-push: frames, without gravity and with the mesh ########
+# turn taken 11:39:27 after 0 s
+== 1280x720, 5000, no gravity
+ring patch: 5000 particles, gravity off, 759 steps, 3099 images, 136346 spheres, 1280x720
+after the first 300 frames: mean 30.19 ms, median 30.15, p95 30.64, p99 30.78, longest 30.79 over 120 frames
+== 1280x720, 60000, no gravity
+ring patch: 60000 particles, gravity off, 843 steps, 291 images, 318173 spheres, 1280x720
+after the first 300 frames: mean 33.05 ms, median 33.03, p95 33.58, p99 33.67, longest 33.70 over 120 frames
+== 1600x960, 5000, no gravity
+ring patch: 5000 particles, gravity off, 1219 steps, 3067 images, 156244 spheres, 1600x960
+after the first 300 frames: mean 47.95 ms, median 47.97, p95 48.32, p99 48.49, longest 48.50 over 120 frames
+== 1600x960, 60000, no gravity
+ring patch: 60000 particles, gravity off, 1327 steps, 474 images, 405721 spheres, 1600x960
+after the first 300 frames: mean 52.49 ms, median 52.48, p95 53.12, p99 53.49, longest 53.50 over 120 frames
+== 1920x1080, 5000, no gravity
+ring patch: 5000 particles, gravity off, 1602 steps, 3190 images, 148655 spheres, 1920x1080
+after the first 300 frames: mean 63.39 ms, median 63.36, p95 63.92, p99 64.04, longest 64.16 over 120 frames
+== 1920x1080, 60000, no gravity
+ring patch: 60000 particles, gravity off, 1751 steps, 609 images, 501233 spheres, 1920x1080
+after the first 300 frames: mean 69.17 ms, median 69.13, p95 69.79, p99 70.01, longest 70.17 over 120 frames
+== 1600x960, 5000 with the mesh
+ring patch: 5000 particles, gravity on, 1223 steps, 3034 images, 144699 spheres, 1600x960
+after the first 300 frames: mean 48.30 ms, median 48.21, p95 49.57, p99 49.87, longest 49.91 over 120 frames
+== 1600x960, 60000 with the mesh
+ring patch: 60000 particles, gravity on, 1795 steps, 470 images, 415946 spheres, 1600x960
+after the first 300 frames: mean 72.56 ms, median 71.52, p95 77.24, p99 77.58, longest 77.58 over 120 frames
+# turn over 11:42:32
+
+######## Where a frame goes, before. The last four are the RTX, where not every frame has a step ########
+# turn taken 11:47:24 after 0 s
+== --window 1600x960 --patch-set particles=5000 --patch-set gravity=off
+ring patch: 5000 particles, gravity off, 1221 steps, 3033 images, 151610 spheres, 1600x960
+after the first 300 frames: mean 48.13 ms, median 48.13, p95 48.72, p99 48.83, longest 49.20 over 120 frames
+on the graphics card, median ms: steps 0.57, waiting for the drawing 1.03, planet and sky 6.58, sun map 0.25, spheres 2.30, light 27.63, glow 0.32, outlines 8.88, panels 0.15
+== --window 1600x960 --patch-set particles=60000 --patch-set gravity=mesh
+ring patch: 60000 particles, gravity on, 1815 steps, 470 images, 396714 spheres, 1600x960
+after the first 300 frames: mean 73.47 ms, median 72.26, p95 77.96, p99 78.11, longest 78.25 over 120 frames
+on the graphics card, median ms: steps 22.46, waiting for the drawing 0.26, planet and sky 6.58, sun map 1.46, spheres 4.01, light 27.45, glow 0.31, outlines 8.59, panels 0.15
+== --window 1600x960 --patch-set particles=60000 --patch-set gravity=mesh --patch-set view=0.52,1.2,2
+ring patch: 60000 particles, gravity on, 1490 steps, 3 images, 180000 spheres, 1600x960
+after the first 300 frames: mean 55.58 ms, median 54.29, p95 59.68, p99 59.87, longest 60.50 over 120 frames
+on the graphics card, median ms: steps 16.13, waiting for the drawing 0.26, planet and sky 4.78, sun map 1.46, spheres 1.62, light 21.99, glow 0.27, outlines 7.03, panels 0.15
+== --window 1920x1080 --patch-set particles=60000
+ring patch: 60000 particles, gravity on, 193 steps, 615 images, 472835 spheres, 1920x1080
+after the first 300 frames: mean 7.64 ms, median 2.90, p95 14.18, p99 14.34, longest 14.36 over 120 frames
+on the graphics card, median ms: steps 0.04, waiting for the drawing 0.56, planet and sky 0.14, sun map 0.21, spheres 0.29, light 0.67, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --patch-set particles=1000000 --patch-set gravity=mesh
+ring patch: 1000000 particles, gravity on, 138 steps, 48 images, 1489646 spheres, 1920x1080
+after the first 300 frames: mean 5.28 ms, median 4.33, p95 7.63, p99 7.86, longest 7.97 over 120 frames
+on the graphics card, median ms: steps 0.01, waiting for the drawing 0.69, planet and sky 0.14, sun map 0.42, near sun map 0.89, spheres 0.69, light 0.62, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --patch-set particles=2000000 --patch-set gravity=mesh
+ring patch: 2000000 particles, gravity on, 339 steps, 29 images, 2148440 spheres, 1920x1080
+after the first 300 frames: mean 13.91 ms, median 15.41, p95 16.07, p99 16.20, longest 16.38 over 120 frames
+on the graphics card, median ms: steps 9.86, waiting for the drawing 0.40, planet and sky 0.14, sun map 0.85, near sun map 1.27, spheres 1.46, light 0.62, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --patch-set particles=2000000 --patch-set gravity=mesh --patch-set density=2 --patch-set hill=0.9
+ring patch: 2000000 particles, gravity on, 420 steps, 89 images, 5784351 spheres, 1920x1080
+after the first 300 frames: mean 20.48 ms, median 20.35, p95 22.35, p99 22.76, longest 23.06 over 120 frames
+on the graphics card, median ms: steps 11.15, waiting for the drawing 0.37, planet and sky 0.13, sun map 1.01, near sun map 2.94, spheres 3.01, light 0.99, glow 0.02, outlines 0.29, panels 0.01
+# turn over 11:49:17
+
+######## Built-in graphics before: all pairs at 60,000 ########
+# turn taken 14:18:54 after 42 s
+== before, 1600x960, 60,000 particles, all pairs
+ring patch: 60000 particles, gravity on, 330 steps, 465 images, 396742 spheres, 1600x960
+after the first 300 frames: mean 336.70 ms, median 336.67, p95 337.20, p99 337.39, longest 337.39 over 30 frames
+on the graphics card, median ms: steps 284.45, waiting for the drawing 1.44, planet and sky 6.59, sun map 1.73, spheres 4.11, light 28.04, glow 0.32, outlines 8.97, panels 0.15
+# turn over 14:20:48
+
+######## RTX now, 1920 x 1080 ########
+# turn taken 14:04:35 after 0 s
+== --patch-set particles=60000
+ring patch: 60000 particles, gravity Pairs, a step takes 10.40 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3400 steps, 618 images, 456082 spheres, 1920x1080
+after the first 300 frames: mean 16.67 ms, median 16.60, p95 16.75, p99 19.03, longest 20.31 over 600 frames
+on the graphics card, median ms: steps 10.91, a new patch 0.00, waiting for the processor 0.05, planet and sky 0.14, sun map 0.22, spheres 0.29, light 0.74, glow 0.02, outlines 0.27, panels 0.01
+== --patch-set particles=100000
+ring patch: 100000 particles, gravity Mesh(Shape { log2: 8, layers: 20 }), a step takes 1.09 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2758 steps, 379 images, 475699 spheres, 1920x1080
+after the first 300 frames: mean 4.81 ms, median 4.74, p95 5.94, p99 6.63, longest 6.97 over 600 frames
+on the graphics card, median ms: steps 0.78, a new patch 0.00, waiting for the processor 1.47, planet and sky 0.14, sun map 0.29, near sun map 0.44, spheres 0.30, light 0.66, glow 0.02, outlines 0.26, panels 0.01
+== --patch-set particles=250000
+ring patch: 250000 particles, gravity Mesh(Shape { log2: 8, layers: 16 }), a step takes 1.59 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2789 steps, 164 images, 1051004 spheres, 1920x1080
+after the first 300 frames: mean 5.30 ms, median 5.13, p95 6.95, p99 11.81, longest 23.05 over 600 frames
+on the graphics card, median ms: steps 0.82, a new patch 0.00, waiting for the processor 1.34, planet and sky 0.14, sun map 0.23, near sun map 0.69, spheres 0.51, light 0.66, glow 0.02, outlines 0.26, panels 0.01
+== --patch-set particles=500000
+ring patch: 500000 particles, gravity Mesh(Shape { log2: 9, layers: 16 }), a step takes 2.42 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2808 steps, 89 images, 1576831 spheres, 1920x1080
+after the first 300 frames: mean 5.61 ms, median 5.58, p95 7.23, p99 7.76, longest 8.31 over 600 frames
+on the graphics card, median ms: steps 0.83, a new patch 0.00, waiting for the processor 1.20, planet and sky 0.14, sun map 0.27, near sun map 0.70, spheres 0.78, light 0.69, glow 0.02, outlines 0.26, panels 0.01
+== --patch-set particles=1000000
+ring patch: 1000000 particles, gravity Mesh(Shape { log2: 9, layers: 16 }), a step takes 4.56 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3399 steps, 53 images, 1519643 spheres, 1920x1080
+after the first 300 frames: mean 16.61 ms, median 16.60, p95 16.60, p99 16.70, longest 17.60 over 600 frames
+on the graphics card, median ms: steps 4.67, a new patch 0.01, waiting for the processor 0.24, planet and sky 0.14, sun map 0.42, near sun map 0.90, spheres 0.66, light 0.67, glow 0.02, outlines 0.26, panels 0.01
+== --patch-set particles=2000000
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.95 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3399 steps, 31 images, 2121730 spheres, 1920x1080
+after the first 300 frames: mean 16.65 ms, median 16.60, p95 16.87, p99 17.22, longest 17.50 over 600 frames
+on the graphics card, median ms: steps 9.83, a new patch 0.00, waiting for the processor 0.56, planet and sky 0.14, sun map 0.86, near sun map 1.29, spheres 0.93, light 0.67, glow 0.02, outlines 0.26, panels 0.01
+== --patch-set particles=60000 --patch-set density=2 --patch-set hill=0.9
+ring patch: 60000 particles, gravity Pairs, a step takes 11.06 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3389 steps, 2330 images, 1066544 spheres, 1920x1080
+after the first 300 frames: mean 16.69 ms, median 16.60, p95 16.87, p99 18.43, longest 28.48 over 600 frames
+on the graphics card, median ms: steps 11.43, a new patch 0.00, waiting for the processor 0.05, planet and sky 0.14, sun map 0.22, spheres 0.98, light 1.60, glow 0.02, outlines 0.30, panels 0.01
+== --patch-set particles=250000 --patch-set density=2 --patch-set hill=0.9
+ring patch: 250000 particles, gravity Mesh(Shape { log2: 8, layers: 72 }), a step takes 2.61 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2910 steps, 593 images, 1513839 spheres, 1920x1080
+after the first 300 frames: mean 7.71 ms, median 7.65, p95 9.31, p99 16.60, longest 16.72 over 600 frames
+on the graphics card, median ms: steps 1.27, a new patch 0.00, waiting for the processor 1.25, planet and sky 0.13, sun map 0.70, spheres 1.23, light 1.83, glow 0.02, outlines 0.28, panels 0.01
+== --patch-set particles=500000 --patch-set density=2 --patch-set hill=0.9
+ring patch: 500000 particles, gravity Mesh(Shape { log2: 8, layers: 56 }), a step takes 4.00 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3402 steps, 310 images, 2094246 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.64, p99 16.69, longest 16.78 over 600 frames
+on the graphics card, median ms: steps 4.35, a new patch 0.01, waiting for the processor 0.13, planet and sky 0.13, sun map 0.76, near sun map 2.56, spheres 1.36, light 1.49, glow 0.02, outlines 0.27, panels 0.01
+== --patch-set particles=1000000 --patch-set density=2 --patch-set hill=0.9
+ring patch: 1000000 particles, gravity Mesh(Shape { log2: 9, layers: 72 }), a step takes 10.45 ms, 0.70 of the speed asked for, 1.00 of the pixels a side, 3128 steps, 164 images, 3475327 spheres, 1920x1080
+after the first 300 frames: mean 16.66 ms, median 16.60, p95 17.13, p99 17.83, longest 18.61 over 600 frames
+on the graphics card, median ms: steps 7.18, a new patch 0.00, waiting for the processor 0.32, planet and sky 0.13, sun map 0.86, near sun map 2.64, spheres 2.05, light 1.48, glow 0.02, outlines 0.28, panels 0.01
+== --patch-set particles=2000000 --patch-set density=2 --patch-set hill=0.9
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 9, layers: 56 }), a step takes 20.61 ms, 0.23 of the speed asked for, 1.00 of the pixels a side, 2745 steps, 89 images, 5750552 spheres, 1920x1080
+after the first 300 frames: mean 16.72 ms, median 16.60, p95 17.21, p99 19.10, longest 30.28 over 600 frames
+on the graphics card, median ms: steps 5.49, a new patch 0.00, waiting for the processor 0.70, planet and sky 0.13, sun map 1.05, near sun map 2.90, spheres 2.90, light 1.45, glow 0.02, outlines 0.28, panels 0.01
+== --patch-set particles=2000000 --patch-set view=0.52,1.2,40
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.73 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3398 steps, 6 images, 1455685 spheres, 1920x1080
+after the first 300 frames: mean 16.66 ms, median 16.60, p95 16.64, p99 18.66, longest 28.26 over 600 frames
+on the graphics card, median ms: steps 9.58, a new patch 0.01, waiting for the processor 0.56, planet and sky 0.09, sun map 0.86, spheres 0.64, light 0.61, glow 0.02, outlines 0.38, panels 0.01
+# turn over 14:12:33
+
+######## Built-in graphics now ########
+# turn taken 14:12:34 after 1 s
+== --window 1600x960 --patch-set particles=5000
+ring patch: 5000 particles, gravity Pairs, a step takes 3.02 ms, 1.00 of the speed asked for, 0.40 of the pixels a side, 3327 steps, 885 images, 65888 spheres, 1600x960
+after the first 300 frames: mean 15.67 ms, median 16.60, p95 19.21, p99 22.87, longest 25.11 over 600 frames
+on the graphics card, median ms: steps 3.25, a new patch 0.06, waiting for the processor 2.45, planet and sky 0.83, sun map 0.20, spheres 0.60, light 4.30, glow 0.09, outlines 1.70, panels 0.17
+== --window 1600x960 --patch-set particles=15000
+ring patch: 15000 particles, gravity Mesh(Shape { log2: 6, layers: 16 }), a step takes 2.17 ms, 1.00 of the speed asked for, 0.40 of the pixels a side, 3243 steps, 314 images, 101564 spheres, 1600x960
+after the first 300 frames: mean 13.48 ms, median 13.16, p95 17.44, p99 19.04, longest 23.07 over 600 frames
+on the graphics card, median ms: steps 2.32, a new patch 0.07, waiting for the processor 2.25, planet and sky 0.83, sun map 0.34, spheres 0.81, light 4.29, glow 0.09, outlines 1.69, panels 0.16
+== --window 1600x960 --patch-set particles=30000
+ring patch: 30000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 3.60 ms, 0.92 of the speed asked for, 0.40 of the pixels a side, 3323 steps, 168 images, 157637 spheres, 1600x960
+after the first 300 frames: mean 16.93 ms, median 16.60, p95 18.04, p99 22.16, longest 59.78 over 600 frames
+on the graphics card, median ms: steps 3.70, a new patch 0.07, waiting for the processor 2.20, planet and sky 0.83, sun map 0.57, spheres 1.16, light 4.31, glow 0.09, outlines 1.73, panels 0.17
+== --window 1600x960 --patch-set particles=60000
+ring patch: 60000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 7.67 ms, 0.38 of the speed asked for, 0.40 of the pixels a side, 2864 steps, 90 images, 240046 spheres, 1600x960
+after the first 300 frames: mean 17.00 ms, median 16.60, p95 18.89, p99 21.65, longest 29.18 over 600 frames
+on the graphics card, median ms: steps 3.36, a new patch 0.06, waiting for the processor 2.10, planet and sky 0.82, sun map 1.00, spheres 1.64, light 4.26, glow 0.08, outlines 1.68, panels 0.17
+== --window 1600x960 --patch-set particles=100000
+ring patch: 100000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 14.32 ms, 0.20 of the speed asked for, 0.40 of the pixels a side, 2687 steps, 57 images, 198372 spheres, 1600x960
+after the first 300 frames: mean 16.79 ms, median 16.60, p95 17.86, p99 19.59, longest 22.48 over 600 frames
+on the graphics card, median ms: steps 3.08, a new patch 0.06, waiting for the processor 2.22, planet and sky 0.82, sun map 1.59, spheres 1.61, light 4.14, glow 0.09, outlines 1.69, panels 0.17
+== --window 1920x1080 --patch-set particles=15000
+ring patch: 15000 particles, gravity Mesh(Shape { log2: 6, layers: 16 }), a step takes 2.22 ms, 1.00 of the speed asked for, 0.40 of the pixels a side, 3385 steps, 410 images, 109857 spheres, 1920x1080
+after the first 300 frames: mean 16.10 ms, median 16.08, p95 17.98, p99 20.20, longest 20.96 over 600 frames
+on the graphics card, median ms: steps 2.41, a new patch 0.07, waiting for the processor 2.11, planet and sky 1.09, sun map 0.34, spheres 0.96, light 5.89, glow 0.10, outlines 2.25, panels 0.16
+== --window 1920x1080 --patch-set particles=60000
+ring patch: 60000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 7.59 ms, 0.34 of the speed asked for, 0.40 of the pixels a side, 2857 steps, 117 images, 252145 spheres, 1920x1080
+after the first 300 frames: mean 18.56 ms, median 18.45, p95 20.94, p99 22.49, longest 25.23 over 600 frames
+on the graphics card, median ms: steps 3.21, a new patch 0.07, waiting for the processor 2.37, planet and sky 1.09, sun map 1.01, spheres 1.76, light 5.79, glow 0.10, outlines 2.25, panels 0.16
+== --window 1600x960 --patch-set particles=60000 --patch-set view=0.52,1.2,40
+ring patch: 60000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 7.69 ms, 0.40 of the speed asked for, 0.40 of the pixels a side, 2869 steps, 60 images, 54923 spheres, 1600x960
+after the first 300 frames: mean 16.81 ms, median 16.60, p95 18.27, p99 19.62, longest 20.68 over 600 frames
+on the graphics card, median ms: steps 3.32, a new patch 0.06, waiting for the processor 2.00, planet and sky 0.50, sun map 1.00, spheres 0.47, light 5.18, glow 0.08, outlines 2.12, panels 0.17
+# turn over 14:16:57
+
+######## What the program picks on each card, and new patches while one runs, 13:12, before the last changes. Another program used the graphics card too ########
+# turn taken 13:12:24 after 0 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.41, most_pieces: 1 }; found out in 338 ms
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 0.99, most_pieces: 1 }; found out in 13 ms
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 0.73, most_pieces: 135 }; found out in 31 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.56, most_pieces: 1 }; found out in 60 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 3.51, most_pieces: 1 }; found out in 61 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.51, most_pieces: 3 }; found out in 44 ms
+n=30000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 4.72, most_pieces: 5 }; found out in 30 ms
+n=30000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 6.06, most_pieces: 5 }; found out in 45 ms
+n=30000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 5.44, most_pieces: 4 }; found out in 50 ms
+n=45000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 7.15, most_pieces: 9 }; found out in 48 ms
+n=45000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 6.75, most_pieces: 7 }; found out in 37 ms
+n=45000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 7.06, most_pieces: 7 }; found out in 38 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 10.75, most_pieces: 4 }; found out in 117 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 10.83, most_pieces: 5 }; found out in 49 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 11.36, most_pieces: 4 }; found out in 50 ms
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 11.18, most_pieces: 4 }; found out in 231 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 10.82, most_pieces: 5 }; found out in 53 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 10.82, most_pieces: 5 }; found out in 65 ms
+# AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.76, most_pieces: 12 }; found out in 238 ms
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.66, most_pieces: 2486 }; found out in 42 ms
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 9.59, most_pieces: 5 }; found out in 67 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 2.06, most_pieces: 4294967295 }; found out in 666 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 2.03, most_pieces: 4294967295 }; found out in 545 ms
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 2.07, most_pieces: 4294967295 }; found out in 370 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 5.96, most_pieces: 4294967295 }; found out in 262 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 6.07, most_pieces: 4294967295 }; found out in 192 ms
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 6.08, most_pieces: 4294967295 }; found out in 120 ms
+== --window 1920x1080 --frames 700 --patch-at 1:particles=2000000 --patch-at 6:particles=60000
+60000 particles: placed after 0.01 s, gravity tried after 0.65, on the card after 0.65
+2000000 particles: placed after 1.12 s, gravity tried after 3.16, on the card after 3.27
+2 million particles at density 0.5: ready after 3.77 s; longest frame 63.3 ms until then (at 2.76 s), 18.8 ms after (at 3.79 s)
+60000 particles: placed after 0.02 s, gravity tried after 0.12, on the card after 0.12
+60,000 particles at density 0.5: ready after 0.32 s; longest frame 35.6 ms until then (at 0.09 s), 29.5 ms after (at 1.10 s)
+ring patch: 60000 particles, gravity Pairs, a step takes 20.92 ms, 0.64 of the speed asked for, 1.00 of the pixels a side, 237 steps, 616 images, 439663 spheres, 1920x1080
+after the first 300 frames: mean 17.71 ms, median 16.60, p95 19.67, p99 25.67, longest 35.62 over 400 frames
+on the graphics card, median ms: steps 13.97, a new patch 0.01, waiting for the processor 0.05, planet and sky 0.14, sun map 0.21, spheres 0.29, light 0.66, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --frames 500 --patch-set density=2 --patch-set hill=0.9 --patch-set bounce=0.1 --patch-set warm=1000
+60000 particles: placed after 0.04 s, gravity tried after 0.31, on the card after 0.31
+ring patch: 60000 particles, gravity Pairs, a step takes 17.72 ms, 0.63 of the speed asked for, 1.00 of the pixels a side, 1328 steps, 2325 images, 935343 spheres, 1920x1080
+after the first 300 frames: mean 17.74 ms, median 16.60, p95 22.60, p99 24.38, longest 29.39 over 200 frames
+on the graphics card, median ms: steps 12.52, a new patch 0.00, waiting for the processor 0.06, planet and sky 0.13, sun map 0.22, spheres 0.94, light 1.41, glow 0.02, outlines 0.26, panels 0.01
+== --window 1600x960 --frames 900 --patch-set warm=1500
+60000 particles: placed after 0.02 s, gravity tried after 0.99, on the card after 0.99
+ring patch: 60000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 7.46 ms, 0.49 of the speed asked for, 0.40 of the pixels a side, 1927 steps, 87 images, 203023 spheres, 1600x960
+after the first 300 frames: mean 16.72 ms, median 16.60, p95 17.52, p99 18.69, longest 19.65 over 600 frames
+on the graphics card, median ms: steps 3.59, a new patch 0.07, waiting for the processor 2.02, planet and sky 0.83, sun map 1.01, spheres 1.63, light 3.63, glow 0.09, outlines 1.73, panels 0.17
+== --window 1920x1080 --frames 600 --patch-set warm=1500 --patch-set particles=30000
+30000 particles: placed after 0.01 s, gravity tried after 0.73, on the card after 0.73
+ring patch: 30000 particles, gravity Mesh(Shape { log2: 7, layers: 16 }), a step takes 3.97 ms, 0.71 of the speed asked for, 0.40 of the pixels a side, 1978 steps, 217 images, 127264 spheres, 1920x1080
+after the first 300 frames: mean 17.08 ms, median 16.60, p95 19.31, p99 20.53, longest 20.81 over 300 frames
+on the graphics card, median ms: steps 3.07, a new patch 0.07, waiting for the processor 2.19, planet and sky 1.09, sun map 0.58, spheres 1.28, light 5.18, glow 0.10, outlines 2.31, panels 0.16
+# turn over 13:14:01
+
+######## The far view against a view with every particle drawn, then new patches while one runs, RTX, final version. Before, from above: correlation 0.700, light 1.013, contrast 1.205; from the side: 0.699, 1.033, 1.277 ########
+# turn taken 14:21:49 after 1 s
+from above: correlation 0.952, light 1.073, contrast 1.048 times that of all particles, which vary by 0.052 of 0.112
+from the side: correlation 0.939, light 1.108, contrast 1.003 times that of all particles, which vary by 0.054 of 0.143
+from low: correlation 0.811, light 1.114, contrast 1.042 times that of all particles, which vary by 0.039 of 0.199
+from below: correlation 0.736, light 0.953, contrast 0.812 times that of all particles, which vary by 0.014 of 0.033
+== --window 1920x1080 --frames 1500 --patch-at 2:particles=2000000 --patch-at 12:particles=60000
+2 million particles at density 0.5: ready after 2.44 s; longest frame 50.3 ms until then (at 2.04 s), 17.6 ms after (at 2.81 s)
+60,000 particles at density 0.5: ready after 0.27 s; longest frame 34.6 ms until then (at 0.10 s), 16.7 ms after (at 0.62 s)
+ring patch: 60000 particles, gravity Pairs, a step takes 10.50 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 773 steps, 616 images, 466738 spheres, 1920x1080
+after the first 300 frames: mean 16.65 ms, median 16.60, p95 16.60, p99 16.72, longest 34.55 over 1200 frames
+on the graphics card, median ms: steps 9.86, a new patch 0.01, waiting for the processor 0.05, planet and sky 0.14, sun map 0.23, spheres 0.31, light 0.71, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --frames 1500 --patch-at 2:particles=2000000 --patch-at 12:density=0.6
+2 million particles at density 0.5: ready after 2.48 s; longest frame 43.1 ms until then (at 0.04 s), 16.8 ms after (at 2.74 s)
+2 million particles at density 0.6: ready after 1.93 s; longest frame 48.1 ms until then (at 1.57 s), 18.7 ms after (at 1.95 s)
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 20 }), a step takes 9.45 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 672 steps, 31 images, 2167958 spheres, 1920x1080
+after the first 300 frames: mean 16.72 ms, median 16.60, p95 16.64, p99 18.66, longest 48.13 over 1200 frames
+on the graphics card, median ms: steps 9.37, a new patch 0.01, waiting for the processor 0.57, planet and sky 0.14, sun map 0.86, near sun map 1.38, spheres 0.95, light 0.69, glow 0.02, outlines 0.27, panels 0.01
+== --window 1920x1080 --frames 2400 --patch-at 2:particles=250000 --patch-at 6:density=1.2 --patch-at 10:hill=0.6
+250,000 particles at density 0.5: ready after 0.86 s; longest frame 42.6 ms until then (at 0.04 s), 13.0 ms after (at 0.87 s)
+250,000 particles at density 1.2: ready after 0.33 s; longest frame 39.2 ms until then (at its pass 12), 7.1 ms after (at 0.41 s)
+ring patch: 250000 particles, gravity Mesh(Shape { log2: 8, layers: 40 }), a step takes 1.46 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 427 steps, 365 images, 1093222 spheres, 1920x1080
+after the first 300 frames: mean 4.78 ms, median 4.85, p95 5.74, p99 6.07, longest 39.15 over 2100 frames
+on the graphics card, median ms: steps 0.02, a new patch 0.01, waiting for the processor 0.93, planet and sky 0.14, sun map 0.43, near sun map 1.09, spheres 0.71, light 0.83, glow 0.02, outlines 0.28, panels 0.01
+== --window 1920x1080 --frames 900 --patch-at 2:particles=1000000
+1 million particles at density 0.5: ready after 1.34 s; longest frame 46.4 ms until then (at 0.05 s), 16.7 ms after (at 1.48 s)
+ring patch: 1000000 particles, gravity Mesh(Shape { log2: 9, layers: 16 }), a step takes 4.14 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 704 steps, 49 images, 1575963 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.67, longest 16.68 over 600 frames
+on the graphics card, median ms: steps 4.00, a new patch 0.01, waiting for the processor 0.25, planet and sky 0.14, sun map 0.42, near sun map 0.89, spheres 0.67, light 0.67, glow 0.02, outlines 0.27, panels 0.01
+# turn over 14:23:42
+
+######## Which shape is fastest, RTX, three tries each ########
+# turn taken 12:25:14 after 11 s
+n=500000 depth 2 hill 0.9: Some(Shape { log2: 8, layers: 56 }), a step takes 2.80 ms; found out in 1298 ms
+   [Tried { shape: Shape { log2: 8, layers: 56 }, step_ms: 2.65, later_ms: 4.01 }]
+n=500000 depth 2 hill 0.9: Some(Shape { log2: 8, layers: 56 }), a step takes 2.71 ms; found out in 15 ms
+   [Tried { shape: Shape { log2: 8, layers: 56 }, step_ms: 2.64, later_ms: 3.99 }]
+n=500000 depth 2 hill 0.9: Some(Shape { log2: 8, layers: 56 }), a step takes 2.74 ms; found out in 15 ms
+   [Tried { shape: Shape { log2: 8, layers: 56 }, step_ms: 2.65, later_ms: 3.99 }]
+n=1000000 depth 2 hill 0.9: Some(Shape { log2: 8, layers: 40 }), a step takes 6.89 ms; found out in 1473 ms
+   [Tried { shape: Shape { log2: 9, layers: 72 }, step_ms: 11.37, later_ms: 13.06 }, Tried { shape: Shape { log2: 8, layers: 40 }, step_ms: 6.84, later_ms: 11.09 }]
+n=1000000 depth 2 hill 0.9: Some(Shape { log2: 8, layers: 40 }), a step takes 6.93 ms; found out in 103 ms
+   [Tried { shape: Shape { log2: 9, layers: 72 }, step_ms: 9.48, later_ms: 11.22 }, Tried { shape: Shape { log2: 8, layers: 40 }, step_ms: 5.56, later_ms: 9.89 }]
+n=1000000 depth 2 hill 0.9: Some(Shape { log2: 9, layers: 72 }), a step takes 7.63 ms; found out in 68 ms
+   [Tried { shape: Shape { log2: 9, layers: 72 }, step_ms: 7.56, later_ms: 9.27 }, Tried { shape: Shape { log2: 8, layers: 40 }, step_ms: 5.53, later_ms: 9.91 }]
+n=2000000 depth 2 hill 0.9: Some(Shape { log2: 9, layers: 56 }), a step takes 11.06 ms; found out in 133 ms
+   [Tried { shape: Shape { log2: 9, layers: 56 }, step_ms: 10.92, later_ms: 15.67 }]
+n=2000000 depth 2 hill 0.9: Some(Shape { log2: 9, layers: 56 }), a step takes 11.18 ms; found out in 57 ms
+   [Tried { shape: Shape { log2: 9, layers: 56 }, step_ms: 10.98, later_ms: 15.53 }]
+n=2000000 depth 2 hill 0.9: Some(Shape { log2: 9, layers: 56 }), a step takes 10.95 ms; found out in 55 ms
+   [Tried { shape: Shape { log2: 9, layers: 56 }, step_ms: 10.89, later_ms: 15.69 }]
+n=100000 depth 0.5 hill 0.81: Some(Shape { log2: 8, layers: 16 }), a step takes 0.77 ms; found out in 901 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 0.74, later_ms: 0.83 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 0.73, later_ms: 0.88 }]
+n=100000 depth 0.5 hill 0.81: Some(Shape { log2: 8, layers: 16 }), a step takes 0.82 ms; found out in 10 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 0.74, later_ms: 0.85 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 0.74, later_ms: 0.90 }]
+n=100000 depth 0.5 hill 0.81: Some(Shape { log2: 8, layers: 16 }), a step takes 0.72 ms; found out in 10 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 0.72, later_ms: 0.82 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 0.84, later_ms: 0.99 }]
+n=500000 depth 0.5 hill 0.81: Some(Shape { log2: 9, layers: 16 }), a step takes 2.27 ms; found out in 113 ms
+   [Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 2.20, later_ms: 2.44 }, Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 2.29, later_ms: 2.82 }]
+n=500000 depth 0.5 hill 0.81: Some(Shape { log2: 9, layers: 16 }), a step takes 2.23 ms; found out in 25 ms
+   [Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 2.16, later_ms: 2.40 }, Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 2.25, later_ms: 2.79 }]
+n=500000 depth 0.5 hill 0.81: Some(Shape { log2: 9, layers: 16 }), a step takes 2.20 ms; found out in 25 ms
+   [Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 2.24, later_ms: 2.48 }, Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 2.21, later_ms: 2.78 }]
+n=2000000 depth 0.5 hill 0.81: Some(Shape { log2: 10, layers: 16 }), a step takes 9.34 ms; found out in 367 ms
+   [Tried { shape: Shape { log2: 10, layers: 16 }, step_ms: 9.36, later_ms: 10.08 }, Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 8.68, later_ms: 10.42 }]
+n=2000000 depth 0.5 hill 0.81: Some(Shape { log2: 10, layers: 16 }), a step takes 9.09 ms; found out in 91 ms
+   [Tried { shape: Shape { log2: 10, layers: 16 }, step_ms: 9.29, later_ms: 10.00 }, Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 8.47, later_ms: 10.19 }]
+n=2000000 depth 0.5 hill 0.81: Some(Shape { log2: 10, layers: 16 }), a step takes 8.97 ms; found out in 89 ms
+   [Tried { shape: Shape { log2: 10, layers: 16 }, step_ms: 9.07, later_ms: 9.80 }, Tried { shape: Shape { log2: 9, layers: 16 }, step_ms: 8.58, later_ms: 10.35 }]
+# turn over 12:25:25
+
+######## The pull with other shapes, and against the CPU version ########
+# turn taken 13:51:10 after 0 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+thick-2.txt n=65190 nodes 128 layers 64 spacing 2.50 reach 8.46: against the endless patch all 0.1195% plane 0.0738 z 0.0939 worst 1% 0.1990 worst 2.1493
+thick-2.txt n=65190 nodes 128 layers 56 spacing 2.50 reach 8.46: against the endless patch all 0.2166% plane 0.1282 z 0.1745 worst 1% 0.2014 worst 6.0934
+thick-2.txt n=65190 nodes 64 layers 28 spacing 5.00 reach 16.92: against the endless patch all 0.3404% plane 0.2175 z 0.2618 worst 1% 0.4229 worst 8.5857
+thick-2.txt n=65190 nodes 64 layers 32 spacing 5.00 reach 16.92: against the endless patch all 0.2349% plane 0.1551 z 0.1764 worst 1% 0.4158 worst 3.5832
+thick-2.txt n=65190 nodes 32 layers 16 spacing 10.00 reach 33.85: against the endless patch all 0.5200% plane 0.3582 z 0.3770 worst 1% 0.9326 worst 7.7176
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+a10-0.5-1-state.txt n=25554 nodes 128 layers 16 spacing 3.13 reach 10.60: against the endless patch all 0.2542% plane 0.1709 z 0.1882 worst 1% 0.5852 worst 2.7683
+a10-0.5-1-state.txt n=25554 nodes 64 layers 16 spacing 6.26 reach 21.19: against the endless patch all 0.3347% plane 0.2248 z 0.2479 worst 1% 0.8750 worst 1.1550
+a10-0.5-1-state.txt n=25554 nodes 64 layers 20 spacing 6.26 reach 21.19: against the endless patch all 0.3347% plane 0.2248 z 0.2479 worst 1% 0.8750 worst 1.1550
+a10-0.5-1-state.txt n=25554 nodes 32 layers 16 spacing 12.52 reach 42.38: against the endless patch all 0.3994% plane 0.2831 z 0.2817 worst 1% 0.8693 worst 1.2272
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+thick-2.txt n=65190 nodes 64 layers 28 spacing 5.00 reach 16.92 shift=0.124: against the CPU version all 0.0465% plane 0.0331 z 0.0326 worst 1% 0.0953 worst 0.1069
+thick-2.txt n=65190 nodes 64 layers 28 spacing 5.00 reach 16.92 shift=0.000: against the CPU version all 0.0461% plane 0.0328 z 0.0323 worst 1% 0.0934 worst 0.1069
+thick-2.txt n=65190 nodes 64 layers 28 spacing 5.00 reach 16.92 shift=0.250: against the CPU version all 0.0466% plane 0.0333 z 0.0326 worst 1% 0.0955 worst 0.1084
+thick-2.txt n=65190 nodes 64 layers 28 spacing 5.00 reach 16.92 shift=0.730: against the CPU version all 0.0442% plane 0.0311 z 0.0314 worst 1% 0.0922 worst 0.1054
+thick-1.txt n=8149 nodes 64 layers 20 spacing 2.50 reach 8.46 shift=0.248: against the CPU version all 0.0047% plane 0.0032 z 0.0034 worst 1% 0.0085 worst 0.0102
+thick-1.txt n=8149 nodes 64 layers 20 spacing 2.50 reach 8.46 shift=0.000: against the CPU version all 0.0046% plane 0.0031 z 0.0033 worst 1% 0.0082 worst 0.0090
+thick-1.txt n=8149 nodes 64 layers 20 spacing 2.50 reach 8.46 shift=0.250: against the CPU version all 0.0046% plane 0.0032 z 0.0034 worst 1% 0.0084 worst 0.0095
+thick-1.txt n=8149 nodes 64 layers 20 spacing 2.50 reach 8.46 shift=0.730: against the CPU version all 0.0046% plane 0.0031 z 0.0033 worst 1% 0.0084 worst 0.0097
+thick-2.txt n=65190 nodes 128 layers 72 spacing 2.50 reach 8.46 shift=0.124: against the CPU version all 0.0060% plane 0.0038 z 0.0047 worst 1% 0.0108 worst 0.0863
+thick-2.txt n=65190 nodes 128 layers 72 spacing 2.50 reach 8.46 shift=0.000: against the CPU version all 0.0059% plane 0.0038 z 0.0046 worst 1% 0.0105 worst 0.0863
+thick-2.txt n=65190 nodes 128 layers 72 spacing 2.50 reach 8.46 shift=0.250: against the CPU version all 0.0059% plane 0.0037 z 0.0046 worst 1% 0.0103 worst 0.0869
+thick-2.txt n=65190 nodes 128 layers 72 spacing 2.50 reach 8.46 shift=0.730: against the CPU version all 0.0059% plane 0.0038 z 0.0046 worst 1% 0.0110 worst 0.0869
+# turn over 13:51:53
+
+######## The pull in a thin patch of 7,831 particles, depth 0.1, Hill ratio 0.9, 4 orbits. The CPU version with 32 nodes against the endless patch: all 0.2007% plane 0.0745 z 0.1864. Then built-in graphics: all pairs, mesh, and what is picked ########
+# turn taken 14:55:38 after 195 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+thin-0.1.txt n=7831 nodes 32 layers 16 spacing 15.50 reach 52.46: against the endless patch all 0.4353% plane 0.1745 z 0.3988 worst 1% 0.8889 worst 0.9789
+thin-0.1.txt n=7831 nodes 64 layers 16 spacing 7.75 reach 26.23: against the endless patch all 0.3064% plane 0.1667 z 0.2571 worst 1% 0.5575 worst 0.7231
+thin-0.1.txt n=7831 nodes 128 layers 16 spacing 3.88 reach 13.12: against the endless patch all 0.3692% plane 0.3008 z 0.2142 worst 1% 0.8673 worst 1.4700
+thin-0.1.txt n=7831 nodes 256 layers 16 spacing 1.94 reach 6.56: against the endless patch all 0.6698% plane 0.6162 z 0.2625 worst 1% 1.4252 worst 1.8650
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+thin-0.1.txt n=7831 nodes 32 layers 16 spacing 15.50 reach 52.46 shift=0.973: against the CPU version all 0.2559% plane 0.1483 z 0.2086 worst 1% 0.5834 worst 0.8968
+thin-0.1.txt n=7831 nodes 32 layers 16 spacing 15.50 reach 52.46 shift=0.000: against the CPU version all 0.2548% plane 0.1490 z 0.2067 worst 1% 0.5902 worst 0.8619
+thin-0.1.txt n=7831 nodes 32 layers 16 spacing 15.50 reach 52.46 shift=0.250: against the CPU version all 0.2627% plane 0.1619 z 0.2068 worst 1% 0.5838 worst 0.8540
+thin-0.1.txt n=7831 nodes 32 layers 16 spacing 15.50 reach 52.46 shift=0.730: against the CPU version all 0.2679% plane 0.1683 z 0.2084 worst 1% 0.5927 worst 0.8538
+thin-0.1.txt n=7831 nodes 64 layers 16 spacing 7.75 reach 26.23 shift=0.973: against the CPU version all 0.0540% plane 0.0376 z 0.0387 worst 1% 0.1102 worst 0.1556
+thin-0.1.txt n=7831 nodes 64 layers 16 spacing 7.75 reach 26.23 shift=0.000: against the CPU version all 0.0570% plane 0.0406 z 0.0401 worst 1% 0.1150 worst 0.1774
+thin-0.1.txt n=7831 nodes 64 layers 16 spacing 7.75 reach 26.23 shift=0.250: against the CPU version all 0.0562% plane 0.0403 z 0.0392 worst 1% 0.1113 worst 0.1695
+thin-0.1.txt n=7831 nodes 64 layers 16 spacing 7.75 reach 26.23 shift=0.730: against the CPU version all 0.0568% plane 0.0402 z 0.0401 worst 1% 0.1150 worst 0.1603
+# AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+n=5000 even, nodes 32 layers 16 reach 18.75, 0 MB: step 0.514 ms (best 0.481, worst 0.570 of 20 batches of 50)
+   the pull 0.451: spread 0.071, rows there 0.022, clear 0.013, columns there 0.020, solve 0.017, columns back 0.022, rows back 0.017, read the mesh 0.029, near pairs 0.240
+n=15000 even, nodes 64 layers 16 reach 16.24, 0 MB: step 1.238 ms (best 1.168, worst 1.277 of 20 batches of 50)
+   the pull 1.065: spread 0.218, rows there 0.038, clear 0.020, columns there 0.081, solve 0.033, columns back 0.079, rows back 0.025, read the mesh 0.082, near pairs 0.490
+n=30000 even, nodes 128 layers 16 reach 11.48, 2 MB: step 2.653 ms (best 2.596, worst 3.100 of 20 batches of 50)
+   the pull 2.937: spread 1.161, rows there 0.075, clear 0.033, columns there 0.384, solve 0.095, columns back 0.383, rows back 0.055, read the mesh 0.212, near pairs 0.538
+n=5000 even, all pairs: step 2.257 ms (best 2.250, worst 2.306 of 20 batches of 50)
+n=15000 even, all pairs: step 18.434 ms (best 18.423, worst 18.444 of 20 batches of 10)
+n=30000 even, all pairs: step 72.374 ms (best 72.323, worst 72.432 of 20 batches of 2)
+# AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.72, most_pieces: 6 }; found out in 134 ms
+   [Tried { shape: Shape { log2: 5, layers: 16 }, step_ms: 0.82, later_ms: 1.05 }]
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.61, most_pieces: 3 }; found out in 37 ms
+   [Tried { shape: Shape { log2: 5, layers: 16 }, step_ms: 0.90, later_ms: 1.14 }]
+n=5000 depth 0.5 hill 0.81: Fit { mesh: None, step_ms: 2.57, most_pieces: 5 }; found out in 33 ms
+   [Tried { shape: Shape { log2: 5, layers: 16 }, step_ms: 0.83, later_ms: 1.01 }]
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 1.53, most_pieces: 4294967295 }; found out in 397 ms
+   [Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 1.53, later_ms: 1.85 }]
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 1.64, most_pieces: 4294967295 }; found out in 363 ms
+   [Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 1.64, later_ms: 1.96 }]
+n=15000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 6, layers: 16 }), step_ms: 1.58, most_pieces: 4294967295 }; found out in 381 ms
+   [Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 1.60, later_ms: 1.93 }]
+n=30000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 3.78, most_pieces: 4294967295 }; found out in 202 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 3.77, later_ms: 4.12 }, Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 3.07, later_ms: 3.87 }]
+n=30000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 3.62, most_pieces: 4294967295 }; found out in 139 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 3.52, later_ms: 3.83 }, Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 2.99, later_ms: 3.86 }]
+n=30000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 3.50, most_pieces: 4294967295 }; found out in 157 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 3.48, later_ms: 3.84 }, Tried { shape: Shape { log2: 6, layers: 16 }, step_ms: 3.03, later_ms: 3.89 }]
+n=45000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 4.45, most_pieces: 4294967295 }; found out in 162 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 4.42, later_ms: 5.05 }]
+n=45000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 4.46, most_pieces: 4294967295 }; found out in 167 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 4.36, later_ms: 4.96 }]
+n=45000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 4.25, most_pieces: 4294967295 }; found out in 168 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 4.26, later_ms: 4.86 }]
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 5.67, most_pieces: 4294967295 }; found out in 103 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 5.68, later_ms: 6.64 }]
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 5.67, most_pieces: 4294967295 }; found out in 101 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 5.72, later_ms: 6.71 }]
+n=60000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 5.59, most_pieces: 4294967295 }; found out in 99 ms
+   [Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 5.63, later_ms: 6.67 }]
+n=100000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 9.02, most_pieces: 4294967295 }; found out in 376 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 11.57, later_ms: 12.45 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 9.07, later_ms: 11.20 }]
+n=100000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 7, layers: 16 }), step_ms: 8.96, most_pieces: 4294967295 }; found out in 222 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 11.43, later_ms: 12.35 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 8.97, later_ms: 11.17 }]
+n=100000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 8, layers: 16 }), step_ms: 11.29, most_pieces: 4294967295 }; found out in 211 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 11.06, later_ms: 11.83 }, Tried { shape: Shape { log2: 7, layers: 16 }, step_ms: 8.77, later_ms: 10.90 }]
+n=250000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 8, layers: 16 }), step_ms: 22.08, most_pieces: 4294967295 }; found out in 249 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 22.22, later_ms: 25.76 }]
+n=250000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 8, layers: 16 }), step_ms: 22.11, most_pieces: 4294967295 }; found out in 221 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 22.02, later_ms: 25.37 }]
+n=250000 depth 0.5 hill 0.81: Fit { mesh: Some(Shape { log2: 8, layers: 16 }), step_ms: 22.07, most_pieces: 4294967295 }; found out in 230 ms
+   [Tried { shape: Shape { log2: 8, layers: 16 }, step_ms: 21.89, later_ms: 25.41 }]
+# turn over 14:56:11
+
+######## All pairs, old program and new: hashes of the end state, then two runs with gravity and their snapshots (0.5: only the printed digits compared) ########
+# turn taken 13:49:05 after 1 s
+hash tau=0.5 n=100000 steps=3000 measure=false: 56c340c1796d7eea
+hash tau=0.5 n=100000 steps=3000 measure=true: 56c340c1796d7eea
+hash tau=1.5 n=100000 steps=3000 measure=false: dda0366e482a7f5c
+hash tau=1.5 n=100000 steps=3000 measure=true: dda0366e482a7f5c
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 gravity=direct c2=29.8220~0.5407 Wxx=62.7975~1.2565 Wyy=19.0544~0.3005 Wzz=7.6141~0.1110 Wxy=6.8061~0.206
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 real=32 hill=0.675 push=0 gravity=direct c2=4.6569~0.0648 Wxx=9.0139~0.1436 Wyy=3.3796~0.0487 Wzz=1.5771~0.0080 Wxy=1.0878~0.0196 n
+hash tau=0.5 n=100000 steps=3000 measure=false: 56c340c1796d7eea
+hash tau=0.5 n=100000 steps=3000 measure=true: 56c340c1796d7eea
+hash tau=1.5 n=100000 steps=3000 measure=false: dda0366e482a7f5c
+hash tau=1.5 n=100000 steps=3000 measure=true: dda0366e482a7f5c
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 gravity=direct c2=29.8220~0.5407 Wxx=62.7975~1.2565 Wyy=19.0544~0.3005 Wzz=7.6141~0.1110 Wxy=6.8061~0.206
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 real=32 hill=0.675 push=0 gravity=direct c2=4.6569~0.0648 Wxx=9.0139~0.1436 Wyy=3.3796~0.0487 Wzz=1.5771~0.0080 Wxy=1.0878~0.0196 n
+# turn over 13:51:03
+snapshots at depth 0.6, old and new:
+029c62257a4ddfc83925110a252f0e54614ac45cd7459b048911de92605235d3 *bitsA/shots.bin
+029c62257a4ddfc83925110a252f0e54614ac45cd7459b048911de92605235d3 *bitsB/shots.bin
+
+######## All pairs at 60,001 particles, 151 snapshots, old program and new ########
+# turn taken 14:31:11 after 1 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# the rest runs on the CPU
+contact=Together tau=0.5 size=614 n=60001 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 gravity=direct c2=28.8946~0.3549 Wxx=60.8312~0.8344 Wyy=18.5562~0.2122 Wzz=7.2965~0.0556 Wxy=6.5114~0.1117 nu=6.4265~0.0838 halves=28.225/29.564 rate=78.79 deepest=0.936 seconds=104.7 bins=392 shots=151
+f00aae76ab9b37b8ff0f3676a1d6852d4b745c460e0b212ed7f4b644d90a58cf *bits60-before/shots.bin
+# turn over 14:32:58
+# turn taken 14:32:58 after 0 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# the rest runs on the CPU
+contact=Together tau=0.5 size=614 n=60001 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 gravity=direct c2=28.8946~0.3549 Wxx=60.8312~0.8344 Wyy=18.5562~0.2122 Wzz=7.2965~0.0556 Wxy=6.5114~0.1117 nu=6.4265~0.0838 halves=28.225/29.564 rate=78.79 deepest=0.936 seconds=106.9 bins=392 shots=151
+f00aae76ab9b37b8ff0f3676a1d6852d4b745c460e0b212ed7f4b644d90a58cf *bits60-3/shots.bin
+# turn over 14:34:48

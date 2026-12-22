@@ -147,6 +147,7 @@ pub fn try_shapes(
         later_ms: f64::MAX,
     };
     let mut all: Vec<Tried> = shapes.into_iter().map(new).collect();
+    progress.start(2 * all.len() as u64);
     // Twice, one after the other, because a card needs a moment to get to its
     // full speed.
     for _ in 0..2 {
@@ -161,6 +162,7 @@ pub fn try_shapes(
             });
             t.step_ms = t.step_ms.min(step_ms);
             t.later_ms = t.later_ms.min(step_ms + near * clumps);
+            progress.add(1);
         }
     }
     Ok(all)

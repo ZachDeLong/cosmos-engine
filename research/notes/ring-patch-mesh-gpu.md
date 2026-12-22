@@ -2,6 +2,8 @@
 
 22 December 2026 · Claude · trial on branch `claude/mesh-gpu`, base c7733ab · exploratory (Tier 2)
 
+**Since then:** the mesh is in use ([ADR-047](../../decisions/ADR-047.json)), with other shapes and on a second card ([note](ring-patch-any-card.md)). This page is the trial as it was at commit b570934.
+
 **Answer.** Yes to both. A step takes 4.0 ms at 1 million particles with wakes, 8.6 at 2 million and 12.4 at 3 million. At 60,000, the most that the viewer allows with direct sum, it takes 0.28 ms instead of 10. The pull is within 0.03% of [the CPU version](ring-patch-mesh.md), and 0.12 to 0.44% from the exact one for an endless ring. The same wakes form as with direct sum. **In the viewer, 2 million particles hold 60 fps.** It is a trial: off by default, and direct sum gives the same bits as before.
 
 **Question.** [The design](../../docs/RING-PATCH-MESH.md) estimated 8 ms (5 to 17) at 1 million, and set a gate: the Fourier transform alone, 16 × 1,024 × 1,024 there and back, in at most 6 ms.
@@ -115,4 +117,4 @@ So 60 fps at 2 million holds for the default density. In the densest patches it 
 
 ## Reproduce
 
-`cargo run --release -p cosmos-gpu --example patch_mesh --` with `fft`, `pull FILE`, `exact FILE` or `time 1000000`. State files and their exact pulls come from [`ring-patch-mesh.rs`](ring-patch-mesh.rs). Wakes: `--example ring_patch -- wakes DIR 0.5 0.81 0.5 400.7 1 0 mesh`. Small tests: `crates/cosmos-gpu/tests/patch_mesh.rs`. In the viewer: `--patch --patch-set gravity=mesh --patch-set particles=2000000`.
+`cargo run --release -p cosmos-gpu --example patch_mesh --` with `fft`, `pull FILE`, `exact FILE` or `time 1000000`. State files and their exact pulls come from [`ring-patch-mesh.rs`](ring-patch-mesh.rs). Wakes: `--example ring_patch -- wakes DIR 0.5 0.81 0.5 400.7 1 0 mesh`. Small tests: `crates/cosmos-gpu/tests/patch_mesh.rs`. In the viewer of that commit: `--patch --patch-set gravity=mesh --patch-set particles=2000000`. Later ones need only the number.

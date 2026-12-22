@@ -877,8 +877,8 @@ impl Pass {
             Pass::Reorder => 0.17 * millions,
             Pass::Contacts => 0.22 * millions,
         };
-        // A pass over almost nothing still takes a few microseconds.
-        cost + 0.005
+        // A pass over almost nothing still takes some time.
+        cost + 0.002
     }
 }
 

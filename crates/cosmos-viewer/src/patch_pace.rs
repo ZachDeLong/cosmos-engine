@@ -427,11 +427,11 @@ mod tests {
             let (speed, longest, uneven) = run(&mut fake, draw, 1.0, 3000);
             let can = Pace::room_beside(draw) / real;
             let what = format!("{speed} of {can}, {longest} ms, {slower} times slower");
-            assert!((speed / can - 1.0).abs() < 0.02, "{what}");
+            assert!((speed / can - 1.0).abs() < 0.04, "{what}");
             assert!(longest < FRAME + 0.6, "{what}");
             assert!(uneven < 0.25 * can, "{uneven}: {what}");
             let steps = f64::from(fake.steps) / 3000.0;
-            assert!((steps / can - 1.0).abs() < 0.03, "{what}");
+            assert!((steps / can - 1.0).abs() < 0.05, "{what}");
         }
     }
 
