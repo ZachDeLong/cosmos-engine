@@ -1,10 +1,52 @@
 # Cosmos Engine
 
-Working name. A Rust planetary physics engine aimed at the most measurable physical detail per unit of compute. The long-term plan is in [docs/PLAN.md](docs/PLAN.md).
+A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million particles**, and watch the wakes wind into spirals, live on one desktop GPU.
 
-**Interactive ring viewer and long-run validation.** One million massless tracers run on the GPU. Three resonances passed the attribution tests. The original 8000-period run failed the A6 and A8 accuracy gates.
+- **Fast.** 50 million particles at about 80 fps, 100 million at about 40, simulated and drawn on an RTX 5060 Ti at 1080p.
+- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can seek back past a throw.
+- **Checked.** The physics was compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, and the screen tells you when a run leaves the range that was tested.
+- **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
 
-[Architecture review](docs/validation/architecture-review-001.md) · [ring milestones](docs/RING-MILESTONES.md) · [Opus handoff](docs/OPUS-REPLAY.md) · [Research catalog](research/CATALOG.md) · [Run or record a study](research/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Scientific requirements](docs/SCIENTIFIC_REQUIREMENTS.md) · [Independent review](docs/FRONTIER_REVIEW.md)
+## Try it
+
+You need Rust and a GPU with Vulkan. It has only been tested on Windows with an RTX 5060 Ti.
+
+```sh
+cargo run --release -p cosmos-viewer                          # 1 million particles
+cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory, 8 s to load
+```
+
+Drag the moon and let go while moving to throw it. Space pauses, `[` and `]` change speed, R starts over. [All controls](#viewer).
+
+## How it gets to 50 million
+
+Each particle feels the planet and the moon, but not the other particles, so a GPU can move them all independently.
+
+- **An integrator made for orbits.** Wisdom–Holman follows each particle's orbit around the planet almost exactly and adds the moon as small kicks. That needs only 16 steps per orbit at the ring's inner edge.
+- **Less data to move.** Tests showed that memory traffic, not arithmetic, set the frame time. Particles went from 108 to 48 bytes each.
+- **Step and draw in one pass.** The kernel that moves a particle also adds its light to the image. One step plus drawing 50 million went from 71 ms to 9–13 ms in a [windowless test](research/notes/scale-ceiling.md).
+- **The same physics, bit for bit.** At 10 million particles the fast kernel matches the original one exactly, through a drag, a throw and a mass change.
+
+At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three trials just missed the 60 fps target for its slowest 5% of frames (16.9 ms against 16.7). [Design and all results](docs/SCALE-PUSH.md).
+
+## What it gets right, and what it doesn't
+
+- **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md).
+- **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable.
+- **Not modelled.** Particles do not collide or attract each other. Real rings do both.
+- **Failures stay in the record.** An 8,000-period run failed two of its accuracy tests, and several designs for close encounters were tried and rejected. They are all in the [research catalog](research/CATALOG.md).
+
+## How it was made
+
+Directed by Zach DeLong and built with AI coding agents (Claude and Codex). Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
+
+**Next:** several moons, a better-looking planet and a Windows download. [Roadmap](docs/RING-MILESTONES.md).
+
+---
+
+# For developers
+
+[Architecture](docs/ARCHITECTURE.md) · [Long-term plan](docs/PLAN.md) · [Research catalog](research/CATALOG.md) · [Run or record a study](research/README.md) · [Scientific requirements](docs/SCIENTIFIC_REQUIREMENTS.md) · [Architecture review](docs/validation/architecture-review-001.md) · [Independent review](docs/FRONTIER_REVIEW.md)
 
 ## Layout
 
