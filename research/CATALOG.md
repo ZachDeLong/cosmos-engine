@@ -2094,7 +2094,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
-**Evidence** [OPTIMIZATION.md](../docs/OPTIMIZATION.md) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
+**Evidence** [large-ring-speed-results.txt](../research/notes/large-ring-speed-results.txt) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
 
 ## Assumptions
 
