@@ -1,0 +1,345 @@
+//! The mesh gravity trial (docs/RING-PATCH-MESH.md). No window. Results are in
+//! research/notes/ring-patch-mesh-gpu.md.
+//!
+//! ```sh
+//! cargo run --release -p cosmos-gpu --example patch_mesh -- fft
+//! ```
+//!
+//! `fft`: the Fourier transform against an f64 one on the CPU, there and back,
+//! and its time at 16 real layers of 256, 512 and 1,024 nodes a side.
+//! `pull FILE...`: the pull on every particle of a state that
+//! `ring-patch-mesh.rs` wrote, against that program's mesh and, for the first
+//! 1,000 particles, the exact endless patch. `tile=K` before a file lays it out
+//! K times each way.
+//! `time N...`: milliseconds per step and of each part once wakes have formed.
+
+#[path = "../tests/patch_mesh_cpu/mod.rs"]
+mod cpu;
+#[path = "../tests/patch_cpu/mod.rs"]
+mod start;
+
+use cosmos_gpu::GpuContext;
+use cosmos_gpu::mesh::{PARTS, Transform};
+use cosmos_gpu::patch::{Patch, Setup, side};
+use cubecl::prelude::*;
+use std::f64::consts::TAU;
+use std::time::Instant;
+
+fn sync(ctx: &GpuContext) {
+    cubecl::future::block_on(ctx.client.sync()).expect("sync");
+}
+
+/// Milliseconds per call of `job`: median, best and worst of 20 batches.
+fn clock(ctx: &GpuContext, calls: usize, mut job: impl FnMut()) -> [f64; 3] {
+    (0..calls).for_each(|_| job());
+    sync(ctx);
+    let mut wall: Vec<f64> = (0..20)
+        .map(|_| {
+            let t = Instant::now();
+            (0..calls).for_each(|_| job());
+            sync(ctx);
+            t.elapsed().as_secs_f64() * 1e3 / calls as f64
+        })
+        .collect();
+    wall.sort_by(f64::total_cmp);
+    [wall[10], wall[0], wall[19]]
+}
+
+/// Transform along one line, by halves. Not scaled.
+fn line(v: &[[f64; 2]], back: f64) -> Vec<[f64; 2]> {
+    let n = v.len();
+    if n == 1 {
+        return v.to_vec();
+    }
+    let part = |from: usize| {
+        line(
+            &v.iter().copied().skip(from).step_by(2).collect::<Vec<_>>(),
+            back,
+        )
+    };
+    let (even, odd) = (part(0), part(1));
+    let mut out = vec![[0.0; 2]; n];
+    for k in 0..n / 2 {
+        let (s, c) = (-back * TAU * k as f64 / n as f64).sin_cos();
+        let [a, b] = odd[k];
+        let t = [a * c - b * s, a * s + b * c];
+        out[k] = [even[k][0] + t[0], even[k][1] + t[1]];
+        out[k + n / 2] = [even[k][0] - t[0], even[k][1] - t[1]];
+    }
+    out
+}
+
+/// Both axes of one square layer.
+fn layer(v: &[[f64; 2]], n: usize) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = v.chunks(n).flat_map(|r| line(r, 1.0)).collect();
+    for x in 0..n {
+        let column: Vec<[f64; 2]> = (0..n).map(|y| out[y * n + x]).collect();
+        for (y, q) in line(&column, 1.0).into_iter().enumerate() {
+            out[y * n + x] = q;
+        }
+    }
+    out
+}
+
+fn fft(ctx: &GpuContext) {
+    let c = &ctx.client;
+    let mut seed = 7u64;
+    let mut random = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 40) as f64 / (1u64 << 24) as f64 - 0.5
+    };
+    for log2 in [4, 5, 8, 9, 10] {
+        let n = 1usize << log2;
+        let layers = 3;
+        let t = Transform::new(c, log2, layers);
+        let start: Vec<f32> = (0..t.len() * 2).map(|_| random() as f32).collect();
+        let mesh = c.create_from_slice(f32::as_bytes(&start));
+        let read = || f32::from_bytes(&c.read_one(mesh.clone()).expect("read")).to_vec();
+        t.rows(c, &mesh, 1.0, false);
+        t.columns(c, &mesh, false);
+        let there = read();
+        t.columns(c, &mesh, true);
+        t.rows(c, &mesh, 1.0 / (n * n) as f32, true);
+        let back = read();
+        let rms = |v: &[f64]| (v.iter().map(|q| q * q).sum::<f64>() / v.len() as f64).sqrt();
+        let mut off = Vec::new();
+        let mut size = Vec::new();
+        for (from, got) in start.chunks(2 * n * n).zip(there.chunks(2 * n * n)) {
+            let v: Vec<[f64; 2]> = from.chunks(2).map(|q| [q[0] as f64, q[1] as f64]).collect();
+            for (want, got) in layer(&v, n).iter().zip(got.chunks(2)) {
+                for k in 0..2 {
+                    size.push(want[k]);
+                    off.push(got[k] as f64 - want[k]);
+                }
+            }
+        }
+        let trip: Vec<f64> = start
+            .iter()
+            .zip(&back)
+            .map(|(a, b)| *b as f64 - *a as f64)
+            .collect();
+        let whole: Vec<f64> = start.iter().map(|q| *q as f64).collect();
+        let worst = |v: &[f64]| v.iter().fold(0.0f64, |a, q| a.max(q.abs()));
+        println!(
+            "{n:4} x {n}: against f64 {:.2e} (worst {:.2e}), there and back {:.2e} (worst {:.2e}), relative to the root mean square",
+            rms(&off) / rms(&size),
+            worst(&off) / rms(&size),
+            rms(&trip) / rms(&whole),
+            worst(&trip) / rms(&whole)
+        );
+    }
+    for log2 in [8, 9, 10] {
+        let n = 1usize << log2;
+        let t = Transform::new(c, log2, 8);
+        let start: Vec<f32> = (0..t.len() * 2).map(|_| random() as f32).collect();
+        let mesh = c.create_from_slice(f32::as_bytes(&start));
+        let calls = 40;
+        let scale = 1.0 / (n * n) as f32;
+        let all = clock(ctx, calls, || {
+            t.rows(c, &mesh, 1.0, false);
+            t.columns(c, &mesh, false);
+            t.columns(c, &mesh, true);
+            t.rows(c, &mesh, scale, true);
+        });
+        let small = 1.0 / (n as f32).sqrt();
+        let rows = clock(ctx, calls, || t.rows(c, &mesh, small, false));
+        // Keep the numbers from growing: every other pass is the way back.
+        let columns = clock(ctx, calls, || {
+            t.columns(c, &mesh, false);
+            t.columns(c, &mesh, true);
+            t.rows(c, &mesh, 1.0 / n as f32 * small, false);
+        });
+        println!(
+            "16 x {n} x {n}, there and back: {:.3} ms (best {:.3}, worst {:.3} of 20 batches of {calls}); one pass over rows {:.3}, over columns {:.3}",
+            all[0],
+            all[1],
+            all[2],
+            rows[0],
+            0.5 * (columns[0] - rows[0])
+        );
+    }
+}
+
+/// Root mean square difference in % of the root mean square of `b`: all, in the
+/// plane, vertical, then the worst 1% of particles and the worst.
+fn gap(a: &[[f32; 3]], b: &[[f64; 3]]) -> String {
+    let n = b.len() as f64;
+    let size = (b.iter().flatten().map(|q| q * q).sum::<f64>() / n).sqrt() / 100.0;
+    let rows: Vec<[f64; 3]> = a
+        .iter()
+        .zip(b)
+        .map(|(a, b)| std::array::from_fn(|k| (a[k] as f64 - b[k]) / size))
+        .collect();
+    let rms = |ks: std::ops::Range<usize>| {
+        (rows
+            .iter()
+            .flat_map(|r| &r[ks.clone()])
+            .map(|q| q * q)
+            .sum::<f64>()
+            / n)
+            .sqrt()
+    };
+    let mut each: Vec<f64> = rows
+        .iter()
+        .map(|r| r.iter().map(|q| q * q).sum::<f64>().sqrt())
+        .collect();
+    each.sort_by(f64::total_cmp);
+    format!(
+        "all {:.4}% plane {:.4} z {:.4} worst 1% {:.4} worst {:.4}",
+        rms(0..3),
+        rms(0..2),
+        rms(2..3),
+        each[each.len() * 99 / 100],
+        each[each.len() - 1]
+    )
+}
+
+const WAKES: Setup = Setup {
+    size: 0.0,
+    steps: 500,
+    restitution: 0.5,
+    measure: false,
+    hill: 0.81,
+    contacts: true,
+    push: 0.0,
+};
+
+fn pull(ctx: &GpuContext, file: &str, tile: usize) {
+    let c = &ctx.client;
+    let head = std::fs::read_to_string(file).expect("state file");
+    let hill: f64 = head
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("hill="))
+        .and_then(|w| w.parse().ok())
+        .filter(|h| *h > 0.0)
+        .unwrap_or(0.81);
+    let (pos, size, own) = cpu::read(file);
+    let (pos, size, own) = if tile > 1 {
+        cpu::laid_out(&pos, size, own, tile)
+    } else {
+        (pos, size, own)
+    };
+    let still = vec![[0.0; 3]; pos.len()];
+    let mut p = Patch::new(
+        c,
+        Setup {
+            size,
+            hill,
+            ..WAKES
+        },
+        &pos,
+        &still,
+    )
+    .expect("patch");
+    p.use_mesh(true);
+    let shifts = if tile > 1 {
+        vec![own]
+    } else {
+        vec![own, 0.0, 0.25 * size as f32, 0.73 * size as f32]
+    };
+    for shift in shifts {
+        let gpu = p.pull(c, shift as f64);
+        let at: Vec<[f32; 3]> = p.bodies(c).pos.iter().map(|q| [q[0], q[1], q[2]]).collect();
+        let mesh = p.mesh().expect("mesh");
+        let (side, layers) = (mesh.side(), mesh.layers());
+        println!(
+            "{} n={} shift={:.3} nodes {side} layers {layers} reach {:.2}",
+            file.rsplit(['/', '\\']).next().unwrap_or(file),
+            at.len(),
+            shift as f64 / size,
+            mesh.reach()
+        );
+        println!(
+            "   against the CPU mesh in f64: {}",
+            gap(&gpu, &cpu::mesh_pull(&at, size, shift, side, layers))
+        );
+        if at.len() < 100_000 {
+            println!(
+                "   against the endless patch:   {}",
+                gap(&gpu, &cpu::exact_pull(&at, size, shift, 1000))
+            );
+        }
+    }
+}
+
+fn time(ctx: &GpuContext, n: usize) {
+    let c = &ctx.client;
+    let size = side(n, 0.5);
+    let (pos, vel) = start::start_with(0.5, size, 1, WAKES.hill);
+    let mut p = Patch::new(c, Setup { size, ..WAKES }, &pos, &vel).expect("patch");
+    p.use_mesh(true);
+    let whole = |p: &mut Patch| {
+        let mut wall: Vec<f64> = (0..20)
+            .map(|_| {
+                let t = Instant::now();
+                (0..50).for_each(|_| p.step(c));
+                sync(ctx);
+                t.elapsed().as_secs_f64() * 20.0
+            })
+            .collect();
+        wall.sort_by(f64::total_cmp);
+        format!(
+            "{:.3} ms (best {:.3}, worst {:.3} of 20 batches of 50)",
+            wall[10], wall[0], wall[19]
+        )
+    };
+    for (what, orbits) in [("even", 0), ("wakes, after 5 orbits", 5)] {
+        for k in 0..orbits * 500 {
+            p.step(c);
+            if k % 50 == 0 {
+                sync(ctx);
+            }
+        }
+        let runs: Vec<[f64; PARTS.len()]> = (0..9).map(|_| p.time_parts(c, 20)).collect();
+        let parts: Vec<f64> = (0..PARTS.len())
+            .map(|k| {
+                let mut v: Vec<f64> = runs.iter().map(|r| r[k]).collect();
+                v.sort_by(f64::total_cmp);
+                v[4]
+            })
+            .collect();
+        let mesh = p.mesh().expect("mesh");
+        let shape = format!(
+            "nodes {} layers {} reach {:.2}, {} MB",
+            mesh.side(),
+            mesh.layers(),
+            mesh.reach(),
+            mesh.bytes() / 1_000_000
+        );
+        println!("n={n} {what}, {shape}: step {}", whole(&mut p));
+        let list: Vec<String> = PARTS
+            .iter()
+            .zip(&parts)
+            .map(|(n, t)| format!("{n} {t:.3}"))
+            .collect();
+        println!(
+            "   the pull {:.3}: {}",
+            parts.iter().sum::<f64>(),
+            list.join(", ")
+        );
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let ctx = GpuContext::new().expect("GPU");
+    println!("# {}", ctx.adapter_summary());
+    match args.first().map(String::as_str) {
+        Some("fft") => fft(&ctx),
+        Some("pull") => {
+            let mut tile = 1;
+            for a in &args[1..] {
+                match a.strip_prefix("tile=") {
+                    Some(k) => tile = k.parse().expect("tile=K"),
+                    None => pull(&ctx, a, tile),
+                }
+            }
+        }
+        Some("time") => args[1..]
+            .iter()
+            .for_each(|n| time(&ctx, n.parse().expect("a number of particles"))),
+        _ => eprintln!("fft | pull FILE... | time N..."),
+    }
+}

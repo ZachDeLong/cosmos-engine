@@ -22,8 +22,12 @@
 //!
 //! With gravity, pass 1 is split in two halves and [`gravity`] comes between
 //! them: every particle feels the nearest image of every other one.
+//!
+//! A trial, off unless [`Patch::use_mesh`] asks for it: [`crate::mesh`] in its
+//! place, for more particles. It needs them sorted, so they are sorted twice.
 
 use crate::context::Client;
+use crate::mesh::{Mesh, PARTS, Sorted};
 use crate::wh::{arg, read_f32, read_u32, upload_f32, upload_u32};
 use cosmos_core::rng::Rng;
 use cubecl::prelude::*;
@@ -664,6 +668,9 @@ pub struct Patch {
     tally: Handle,
     /// Made by the first [`Patch::shown`].
     drawn: Option<[Handle; 3]>,
+    /// Whether gravity goes over a mesh, and that mesh with its shape.
+    meshed: bool,
+    mesh: Option<((u32, usize), Mesh)>,
 }
 
 impl Patch {
@@ -725,7 +732,34 @@ impl Patch {
                 &vec![0.0; if setup.measure { n * TALLY } else { TALLY }],
             ),
             drawn: None,
+            meshed: false,
+            mesh: None,
         })
+    }
+
+    /// Whether to put gravity on a mesh from the next step on, instead of
+    /// adding up all pairs. A trial (docs/RING-PATCH-MESH.md).
+    pub fn use_mesh(&mut self, on: bool) {
+        self.meshed = on;
+        self.mesh = None;
+    }
+
+    /// The mesh for this strength of gravity, if one is wanted.
+    fn fit_mesh(&mut self, client: &Client) {
+        if !self.meshed || self.setup.hill == 0.0 {
+            return;
+        }
+        let shape = Mesh::shape(self.setup.size, self.n, self.setup.hill);
+        if self.mesh.as_ref().is_none_or(|(s, _)| *s != shape) {
+            self.mesh = None;
+            let made = Mesh::new(client, self.setup.size, shape.0, shape.1);
+            self.mesh = Some((shape, made));
+        }
+    }
+
+    /// The mesh in use, once a step or a pull has made it.
+    pub fn mesh(&self) -> Option<&Mesh> {
+        self.mesh.as_ref().map(|(_, m)| m)
     }
 
     pub fn len(&self) -> usize {
@@ -943,17 +977,46 @@ impl Patch {
         std::mem::swap(&mut self.pos, &mut self.pos_other);
     }
 
+    /// The particles as [`Self::pass_reorder`] left them.
+    fn sorted<'a>(&'a self, vel: &'a Handle) -> Sorted<'a> {
+        Sorted {
+            pos: &self.pos_other,
+            vel,
+            start: &self.start,
+            n: self.n,
+            cells: self.m,
+        }
+    }
+
+    /// The sorted copies become the state.
+    fn keep_sorted(&mut self) {
+        self.finish();
+        std::mem::swap(&mut self.vel, &mut self.vel_other);
+    }
+
     /// One step, handing each pass and its place in [`PASSES`] to `run`.
     fn passes(&mut self, client: &Client, mut run: impl FnMut(usize, &(dyn Fn() + Sync))) {
+        self.fit_mesh(client);
         let dt = self.dt();
         let mut left = dt;
         if self.setup.hill > 0.0 {
             left = 0.5 * dt;
             self.slide(self.step as f64 + 0.5);
-            run(0, &|| self.pass_drift(client, left, false));
             // G times one particle's mass is 12 times the Hill ratio cubed.
             let kick = 12.0 * self.setup.hill.powi(3) * dt;
-            run(1, &|| self.pass_gravity(client, &self.vel, kick));
+            if let Some(mesh) = self.mesh() {
+                run(0, &|| self.pass_drift(client, left, true));
+                run(3, &|| self.pass_sums(client));
+                run(4, &|| self.pass_scatter(client));
+                run(5, &|| self.pass_reorder(client));
+                run(1, &|| {
+                    mesh.pull(client, &self.sorted(&self.vel_other), self.shift, kick);
+                });
+                self.keep_sorted();
+            } else {
+                run(0, &|| self.pass_drift(client, left, false));
+                run(1, &|| self.pass_gravity(client, &self.vel, kick));
+            }
         }
         self.step += 1;
         self.slide(self.step as f64);
@@ -979,20 +1042,51 @@ impl Patch {
         self.passes(client, |k, pass| {
             let (_, p) = client.profile(pass, PASSES[k]).expect("profile");
             let t = cubecl::future::block_on(p.resolve()).expect("device timing");
-            times[k] = t.duration().as_secs_f64() * 1e3;
+            times[k] += t.duration().as_secs_f64() * 1e3;
         });
         times
     }
 
     /// The sum of r/|r|³ on every particle, in memory order, with the next
-    /// patch outward slid back by `shift`. Changes nothing but the shift.
+    /// patch outward slid back by `shift`. Changes nothing but the shift, or
+    /// with a mesh the memory order too.
     pub fn pull(&mut self, client: &Client, shift: f64) -> Vec<[f32; 3]> {
         self.shift = shift.rem_euclid(self.setup.size);
         let still = upload_f32(client, &vec![0.0; self.n * 4]);
-        self.pass_gravity(client, &still, 1.0);
+        self.fit_mesh(client);
+        if let Some(mesh) = self.mesh() {
+            self.pass_sort(client);
+            mesh.pull(client, &self.sorted(&still), self.shift, 1.0);
+            self.keep_sorted();
+        } else {
+            self.pass_gravity(client, &still, 1.0);
+        }
         let got = read_f32(client, &still, self.n * 4);
         let rows = got.as_chunks::<4>().0.iter();
         rows.map(|v| [v[0], v[1], v[2]]).collect()
+    }
+
+    /// Milliseconds of each of [`PARTS`], wall time over `calls` in a row, with
+    /// the mesh. Changes nothing but the memory order.
+    pub fn time_parts(&mut self, client: &Client, calls: usize) -> [f64; PARTS.len()] {
+        self.fit_mesh(client);
+        let wait = || cubecl::future::block_on(client.sync()).expect("sync");
+        let still = upload_f32(client, &vec![0.0; self.n * 4]);
+        self.pass_sort(client);
+        let mesh = self.mesh().expect("a patch with gravity on a mesh");
+        let sorted = self.sorted(&still);
+        mesh.pull(client, &sorted, self.shift, 0.0);
+        let times = std::array::from_fn(|k| {
+            wait();
+            let t = std::time::Instant::now();
+            (0..calls).for_each(|_| mesh.part(client, &sorted, self.shift, 0.0, k));
+            wait();
+            t.elapsed().as_secs_f64() * 1e3 / calls as f64
+        });
+        // Leave the counters at zero.
+        mesh.part(client, &sorted, self.shift, 0.0, 1);
+        self.keep_sorted();
+        times
     }
 
     /// All touching pairs of the current positions with the next patch outward
@@ -1004,8 +1098,7 @@ impl Patch {
         let words = 1 + 2 * (self.n * 16).max(1 << 16);
         let found = upload_u32(client, &vec![0; words]);
         self.pass_contacts(client, Some((&found, words)));
-        self.finish();
-        std::mem::swap(&mut self.vel, &mut self.vel_other);
+        self.keep_sorted();
         let got = read_u32(client, &found, words);
         let count = got[0] as usize;
         if count > words / 2 {
@@ -1037,8 +1130,7 @@ impl Patch {
             .clone();
         if self.step == 0 {
             self.pass_sort(client);
-            self.finish();
-            std::mem::swap(&mut self.vel, &mut self.vel_other);
+            self.keep_sorted();
         }
         between::launch(
             client,

@@ -20,6 +20,7 @@ pub mod kernels;
 pub mod lab;
 mod light;
 pub mod math64;
+pub mod mesh;
 pub mod moons;
 pub mod packing;
 pub mod patch;

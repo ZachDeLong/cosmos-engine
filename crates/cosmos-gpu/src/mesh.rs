@@ -1,0 +1,1091 @@
+//! Mesh gravity for the ring patch, a trial (docs/RING-PATCH-MESH.md).
+//!
+//! CubeCL 0.11.4 has no Fourier transform, so this file has its own:
+//! [`rows`] and [`columns`] transform every line of a stack of square layers.
+//! A cube takes one line. It works in shared memory with four points per
+//! thread, so each pass reads and writes the mesh once.
+//!
+//! The mesh is real. Two layers share one complex layer, the lower one in its
+//! real part, which makes 16 layers eight complex ones.
+
+use crate::context::Client;
+use crate::wh::{arg, upload_f32};
+use cubecl::prelude::*;
+use cubecl::server::Handle;
+use std::f64::consts::{PI, TAU};
+
+/// A complex number: real part, imaginary part.
+type C = Vector<f32, Const<2>>;
+
+#[cube]
+fn complex(re: f32, im: f32) -> C {
+    let mut v = C::new(re);
+    v.insert(1usize, im);
+    v
+}
+
+#[cube]
+fn times(a: C, b: C) -> C {
+    let (ar, ai) = (a.extract(0usize), a.extract(1usize));
+    let (br, bi) = (b.extract(0usize), b.extract(1usize));
+    complex(ar * br - ai * bi, ar * bi + ai * br)
+}
+
+/// The four points of a line that one thread holds, a quarter line apart.
+#[derive(CubeType, Clone, Copy)]
+struct Four {
+    a: C,
+    b: C,
+    c: C,
+    d: C,
+}
+
+/// Fourier transform of four points, not scaled.
+#[cube]
+fn four(v: Four, #[comptime] back: bool) -> Four {
+    let p = v.a + v.c;
+    let q = v.a - v.c;
+    let r = v.b + v.d;
+    let t = v.b - v.d;
+    let (re, im) = (t.extract(0usize), t.extract(1usize));
+    // A quarter turn: times -i, or i on the way back.
+    let mut s = complex(im, 0.0f32 - re);
+    if comptime![back] {
+        s = complex(0.0f32 - im, re);
+    }
+    Four {
+        a: p + r,
+        b: q + s,
+        c: p - r,
+        d: q - s,
+    }
+}
+
+/// `waves[k]` = exp(-2 pi i k / n), or its mirror image on the way back.
+#[cube]
+fn wave(waves: &[C], k: u32, #[comptime] back: bool) -> C {
+    let w = waves[k as usize];
+    let mut im = w.extract(1usize);
+    if comptime![back] {
+        im = 0.0f32 - im;
+    }
+    complex(w.extract(0usize), im)
+}
+
+/// Transform a line of 2^`log2` points in shared memory (Stockham's order, so
+/// nothing is left shuffled): a round of twos if `log2` is odd, then rounds of
+/// fours. Thread `lane` brings points `lane` + 0, 1, 2 and 3 quarters, and gets
+/// those of the result.
+#[cube]
+fn line(v: Four, waves: &[C], #[comptime] log2: u32, #[comptime] back: bool) -> Four {
+    let len = comptime![1usize << log2];
+    let quarter = comptime![1u32 << (log2 - 2)];
+    let odd = comptime![log2 % 2];
+    let rounds = comptime![log2 / 2];
+    let mut one = Shared::<[C]>::new_slice(len);
+    let mut two = Shared::<[C]>::new_slice(len);
+    let lane = UNIT_POS;
+    let mut a = v.a;
+    let mut b = v.b;
+    let mut c = v.c;
+    let mut d = v.d;
+    if comptime![odd == 1] {
+        let to = lane * 2;
+        let far = to + quarter * 2;
+        one[to as usize] = a + c;
+        one[(to + 1) as usize] = a - c;
+        one[far as usize] = b + d;
+        one[(far + 1) as usize] = b - d;
+        sync_cube();
+    }
+    #[unroll]
+    for k in 0..rounds {
+        // The transforms so far are this long.
+        let done = comptime![1u32 << (2 * k + odd)];
+        // Which of the two buffers holds them.
+        let first = comptime![(k + odd) % 2 == 1];
+        if comptime![k + odd > 0] {
+            let p = lane as usize;
+            let q = (lane + quarter) as usize;
+            let r = (lane + quarter * 2) as usize;
+            let s = (lane + quarter * 3) as usize;
+            if comptime![first] {
+                a = one[p];
+                b = one[q];
+                c = one[r];
+                d = one[s];
+            } else {
+                a = two[p];
+                b = two[q];
+                c = two[r];
+                d = two[s];
+            }
+            let turn = (lane & (done - 1)) * (quarter / done);
+            b = times(b, wave(waves, turn, back));
+            c = times(c, wave(waves, turn * 2, back));
+            d = times(d, wave(waves, turn * 3, back));
+        }
+        let v = four(Four { a, b, c, d }, back);
+        a = v.a;
+        b = v.b;
+        c = v.c;
+        d = v.d;
+        if comptime![k + 1 < rounds] {
+            let low = lane & (done - 1);
+            let to = (lane - low) * 4 + low;
+            let p = to as usize;
+            let q = (to + done) as usize;
+            let r = (to + done * 2) as usize;
+            let s = (to + done * 3) as usize;
+            if comptime![first] {
+                two[p] = a;
+                two[q] = b;
+                two[r] = c;
+                two[s] = d;
+            } else {
+                one[p] = a;
+                one[q] = b;
+                one[r] = c;
+                one[s] = d;
+            }
+            sync_cube();
+        }
+    }
+    Four { a, b, c, d }
+}
+
+/// Transform every row: the points of a row lie next to each other.
+#[cube(launch_unchecked)]
+fn rows(mesh: &mut [C], waves: &[C], scale: f32, #[comptime] log2: u32, #[comptime] back: bool) {
+    let quarter = comptime![1u32 << (log2 - 2)];
+    let a = CUBE_POS as u32 * (quarter * 4) + UNIT_POS;
+    let (b, c, d) = (a + quarter, a + quarter * 2, a + quarter * 3);
+    let v = Four {
+        a: mesh[a as usize],
+        b: mesh[b as usize],
+        c: mesh[c as usize],
+        d: mesh[d as usize],
+    };
+    let v = line(v, waves, log2, back);
+    let by = C::new(scale);
+    mesh[a as usize] = v.a * by;
+    mesh[b as usize] = v.b * by;
+    mesh[c as usize] = v.c * by;
+    mesh[d as usize] = v.d * by;
+}
+
+/// Transform every column: the points of a column are a row apart.
+#[cube(launch_unchecked)]
+fn columns(mesh: &mut [C], waves: &[C], #[comptime] log2: u32, #[comptime] back: bool) {
+    let quarter = comptime![1u32 << (log2 - 2)];
+    let side = quarter * 4;
+    let at = CUBE_POS as u32;
+    let layer = at / side;
+    let a = layer * side * side + (at - layer * side) + UNIT_POS * side;
+    let step = quarter * side;
+    let (b, c, d) = (a + step, a + step * 2, a + step * 3);
+    let v = Four {
+        a: mesh[a as usize],
+        b: mesh[b as usize],
+        c: mesh[c as usize],
+        d: mesh[d as usize],
+    };
+    let v = line(v, waves, log2, back);
+    mesh[a as usize] = v.a;
+    mesh[b as usize] = v.b;
+    mesh[c as usize] = v.c;
+    mesh[d as usize] = v.d;
+}
+
+/// The transform of a stack of complex layers, each 2^`log2` points a side.
+pub struct Transform {
+    log2: u32,
+    layers: usize,
+    waves: Handle,
+}
+
+impl Transform {
+    /// `log2` is 4 to 11: two lines must fit into 32 KB of shared memory.
+    pub fn new(client: &Client, log2: u32, layers: usize) -> Self {
+        assert!((4..=11).contains(&log2) && layers > 0);
+        let n = 1usize << log2;
+        let waves: Vec<f32> = (0..n)
+            .flat_map(|k| {
+                let (s, c) = (TAU * k as f64 / n as f64).sin_cos();
+                [c as f32, -s as f32]
+            })
+            .collect();
+        Self {
+            log2,
+            layers,
+            waves: upload_f32(client, &waves),
+        }
+    }
+
+    pub fn side(&self) -> usize {
+        1 << self.log2
+    }
+
+    /// Complex numbers in the whole stack.
+    pub fn len(&self) -> usize {
+        self.layers * self.side() * self.side()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn shape(&self) -> (CubeCount, CubeDim) {
+        let lines = (self.layers * self.side()) as u32;
+        let threads = 1u32 << (self.log2 - 2);
+        (CubeCount::Static(lines, 1, 1), CubeDim::new_1d(threads))
+    }
+
+    /// Transform `mesh` along its rows, then multiply by `scale`.
+    pub fn rows(&self, client: &Client, mesh: &Handle, scale: f32, back: bool) {
+        let (cubes, dim) = self.shape();
+        // SAFETY: `mesh` holds `len` points and `waves` one line. A cube's
+        // points lie inside its line, and there are as many cubes as lines.
+        #[allow(unsafe_code)]
+        unsafe {
+            rows::launch_unchecked(
+                client,
+                cubes,
+                dim,
+                arg(mesh, self.len()),
+                arg(&self.waves, self.side()),
+                scale,
+                self.log2,
+                back,
+            );
+        }
+    }
+
+    /// [`Self::rows`] on `nodes`, which has two counters per point of `mesh`
+    /// and is zero afterwards.
+    fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle) {
+        let (cubes, dim) = self.shape();
+        // SAFETY: as in `rows`, and `nodes` holds two layers for each of `mesh`.
+        #[allow(unsafe_code)]
+        unsafe {
+            load_rows::launch_unchecked(
+                client,
+                cubes,
+                dim,
+                arg(nodes, self.len() * 2),
+                arg(mesh, self.len()),
+                arg(&self.waves, self.side()),
+                self.log2,
+            );
+        }
+    }
+
+    /// Transform `mesh` along its columns.
+    pub fn columns(&self, client: &Client, mesh: &Handle, back: bool) {
+        let (cubes, dim) = self.shape();
+        // SAFETY: as in `rows`.
+        #[allow(unsafe_code)]
+        unsafe {
+            columns::launch_unchecked(
+                client,
+                cubes,
+                dim,
+                arg(mesh, self.len()),
+                arg(&self.waves, self.side()),
+                self.log2,
+                back,
+            );
+        }
+    }
+}
+
+type V4 = Vector<f32, Const<4>>;
+
+#[cube]
+fn v4(a: f32, b: f32, c: f32, d: f32) -> V4 {
+    let mut v = V4::new(a);
+    v.insert(1usize, b);
+    v.insert(2usize, c);
+    v.insert(3usize, d);
+    v
+}
+
+/// Threads per cube of the passes over particles.
+const CUBE: u32 = 256;
+/// Counters hold weights in units of 2^-24. The weights of a particle add up
+/// to 1, so a node overflows only above 255 particles, and about 5 fit.
+const UNIT: f32 = 16_777_216.0;
+/// The near pull reaches `REACH / a`, and `a` is `SHARP / h`, with `h` the
+/// distance between nodes. Layers are `FLAT * h` apart.
+const REACH: f64 = 2.2;
+const SHARP: f64 = 0.65;
+const FLAT: f64 = 0.8;
+/// Steps of the kernel table, up to wave number 9 a.
+const WAVES: usize = 4096;
+/// Most layers of a mesh.
+pub const MOST_LAYERS: usize = 96;
+
+/// The lowest of the four nodes on each axis that a particle touches, not yet
+/// wrapped in x and y, and how far it is past the second one.
+#[derive(CubeType, Clone, Copy)]
+struct Spot {
+    x: u32,
+    y: u32,
+    z: u32,
+    tx: f32,
+    ty: f32,
+    tz: f32,
+}
+
+/// `lean` tilts the mesh with the patch: in x and y + `lean` x it repeats.
+/// `per` is 1/size and `up` 1/(distance between layers). Particles beyond the
+/// layers count as at their end.
+#[cube]
+fn spot(p: V4, m: u32, lean: f32, per: f32, up: f32, #[comptime] layers: u32) -> Spot {
+    let x = p.extract(0usize);
+    let y = p.extract(1usize);
+    let nodes = f32::cast_from(m);
+    let gx = (x * per + 0.5f32) * nodes;
+    let v = (y + lean * x) * per;
+    let gy = (v - f32::round(v) + 0.5f32) * nodes;
+    let end = comptime![layers as f32 * 0.5 - 2.0];
+    let mut h = p.extract(2usize) * up;
+    if h > end {
+        h = end.runtime();
+    }
+    if h < 0.0f32 - end {
+        h = 0.0f32 - end;
+    }
+    let gz = h + comptime![(layers as f32 - 1.0) * 0.5];
+    let (fx, fy, fz) = (f32::floor(gx), f32::floor(gy), f32::floor(gz));
+    // Always inside the stack, even for a position that is not a number.
+    let mut z = fz as u32;
+    if z < 1u32 {
+        z = 1u32;
+    }
+    if z > comptime![layers - 3] {
+        z = comptime![layers - 3].runtime();
+    }
+    Spot {
+        x: fx as u32 + m - 1u32,
+        y: fy as u32 + m - 1u32,
+        z: z - 1u32,
+        tx: gx - fx,
+        ty: gy - fy,
+        tz: gz - fz,
+    }
+}
+
+/// Weights of the four nodes: a cubic spline.
+#[cube]
+fn weights(t: f32) -> V4 {
+    let s = 1.0f32 - t;
+    let sixth = 1.0f32 / 6.0f32;
+    let a = s * s * s * sixth;
+    let d = t * t * t * sixth;
+    let b = (t * t * (3.0f32 * t - 6.0f32) + 4.0f32) * sixth;
+    v4(a, b, 1.0f32 - a - b - d, d)
+}
+
+/// Their slopes.
+#[cube]
+fn slopes(t: f32) -> V4 {
+    let s = 1.0f32 - t;
+    let a = -0.5f32 * s * s;
+    let d = 0.5f32 * t * t;
+    let b = t * (1.5f32 * t - 2.0f32);
+    v4(a, b, 0.0f32 - a - b - d, d)
+}
+
+/// Add every particle's weights to its 64 nodes. Whole numbers add up to the
+/// same total in any order, so a run repeats bit for bit.
+#[cube(launch_unchecked)]
+#[allow(clippy::too_many_arguments)]
+fn spread(
+    pos: &[V4],
+    nodes: &[Atomic<u32>],
+    n: u32,
+    m: u32,
+    lean: f32,
+    per: f32,
+    up: f32,
+    #[comptime] layers: u32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let at = spot(pos[i as usize], m, lean, per, up, layers);
+        let wx = weights(at.tx);
+        let wy = weights(at.ty);
+        let wz = weights(at.tz);
+        #[unroll]
+        for a in 0..4usize {
+            let x = (at.x + comptime![a as u32]) & (m - 1u32);
+            #[unroll]
+            for c in 0..4usize {
+                let row = ((at.z + comptime![c as u32]) * m + x) * m;
+                let w = wx.extract(a) * wz.extract(c) * UNIT;
+                #[unroll]
+                for b in 0..4usize {
+                    let y = (at.y + comptime![b as u32]) & (m - 1u32);
+                    let add = (w * wy.extract(b) + 0.5f32) as u32;
+                    nodes[(row + y) as usize].fetch_add(add);
+                }
+            }
+        }
+    }
+}
+
+/// [`rows`] on the counters, two layers to a complex one. Leaves them zero.
+#[cube(launch_unchecked)]
+fn load_rows(nodes: &mut [u32], mesh: &mut [C], waves: &[C], #[comptime] log2: u32) {
+    let quarter = comptime![1u32 << (log2 - 2)];
+    let side = quarter * 4;
+    let at = CUBE_POS as u32;
+    let layer = at / side;
+    let from = (layer * side + at) * side + UNIT_POS;
+    let mut v = Four {
+        a: C::new(0.0f32),
+        b: C::new(0.0f32),
+        c: C::new(0.0f32),
+        d: C::new(0.0f32),
+    };
+    v.a = take(nodes, from, side * side);
+    v.b = take(nodes, from + quarter, side * side);
+    v.c = take(nodes, from + quarter * 2, side * side);
+    v.d = take(nodes, from + quarter * 3, side * side);
+    let v = line(v, waves, log2, false);
+    let to = at * side + UNIT_POS;
+    mesh[to as usize] = v.a;
+    mesh[(to + quarter) as usize] = v.b;
+    mesh[(to + quarter * 2) as usize] = v.c;
+    mesh[(to + quarter * 3) as usize] = v.d;
+}
+
+/// The totals of one node in two layers, `apart` words from each other.
+#[cube]
+fn take(nodes: &mut [u32], at: u32, apart: u32) -> C {
+    let low = nodes[at as usize];
+    let high = nodes[(at + apart) as usize];
+    nodes[at as usize] = 0u32;
+    nodes[(at + apart) as usize] = 0u32;
+    let unit = 1.0f32 / UNIT;
+    complex(f32::cast_from(low) * unit, f32::cast_from(high) * unit)
+}
+
+/// From density to potential: for every wave, a sum over all pairs of layers.
+///
+/// A complex layer holds two real ones. The waves (i, j) and (-i, -j) together
+/// give both apart, so a thread does the two at once. `table` has a row per
+/// wave number with the kernel at 0, 1, 2... layers, and one more row for the
+/// mean. `sharp` undoes the smoothing by the spline.
+#[cube(launch_unchecked)]
+#[allow(clippy::too_many_arguments)]
+fn solve(
+    mesh: &mut [C],
+    table: &[f32],
+    sharp: &[f32],
+    m: u32,
+    lean: f32,
+    rate: f32,
+    scale: f32,
+    mean: f32,
+    #[comptime] pairs: u32,
+) {
+    let half = m / 2u32;
+    let at = ABSOLUTE_POS as u32;
+    let i = at / (half + 1u32);
+    let j = at - i * (half + 1u32);
+    let i2 = (m - i) & (m - 1u32);
+    let j2 = (m - j) & (m - 1u32);
+    if i < m && (j != j2 || i <= i2) {
+        let layers = comptime![pairs as usize * 2];
+        let mut x = f32::cast_from(i);
+        if i >= half {
+            x -= f32::cast_from(m);
+        }
+        let y = f32::cast_from(j);
+        let x = x + lean * y;
+        let k = f32::sqrt(x * x + y * y);
+        let mut row = comptime![WAVES as u32 + 1].runtime();
+        let mut part = 0.0f32;
+        let mut by = mean;
+        if i + j > 0u32 {
+            let q = k * rate;
+            by = 0.0f32;
+            row = 0u32;
+            if q < WAVES as f32 {
+                let low = f32::floor(q);
+                row = low as u32;
+                part = q - low;
+                by = scale * sharp[i as usize] * sharp[j as usize] / k;
+            }
+        }
+        // The kernel at each distance, times half the scale.
+        let mut kernel = Array::<f32>::new(layers);
+        let first = row * layers as u32;
+        let mut next = first;
+        if row < WAVES as u32 {
+            next = first + layers as u32;
+        }
+        #[unroll]
+        for d in 0..layers {
+            let a = table[(first + comptime![d as u32]) as usize];
+            let b = table[(next + comptime![d as u32]) as usize];
+            kernel[d] = (a + part * (b - a)) * by;
+        }
+        let one = i * m + j;
+        let two = i2 * m + j2;
+        let mut re = Array::<f32>::new(layers);
+        let mut im = Array::<f32>::new(layers);
+        #[unroll]
+        for e in 0..pairs {
+            let z = mesh[(e * m * m + one) as usize];
+            let w = mesh[(e * m * m + two) as usize];
+            let (zr, zi) = (z.extract(0usize), z.extract(1usize));
+            let (wr, wi) = (w.extract(0usize), w.extract(1usize));
+            let low = comptime![e as usize * 2];
+            let high = comptime![e as usize * 2 + 1];
+            re[low] = zr + wr;
+            im[low] = zi - wi;
+            re[high] = zi + wi;
+            im[high] = wr - zr;
+        }
+        #[unroll]
+        for e in 0..pairs {
+            let low = comptime![e as usize * 2];
+            let mut ar = 0.0f32;
+            let mut ai = 0.0f32;
+            let mut br = 0.0f32;
+            let mut bi = 0.0f32;
+            #[unroll]
+            for d in 0..layers {
+                let f = kernel[comptime![low.abs_diff(d)]];
+                let g = kernel[comptime![(low + 1).abs_diff(d)]];
+                ar += f * re[d];
+                ai += f * im[d];
+                br += g * re[d];
+                bi += g * im[d];
+            }
+            mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
+            mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
+        }
+    }
+}
+
+/// Add the mesh's pull to every velocity: `flat` times the slopes of the
+/// potential in x and y, `up_kick` times that in z.
+#[cube(launch_unchecked)]
+#[allow(clippy::too_many_arguments)]
+fn gather(
+    pos: &[V4],
+    vel: &mut [V4],
+    mesh: &[C],
+    n: u32,
+    m: u32,
+    lean: f32,
+    per: f32,
+    up: f32,
+    flat: f32,
+    up_kick: f32,
+    #[comptime] layers: u32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let at = spot(pos[i as usize], m, lean, per, up, layers);
+        let wx = weights(at.tx);
+        let wy = weights(at.ty);
+        let wz = weights(at.tz);
+        let sx = slopes(at.tx);
+        let sy = slopes(at.ty);
+        let sz = slopes(at.tz);
+        // Layers come in twos. A particle's four are two of these, or three.
+        let layer = at.z / 2u32;
+        let odd = at.z & 1u32;
+        let mut ax = 0.0f32;
+        let mut ay = 0.0f32;
+        let mut az = 0.0f32;
+        #[unroll]
+        for a in 0..4usize {
+            let x = (at.x + comptime![a as u32]) & (m - 1u32);
+            let mut f = 0.0f32;
+            let mut fy = 0.0f32;
+            let mut fz = 0.0f32;
+            #[unroll]
+            for b in 0..4usize {
+                let y = (at.y + comptime![b as u32]) & (m - 1u32);
+                let node = x * m + y;
+                let p = mesh[(layer * m * m + node) as usize];
+                let q = mesh[((layer + 1u32) * m * m + node) as usize];
+                let (p0, p1) = (p.extract(0usize), p.extract(1usize));
+                let (q0, q1) = (q.extract(0usize), q.extract(1usize));
+                let mut value = wz.extract(0usize) * p0
+                    + wz.extract(1usize) * p1
+                    + wz.extract(2usize) * q0
+                    + wz.extract(3usize) * q1;
+                let mut slope = sz.extract(0usize) * p0
+                    + sz.extract(1usize) * p1
+                    + sz.extract(2usize) * q0
+                    + sz.extract(3usize) * q1;
+                if odd == 1u32 {
+                    let r0 = mesh[((layer + 2u32) * m * m + node) as usize].extract(0usize);
+                    value = wz.extract(0usize) * p1
+                        + wz.extract(1usize) * q0
+                        + wz.extract(2usize) * q1
+                        + wz.extract(3usize) * r0;
+                    slope = sz.extract(0usize) * p1
+                        + sz.extract(1usize) * q0
+                        + sz.extract(2usize) * q1
+                        + sz.extract(3usize) * r0;
+                }
+                f += wy.extract(b) * value;
+                fy += sy.extract(b) * value;
+                fz += wy.extract(b) * slope;
+            }
+            ax += sx.extract(a) * f;
+            ay += wx.extract(a) * fy;
+            az += wx.extract(a) * fz;
+        }
+        ax += lean * ay;
+        let q = vel[i as usize];
+        vel[i as usize] = v4(
+            q.extract(0usize) + flat * ax,
+            q.extract(1usize) + flat * ay,
+            q.extract(2usize) + up_kick * az,
+            0.0f32,
+        );
+    }
+}
+
+/// What the mesh gives a pair, over the distance: [1 - erfc(q) - 2 q
+/// exp(-q²) / sqrt(pi)] / q³ with `x` = q², good to 4e-6 up to x = 2.2².
+#[cube]
+fn given(x: f32) -> f32 {
+    let mut v = 9.050_075_5e-5f32 - 3.579_217_3e-6f32 * x;
+    v = v * x - 1.057_632_5e-3f32;
+    v = v * x + 7.775_679_2e-3f32;
+    v = v * x - 4.091_955_3e-2f32;
+    v = v * x + 0.160_700_63f32;
+    v = v * x - 0.451_242_3f32;
+    v * x + 0.752_248_76f32
+}
+
+/// Add the pull of every pair closer than `reach`, less what the mesh gave.
+/// Overlapping pairs pull as if just touching, as in [`crate::patch`].
+///
+/// `pos` is sorted into `cells` x `cells` cells, and `start` has the first
+/// particle of each. The cells of a column lie together, so a column is one
+/// run of particles, or two where it wraps.
+#[cube(launch_unchecked)]
+#[allow(clippy::too_many_arguments)]
+fn near(
+    pos: &[V4],
+    start: &[u32],
+    vel: &mut [V4],
+    n: u32,
+    cells: u32,
+    size: f32,
+    per: f32,
+    shift: f32,
+    kick: f32,
+    reach: f32,
+    sharp: f32,
+    columns: u32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let p = pos[i as usize];
+        let x = p.extract(0usize);
+        let y = p.extract(1usize);
+        let z = p.extract(2usize);
+        let count = f32::cast_from(cells);
+        let wide = size / count;
+        let reach2 = reach * reach;
+        let a2 = sharp * sharp;
+        let a3 = a2 * sharp;
+        // Where the particle is in units of cells.
+        let gx = (x * per + 0.5f32) * count;
+        let own = f32::floor(gx);
+        let mut ax = 0.0f32;
+        let mut ay = 0.0f32;
+        let mut az = 0.0f32;
+        for d in 0..2u32 * columns + 1u32 {
+            let off = f32::cast_from(d) - f32::cast_from(columns);
+            // Distance to the nearest edge of that column.
+            let mut gap = 0.0f32;
+            if off > 0.0f32 {
+                gap = (own + off - gx) * wide;
+            }
+            if off < 0.0f32 {
+                gap = (gx - own - off - 1.0f32) * wide;
+            }
+            let left = reach2 - gap * gap;
+            if left > 0.0f32 {
+                let far = f32::sqrt(left);
+                // Past an edge it is a far column, seen `turn` patches away.
+                let mut column = own + off;
+                let mut turn = 0.0f32;
+                if column < 0.0f32 {
+                    column += count;
+                    turn = 1.0f32;
+                }
+                if column >= count {
+                    column -= count;
+                    turn = -1.0f32;
+                }
+                let row = column as u32 * cells;
+                let px = x + turn * size;
+                let mut py = y - turn * shift;
+                py -= size * f32::round(py * per);
+                let low = f32::floor(((py - far) * per + 0.5f32) * count);
+                let high = f32::floor(((py + far) * per + 0.5f32) * count);
+                // The run inside the patch, then what is left of it past the
+                // lower or the upper edge.
+                #[unroll]
+                for part in 0..2u32 {
+                    let mut from = low;
+                    let mut to = high;
+                    let mut qy = py;
+                    let mut any = true;
+                    if comptime![part == 0] {
+                        if from < 0.0f32 {
+                            from = 0.0f32;
+                        }
+                        if to > count - 1.0f32 {
+                            to = count - 1.0f32;
+                        }
+                    } else {
+                        any = false;
+                        if low < 0.0f32 {
+                            from = low + count;
+                            to = count - 1.0f32;
+                            qy = py + size;
+                            any = true;
+                        }
+                        if high > count - 1.0f32 {
+                            from = 0.0f32;
+                            to = high - count;
+                            qy = py - size;
+                            any = true;
+                        }
+                    }
+                    if any {
+                        let mut j = start[(row + from as u32) as usize];
+                        let end = start[(row + to as u32 + 1u32) as usize];
+                        while j < end {
+                            let o = pos[j as usize];
+                            let dx = px - o.extract(0usize);
+                            let dy = qy - o.extract(1usize);
+                            let dz = z - o.extract(2usize);
+                            let r2 = dx * dx + dy * dy + dz * dz;
+                            if r2 < reach2 {
+                                let mut c2 = r2;
+                                if c2 < 4.0f32 {
+                                    c2 = 4.0f32;
+                                }
+                                let inv = f32::inverse_sqrt(c2);
+                                let f = inv * inv * inv - a3 * given(a2 * r2);
+                                ax -= f * dx;
+                                ay -= f * dy;
+                                az -= f * dz;
+                            }
+                            j += 1u32;
+                        }
+                    }
+                }
+            }
+        }
+        let q = vel[i as usize];
+        vel[i as usize] = v4(
+            q.extract(0usize) + kick * ax,
+            q.extract(1usize) + kick * ay,
+            q.extract(2usize) + kick * az,
+            0.0f32,
+        );
+    }
+}
+
+/// exp(x²) erfc(x) for x >= 0: a series below 2, a continued fraction above.
+fn erfcx(x: f64) -> f64 {
+    if x < 2.0 {
+        let (mut term, mut sum, mut n) = (x, x, 0.0);
+        while term > 1e-17 * sum {
+            n += 1.0;
+            term *= 2.0 * x * x / (2.0 * n + 1.0);
+            sum += term;
+        }
+        return (x * x).exp() - 2.0 / PI.sqrt() * sum;
+    }
+    let f = (1..=60).rev().fold(x, |f, k| x + 0.5 * k as f64 / f);
+    1.0 / (PI.sqrt() * f)
+}
+
+fn erfc(x: f64) -> f64 {
+    if x < 0.0 {
+        2.0 - erfc(-x)
+    } else {
+        (-x * x).exp() * erfcx(x)
+    }
+}
+
+/// The kernel between two layers `layers` apart, times the wave number `k`.
+/// Lengths are in units of the distance between nodes, so it is the same for
+/// every mesh.
+fn between(k: f64, layers: f64) -> f64 {
+    let z = layers * FLAT;
+    let (h, t) = (0.5 * k / SHARP, SHARP * z);
+    let up = (-h * h - t * t).exp() * erfcx(h + t);
+    PI * (up + (-k * z).exp() * erfc(h - t))
+}
+
+/// The same for the mean density, without the constant that pulls nowhere.
+fn between_means(layers: f64) -> f64 {
+    let (z, t) = (layers * FLAT, SHARP * layers * FLAT);
+    -TAU * (z * (1.0 - erfc(t)) + (-t * t).exp() / (SHARP * PI.sqrt()))
+}
+
+/// The rows of [`solve`]'s table: wave numbers 0 to 9 a, then the mean. The
+/// smoothing by the spline in z is taken out.
+fn kernel_table(layers: usize) -> Vec<f32> {
+    // Dividing by the spline's transform twice is a sum over nearby layers,
+    // whose weights fall by a factor of 3.7 per layer.
+    const NEAR: usize = 24;
+    const RING: usize = 128;
+    let undo: Vec<f64> = (0..=NEAR)
+        .map(|n| {
+            let wave = |j: usize| {
+                let turn = TAU * j as f64 / RING as f64;
+                let smooth = (4.0 + 2.0 * turn.cos()) / 6.0;
+                (turn * n as f64).cos() / (smooth * smooth)
+            };
+            (0..RING).map(wave).sum::<f64>() / RING as f64
+        })
+        .collect();
+    let row = |f: &dyn Fn(f64) -> f64| -> Vec<f32> {
+        let at: Vec<f64> = (0..layers + NEAR).map(|q| f(q as f64)).collect();
+        let sharp = |q: usize| {
+            let one = |n: usize| undo[n] * (at[q + n] + at[q.abs_diff(n)]);
+            undo[0] * at[q] + (1..=NEAR).map(one).sum::<f64>()
+        };
+        (0..layers).map(|q| sharp(q) as f32).collect()
+    };
+    let step = 9.0 * SHARP / WAVES as f64;
+    let mut table: Vec<f32> = (0..=WAVES)
+        .flat_map(|q| row(&|z| between(q as f64 * step, z)))
+        .collect();
+    table.extend(row(&between_means));
+    table
+}
+
+/// Names of the parts of one pull, in order.
+pub const PARTS: [&str; 8] = [
+    "spread",
+    "rows there",
+    "columns there",
+    "solve",
+    "columns back",
+    "rows back",
+    "read the mesh",
+    "near pairs",
+];
+
+/// The sorted particles that [`Mesh::pull`] works on.
+pub(crate) struct Sorted<'a> {
+    pub pos: &'a Handle,
+    pub vel: &'a Handle,
+    /// First particle of each cell, and the number of particles.
+    pub start: &'a Handle,
+    pub n: usize,
+    /// Cells along one side of the patch.
+    pub cells: u32,
+}
+
+/// Gravity on a mesh plus near pairs by hand, for one size of patch.
+pub struct Mesh {
+    size: f64,
+    layers: usize,
+    transform: Transform,
+    nodes: Handle,
+    mesh: Handle,
+    table: Handle,
+    sharp: Handle,
+}
+
+impl Mesh {
+    /// Nodes along a side and layers for a patch `size` wide of `n` particles
+    /// with this Hill ratio: nodes 1.8 to 3.5 radii apart, and layers up to
+    /// 0.3 critical wavelengths above and below the middle.
+    pub fn shape(size: f64, n: usize, hill: f64) -> (u32, usize) {
+        let log2 = (size / 2.5).log2().round().clamp(5.0, 11.0) as u32;
+        let apart = FLAT * size / f64::from(1u32 << log2);
+        let depth = n as f64 * PI / (size * size);
+        let wavelength = 48.0 * PI * hill.powi(3) * depth;
+        let pairs = ((0.6 * wavelength / apart + 4.0) / 2.0).round();
+        (log2, (2.0 * pairs).clamp(16.0, MOST_LAYERS as f64) as usize)
+    }
+
+    pub fn new(client: &Client, size: f64, log2: u32, layers: usize) -> Self {
+        assert!(layers.is_multiple_of(2) && (8..=MOST_LAYERS).contains(&layers));
+        let transform = Transform::new(client, log2, layers / 2);
+        let side = transform.side();
+        let reach = REACH / SHARP * size / side as f64;
+        assert!(
+            size > 2.0 * reach + 8.0,
+            "the patch is too small for a mesh"
+        );
+        let sharp: Vec<f32> = (0..side)
+            .map(|i| {
+                let smooth = (4.0 + 2.0 * (TAU * i as f64 / side as f64).cos()) / 6.0;
+                (1.0 / (smooth * smooth)) as f32
+            })
+            .collect();
+        let nodes = client.empty(transform.len() * 8);
+        crate::compact::fill(client, &nodes, 0, transform.len() * 2, 0);
+        Self {
+            size,
+            layers,
+            nodes,
+            mesh: client.empty(transform.len() * 8),
+            table: upload_f32(client, &kernel_table(layers)),
+            sharp: upload_f32(client, &sharp),
+            transform,
+        }
+    }
+
+    /// Nodes along one side.
+    pub fn side(&self) -> usize {
+        self.transform.side()
+    }
+
+    pub fn layers(&self) -> usize {
+        self.layers
+    }
+
+    /// How far pairs are added by hand.
+    pub fn reach(&self) -> f64 {
+        REACH / SHARP * self.size / self.side() as f64
+    }
+
+    /// Bytes of its buffers.
+    pub fn bytes(&self) -> usize {
+        self.transform.len() * 16 + ((WAVES + 2) * self.layers + self.side() * 3) * 4
+    }
+
+    fn cubes(n: usize) -> (CubeCount, CubeDim) {
+        (crate::compact::groups(n, CUBE), CubeDim::new_1d(CUBE))
+    }
+
+    /// One of [`PARTS`]. `shift` is how far the next patch outward has slid
+    /// back, and `kick` the factor of the pull.
+    pub(crate) fn part(&self, client: &Client, s: &Sorted, shift: f64, kick: f64, part: usize) {
+        let (n, side, layers) = (s.n, self.side(), self.layers as u32);
+        let h = self.size / side as f64;
+        let turn = shift / self.size;
+        let lean = (turn - turn.round()) as f32;
+        let per = (1.0 / self.size) as f32;
+        let up = (1.0 / (FLAT * h)) as f32;
+        let words = self.transform.len();
+        let (cubes, dim) = Self::cubes(n);
+        match part {
+            0 => {
+                // SAFETY: `pos` holds `n` particles. `spot` gives nodes that
+                // wrap into the mesh in x and y, and four layers inside it.
+                #[allow(unsafe_code)]
+                unsafe {
+                    spread::launch_unchecked(
+                        client,
+                        cubes,
+                        dim,
+                        arg(s.pos, n),
+                        arg(&self.nodes, words * 2),
+                        n as u32,
+                        side as u32,
+                        lean,
+                        per,
+                        up,
+                        layers,
+                    );
+                }
+            }
+            1 => self.transform.load(client, &self.nodes, &self.mesh),
+            2 => self.transform.columns(client, &self.mesh, false),
+            3 => {
+                let waves = side * (side / 2 + 1);
+                let (cubes, dim) = Self::cubes(waves);
+                let step = 9.0 * SHARP / WAVES as f64;
+                // SAFETY: a thread reads and writes two waves of every layer,
+                // both below `side` on each axis, and rows inside the table.
+                #[allow(unsafe_code)]
+                unsafe {
+                    solve::launch_unchecked(
+                        client,
+                        cubes,
+                        dim,
+                        arg(&self.mesh, words),
+                        arg(&self.table, (WAVES + 2) * self.layers),
+                        arg(&self.sharp, side),
+                        side as u32,
+                        lean,
+                        (TAU / (side as f64 * step)) as f32,
+                        (0.25 / (PI * self.size)) as f32,
+                        (0.5 * h / (self.size * self.size)) as f32,
+                        layers / 2,
+                    );
+                }
+            }
+            4 => self.transform.columns(client, &self.mesh, true),
+            5 => self.transform.rows(client, &self.mesh, 1.0, true),
+            6 => {
+                // SAFETY: as for `spread`. `vel` holds `n` particles.
+                #[allow(unsafe_code)]
+                unsafe {
+                    gather::launch_unchecked(
+                        client,
+                        cubes,
+                        dim,
+                        arg(s.pos, n),
+                        arg(s.vel, n),
+                        arg(&self.mesh, words),
+                        n as u32,
+                        side as u32,
+                        lean,
+                        per,
+                        up,
+                        (kick / h) as f32,
+                        (kick / (FLAT * h)) as f32,
+                        layers,
+                    );
+                }
+            }
+            _ => {
+                let wide = self.size / f64::from(s.cells);
+                // SAFETY: columns and cells wrap into the patch, and `start`
+                // has one entry more than there are cells, none above `n`.
+                #[allow(unsafe_code)]
+                unsafe {
+                    near::launch_unchecked(
+                        client,
+                        cubes,
+                        dim,
+                        arg(s.pos, n),
+                        arg(s.start, (s.cells * s.cells + 1) as usize),
+                        arg(s.vel, n),
+                        n as u32,
+                        s.cells,
+                        self.size as f32,
+                        per,
+                        shift as f32,
+                        kick as f32,
+                        self.reach() as f32,
+                        (SHARP / h) as f32,
+                        (self.reach() / wide).ceil() as u32,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Add `kick` times the pull on every particle to its velocity.
+    pub(crate) fn pull(&self, client: &Client, s: &Sorted, shift: f64, kick: f64) {
+        (0..PARTS.len()).for_each(|k| self.part(client, s, shift, kick, k));
+    }
+}
