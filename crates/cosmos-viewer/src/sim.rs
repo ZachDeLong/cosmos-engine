@@ -1286,15 +1286,14 @@ mod tests {
     /// a moon first cancels it.
     #[test]
     fn a_preset_throws_its_moon_once() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
         let preset = PRESETS.iter().position(|p| p.throw.is_some()).unwrap();
         let at = PRESETS[preset].throw.unwrap().tick;
         let mut ends = Vec::new();
         for (speed, touch) in [(3.0, false), (40.0, false), (40.0, true)] {
-            let mut c = Clock::new(&gpu, 256, 7, None, None, preset).unwrap();
+            let mut c = Clock::new(gpu, 256, 7, None, None, preset).unwrap();
             c.speed = speed;
             if touch {
                 c.pending_gm = Some(2e-5);
@@ -1343,16 +1342,15 @@ mod tests {
     /// touched, a small and a large one alike.
     #[test]
     fn a_refused_count_leaves_the_run_as_it_was() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut clock = Clock::new(&gpu, 256, 7, None, None, 0).unwrap();
+        let mut clock = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
         for n in [512, LARGE_RING + 1] {
-            clock.restart(&gpu, n, 0, None).unwrap();
+            clock.restart(gpu, n, 0, None).unwrap();
             assert_eq!((clock.n, clock.run.tick()), (n, 0));
             clock.run.frame(3).unwrap();
-            let e = clock.restart(&gpu, 1 << 40, 0, None).unwrap_err();
+            let e = clock.restart(gpu, 1 << 40, 0, None).unwrap_err();
             assert!(e.contains("not enough graphics memory"), "{e}");
             assert_eq!((clock.n, clock.run.tick()), (n, 3));
         }

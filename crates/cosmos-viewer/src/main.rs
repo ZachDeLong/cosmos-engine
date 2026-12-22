@@ -60,6 +60,8 @@ mod qualify;
 mod record;
 mod render;
 mod sim;
+#[cfg(test)]
+mod test_gpu;
 
 use camera::Camera;
 use cosmos_core::replay::{CloseRule, MoonMove};

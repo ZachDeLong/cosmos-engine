@@ -1975,7 +1975,6 @@ fn transport(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cosmos_gpu::GpuContext;
 
     const SIZES: [(f32, f32); 2] = [(1600.0, 960.0), (1280.0, 720.0)];
 
@@ -2055,14 +2054,10 @@ mod tests {
     /// line. Needs a GPU for the run itself.
     #[test]
     fn limit_notice_does_not_depend_on_the_hud_or_the_error_line() {
-        let gpu = match GpuContext::new() {
-            Ok(c) => c,
-            Err(e) if std::env::var_os("COSMOS_REQUIRE_GPU").is_some() => {
-                panic!("COSMOS_REQUIRE_GPU set but no GPU: {e}")
-            }
-            Err(e) => return eprintln!("SKIP: no Vulkan GPU available ({e})"),
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
         };
-        let mut clock = Clock::new(&gpu, 256, 7, None, None, 0).unwrap();
+        let mut clock = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
         let st = Stats::default();
         for size in SIZES {
             let ctx = egui::Context::default();
@@ -2093,11 +2088,10 @@ mod tests {
     /// of the two top windows, with the HUD shown and hidden.
     #[test]
     fn moved_line_shows_after_the_first_move_only() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut clock = Clock::new(&gpu, 4096, 12, None, None, 0).unwrap();
+        let mut clock = Clock::new(gpu, 4096, 12, None, None, 0).unwrap();
         clock.run.frame(100).unwrap();
         // The widest telemetry row, and 1280x720 at 125% display scaling.
         let st = Stats {
@@ -2196,11 +2190,10 @@ mod tests {
     /// the range, past it, after a mass edit and after a move.
     #[test]
     fn accuracy_row_is_visible_and_follows_the_run() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut clock = Clock::new(&gpu, 10_000, QUALIFIED_SEED, None, None, 0).unwrap();
+        let mut clock = Clock::new(gpu, 10_000, QUALIFIED_SEED, None, None, 0).unwrap();
         let mut d = Display {
             adapter: format!("a {QUALIFIED_GPU}"),
             ..Default::default()
@@ -2247,11 +2240,10 @@ mod tests {
     /// panels stay apart. The mass slider follows the choice.
     #[test]
     fn eight_moons_fit_the_panels() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut clock = Clock::new(&gpu, 4096, 12, None, None, 0).unwrap();
+        let mut clock = Clock::new(gpu, 4096, 12, None, None, 0).unwrap();
         for k in 1..8 {
             assert!(clock.can_add_moon());
             clock.add_moon(k as f64 * 1e-7);
