@@ -762,6 +762,51 @@ impl Renderer {
             }
         }
     }
+
+    /// Only the sky and the planet, without rings, into an HDR image: what lies
+    /// behind the ring patch (`patch_draw`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_backdrop(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        hdr: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
+        frame: &FrameUniform,
+        planet: [f32; 3],
+        radius: f32,
+    ) {
+        self.set_discs(queue, &[(planet, radius, [0.50, 0.46, 0.41])]);
+        let bytes = frame.bytes(radius, self.theme, false, 0.0);
+        queue.write_buffer(&self.uniform, 0, &bytes);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("backdrop"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: hdr,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &self.disc_bind, &[]);
+        pass.set_pipeline(&self.sky_pipe);
+        pass.draw(0..3, 0..1);
+        pass.set_pipeline(&self.disc_pipe);
+        pass.draw(0..6, 0..1);
+        pass.set_pipeline(&self.halo_pipe);
+        pass.draw(0..6, 0..1);
+    }
 }
 
 #[cfg(test)]

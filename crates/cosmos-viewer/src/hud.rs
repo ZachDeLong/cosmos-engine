@@ -162,6 +162,8 @@ pub struct Actions {
     pub close_compare: bool,
     pub export_report: bool,
     pub cancel_seek: bool,
+    /// Open the ring patch.
+    pub open_patch: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -1116,6 +1118,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             });
             count_list(ui, clock.n, d, &mut act);
             preset_list(ui, clock.preset, &mut act);
+            act.open_patch = ui
+                .button("Ring patch: see particles up close")
+                .on_hover_text("A small square of ring where particles collide and attract each other. This ring waits meanwhile.")
+                .clicked();
             ui.add_space(4.0);
             ui.label(RichText::new("Simulation speed (starting-moon periods / s)").color(DIM));
             ui.add(
