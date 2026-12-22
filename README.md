@@ -4,11 +4,11 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 
 ![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
 
-*50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation.*
+*50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: close to the moon, particles are scattered about a third too weakly, and the shapes of the wakes have not been checked against a finer simulation.*
 
-- **Fast.** 50 million particles at about 80 fps, 100 million at about 40, simulated and drawn on an RTX 5060 Ti at 1080p.
+- **Fast.** 50 million particles at about 80 fps, 100 million at about 40 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p.
 - **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can seek back past a throw.
-- **Checked.** The physics was compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, and the screen tells you when a run leaves the range that was tested.
+- **Checked, within limits.** With the moon left alone, up to 1 million particles were tested against a much finer reference run, and 10,000 were compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, in an exploratory study. The screen tells you when a run leaves the range that was tested.
 - **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
 
 ## Try it
@@ -35,9 +35,9 @@ At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three
 
 ## What it gets right, and what it doesn't
 
-- **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md).
-- **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable.
-- **Not modelled.** Particles do not collide or attract each other. Real rings do both.
+- **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. Ten moon periods last about 20 seconds at the starting speed. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md), and the moon's own effect on the ring came out within 1%.
+- **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable. In [a study of six moved moons](research/notes/moon-throw.md), the ring's density from the inside out stayed within about 10% of a finer reference, while close particles were usually scattered about a third too weakly.
+- **Not modelled.** Particles do not collide or attract each other. Real rings do both. The ring is flat, the planet is a perfect sphere, and the moon is far heavier for its planet than Saturn's ring moons are, so its effects are exaggerated.
 - **Failures stay in the record.** An 8,000-period run failed two of its accuracy tests, and several designs for close encounters were tried and rejected. They are all in the [research catalog](research/CATALOG.md).
 
 ## How it was made
@@ -141,4 +141,4 @@ cargo research run EXP-017    # lanes-f64
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE), except the star table `crates/cosmos-viewer/assets/stars.bin`. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. The catalogue states no licence; see [its notes](crates/cosmos-viewer/assets/STARS.md). The app does not draw these stars yet.

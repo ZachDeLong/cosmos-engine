@@ -97,6 +97,7 @@ fn apply(ring: &mut GpuRing, e: &Event) {
         Event::Advance(n) => ring.advance(n).unwrap(),
         Event::Edit(m) => ring.set_moon_mass(m.after).unwrap(),
         Event::Move(m) => ring.move_moon(&m).unwrap(),
+        Event::Moons(m) => ring.moon_event(&m).unwrap(),
     }
 }
 

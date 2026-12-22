@@ -14,6 +14,7 @@ pub mod hash;
 pub mod pair;
 pub mod replay;
 pub mod rng;
+pub mod run4;
 pub mod scenario;
 pub mod session;
 pub mod state;

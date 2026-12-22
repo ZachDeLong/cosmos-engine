@@ -716,6 +716,11 @@ fn run_checks<B: Probe>(
         checks.add("moon edits preflight", "exact", false, e);
         return;
     }
+    if replay.several().is_some() {
+        let how = "has several moons: checked by `cargo test -p cosmos-gpu --test moons`";
+        checks.add("a run these checks cover", "exact", false, how.to_string());
+        return;
+    }
     if let Some(case) = o.case {
         let (events, end) = case.expected();
         let same = replay.events() == events.as_slice()
@@ -759,6 +764,7 @@ fn schedules(replay: &Replay, checks: &mut Checks) {
                 }
                 Event::Edit(m) => Action::Edit(m),
                 Event::Move(m) => Action::Move(m),
+                Event::Moons(m) => Action::Moons(m),
             })
             .collect()
     };
@@ -888,7 +894,8 @@ fn rejection<B: Probe>(
             put(&mut b, events_at + 17, f64::NAN.to_bits());
             bad.push(("non-finite moon position", b));
         }
-        None => {}
+        // Not reached: such a run was refused above.
+        Some(Event::Moons(_)) | None => {}
     }
     let mut refused = Vec::new();
     let mut all = true;
