@@ -44,8 +44,10 @@ mod ring {
             steps: usize, // per orbit: gravity between particles once each
             sub: usize,   // moves and contacts per step
             reach: f64,   // or, if not 0: as many as keep the boulder's move below this
+            rest: bool,   // but only while the boulder is in the ring; one move per step while it flies above or below
             sweep: bool,  // test the boulder's whole path in a move, not only its end
             orbits: f64,
+            stop: f64,    // or end when the boulder has gone this far
             seed: u64,    // moves the patch under the boulder
             threads: usize,
             lane: f64,    // measure the furrow over this much of the path, from 2 radii after the start
@@ -57,7 +59,7 @@ mod ring {
         impl Default for Throw {
             fn default() -> Self {
                 Throw { radius: 10.0, density: 1.0, speed: 100.0, heading: 0.0, dive: 0.0, eps: 0.5, push: 10.0, hill: 0.0, steps: 500, sub: 1,
-                    reach: 0.0, sweep: true, orbits: 0.5, seed: 1, threads: 1, lane: 200.0, none: false, energy: false, shots: vec![], out: String::new() }
+                    reach: 0.0, rest: false, sweep: true, orbits: 0.5, stop: f64::INFINITY, seed: 1, threads: 1, lane: 200.0, none: false, energy: false, shots: vec![], out: String::new() }
             }
         }
         fn parse(args: &[&str]) -> Throw {
@@ -68,8 +70,8 @@ mod ring {
                 match k {
                     "radius" => t.radius = f(), "density" => t.density = f(), "speed" => t.speed = f(), "heading" => t.heading = f(),
                     "dive" => t.dive = f(), "eps" => t.eps = f(), "push" => t.push = f(), "hill" => t.hill = f(),
-                    "steps" => t.steps = f() as usize, "sub" => t.sub = f() as usize, "reach" => t.reach = f(), "sweep" => t.sweep = f() != 0.0,
-                    "orbits" => t.orbits = f(), "seed" => t.seed = f() as u64, "threads" => t.threads = f() as usize, "lane" => t.lane = f(),
+                    "steps" => t.steps = f() as usize, "sub" => t.sub = f() as usize, "reach" => t.reach = f(), "rest" => t.rest = f() != 0.0, "sweep" => t.sweep = f() != 0.0,
+                    "orbits" => t.orbits = f(), "stop" => t.stop = f(), "seed" => t.seed = f() as u64, "threads" => t.threads = f() as usize, "lane" => t.lane = f(),
                     "none" => t.none = f() != 0.0, "energy" => t.energy = f() != 0.0,
                     "shots" => t.shots = v.split(',').map(|q| q.parse().expect("a time")).collect(),
                     "out" => t.out = v.into(),
@@ -79,18 +81,20 @@ mod ring {
             t
         }
 
-        /// `Patch::gravity` with eight pairs at a time, on processors that can. Ten times as fast here.
-        #[cfg(not(all(target_feature = "avx512f", not(single))))]
+        /// `Patch::gravity` with sixteen pairs at a time, on processors that can: fifty times as fast here. The pull of
+        /// particles on each other is the one thing summed in f32. It is right to about one part in a million.
+        #[cfg(not(target_feature = "avx512f"))]
         fn pull(p: &mut Patch, gm: f64, dt: f64, threads: usize) { p.gravity(gm, dt, threads) }
-        #[cfg(all(target_feature = "avx512f", not(single)))]
+        #[cfg(target_feature = "avx512f")]
         fn pull(p: &mut Patch, gm: f64, dt: f64, threads: usize) {
             use std::arch::x86_64::*;
             const NEAREST: i32 = _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC;
+            const W: usize = 16;
             let (n, kick) = (p.len(), gm * dt);
-            // Whole eights. The places left over are far above everything and pull with less than rounding does.
-            let eights = |q: &[F], fill: F| { let mut q = q.to_vec(); q.resize(n.next_multiple_of(8), fill); q };
-            let (x, y, z) = (eights(&p.x, 0.0), eights(&p.y, 0.0), eights(&p.z, 1e150));
-            let (l, shift) = (p.size, p.shift);
+            // Whole sixteens. The places left over are far above everything and pull with nothing.
+            let fill = |q: &[F], far: f32| { let mut q: Vec<f32> = q.iter().map(|a| *a as f32).collect(); q.resize(n.next_multiple_of(W), far); q };
+            let (x, y, z) = (fill(&p.x, 0.0), fill(&p.y, 0.0), fill(&p.z, 1e12));
+            let (l, shift) = (p.size as f32, p.shift as f32);
             let row = n.div_ceil(threads * 8);
             let work: Vec<_> = p.u.chunks_mut(row).zip(p.v.chunks_mut(row)).zip(p.w.chunks_mut(row)).enumerate().collect();
             let work = std::sync::Mutex::new(work);
@@ -101,32 +105,36 @@ mod ring {
                         for k in 0..u.len() {
                             let i = t * row + k;
                             // SAFETY: built only where the processor has these instructions; every load ends inside the
-                            // vectors, whose length is a multiple of eight.
+                            // vectors, whose length is a multiple of sixteen.
                             let a = unsafe {
-                                let set = |q: f64| _mm512_set1_pd(q);
+                                let set = |q: f32| _mm512_set1_ps(q);
                                 let (xi, yi, zi) = (set(x[i]), set(y[i]), set(z[i]));
-                                let (size, per, slid, four, one) = (set(l), set(1.0 / l), set(shift), set(4.0), set(1.0));
+                                let (size, per, slid, four) = (set(l), set(1.0 / l), set(shift), set(4.0));
+                                let (half, three) = (set(-0.5), set(1.5));
                                 let (mut ax, mut ay, mut az) = (set(0.0), set(0.0), set(0.0));
-                                for j in (0..x.len()).step_by(8) {
-                                    let dx = _mm512_sub_pd(xi, _mm512_loadu_pd(x.as_ptr().add(j)));
-                                    let dy = _mm512_sub_pd(yi, _mm512_loadu_pd(y.as_ptr().add(j)));
-                                    let dz = _mm512_sub_pd(zi, _mm512_loadu_pd(z.as_ptr().add(j)));
-                                    let turn = _mm512_roundscale_pd::<NEAREST>(_mm512_mul_pd(dx, per));
-                                    let dx = _mm512_fnmadd_pd(turn, size, dx);
-                                    let dy = _mm512_fmadd_pd(turn, slid, dy);
-                                    let dy = _mm512_fnmadd_pd(_mm512_roundscale_pd::<NEAREST>(_mm512_mul_pd(dy, per)), size, dy);
-                                    let r2 = _mm512_fmadd_pd(dx, dx, _mm512_fmadd_pd(dy, dy, _mm512_mul_pd(dz, dz)));
-                                    let r2 = _mm512_max_pd(r2, four); // overlapping pairs pull as if just touching
-                                    let f = _mm512_div_pd(one, _mm512_mul_pd(r2, _mm512_sqrt_pd(r2)));
-                                    ax = _mm512_fmadd_pd(f, dx, ax);
-                                    ay = _mm512_fmadd_pd(f, dy, ay);
-                                    az = _mm512_fmadd_pd(f, dz, az);
+                                for j in (0..x.len()).step_by(W) {
+                                    let dx = _mm512_sub_ps(xi, _mm512_loadu_ps(x.as_ptr().add(j)));
+                                    let dy = _mm512_sub_ps(yi, _mm512_loadu_ps(y.as_ptr().add(j)));
+                                    let dz = _mm512_sub_ps(zi, _mm512_loadu_ps(z.as_ptr().add(j)));
+                                    let turn = _mm512_roundscale_ps::<NEAREST>(_mm512_mul_ps(dx, per));
+                                    let dx = _mm512_fnmadd_ps(turn, size, dx);
+                                    let dy = _mm512_fmadd_ps(turn, slid, dy);
+                                    let dy = _mm512_fnmadd_ps(_mm512_roundscale_ps::<NEAREST>(_mm512_mul_ps(dy, per)), size, dy);
+                                    let r2 = _mm512_fmadd_ps(dx, dx, _mm512_fmadd_ps(dy, dy, _mm512_mul_ps(dz, dz)));
+                                    let r2 = _mm512_max_ps(r2, four); // overlapping pairs pull as if just touching
+                                    // 1/r from the processor's estimate and one step of Newton's method.
+                                    let q = _mm512_rsqrt14_ps(r2);
+                                    let q = _mm512_mul_ps(q, _mm512_fmadd_ps(_mm512_mul_ps(half, r2), _mm512_mul_ps(q, q), three));
+                                    let f = _mm512_mul_ps(q, _mm512_mul_ps(q, q));
+                                    ax = _mm512_fmadd_ps(f, dx, ax);
+                                    ay = _mm512_fmadd_ps(f, dy, ay);
+                                    az = _mm512_fmadd_ps(f, dz, az);
                                 }
-                                [_mm512_reduce_add_pd(ax), _mm512_reduce_add_pd(ay), _mm512_reduce_add_pd(az)]
+                                [_mm512_reduce_add_ps(ax), _mm512_reduce_add_ps(ay), _mm512_reduce_add_ps(az)]
                             };
-                            u[k] -= kick * a[0];
-                            v[k] -= kick * a[1];
-                            w[k] -= kick * a[2];
+                            u[k] -= (kick * a[0] as f64) as F;
+                            v[k] -= (kick * a[1] as f64) as F;
+                            w[k] -= (kick * a[2] as f64) as F;
                         }
                     });
                 }
@@ -163,10 +171,11 @@ mod ring {
             p: Patch, b: Boulder, grid: Grid, count: Vec<u32>, rng: Rng,
             slid: f64, t: f64, step: u64, moves: u64,
             rule: Setup, sweep: bool, gm: f64, none: bool,
-            top: Vec<f32>, hit: Vec<bool>, // by place in memory
+            top: Vec<f32>, hit: Vec<bool>, up: Vec<bool>, // by place in memory; `up`: was above the plane when first over 20 radii from it
             free: P3, // the boulder's position without edges
             hits: u64, hit_first: u64, given: P3, heat: [f64; 2], gained: f64, energy: bool,
-            path: f64, marks: Vec<[f64; 4]>, // time, x, y, length of path so far
+            path: f64, way: f64, // how far it has gone, and how far through the ring, which slides along
+            marks: Vec<[f64; 4]>, // time, x, y, length of path so far
             cuts: Vec<Cut>, lane: [f64; 2], deepest: f64,
         }
 
@@ -191,17 +200,19 @@ mod ring {
                 let u = [t.speed * d.cos() * h.cos(), t.speed * d.cos() * h.sin(), -t.speed * d.sin()];
                 let mut x = [0.0; 3];
                 if t.dive > 0.0 {
-                    // Just above the highest particle. A straight line from there meets the plane at x = y = 0.
+                    // Just above the ring. A straight line from there meets the plane at x = y = 0.
                     let high = p.z.iter().fold(0.0f64, |a, z| a.max(z.abs() as f64));
-                    x[2] = r + 1.0 + high;
+                    x[2] = r + 1.0 + high.min(8.0);
                     let back = x[2] / d.tan();
                     (x[0], x[1]) = (-back * h.cos(), -back * h.sin());
                 }
                 let b = Boulder { x, u, r, m: t.density * r.powi(3) };
-                if t.dive == 0.0 && !t.none {
+                if !t.none {
+                    // Nothing may be where the boulder starts. That is a hole in the ring if it starts inside, and with
+                    // gravity a stray or two above it.
                     let keep: Vec<bool> = (0..p.len()).map(|i| {
                         let (dx, dy) = image(p.x[i] - x[0] as F, p.y[i] - x[1] as F, p.size, p.shift);
-                        (dx * dx + dy * dy + p.z[i] * p.z[i]) as f64 >= (r + 1.0).powi(2)
+                        (dx * dx + dy * dy + (p.z[i] - x[2] as F).powi(2)) as f64 >= (r + 1.0).powi(2)
                     }).collect();
                     for q in [&mut p.x, &mut p.y, &mut p.z, &mut p.u, &mut p.v, &mut p.w] {
                         let mut k = keep.iter();
@@ -212,8 +223,8 @@ mod ring {
                 let lags = [0.01, 0.03, 0.1, 0.25, 0.5, 1.0, 2.0].map(|o| o * TAU);
                 Sim { b, grid: Grid::default(), count: vec![], rng, slid: s.slid, t: 0.0, step: 0, moves: 0,
                     rule: Setup { eps: t.eps, push: t.push, ..Default::default() }, sweep: t.sweep, gm: 12.0 * t.hill.powi(3), none: t.none,
-                    top: vec![0.0; n], hit: vec![false; n], free: x, hits: 0, hit_first: 0, given: [0.0; 3], heat: [0.0; 2], gained: 0.0, energy: t.energy,
-                    path: 0.0, marks: vec![[0.0, x[0], x[1], 0.0]],
+                    top: vec![0.0; n], hit: vec![false; n], up: vec![false; n], free: x, hits: 0, hit_first: 0, given: [0.0; 3], heat: [0.0; 2], gained: 0.0, energy: t.energy,
+                    path: 0.0, way: 0.0, marks: vec![[0.0, x[0], x[1], 0.0]],
                     cuts: lags.iter().map(|&lag| Cut { lag, next: 1, count: vec![0.0; 2 * HALF], length: 0.0 }).collect(),
                     lane: [2.0 * r, 2.0 * r + t.lane], deepest: 0.0, p }
             }
@@ -288,6 +299,7 @@ mod ring {
                     q[1] += k * wrap;
                     q[1] -= l * (q[1] / l).round_ties_even();
                     (p.x[i], p.y[i], p.z[i], p.u[i], p.v[i], p.w[i]) = (q[0], q[1], q[2], e[0], e[1], e[2]);
+                    if q[2].abs() > 20.0 && self.top[i] <= 20.0 { self.up[i] = q[2] > 0.0; }
                     self.top[i] = self.top[i].max(q[2].abs() as f32);
                 }
                 p.shift = wrap;
@@ -298,6 +310,7 @@ mod ring {
                 let (mut far, _) = orbit(self.free, self.b.u, dt);
                 for c in 0..3 { far[c] -= moved[c] / self.b.m; }
                 self.path += (far[0] - self.free[0]).hypot(far[1] - self.free[1]);
+                self.way += self.rel() * dt;
                 self.free = far;
                 let l = l as f64;
                 let mut x = b1;
@@ -353,7 +366,8 @@ mod ring {
             fn advance(&mut self, t: &Throw, threads: usize) {
                 let dt = TAU / t.steps as f64;
                 if self.gm > 0.0 && self.step == 0 { pull(&mut self.p, self.gm, 0.5 * dt, threads); }
-                let sub = if t.reach > 0.0 && !self.none { (self.rel() * dt / t.reach).ceil().max(1.0) as usize } else { t.sub };
+                let far = t.rest && self.b.x[2].abs() - self.b.u[2].abs() * dt > self.b.r + 10.0;
+                let sub = if t.reach > 0.0 && !self.none && !far { (self.rel() * dt / t.reach).ceil().max(1.0) as usize } else { t.sub };
                 let d = dt / sub as f64;
                 for _ in 0..sub {
                     if self.gm > 0.0 && !self.none { self.tug(0.5 * d); }
@@ -379,6 +393,7 @@ mod ring {
                 for q in [&mut p.x, &mut p.y, &mut p.z, &mut p.u, &mut p.v, &mut p.w] { *q = order.iter().map(|&i| q[i as usize]).collect(); }
                 self.top = order.iter().map(|&i| self.top[i as usize]).collect();
                 self.hit = order.iter().map(|&i| self.hit[i as usize]).collect();
+                self.up = order.iter().map(|&i| self.up[i as usize]).collect();
             }
 
             /// Count the particles beside every piece of the path that was passed `lag` ago. The furrow is carried along
@@ -427,6 +442,14 @@ mod ring {
                 let m = if self.none { 0.0 } else { b.m };
                 [add(&self.p.u) + m * b.u[0], add(&self.p.v) + m * b.u[1], add(&self.p.w) + m * b.u[2], add(&self.p.z) + m * b.x[2]]
             }
+            /// The particles' motion all together, as the size of its loop, and their random speeds around it: c².
+            fn stir(&self) -> (f64, f64) {
+                let n = self.p.len();
+                let mean = |q: &[F]| q.iter().map(|a| *a as f64).sum::<f64>() / n as f64;
+                let (mu, mv, mw) = (mean(&self.p.u), mean(&self.p.v), mean(&self.p.w));
+                let sum: f64 = (0..n).map(|i| (self.p.u[i] as f64 - mu).powi(2) + (self.p.v[i] as f64 - mv).powi(2) + (self.p.w[i] as f64 - mw).powi(2)).sum();
+                (mu.hypot(2.0 * mv), sum / (3 * n) as f64)
+            }
             fn above(&self, h: f32) -> usize { self.top.iter().filter(|q| **q > h).count() }
         }
 
@@ -458,9 +481,11 @@ mod ring {
             let size = |b: &Boulder| (b.u[0].powi(2) + 4.0 * b.u[1].powi(2) + b.u[2].powi(2) + b.x[2].powi(2)).sqrt();
             let whole = size(&first);
             let mut stopped = f64::NAN;
+            let mut calm = Vec::new(); // c² after every orbit
             for k in 1..=steps {
                 a.advance(t, t.threads);
-                if stopped.is_nan() && size(&a.b) < whole / std::f64::consts::E { stopped = a.path; }
+                if k % t.steps == 0 { calm.push(a.stir().1); }
+                if stopped.is_nan() && size(&a.b) < whole / std::f64::consts::E { stopped = a.way; }
                 let up = a.p.z.iter().filter(|z| z.abs() > 20.0).count();
                 if up > most { (most, most_at) = (up, a.t / TAU); }
                 while shot < t.shots.len() && a.t / TAU >= t.shots[shot] - 1e-9 {
@@ -469,15 +494,24 @@ mod ring {
                     shot += 1;
                 }
                 each(&a);
+                if a.path >= t.stop { break; }
             }
+            let steps = a.step as f64;
             // All together must have moved as one particle does.
             let mass = n as f64 + if t.none { 0.0 } else { a.b.m };
-            let (_, u) = orbit([0.0, 0.0, start[3] / mass], [start[0] / mass, start[1] / mass, start[2] / mass], steps as f64 * TAU / t.steps as f64);
+            let (_, u) = orbit([0.0, 0.0, start[3] / mass], [start[0] / mass, start[1] / mass, start[2] / mass], steps * TAU / t.steps as f64);
             let end = a.sums();
             let off = (0..3).map(|c| (end[c] / mass - u[c]).powi(2)).sum::<f64>().sqrt() * mass;
-            write!(line, "radius={} speed={} dive={} heading={} tau={} hill={} eps={} n={n} seed={} steps={} sub={} reach={} sweep={}", t.radius, t.speed, t.dive, t.heading, s.tau, t.hill, t.eps, t.seed, t.steps, t.sub, t.reach, t.sweep as u8).unwrap();
-            write!(line, " | hits={} touched={} above10={} above20={} above50={} above100={} highest={:.1} most={most} at={most_at:.3}", a.hits, a.hit_first, a.above(10.0), a.above(20.0), a.above(50.0), a.above(100.0), a.top.iter().fold(0.0, |a: f32, b| a.max(*b))).unwrap();
-            write!(line, " | path={:.0} loop={:.3} stopped={stopped:.0} at {:.1} {:.1} {:.1} z={:.1}", a.path, size(&a.b) / whole, a.b.u[0], a.b.u[1], a.b.u[2], a.b.x[2]).unwrap();
+            write!(line, "radius={} speed={} dive={} heading={} tau={} hill={} eps={} n={n} seed={} steps={} sub={} reach={} rest={} sweep={}", t.radius, t.speed, t.dive, t.heading, s.tau, t.hill, t.eps, t.seed, t.steps, t.sub, t.reach, t.rest as u8, t.sweep as u8).unwrap();
+            let given = a.given.iter().map(|q| q * q).sum::<f64>().sqrt() / (first.m * speed);
+            write!(line, " | hits={} touched={} given={given:.4} above10={} above20={} above50={} above100={} up20={} highest={:.1} most={most} at={most_at:.3}", a.hits, a.hit_first, a.above(10.0), a.above(20.0), a.above(50.0), a.above(100.0), a.up.iter().filter(|u| **u).count(), a.top.iter().fold(0.0, |a: f32, b| a.max(*b))).unwrap();
+            // How high each one would rise from where it is now if nothing more hit it.
+            let rise = |h: f64| (0..a.p.len()).filter(|&i| (a.p.z[i] as f64).hypot(a.p.w[i] as f64) > h).count();
+            write!(line, " rise10={} rise20={} rise50={} rise100={}", rise(10.0), rise(20.0), rise(50.0), rise(100.0)).unwrap();
+            let (sway, c2) = a.stir();
+            write!(line, " sway={sway:.2} c2={c2:.2}").unwrap();
+            if calm.len() > 1 { write!(line, " each={}", calm.iter().map(|q| format!("{q:.1}")).collect::<Vec<_>>().join(",")).unwrap(); }
+            write!(line, " | orbits={:.3} path={:.0} way={:.0} loop={:.3} stopped={stopped:.0} at {:.1} {:.1} {:.1} z={:.1}", a.t / TAU, a.path, a.way, size(&a.b) / whole, a.b.u[0], a.b.u[1], a.b.u[2], a.b.x[2]).unwrap();
             for c in &a.cuts {
                 let (width, inside) = furrow(c, s.tau / PI, t.radius);
                 if !width.is_nan() { write!(line, " | cut{}={width:.0}/{inside:.2}", (c.lag / TAU * 100.0).round() / 100.0).unwrap(); }
@@ -585,8 +619,9 @@ mod ring {
             p.gravity(3.0, 1.0, 2);
             pull(&mut q, 3.0, 1.0, 3);
             let gap = (0..p.len()).map(|i| (p.u[i] - q.u[i]).abs().max((p.v[i] - q.v[i]).abs()).max((p.w[i] - q.w[i]).abs()) as f64).fold(0.0, f64::max);
-            println!("gravity against ring-patch.rs: largest difference {gap:.1e}");
-            assert!(gap < tiny * 100.0);
+            let own = p.u.iter().fold(0.0 as F, |a, u| a.max(u.abs())) as f64;
+            println!("gravity against ring-patch.rs: largest difference {gap:.1e}, the largest pull is {own:.2}");
+            assert!(gap < 1e-5 * own);
             // A small patch: momentum, and the same throw anywhere in the patch, across the sliding edges too.
             let size = 80.0;
             let setup = Setup { tau: 0.5, size, steps: 500, settle: 4.0, orbits: 1.0, push: 10.0, ..Default::default() };
