@@ -7,6 +7,7 @@
 use cubecl::client::Client as CubeClient;
 use cubecl_runtime::runtime::Runtime as _;
 use cubecl_wgpu::{RuntimeOptions, WgpuDevice, WgpuRuntime, WgpuSetup};
+use std::sync::{Arc, OnceLock};
 
 pub type Client = CubeClient;
 
@@ -19,6 +20,9 @@ pub struct GpuContext {
     pub queue: wgpu::Queue,
     pub cube_device: WgpuDevice,
     pub client: Client,
+    /// Another device on the same card. It refuses to pass 95% of the driver's
+    /// memory budget. Kept, because making one holds up a window for a moment.
+    second: Arc<OnceLock<Option<WgpuSetup>>>,
 }
 
 #[derive(Debug)]
@@ -34,6 +38,24 @@ impl std::fmt::Display for GpuInitError {
     }
 }
 
+/// Count memory up to `want` bytes in pieces of 128 MiB. `take` takes up to
+/// `most` of it and says whether it could. It is asked for all that is missing,
+/// then for half of that, and so on, because giving many small pieces back
+/// holds up everyone else who uses the driver.
+fn fill(want: u64, most: u64, mut take: impl FnMut(u64) -> bool) -> u64 {
+    const PIECE: u64 = 128 << 20;
+    let missing = want.div_ceil(PIECE);
+    let (mut size, mut free) = (missing, 0);
+    while size > 0 && free < missing {
+        let now = size.min(missing - free).min((most / PIECE).max(1));
+        match take(now * PIECE) {
+            true => free += now,
+            false => size = now / 2,
+        }
+    }
+    free * PIECE
+}
+
 /// Adapter features minus anything marked experimental (those require an
 /// unsafe opt-in we do not take).
 fn safe_features(adapter: &wgpu::Adapter) -> wgpu::Features {
@@ -46,6 +68,29 @@ fn safe_features(adapter: &wgpu::Adapter) -> wgpu::Features {
         }
     }
     f
+}
+
+/// A device with all of its features and limits.
+async fn open(instance: wgpu::Instance, adapter: wgpu::Adapter) -> Result<WgpuSetup, GpuInitError> {
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor {
+            label: Some("cosmos-device"),
+            required_features: safe_features(&adapter),
+            required_limits: adapter.limits(),
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            trace: wgpu::Trace::Off,
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        })
+        .await
+        .map_err(|e| GpuInitError::RequestDevice(e.to_string()))?;
+    let backend = adapter.get_info().backend;
+    Ok(WgpuSetup {
+        instance,
+        adapter,
+        device,
+        queue,
+        backend,
+    })
 }
 
 impl GpuContext {
@@ -78,37 +123,47 @@ impl GpuContext {
             })
             .await
             .map_err(|e| GpuInitError::NoAdapter(e.to_string()))?;
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("cosmos-device"),
-                required_features: safe_features(&adapter),
-                required_limits: adapter.limits(),
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                trace: wgpu::Trace::Off,
-                experimental_features: wgpu::ExperimentalFeatures::disabled(),
-            })
-            .await
-            .map_err(|e| GpuInitError::RequestDevice(e.to_string()))?;
+        Self::register(open(instance, adapter).await?)
+    }
 
-        let backend = adapter.get_info().backend;
-        let setup = WgpuSetup {
-            instance: instance.clone(),
-            adapter: adapter.clone(),
-            device: device.clone(),
-            queue: queue.clone(),
-            backend,
-        };
-        let cube_device = cubecl_wgpu::try_init_device(setup, RuntimeOptions::default())
+    /// Hand a device to CubeCL.
+    fn register(setup: WgpuSetup) -> Result<Self, GpuInitError> {
+        let cube_device = cubecl_wgpu::try_init_device(setup.clone(), RuntimeOptions::default())
             .map_err(|e| GpuInitError::CubeCl(format!("{e:?}")))?;
         let client = <WgpuRuntime>::client(&cube_device);
         Ok(Self {
-            instance,
-            adapter,
-            device,
-            queue,
+            instance: setup.instance,
+            adapter: setup.adapter,
+            device: setup.device,
+            queue: setup.queue,
             cube_device,
             client,
+            second: Arc::default(),
         })
+    }
+
+    /// A context on another device of the same card, for work that this one's
+    /// users should not wait for. CubeCL never lets go of it, so one is enough.
+    pub fn aside(&self) -> Option<Self> {
+        Self::register(self.second()?.clone()).ok()
+    }
+
+    fn second(&self) -> Option<&WgpuSetup> {
+        let make = || {
+            let info = self.adapter.get_info();
+            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            desc.backends = info.backend.into();
+            desc.memory_budget_thresholds.for_resource_creation = Some(95);
+            let instance = wgpu::Instance::new(desc);
+            let all = cubecl::future::block_on(instance.enumerate_adapters(info.backend.into()));
+            let same = |a: &wgpu::Adapter| {
+                let i = a.get_info();
+                (i.vendor, i.device) == (info.vendor, info.device)
+            };
+            let adapter = all.into_iter().find(same)?;
+            cubecl::future::block_on(open(instance, adapter)).ok()
+        };
+        self.second.get_or_init(make).as_ref()
     }
 
     /// Device memory this process can still take, in bytes, counted up to
@@ -116,40 +171,19 @@ impl GpuContext {
     /// separate device that refuses to pass 95% of the driver's budget, so the
     /// device in use never meets an allocation it cannot serve.
     pub fn free_memory(&self, want: u64) -> Option<u64> {
-        const PIECE: u64 = 128 << 20;
-        let info = self.adapter.get_info();
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-        desc.backends = info.backend.into();
-        desc.memory_budget_thresholds.for_resource_creation = Some(95);
-        let instance = wgpu::Instance::new(desc);
-        let adapters = cubecl::future::block_on(instance.enumerate_adapters(info.backend.into()));
-        let same = |a: &wgpu::Adapter| {
-            let i = a.get_info();
-            (i.vendor, i.device) == (info.vendor, info.device)
-        };
-        let adapter = adapters.into_iter().find(same)?;
-        let request = adapter.request_device(&wgpu::DeviceDescriptor {
-            required_limits: adapter.limits(),
-            ..Default::default()
-        });
-        let (device, _queue) = cubecl::future::block_on(request).ok()?;
+        let device = &self.second()?.device;
         let mut held = Vec::new();
-        let mut free = 0;
-        while free < want {
+        let most = device.limits().max_buffer_size;
+        Some(fill(want, most, |size| {
             let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            held.push(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("memory probe"),
-                size: PIECE,
+                size,
                 usage: wgpu::BufferUsages::STORAGE,
                 mapped_at_creation: false,
-            });
-            if cubecl::future::block_on(scope.pop()).is_some() {
-                break;
-            }
-            held.push(buffer);
-            free += PIECE;
-        }
-        Some(free)
+            }));
+            cubecl::future::block_on(scope.pop()).is_none()
+        }))
     }
 
     /// Whether kernels may use native f64 (`SHADER_F64`).
@@ -163,5 +197,32 @@ impl GpuContext {
             "{} ({:?}, driver {} {})",
             i.name, i.backend, i.driver, i.driver_info
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    /// The same answer as taking one piece after another until none is left.
+    #[test]
+    fn memory_is_counted_in_few_pieces() {
+        const PIECE: u64 = 128 << 20;
+        for most in [1, 7 * PIECE, 32 * PIECE, u64::MAX] {
+            for want in (0..60).map(|k| k * PIECE / 2 + k % 3) {
+                for all in 0..40 {
+                    let (mut left, mut asked) = (all, 0);
+                    let found = fill(want, most, |size| {
+                        assert!(size % PIECE == 0 && size <= most.max(PIECE));
+                        asked += 1;
+                        let fits = size / PIECE <= left;
+                        left -= if fits { size / PIECE } else { 0 };
+                        fits
+                    });
+                    assert_eq!(found, want.div_ceil(PIECE).min(all) * PIECE);
+                    assert!(most < u64::MAX || asked <= 11, "{asked}");
+                }
+            }
+        }
     }
 }

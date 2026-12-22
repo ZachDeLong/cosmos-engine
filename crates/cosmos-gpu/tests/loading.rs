@@ -4,8 +4,10 @@
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::replay::Header;
+use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{self, Progress, Stopped};
+use cosmos_gpu::rehearsal::Rehearsal;
 use cosmos_gpu::ring_session::GpuRing;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -76,4 +78,32 @@ fn a_ring_can_be_cancelled() {
     let progress = Progress::default();
     let (header, _) = loading::ring_in(ctx, 12, 50_000, 20_000, 4, &progress).unwrap();
     assert_eq!(header, Header::ring(12, 50_000).unwrap());
+}
+
+/// Compiling kernels beside a running ring does not change that ring, whether
+/// it goes on to its end or is broken off.
+#[test]
+fn a_rehearsal_leaves_a_running_ring_alone() {
+    let Some((ctx, _turn)) = turn() else { return };
+    let ring = || {
+        let progress = Progress::default();
+        let made = loading::ring_in(ctx, 12, 50_000, 20_000, 4, &progress);
+        made.unwrap().1
+    };
+    let words = |r: &GpuRing| r.sim.read_device(&ctx.client).expect("a large ring");
+    for whole in [false, true] {
+        let rehearsal = Rehearsal::start(ctx);
+        let (mut beside, mut steps) = (ring(), 0);
+        while !(rehearsal.is_over() || !whole && steps == 5) {
+            beside.advance(2).unwrap();
+            steps += 1;
+        }
+        rehearsal.wait_for_first();
+        drop(rehearsal);
+        let mut alone = ring();
+        for _ in 0..steps {
+            alone.advance(2).unwrap();
+        }
+        assert!(words(&beside) == words(&alone), "after {steps} batches");
+    }
 }

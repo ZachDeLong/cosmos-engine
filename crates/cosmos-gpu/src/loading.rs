@@ -119,6 +119,24 @@ pub fn spawn<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Jo
     std::thread::spawn(move || stream.executes(work))
 }
 
+/// Let the other threads go first, above all the window's. Only on Windows; on
+/// other systems nothing happens.
+fn step_back() {
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    {
+        use std::ffi::c_void;
+        unsafe extern "system" {
+            safe fn GetCurrentThread() -> *mut c_void;
+            fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32;
+        }
+        const BELOW_NORMAL: i32 = -1;
+        // SAFETY: the handle always stands for the thread that uses it, and a
+        // thread may lower its own priority.
+        unsafe { SetThreadPriority(GetCurrentThread(), BELOW_NORMAL) };
+    }
+}
+
 /// Make the standard ring of `tracers` in the compact form, and the header of
 /// its record. See first whether the device has room for it
 /// ([`crate::ring_session::check_memory`]).
@@ -469,6 +487,7 @@ impl Job<'_> {
 
     fn work(&self) {
         let _guard = OnPanic(self);
+        step_back();
         // Room for one block, used again and again.
         let mut bytes = Vec::new();
         loop {

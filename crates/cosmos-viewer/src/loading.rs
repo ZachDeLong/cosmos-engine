@@ -12,14 +12,15 @@ use cosmos_core::scenario::{self, Scenario};
 use cosmos_core::session::{Session, SessionError};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{Progress, spawn};
+use cosmos_gpu::rehearsal::Rehearsal;
 use cosmos_gpu::ring_session::{
     GpuRing, GpuRingError, LARGE_RING, default_candidates, fits_memory, memory_for, memory_held,
 };
 use cosmos_gpu::wh_x::XCfg;
 use egui::RichText;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -106,6 +107,7 @@ pub struct Desk {
     shown: usize,
     seed: u64,
     free: Free,
+    rehearsal: Arc<OnceLock<Rehearsal>>,
     news: Sender<News>,
     dropped: Receiver<()>,
 }
@@ -113,9 +115,18 @@ pub struct Desk {
 const CANCELLED: &str = "cancelled";
 
 impl Desk {
-    /// See to it that there is room for `n` tracers. If that takes the ring on
-    /// screen, one of [`LARGE_RING`] tracers from `preset` stands in for it.
-    pub fn make_room(&self, n: u64, preset: usize) -> Result<(), String> {
+    /// See to it that there is room for `n` tracers, and that the kernels of a
+    /// large ring get compiled. If the ring on screen has to go for that, one of
+    /// [`LARGE_RING`] tracers from `preset` stands in for it.
+    pub fn prepare(&self, n: u64, preset: usize) -> Result<(), String> {
+        self.make_room(n, preset)?;
+        if n > LARGE_RING as u64 && self.shown <= LARGE_RING {
+            self.rehearsal.get_or_init(|| Rehearsal::start(&self.ctx));
+        }
+        Ok(())
+    }
+
+    fn make_room(&self, n: u64, preset: usize) -> Result<(), String> {
         let Some(free) = (self.free)(&self.ctx, n) else {
             return Ok(());
         };
@@ -182,6 +193,8 @@ pub struct Loader {
     /// it holds graphics memory till then.
     thread: Option<JoinHandle<()>>,
     room: Option<Receiver<u64>>,
+    /// Started with the first large ring.
+    rehearsal: Arc<OnceLock<Rehearsal>>,
     watch: Option<Watch>,
 }
 
@@ -216,13 +229,13 @@ impl Loader {
         let (seed, kernel) = (shown.seed, shown.kernel);
         let work: Work = match &job {
             &Job::Start(n, preset) => Box::new(move |desk| {
-                desk.make_room(n as u64, preset)?;
+                desk.prepare(n as u64, preset)?;
                 Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)
             }),
             Job::Open(path) => {
                 let path = path.clone();
                 Box::new(move |desk| {
-                    let room = |n| desk.make_room(n, 0);
+                    let room = |n| desk.prepare(n, 0);
                     Clock::open_with(&desk.ctx, &path, room, &desk.progress)
                 })
             }
@@ -230,7 +243,7 @@ impl Loader {
                 let Some(again) = shown.again() else { return };
                 let n = shown.n as u64;
                 Box::new(move |desk| {
-                    desk.make_room(n, 0)?;
+                    desk.prepare(n, 0)?;
                     again(&desk.ctx, &desk.progress)
                 })
             }
@@ -254,6 +267,7 @@ impl Loader {
             shown: shown.n,
             seed: shown.seed,
             free,
+            rehearsal: Arc::clone(&self.rehearsal),
             news,
             dropped: from_window,
         };
@@ -270,6 +284,9 @@ impl Loader {
         self.next(move || {
             if !desk.progress.is_cancelled() {
                 let done = work(&desk).map(Box::new);
+                if let Some(rehearsal) = desk.rehearsal.get() {
+                    rehearsal.wait_for_first();
+                }
                 // An error only says that nobody waits for it any more.
                 let _ = desk.tell(News::Done(done));
             }
@@ -302,6 +319,12 @@ impl Loader {
 
     pub fn is_loading(&self) -> bool {
         self.now.is_some()
+    }
+
+    /// Whether kernels are being compiled that the window had better not ask
+    /// for yet.
+    pub fn rehearses(&self) -> bool {
+        self.rehearsal.get().is_some_and(|r| !r.is_over())
     }
 
     /// Count a frame that took this many seconds.
@@ -610,7 +633,7 @@ mod tests {
         let start = |loader: &mut Loader, free: Free| {
             let mut clock = Clock::new(gpu, LARGE, 7, None, None, 0).unwrap();
             let work = move |desk: &Desk| {
-                desk.make_room(LARGE as u64, 1)?;
+                desk.prepare(LARGE as u64, 1)?;
                 Clock::make(&desk.ctx, LARGE, 7, None, None, 0, &desk.progress)
             };
             loader.start_work(gpu, &clock, Job::Start(LARGE, 0), free, Box::new(work));

@@ -869,7 +869,8 @@ impl Gfx {
         let sim = self.clock.sim();
         let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
-        if *done <= cosmos_core::run4::MAX_MOONS && !measured {
+        let wait = measured || self.loader.rehearses();
+        if *done <= cosmos_core::run4::MAX_MOONS && !wait {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
