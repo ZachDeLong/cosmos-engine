@@ -190,6 +190,8 @@ pub struct PatchMode {
     patch: Patch,
     draw: PatchDraw,
     camera: Camera,
+    /// The middle image of the patch, for [`Scene::home`].
+    home: [i64; 2],
     paused: bool,
     /// The part of a step that has passed since the last one, 0 to 1.
     part: f64,
@@ -266,6 +268,7 @@ impl PatchMode {
             patch,
             draw: PatchDraw::new(ctx, surface),
             camera,
+            home: [0; 2],
             paused: false,
             part: 0.0,
             limited: false,
@@ -338,7 +341,8 @@ impl PatchMode {
     /// looks at, and is put back into the middle patch when it leaves that.
     fn drift(&mut self, passed: f64) {
         let size = self.patch.setup().size;
-        let shift = (1.5 * size * self.time()).rem_euclid(size);
+        let slid = 1.5 * self.time();
+        let shift = slid.rem_euclid(1.0) * size;
         let unit = UNIT as f64;
         let mut goal = self.camera.goal.target.as_dvec3() * unit;
         let mut now = self.camera.now.target.as_dvec3() * unit;
@@ -351,6 +355,8 @@ impl PatchMode {
             p.x -= kx * size;
             p.y += kx * shift - ky * size;
         }
+        self.home[0] += kx as i64;
+        self.home[1] += ky as i64 + kx as i64 * slid.div_euclid(1.0) as i64;
         self.camera.goal.target = (goal / unit).as_vec3();
         self.camera.now.target = (now / unit).as_vec3();
     }
@@ -535,9 +541,10 @@ impl PatchMode {
         );
         note(
             ui,
-            "Particles are drawn at the size they collide with. Overlapping ones are pushed \
-             apart (push = 10), or they would sink into each other. Colours, surfaces, light and \
-             the planet are decoration. One size, no spin or friction, nothing sticks or breaks.",
+            "Particles are drawn at the size they collide with; far away, a few larger ones stand \
+             for all. Overlapping ones are pushed apart (push = 10), or they would sink into each \
+             other. Colours, surfaces, light and the planet are decoration. One size, no spin or \
+             friction, nothing sticks or breaks.",
         );
     }
 }
@@ -719,6 +726,7 @@ impl Gfx {
             particles: p.patch.len(),
             size: p.patch.setup().size,
             camera: &p.camera,
+            home: p.home,
             distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
             exposure: p.exposure,
         };
@@ -813,11 +821,12 @@ impl Gfx {
         let Some(p) = self.patch.as_mut() else { return };
         p.times.sort_by(f64::total_cmp);
         eprintln!(
-            "ring patch: {} particles, gravity {}, {} steps, {} images, {}x{}",
+            "ring patch: {} particles, gravity {}, {} steps, {} images, {} spheres, {}x{}",
             p.patch.len(),
             if p.choice.attracts() { "on" } else { "off" },
             p.patch.steps_done(),
-            p.draw.drawn,
+            p.draw.drawn.0,
+            p.draw.drawn.1,
             self.config.width,
             self.config.height,
         );

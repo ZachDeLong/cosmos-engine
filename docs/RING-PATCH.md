@@ -84,9 +84,10 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 | Choice | Why |
 |---|---|
 | **`push=10` is on.** Overlapping particles are pushed apart | Without it, 2.4% of touching pairs in wakes sink past 0.2 radii, and some almost fully ([note](../research/notes/ring-patch-gravity.md)). With it, 0.2%. The published wake tests were run without it |
-| Particles are drawn as spheres of the radius they collide with, never larger | What touches on screen touches in the simulation. A test checks this, also across the sliding edge |
+| Particles are drawn as spheres of the radius they collide with | What touches on screen touches in the simulation. A test checks this, also across the sliding edge |
+| Where a particle would be smaller than about a pixel, fewer are drawn, each larger. They are the same ones in every frame, at their own places | All of them would be millions of flickering dots. This way light, colours, grain and gaps go on into the distance. A test compares it with an enlarged view in which every particle is drawn |
 | Between steps, each particle is drawn where its own orbit takes it | Slow motion is smooth, and a step ends exactly where the drawing was heading. Only gravity's kick in mid-step is missing, a gap of about 0.001 radii |
-| The patch is repeated around itself, sliding as the simulation has it. Far away, a map of the patch from above takes over | It looks like a ring going on, at a cost that does not depend on the distance |
+| The patch is repeated around itself, sliding as the simulation has it. Towards the horizon the ring thins out | It looks like a ring going on, and not like a square |
 | The camera moves along with the particles it looks at | Otherwise, away from the middle, they would race past |
 | Gravity needs 60,000 particles or fewer. More run with collisions only | Direct sum |
 | With long steps, frames are held to 60 a second | Even motion. Otherwise frames with and without a step take turns |

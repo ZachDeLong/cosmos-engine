@@ -454,10 +454,11 @@ fn contacts(
     }
 }
 
-/// For drawing only: where every particle is `dt` after the last step, and the
-/// cell it was sorted into. This is [`drift`] without the edges, so at the end
-/// of the step a particle is where the step itself takes it. Gravity's kick in
-/// the middle of a step is left out, which is a gap of about 0.001 radii.
+/// For drawing only: where every particle is `dt` after the last step, the cell
+/// it was sorted into, and where in memory the particle with each number is.
+/// This is [`drift`] without the edges, so at the end of the step a particle is
+/// where the step itself takes it. Gravity's kick in the middle of a step is
+/// left out, which is a gap of about 0.001 radii.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn between(
@@ -465,6 +466,7 @@ fn between(
     vel: &[V4],
     shown: &mut [V4],
     cells: &mut [u32],
+    slots: &mut [u32],
     n: u32,
     m: u32,
     dt: f32,
@@ -490,6 +492,8 @@ fn between(
             p.extract(3usize),
         );
         cells[i as usize] = cell(x, per, m) * m + cell(y, per, m);
+        let number = p.extract(3usize) as u32;
+        slots[number as usize] = i;
     }
 }
 
@@ -501,6 +505,8 @@ pub struct Shown {
     pub pos: Handle,
     /// Cell of each particle at the last step, column (x) times `m` plus row.
     pub cells: Handle,
+    /// Place in these buffers of the particle with each number.
+    pub slots: Handle,
     /// First particle of each cell, and the end of the last: `m`² + 1 u32.
     pub start: Handle,
     /// Cells along one side.
@@ -509,6 +515,8 @@ pub struct Shown {
     /// at the last step.
     pub shift: f64,
     pub step_shift: f64,
+    /// How many whole patches it had slid back before that.
+    pub turns: i64,
 }
 
 /// `n` particles to start from, spread evenly over a square of side `size`
@@ -655,7 +663,7 @@ pub struct Patch {
     list: Handle,
     tally: Handle,
     /// Made by the first [`Patch::shown`].
-    drawn: Option<[Handle; 2]>,
+    drawn: Option<[Handle; 3]>,
 }
 
 impl Patch {
@@ -1023,9 +1031,9 @@ impl Patch {
     pub fn shown(&mut self, client: &Client, ahead: f64) -> Shown {
         assert!(self.setup.contacts, "only a patch with contacts is sorted");
         let n = self.n;
-        let [pos, cells] = self
+        let [pos, cells, slots] = self
             .drawn
-            .get_or_insert_with(|| [client.empty(n * 16), client.empty(n * 4)])
+            .get_or_insert_with(|| [16, 4, 4].map(|bytes| client.empty(n * bytes)))
             .clone();
         if self.step == 0 {
             self.pass_sort(client);
@@ -1040,6 +1048,7 @@ impl Patch {
             arg(&self.vel, n),
             arg(&pos, n),
             arg(&cells, n),
+            arg(&slots, n),
             n as u32,
             self.m,
             ahead as f32,
@@ -1047,14 +1056,16 @@ impl Patch {
             (2.0 * (0.5 * ahead).sin().powi(2)) as f32,
             (1.0 / self.setup.size) as f32,
         );
-        let slid = self.shift + 1.5 * self.setup.size * ahead;
+        let slid = 1.5 * (self.step as f64 * self.dt() + ahead);
         Shown {
             pos,
             cells,
+            slots,
             start: self.start.clone(),
             m: self.m,
-            shift: slid.rem_euclid(self.setup.size),
+            shift: slid.rem_euclid(1.0) * self.setup.size,
             step_shift: self.shift,
+            turns: slid.div_euclid(1.0) as i64,
         }
     }
 

@@ -8,7 +8,13 @@ use crate::render::{DEPTH_FORMAT, FrameUniform, HDR_FORMAT, Renderer};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::patch::Shown;
 use cosmos_gpu::render::SharedAllocation;
-use glam::{DVec2, Mat4, Vec3, Vec4};
+use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
+
+// The shaders use all of it, and they have no `clamp`.
+#[allow(dead_code, clippy::manual_clamp)]
+#[path = "../../../shaders/cosmos-patch/src/far.rs"]
+mod far;
+use far::Far;
 
 /// SPIR-V built from `shaders/cosmos-patch` (see README.md, GPU).
 pub const PATCH_SPV: &[u8] = include_bytes!("../shaders/cosmos_patch.spv");
@@ -16,22 +22,41 @@ pub const PATCH_SPV: &[u8] = include_bytes!("../shaders/cosmos_patch.spv");
 /// reach from a few particles to a few patches.
 pub const UNIT: f32 = 100.0;
 
-/// Pixels along the two sun maps and the map from above.
+/// Pixels along the two sun maps.
 const MAP: u32 = 2048;
 const NEAR_MAP: u32 = 4096;
 /// Width of a texel of the first sun map in pixels of the image, in the middle
-/// of the view. The map is used in part when all of it would be finer.
+/// of the view, and the most it may be in radii, to have shadows of single
+/// particles. The map is used in part when all of it would be finer.
 const SUN_TEXEL: f32 = 2.4;
-const TOP: u32 = 1024;
-const TOP_LEVELS: u32 = 9;
+const SUN_RADII: f32 = 0.6;
 /// Most images of the patch, and most spheres sent to the GPU, in one frame.
-const IMAGES: usize = 1024;
-const SPHERES: usize = 5_000_000;
+const IMAGES: usize = 4096;
+const SPHERES: usize = 8_000_000;
+/// Groups of images that need about as many spheres, half as many every
+/// `OCTAVE` groups, and the bit above which an instance number holds its group.
+const GROUPS: usize = 48;
+const OCTAVE: f32 = 4.0;
+const GROUP: u32 = 26;
+/// No particle worth drawing is this far from the plane z = 0.
+const HEIGHT: f32 = 60.0;
+/// Between two steps particles leave the patch by at most this share of its
+/// side: at 500 steps an orbit, the edges slide by 0.0095 of it.
+const BEYOND: f32 = 0.01;
 /// Sizes of the blurred picture, from half the image down, and its strength.
 const BLURS: u32 = 5;
 const GLOW: f32 = 0.06;
-/// Radius in pixels below which spheres give way to the far ring.
+/// Radius in pixels of the smallest spheres. Further away than where a
+/// particle is as small as that, fewer and larger spheres are drawn (`Far`).
 const SMALLEST: f32 = 1.25;
+/// The ring has thinned out to nothing this many pixels below the horizon, seen
+/// from `LOW` radii above the plane or more. It starts at `THIN` times as many.
+const HORIZON: f32 = 4.0;
+const THIN: f32 = 20.0;
+const LOW: f32 = 50.0;
+/// Particles lie this far above and below the plane, so the eye is never seen as
+/// closer to it.
+const LAYER: f32 = 20.0;
 /// Up to this many particles, those on the edges of the maps are drawn on both
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
@@ -52,6 +77,9 @@ pub struct Scene<'a> {
     /// Side of the patch in particle radii.
     pub size: f64,
     pub camera: &'a Camera,
+    /// Which image the camera's middle one is, counted from the start: how many
+    /// patches out, and how many forward before they began to slide.
+    pub home: [i64; 2],
     /// Distance to the planet's centre over the planet's radius.
     pub distance: f32,
     pub exposure: f32,
@@ -80,23 +108,16 @@ pub struct PatchDraw {
     shrink_layout: wgpu::BindGroupLayout,
     sun_pipe: wgpu::RenderPipeline,
     near_pipe: wgpu::RenderPipeline,
-    top_pipe: wgpu::RenderPipeline,
     shrink_pipe: wgpu::RenderPipeline,
     ball_pipe: wgpu::RenderPipeline,
     shade_pipe: wgpu::RenderPipeline,
     final_pipe: wgpu::RenderPipeline,
     sun_map: wgpu::TextureView,
     near_map: wgpu::TextureView,
-    top_map: wgpu::TextureView,
-    top_levels: Vec<wgpu::TextureView>,
-    top_depth: wgpu::TextureView,
-    sun_bind: wgpu::BindGroup,
-    shrink_binds: Vec<wgpu::BindGroup>,
     sampler: wgpu::Sampler,
-    edge_sampler: wgpu::Sampler,
     targets: Option<Targets>,
-    /// Images of the patch drawn in the last frame.
-    pub drawn: usize,
+    /// Images of the patch in the last frame, and spheres sent to the GPU.
+    pub drawn: (usize, usize),
 }
 
 const BOTH: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT;
@@ -172,7 +193,7 @@ impl Pipe<'_> {
             depth_stencil: self.depth.then(|| wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -249,7 +270,8 @@ fn pass<'e>(
         depth_stencil_attachment: depth.map(|view| wgpu::RenderPassDepthStencilAttachment {
             view,
             depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(1.0),
+                // Infinitely far away.
+                load: wgpu::LoadOp::Clear(0.0),
                 store: wgpu::StoreOp::Discard,
             }),
             stencil_ops: None,
@@ -265,42 +287,216 @@ pub fn image_offset(size: f64, shift: f64, kx: i32, ky: i32) -> DVec2 {
     DVec2::new(kx as f64 * size, ky as f64 * size - kx as f64 * shift)
 }
 
-/// The images in front of the camera and within `reach` radii of it, nearest
-/// first. `view_proj` and `eye` are in radii.
-fn images_in_view(size: f64, shift: f64, view_proj: Mat4, eye: Vec3, reach: f32) -> Vec<Vec4> {
-    // The patch's own half diagonal, with room for its height.
-    let round = 0.7072 * size as f32 + 30.0;
-    let rows = [0, 1, 2, 3].map(|k| view_proj.row(k));
-    let planes = [
-        rows[3] + rows[0],
-        rows[3] - rows[0],
-        rows[3] + rows[1],
-        rows[3] - rows[1],
-        rows[2],
-    ];
-    let seen = |at: Vec3| {
-        planes
-            .iter()
-            .all(|p| p.dot(at.extend(1.0)) > -round * p.truncate().length())
-    };
-    let far = (reach + round) as f64;
-    let span = |c: f64| {
-        let k = |q: f64| (q / size).clamp(-1e4, 1e4) as i32;
-        k(c - far) - 1..=k(c + far) + 1
-    };
-    let mut out = Vec::new();
-    for kx in span(eye.x as f64) {
-        let slid = eye.y as f64 + kx as f64 * shift;
-        for ky in span(slid) {
-            let at = image_offset(size, shift, kx, ky).as_vec2().extend(0.0);
-            let away = (at - eye).length();
-            if away < reach + round && seen(at) {
-                out.push(at.extend(away));
-            }
+/// From particle radii to the image, for a camera at `eye` that looks along
+/// `up` x `right`. `tan` is that of half the field of view, across and up.
+/// Depth is 1 close to the eye and 0 at infinity.
+fn endless(eye: Vec3, right: Vec3, up: Vec3, tan: [f32; 2]) -> Mat4 {
+    const NEAR: f32 = 0.05;
+    let ahead = up.cross(right);
+    let (x, y) = (right / tan[0], up / tan[1]);
+    let row = |v: Vec3| v.extend(-v.dot(eye));
+    let near = Vec4::new(0.0, 0.0, 0.0, NEAR);
+    Mat4::from_cols(row(x), row(y), near, row(ahead)).transpose()
+}
+
+/// An image of the patch in view.
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    at: Vec3,
+    /// How many patches out and forward, by [`Look::shift`].
+    place: [i32; 2],
+    /// Particles ranked higher than this are drawn nowhere in it.
+    limit: f32,
+}
+
+/// What a camera sees of the endless ring.
+struct Look {
+    size: f64,
+    /// As the simulation has it, or one `size` less: at most half of `size`.
+    shift: f64,
+    /// Whether it is less.
+    less: bool,
+    eye: Vec3,
+    /// What is on the positive side of all of them is in the picture.
+    planes: [Vec4; 5],
+    far: Far,
+}
+
+impl Look {
+    fn new(size: f64, shift: f64, view_proj: Mat4, eye: Vec3, far: Far) -> Self {
+        let row = |k| view_proj.row(k);
+        let planes = [
+            row(3),
+            row(3) + row(0),
+            row(3) - row(0),
+            row(3) + row(1),
+            row(3) - row(1),
+        ];
+        let less = shift > 0.5 * size;
+        Self {
+            size,
+            shift: if less { shift - size } else { shift },
+            less,
+            eye,
+            planes,
+            far,
         }
     }
-    out.sort_by(|a, b| a.w.total_cmp(&b.w));
-    out
+
+    /// The images in view and not further away than the ring reaches. Stops a
+    /// little after [`IMAGES`].
+    fn images(&self) -> Vec<Seen> {
+        let (size, eye) = (self.size, self.eye.as_dvec3());
+        let kx = (eye.x / size).round();
+        let ky = ((eye.y + kx * self.shift) / size).round();
+        // Rows lean by up to half an image each.
+        let half = (1.5 * self.far.end as f64 / size) as i32 + 2;
+        let span = (2 * half as u32).next_power_of_two() as i32;
+        let mut out = Vec::new();
+        self.add(kx as i32 - span / 2, ky as i32 - span / 2, span, &mut out);
+        out
+    }
+
+    /// Add those from a square of `span` times `span` images, or none if the
+    /// whole square is out of sight.
+    fn add(&self, kx: i32, ky: i32, span: i32, out: &mut Vec<Seen>) {
+        if out.len() > IMAGES {
+            return;
+        }
+        // The box around them. Together they lean by one shift for every image
+        // outwards.
+        let first = image_offset(self.size, self.shift, kx, ky);
+        let last = image_offset(self.size, self.shift, kx + span - 1, ky + span - 1);
+        let at = (0.5 * (first + last)).as_vec2().extend(0.0);
+        let mut half = (0.5 * span as f64 * DVec2::splat(self.size)).as_vec2();
+        half.y += (0.5 * (span - 1) as f64 * self.shift.abs()) as f32;
+        // With what is just outside, and the size of the largest sphere there.
+        let to = (at - self.eye).truncate().abs();
+        let largest = ((to + half).length() / self.far.from).max(1.0);
+        let half = half + BEYOND * self.size as f32 + 2.0 * largest;
+        let away = (to - half)
+            .max(Vec2::ZERO)
+            .extend(self.eye.z.abs() - HEIGHT)
+            .max(Vec3::ZERO)
+            .length();
+        let half = half.extend(HEIGHT);
+        let outside = |p: &Vec4| p.dot(at.extend(1.0)) + p.truncate().abs().dot(half) < 0.0;
+        if away > self.far.end || self.planes.iter().any(outside) {
+            return;
+        }
+        if span > 1 {
+            let half = span / 2;
+            for k in 0..4 {
+                self.add(kx + k % 2 * half, ky + k / 2 * half, half, out);
+            }
+            return;
+        }
+        let limit = Far::limit(self.far.share(away)).min(1.0);
+        if limit > 0.0 {
+            let place = [kx, ky];
+            out.push(Seen { at, place, limit });
+        }
+    }
+
+    /// The particle that an image starts counting at, of `n`. It belongs to the
+    /// image and stays the same while that slides along: `turns` is how many
+    /// whole patches the next one out has slid back, and `home` is the middle
+    /// image, both counted from the start.
+    fn first(&self, s: &Seen, home: [i64; 2], turns: i64, n: u32) -> u32 {
+        let [out, along] = s.place.map(i64::from);
+        let turns = turns + i64::from(self.less);
+        let place = [home[0] + out, home[1] + along + out * turns];
+        // SplitMix64.
+        let mix = |h: u64| {
+            let h = h.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            let h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            h ^ (h >> 31)
+        };
+        let [a, b] = place.map(|k| k as u64);
+        (mix(mix(a) ^ b) % u64::from(n)) as u32
+    }
+}
+
+/// Images that need about as many spheres.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Group {
+    /// The first of them in the list, and their number.
+    first: u32,
+    images: u32,
+    /// Spheres to draw in each.
+    spheres: u32,
+}
+
+/// Sort images into groups by the spheres they need, of `n` particles each.
+fn group(images: &mut [Seen], n: u32) -> [Group; GROUPS] {
+    let index = |s: &Seen| (-OCTAVE * s.limit.log2()).clamp(0.0, GROUPS as f32 - 1.0) as usize;
+    images.sort_by_key(index);
+    let mut groups = [Group::default(); GROUPS];
+    for (k, g) in groups.iter_mut().enumerate() {
+        g.spheres = (n as f32 * (-(k as f32) / OCTAVE).exp2()).ceil() as u32;
+        g.first = images.partition_point(|s| index(s) < k) as u32;
+        g.images = images.partition_point(|s| index(s) <= k) as u32 - g.first;
+    }
+    groups
+}
+
+/// What to draw in one frame.
+struct Plan {
+    look: Look,
+    images: Vec<Seen>,
+    groups: [Group; GROUPS],
+    /// In all groups together.
+    spheres: usize,
+}
+
+/// Plan a frame with a patch of `n` particles for a camera at `eye` that looks
+/// at a point `middle` away and has pixels `pixel` wide at distance 1.
+fn plan(
+    size: f64,
+    shift: f64,
+    n: u32,
+    view_proj: Mat4,
+    eye: Vec3,
+    middle: f32,
+    pixel: f32,
+) -> Plan {
+    let side = size as f32;
+    // Every sphere in every image has a number of its own.
+    let most = IMAGES.min((u32::MAX / n) as usize);
+    // Larger and fewer spheres if there would be too many, and a nearer end if
+    // there would be too many images: 75 of them in a row are about as many as
+    // there may be, seen at a low angle. What the camera looks at does not thin
+    // out.
+    let horizon = eye.z.abs().max(LOW) / (HORIZON * pixel);
+    let mut smallest = SMALLEST;
+    let mut end = horizon.min(75.0 * side).max(2.0 * middle);
+    loop {
+        let far = Far {
+            from: 1.0 / (smallest * pixel),
+            start: (end / THIN).max(1.2 * middle).min(0.8 * end),
+            end,
+            height: eye.z.abs().max(LAYER),
+            depth: n as f32 * std::f32::consts::PI / (side * side),
+        };
+        let look = Look::new(size, shift, view_proj, eye, far);
+        let mut images = look.images();
+        let groups = group(&mut images, n);
+        let spheres = groups.iter().map(|g| (g.images * g.spheres) as usize);
+        let spheres: usize = spheres.sum();
+        if images.len() > most {
+            end *= 0.8;
+        } else if spheres > SPHERES.max(n as usize) && smallest < 50.0 {
+            smallest *= 1.05;
+        } else {
+            return Plan {
+                look,
+                images,
+                groups,
+                spheres,
+            };
+        }
+    }
 }
 
 impl PatchDraw {
@@ -318,7 +514,7 @@ impl PatchDraw {
                 mapped_at_creation: false,
             })
         };
-        let uniform = make("patch view", 208, wgpu::BufferUsages::UNIFORM);
+        let uniform = make("patch view", 992, wgpu::BufferUsages::UNIFORM);
         let images = make(
             "patch images",
             16 * IMAGES as u64,
@@ -330,16 +526,15 @@ impl PatchDraw {
                 entries,
             })
         };
-        let data: Vec<_> = (0..5).map(|k| entry(k, buffer(k == 0))).collect();
+        let data: Vec<_> = (0..6).map(|k| entry(k, buffer(k == 0))).collect();
         let data_layout = layout(&data);
         let smp = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
-        let sun = [entry(0, texture(RAW)), entry(1, texture(RAW))];
-        let top = [entry(2, texture(SMOOTH)), entry(3, smp)];
+        let blurred = [entry(2, texture(SMOOTH)), entry(3, smp)];
         let ids = entry(4, texture(wgpu::TextureSampleType::Uint));
-        let sun_layout = layout(&sun);
-        let shrink_layout = layout(&top);
-        let shade_layout = layout(&[sun[0], sun[1], top[0], top[1], ids]);
-        let final_layout = layout(&[top[0], top[1], ids, entry(5, texture(RAW))]);
+        let raw = |k| entry(k, texture(RAW));
+        let shrink_layout = layout(&blurred);
+        let shade_layout = layout(&[raw(0), raw(1), ids]);
+        let final_layout = layout(&[blurred[0], blurred[1], ids, raw(5)]);
 
         // The sun maps keep the highest point, which takes a blend. Not every
         // card can blend 32 bits; 16 are enough to look right.
@@ -371,8 +566,6 @@ impl PatchDraw {
         let d = Some(&data_layout);
         let sun_pipe = build("sun_vs", "sun_fs", &[d], height, highest, false);
         let near_pipe = build("near_vs", "sun_fs", &[d], height, highest, false);
-        let groups = [d, Some(&sun_layout)];
-        let top_pipe = build("top_vs", "top_fs", &groups, HDR_FORMAT, None, true);
         let groups = [None, Some(&shrink_layout)];
         let shrink_pipe = build("full_vs", "shrink_fs", &groups, HDR_FORMAT, None, false);
         let id_format = wgpu::TextureFormat::R32Uint;
@@ -383,45 +576,11 @@ impl PatchDraw {
         let groups = [d, Some(&final_layout)];
         let final_pipe = build("full_vs", "final_fs", &groups, surface, None, false);
 
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 16,
-            ..Default::default()
-        });
         let map = |label, size| {
             make_texture(device, label, (size, size), 1, height).create_view(&Default::default())
         };
         let sun_map = map("sun map", MAP);
         let near_map = map("near sun map", NEAR_MAP);
-        let top_size = (TOP, TOP);
-        let top = make_texture(device, "patch from above", top_size, TOP_LEVELS, HDR_FORMAT);
-        let top_levels: Vec<_> = (0..TOP_LEVELS)
-            .map(|k| {
-                top.create_view(&wgpu::TextureViewDescriptor {
-                    base_mip_level: k,
-                    mip_level_count: Some(1),
-                    ..Default::default()
-                })
-            })
-            .collect();
-        let depth = make_texture(device, "top depth", top_size, 1, DEPTH_FORMAT);
-        let view = wgpu::BindingResource::TextureView;
-        let sun_bind = bind(
-            device,
-            &sun_layout,
-            &[(0, view(&sun_map)), (1, view(&near_map))],
-        );
-        let shrink_binds = top_levels[..TOP_LEVELS as usize - 1]
-            .iter()
-            .map(|level| {
-                let smp = wgpu::BindingResource::Sampler(&sampler);
-                bind(device, &shrink_layout, &[(2, view(level)), (3, smp)])
-            })
-            .collect();
         Self {
             uniform,
             images,
@@ -431,27 +590,20 @@ impl PatchDraw {
             shrink_layout,
             sun_pipe,
             near_pipe,
-            top_pipe,
             shrink_pipe,
             ball_pipe,
             shade_pipe,
             final_pipe,
             sun_map,
             near_map,
-            top_map: top.create_view(&Default::default()),
-            top_levels,
-            top_depth: depth.create_view(&Default::default()),
-            sun_bind,
-            shrink_binds,
-            sampler,
-            edge_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
             targets: None,
-            drawn: 0,
+            drawn: (0, 0),
         }
     }
 
@@ -473,8 +625,6 @@ impl PatchDraw {
             &[
                 (0, view(&self.sun_map)),
                 (1, view(&self.near_map)),
-                (2, view(&self.top_map)),
-                (3, wgpu::BindingResource::Sampler(&self.sampler)),
                 (4, view(&ids)),
             ],
         );
@@ -488,7 +638,7 @@ impl PatchDraw {
                 ..Default::default()
             })
         };
-        let smp = wgpu::BindingResource::Sampler(&self.edge_sampler);
+        let smp = wgpu::BindingResource::Sampler(&self.sampler);
         let blurs = (0..levels)
             .map(|k| {
                 let from = if k == 0 { hdr.clone() } else { level(k - 1) };
@@ -535,30 +685,28 @@ impl PatchDraw {
         self.ensure_targets(&ctx.device, size);
         let (n, side) = (scene.particles as u32, scene.size as f32);
         let aspect = size.0 as f32 / size.1 as f32;
-        let (view_proj, right, up) = scene.camera.matrices(aspect);
-        let view_proj = view_proj * Mat4::from_scale(Vec3::splat(1.0 / UNIT));
+        let (_, right, up) = scene.camera.matrices(aspect);
         let eye = scene.camera.eye() * UNIT;
         let tan = (0.5 * scene.camera.fov_y).tan();
         let pixel = 2.0 * tan / size.1 as f32;
+        let view_proj = endless(eye, right, up, [tan * aspect, tan]);
 
-        // Leave the smallest spheres to the far ring, and more of them if there
-        // would be too many.
-        let mut smallest = SMALLEST;
-        let images = loop {
-            let reach = 1.0 / (smallest * pixel);
-            let list = images_in_view(scene.size, scene.shown.shift, view_proj, eye, reach);
-            let most = (SPHERES / scene.particles).clamp(1, IMAGES);
-            if list.len() <= most || smallest > 50.0 {
-                break list.into_iter().take(most).collect::<Vec<_>>();
-            }
-            smallest *= 1.2;
-        };
-        self.drawn = images.len();
+        let middle = scene.camera.now.distance * UNIT;
+        let (width, shift) = (scene.size, scene.shown.shift);
+        let plan = plan(width, shift, n, view_proj, eye, middle, pixel);
+        self.drawn = (plan.images.len(), plan.spheres);
+        let Plan {
+            look,
+            images,
+            groups,
+            ..
+        } = plan;
         let words = |v: &[Vec4]| -> Vec<u8> {
             let all = v.iter().flat_map(|q| q.to_array());
             all.flat_map(f32::to_le_bytes).collect()
         };
-        let offsets: Vec<_> = images.iter().map(|q| q.truncate().extend(0.0)).collect();
+        let first = |s| look.first(s, scene.home, scene.shown.turns, n) as f32;
+        let offsets: Vec<_> = images.iter().map(|s| s.at.extend(first(s))).collect();
         ctx.queue.write_buffer(&self.images, 0, &words(&offsets));
 
         // The finer sun map covers what is in front of the camera.
@@ -566,7 +714,7 @@ impl PatchDraw {
         // From far enough away the other one is as fine.
         let half = (1.3 * scene.camera.now.distance * UNIT).max(8.0);
         let half = if half < 0.35 * side { half } else { 0.0 };
-        let texel = SUN_TEXEL * pixel * scene.camera.now.distance * UNIT;
+        let texel = (SUN_TEXEL * pixel * middle).min(SUN_RADII);
         let sun_used = ((side / texel) as u32).clamp(256, MAP);
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
         let mut frame: Vec<Vec4> = (0..4).map(|k| view_proj.col(k)).collect();
@@ -583,20 +731,22 @@ impl PatchDraw {
                 size.0 as f32,
             ),
             Vec4::new(target.x, target.y, half, size.1 as f32),
-            Vec4::new(2.0 * smallest, smallest, NEAR_MAP as f32, GLOW),
+            Vec4::new(look.far.from, look.far.start, look.far.end, GLOW),
+            Vec4::new(look.far.height, look.far.depth, 0.0, 0.0),
         ]);
         let mut frame = words(&frame);
-        for k in [n, scene.shown.m, sun_used, TOP] {
-            frame.extend_from_slice(&k.to_le_bytes());
-        }
+        let mut whole = vec![[n, scene.shown.m, sun_used, NEAR_MAP]];
+        whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, 0]));
+        frame.extend(whole.as_flattened().iter().flat_map(|k| k.to_le_bytes()));
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
 
-        let shared = [&scene.shown.pos, &scene.shown.cells, &scene.shown.start]
+        let (shown, bytes) = (scene.shown, 4 * n as u64);
+        let shared = [&shown.pos, &shown.cells, &shown.start, &shown.slots]
             .map(|h| SharedAllocation::of_handle(ctx, h));
-        let cells = scene.shown.m as u64 * scene.shown.m as u64 + 1;
-        let sizes = [16 * n as u64, 4 * n as u64, 4 * cells];
-        let [pos, cell, start] =
-            [0, 1, 2].map(|k| wgpu::BindingResource::Buffer(shared[k].binding(sizes[k])));
+        let ends = 4 * (shown.m as u64 * shown.m as u64 + 1);
+        let sizes = [4 * bytes, bytes, ends, bytes];
+        let [pos, cell, start, slots] =
+            [0, 1, 2, 3].map(|k| wgpu::BindingResource::Buffer(shared[k].binding(sizes[k])));
         let data = bind(
             &ctx.device,
             &self.data_layout,
@@ -606,6 +756,7 @@ impl PatchDraw {
                 (2, self.images.as_entire_binding()),
                 (3, cell),
                 (4, start),
+                (5, slots),
             ],
         );
         let t = self.targets.as_ref().expect("made above");
@@ -633,24 +784,13 @@ impl PatchDraw {
         }
         let none = Some(wgpu::Color::TRANSPARENT);
         {
-            let (view, depth) = (&self.top_levels[0], Some(&self.top_depth));
-            let mut p = pass(encoder, "patch from above", view, none, depth);
-            p.set_pipeline(&self.top_pipe);
-            p.set_bind_group(0, &data, &[]);
-            p.set_bind_group(1, &self.sun_bind, &[]);
-            p.draw(0..3, 0..sides * n);
-        }
-        for (view, from) in self.top_levels[1..].iter().zip(&self.shrink_binds) {
-            let mut p = pass(encoder, "shrink", view, none, None);
-            p.set_pipeline(&self.shrink_pipe);
-            p.set_bind_group(1, from, &[]);
-            p.draw(0..3, 0..1);
-        }
-        {
             let mut p = pass(encoder, "patch spheres", &t.ids, none, Some(&t.depth));
             p.set_pipeline(&self.ball_pipe);
             p.set_bind_group(0, &data, &[]);
-            p.draw(0..3, 0..n * images.len() as u32);
+            for (k, g) in (0..).zip(&groups) {
+                let first = k << GROUP;
+                p.draw(0..3, first..first + g.images * g.spheres);
+            }
         }
         let mut full = |label, view, clear, pipe, data: Option<&_>, group: &_| {
             let mut p = pass(encoder, label, view, clear, None);
@@ -727,41 +867,437 @@ mod tests {
         assert_eq!(image_offset(size, shift, -2, 1), DVec2::new(-200.0, 160.0));
     }
 
-    /// Nothing within reach of the camera may be left out.
-    #[test]
-    fn every_image_in_view_is_listed() {
+    /// A camera's pose, and what it sees with the thinning far away put where
+    /// `encode` would.
+    fn look(size: f64, shift: f64, pose: Pose) -> (Look, Mat4) {
         let mut cam = Camera::new();
-        for (k, (yaw, pitch, distance)) in [(0.3, 0.4, 2.0), (2.0, 1.5, 8.0), (4.0, 0.05, 0.1)]
-            .into_iter()
-            .enumerate()
-        {
+        cam.now = pose;
+        let (_, right, up) = cam.matrices(1.78);
+        let tan = (0.5 * cam.fov_y).tan();
+        let eye = cam.eye() * UNIT;
+        let view_proj = endless(eye, right, up, [1.78 * tan, tan]);
+        let far = Far {
+            from: 400.0,
+            start: 700.0,
+            end: 1500.0,
+            height: eye.z.abs().max(LAYER),
+            depth: 0.5,
+        };
+        (Look::new(size, shift, view_proj, eye, far), view_proj)
+    }
+
+    /// The projection agrees with the camera's own, but for the depth.
+    #[test]
+    fn the_projection_is_the_cameras() {
+        let mut cam = Camera::new();
+        for (yaw, pitch, distance) in [(0.3, 0.4, 2.0), (2.0, 1.5, 8.0), (4.0, 0.05, 0.1)] {
             cam.now = Pose {
-                target: Vec3::new(0.4 * k as f32, -1.0, 0.0),
+                target: Vec3::new(0.4, -1.0, 0.0),
                 yaw,
                 pitch,
                 distance,
             };
-            let vp = cam.matrices(1.78).0 * Mat4::from_scale(Vec3::splat(1.0 / UNIT));
-            let eye = cam.eye() * UNIT;
-            let (size, shift, reach) = (150.0, 41.0, 1200.0);
-            let list = images_in_view(size, shift, vp, eye, reach);
-            for x in -40..40 {
-                for y in -40..40 {
-                    let p = Vec3::new(37.0 * x as f32, 37.0 * y as f32, 0.0);
-                    let c = vp * p.extend(1.0);
-                    let seen = c.w > 0.0 && c.x.abs() < c.w && c.y.abs() < c.w && c.z > 0.0;
-                    if !seen || p.distance(eye) > reach {
-                        continue;
-                    }
-                    let kx = (p.x as f64 / size).round();
-                    let ky = ((p.y as f64 + kx * shift) / size).round();
-                    let at = image_offset(size, shift, kx as i32, ky as i32);
-                    let has = list
-                        .iter()
-                        .any(|q| (q.x as f64 - at.x).hypot(q.y as f64 - at.y) < 0.01);
-                    assert!(has, "{p} from {eye}");
+            let (theirs, right, up) = cam.matrices(1.78);
+            let tan = (0.5 * cam.fov_y).tan();
+            let ours = endless(cam.eye() * UNIT, right, up, [1.78 * tan, tan]);
+            for at in [Vec3::ZERO, Vec3::new(0.5, 0.2, 0.1)] {
+                let (a, b) = (theirs * at.extend(1.0), ours * (at * UNIT).extend(1.0));
+                let (p, q) = (a.truncate() / a.w, b.truncate() / b.w);
+                assert!((p.x - q.x).hypot(p.y - q.y) < 1e-3, "{p} and {q}");
+                let away = b.w;
+                assert!((q.z * away - 0.05).abs() < 1e-4, "depth {} at {away}", q.z);
+            }
+        }
+    }
+
+    /// No particle that would be drawn is left out, because its image is not in
+    /// the list or its group has too few spheres.
+    #[test]
+    fn every_sphere_in_view_is_sent() {
+        let particles = 5_000;
+        for (k, (yaw, pitch, distance)) in [(0.3, 0.4, 2.0), (2.0, 1.5, 8.0), (4.0, 0.05, 0.1)]
+            .into_iter()
+            .enumerate()
+        {
+            let (size, shift) = (150.0, 30.0 + 40.0 * k as f64);
+            let target = Vec3::new(0.4 * k as f32, -0.5, 0.0);
+            let pose = Pose {
+                target,
+                yaw,
+                pitch,
+                distance,
+            };
+            let (look, view_proj) = look(size, shift, pose);
+            let mut images = look.images();
+            assert!(images.len() < IMAGES);
+            let groups = group(&mut images, particles);
+            let mut drawn = 0;
+            for i in 0..200_000u32 {
+                // Points spread evenly over a square around the eye.
+                let (a, b) = (i as f64 * 0.754_877_67, i as f64 * 0.569_840_29);
+                let up = [-9.0, 0.0, 14.0][i as usize % 3];
+                let at = DVec2::new(a.fract() - 0.5, b.fract() - 0.5) * 3200.0;
+                let p = at.as_vec2().extend(up) + look.eye.with_z(0.0);
+                let c = view_proj * p.extend(1.0);
+                let to = p - look.eye;
+                let limit = Far::limit(look.far.share(to.length())).min(1.0);
+                if c.w <= 0.0 || c.x.abs() > c.w || c.y.abs() > c.w || limit <= 0.0 {
+                    continue;
+                }
+                drawn += 1;
+                // Or in the next image, which it is about to leave.
+                let past = [0.0, -0.95, 0.95][i as usize / 3 % 3] * BEYOND as f64 * size;
+                let x = p.as_dvec3() + glam::DVec3::Y * past;
+                let kx = (x.x / size).round();
+                let ky = ((x.y + kx * shift) / size).round();
+                let image = image_offset(size, shift, kx as i32, ky as i32).as_vec2();
+                let slot = images
+                    .iter()
+                    .position(|s| s.at.truncate().distance(image) < 0.01)
+                    .unwrap_or_else(|| panic!("no image at {image} for {p}"))
+                    as u32;
+                let g = groups
+                    .iter()
+                    .find(|g| (g.first..g.first + g.images).contains(&slot))
+                    .expect("in a group");
+                let needed = (limit * particles as f32).ceil() as u32;
+                assert!(g.spheres >= needed, "{} of {needed} at {p}", g.spheres);
+            }
+            assert!(drawn > 500, "only {drawn} points in view");
+        }
+    }
+
+    /// Every sphere has a number of its own, there are no more than the GPU can
+    /// take, and up to a million particles the smallest stay the same size while
+    /// the patches slide.
+    #[test]
+    fn a_frame_stays_within_its_limits() {
+        for n in [1_000u32, 60_000, 250_000, 1_000_000, 3_000_000] {
+            let size = (n as f64 * std::f64::consts::PI / 0.5).sqrt();
+            for (pitch, distance) in [
+                (0.42, 2.0),
+                (0.15, 5.0),
+                (0.25, 14.0),
+                (1.4, 20.0),
+                (0.25, 40.0),
+            ] {
+                let mut cam = Camera::new();
+                cam.now = Pose {
+                    target: Vec3::ZERO,
+                    yaw: 0.6,
+                    pitch,
+                    distance,
+                };
+                let (_, right, up) = cam.matrices(1.78);
+                let tan = (0.5 * cam.fov_y).tan();
+                let eye = cam.eye() * UNIT;
+                let view_proj = endless(eye, right, up, [1.78 * tan, tan]);
+                for k in 0..40 {
+                    let shift = size * k as f64 / 40.0;
+                    let (middle, pixel) = (distance * UNIT, tan / 540.0);
+                    let plan = plan(size, shift, n, view_proj, eye, middle, pixel);
+                    let images = plan.images.len();
+                    assert!(images > 0 && images <= IMAGES, "{images} images of {n}");
+                    assert!(images as u64 * n as u64 <= u32::MAX as u64);
+                    assert!(plan.spheres <= SPHERES, "{} of {n}", plan.spheres);
+                    assert!(n > 1_000_000 || plan.look.far.from * SMALLEST * pixel > 0.999);
                 }
             }
+        }
+    }
+
+    /// An image keeps its own choice of particles while the patches slide, also
+    /// when the sliding starts over, and when the camera moves to another patch
+    /// and that becomes the middle one.
+    #[test]
+    fn an_image_keeps_its_particles() {
+        // So many that no two images start at the same one by chance.
+        let (size, n) = (150.0, u32::MAX);
+        let pose = Pose {
+            target: Vec3::ZERO,
+            yaw: 0.3,
+            pitch: 0.6,
+            distance: 3.0,
+        };
+        // Where the images are, by the particle that they start at. `out` and
+        // `along` say how far the middle image is from the first one.
+        let list = |time: f64, out: i64, along: i64| {
+            let slid = 1.5 * time;
+            let (turns, shift) = (slid.floor() as i64, slid.fract() * size);
+            let (look, _) = look(size, shift, pose);
+            // The middle one at the start has moved on by this.
+            let x = out as f64 * size;
+            let y = along as f64 * size - x * slid;
+            let near = look.images().into_iter().map(move |s| {
+                let first = look.first(&s, [out, along], turns, n);
+                (first, s.at.as_dvec3().truncate() + DVec2::new(x, y))
+            });
+            near.collect::<std::collections::HashMap<_, _>>()
+        };
+        let start = list(0.0, 0, 0);
+        assert!(start.len() > 30, "{} images", start.len());
+        for (time, out, along) in [
+            (0.2, 0, 0),
+            (0.4, 0, 0),
+            (0.9, 0, 0),
+            (2.1, 1, 3),
+            (5.3, 2, 16),
+        ] {
+            let now = list(time, out, along);
+            let mut same = 0;
+            for (first, at) in &now {
+                // Undo the shear: images further out have fallen behind.
+                let was = DVec2::new(at.x, at.y + 1.5 * time * at.x);
+                let Some(then) = start.get(first) else {
+                    continue;
+                };
+                same += 1;
+                assert!(
+                    was.distance(*then) < 0.01,
+                    "{was} was at {then}, time {time}"
+                );
+            }
+            // At least some of those straight ahead, which do not slide.
+            assert!(same >= 3, "{same} images in both, time {time}");
+        }
+    }
+
+    /// A picture in linear light, and the sphere in each pixel, 0 for none.
+    struct Shot {
+        size: (u32, u32),
+        color: Vec<Vec3>,
+        ids: Vec<u32>,
+    }
+
+    fn shoot(
+        ctx: &GpuContext,
+        draw: &mut PatchDraw,
+        backdrop: &mut Renderer,
+        size: (u32, u32),
+        scene: &Scene<'_>,
+    ) -> Shot {
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let out = make_texture(&ctx.device, "out", size, 1, format);
+        let mut enc = ctx.device.create_command_encoder(&Default::default());
+        let view = out.create_view(&Default::default());
+        draw.encode(ctx, backdrop, &mut enc, &view, size, scene);
+        let ids = &draw.targets.as_ref().expect("made").id_texture;
+        let copies = [&out, ids].map(|t| crate::bench::encode_capture(&ctx.device, &mut enc, t));
+        ctx.queue.submit([enc.finish()]);
+        let [color, ids] = copies.map(|c| {
+            let all = c.buffer.slice(..);
+            all.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
+            let done = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+            done.expect("poll");
+            let data = all.get_mapped_range().expect("mapped");
+            let rows = data.chunks(c.row as usize);
+            let wide = 4 * size.0 as usize;
+            let pixels = rows.flat_map(|row| row[..wide].as_chunks::<4>().0.to_vec());
+            pixels.collect::<Vec<[u8; 4]>>()
+        });
+        let linear = |b: u8| {
+            let c = b as f32 / 255.0;
+            match c <= 0.04045 {
+                true => c / 12.92,
+                false => ((c + 0.055) / 1.055).powf(2.4),
+            }
+        };
+        Shot {
+            size,
+            color: (color.iter())
+                .map(|c| Vec3::new(linear(c[0]), linear(c[1]), linear(c[2])))
+                .collect(),
+            ids: ids.iter().map(|b| u32::from_le_bytes(*b)).collect(),
+        }
+    }
+
+    /// Mean colour of an area, spread of its brightness, and the share of it
+    /// where the background shows.
+    #[derive(Debug)]
+    struct Area {
+        color: Vec3,
+        spread: f32,
+        gaps: f32,
+    }
+
+    fn area(shot: &Shot, x: std::ops::Range<u32>, y: std::ops::Range<u32>) -> Area {
+        let at: Vec<usize> = y
+            .flat_map(|y| x.clone().map(move |x| (y * shot.size.0 + x) as usize))
+            .collect();
+        let n = at.len() as f32;
+        let bright = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let color = at.iter().map(|&k| shot.color[k]).sum::<Vec3>() / n;
+        let off = |k: usize| (bright(shot.color[k]) - bright(color)).powi(2);
+        Area {
+            color,
+            spread: (at.iter().map(|&k| off(k)).sum::<f32>() / n).sqrt(),
+            gaps: at.iter().filter(|&&k| shot.ids[k] == 0).count() as f32 / n,
+        }
+    }
+
+    /// A patch with clumps, after `steps` steps with gravity.
+    fn clumped(ctx: &GpuContext, n: usize, steps: usize) -> cosmos_gpu::patch::Patch {
+        use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+        let (size, hill) = (side(n, 0.5), 0.81);
+        let (pos, vel) = scatter_start(n, size, hill, 11);
+        let setup = Setup {
+            size,
+            steps: 500,
+            restitution: 0.5,
+            measure: false,
+            hill,
+            contacts: true,
+            push: 10.0,
+        };
+        let mut patch = Patch::new(&ctx.client, setup, &pos, &vel).expect("patch");
+        for k in 0..steps {
+            patch.step(&ctx.client);
+            if k % 50 == 0 {
+                cubecl::future::block_on(ctx.client.sync()).expect("sync");
+            }
+        }
+        patch
+    }
+
+    /// A camera `height` radii above the plane that looks at a point 1,800
+    /// radii away, and sees `zoom` times less of it than usual.
+    fn far_view(height: f32, zoom: f32) -> Camera {
+        let mut camera = Camera::new();
+        camera.fov_y = 2.0 * ((0.5 * camera.fov_y).tan() / zoom).atan();
+        camera.now = Pose {
+            target: Vec3::ZERO,
+            yaw: 0.52,
+            pitch: (height / 1800.0).asin(),
+            distance: 1800.0 / UNIT,
+        };
+        camera
+    }
+
+    /// Rows from the middle of the picture down to what lies `slope` below the
+    /// horizon.
+    fn row(camera: &Camera, slope: f32, rows: u32) -> f32 {
+        let below = (slope.asin() - camera.now.pitch).tan();
+        (0.5 + 0.5 * below / (0.5 * camera.fov_y).tan()) * rows as f32
+    }
+
+    /// Far away, few spheres stand for many. They have to look like all of
+    /// them: the same light, colours and gaps as in a view of the same place
+    /// enlarged four times, in which every particle is drawn, and the same grain
+    /// as the spheres a little nearer, which are drawn one for one.
+    #[test]
+    fn the_ring_far_away_looks_like_all_its_particles() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
+        let mut draw = PatchDraw::new(ctx, format);
+        let n = 20_000;
+        let mut patch = clumped(ctx, n, 900);
+        let shown = patch.shown(&ctx.client, 0.0);
+        let picture = (1920, 1080);
+        let mut shoot = |camera: &Camera| {
+            let scene = Scene {
+                shown: &shown,
+                particles: n,
+                size: patch.setup().size,
+                camera,
+                home: [0; 2],
+                distance: 1.6,
+                exposure: 1.0,
+            };
+            shoot(ctx, &mut draw, &mut backdrop, picture, &scene)
+        };
+        // High enough that nothing has thinned out yet where this looks.
+        let height = 150.0;
+        let camera = far_view(height, 1.0);
+        let plain = shoot(&camera);
+        let large = shoot(&far_view(height, 4.0));
+        let pixel = 2.0 * (0.5 * camera.fov_y).tan() / picture.1 as f32;
+        // The distance of the last particles that are drawn one for one.
+        let from = 1.0 / (SMALLEST * pixel);
+        let mut grain = None;
+        for (a, b) in [(0.75, 0.95), (1.05, 1.35), (1.35, 1.75), (1.75, 2.2)] {
+            let at = |d: f32| row(&camera, height / (d * from), picture.1).round() as u32;
+            let rows = at(b)..at(a);
+            let here = area(&plain, 720..1200, rows.clone());
+            // Four of its pixels to one of the other's.
+            let same = 4 * (rows.start - 405)..4 * (rows.end - 405);
+            let all = area(&large, 0..1920, same);
+            let ratio = here.color / all.color;
+            let next = *grain.get_or_insert(here.spread);
+            eprintln!(
+                "{a} to {b}: light {ratio:.3}, spread {:.3} ({next:.3} nearer), gaps {:.3} ({:.3})",
+                here.spread, here.gaps, all.gaps
+            );
+            assert!(
+                (ratio - Vec3::ONE).abs().max_element() < 0.12,
+                "light {ratio}"
+            );
+            assert!((here.spread / next - 1.0).abs() < 0.25, "grain");
+            assert!((here.gaps - all.gaps).abs() < 0.05, "gaps");
+        }
+
+        // From the height at which the mode opens, the ring thins out: more and
+        // more of what is behind it shows, with no hard line anywhere.
+        let height = 50.0;
+        let camera = far_view(height, 1.0);
+        let picture = shoot(&camera);
+        let horizon = row(&camera, 0.0, picture.size.1).round() as u32;
+        let gaps = |below: i32| {
+            let y = horizon.wrapping_add_signed(below);
+            area(&picture, 0..1920, y..y + 1).gaps
+        };
+        let shows: Vec<f32> = (-4..90).map(gaps).collect();
+        let text: Vec<String> = shows.iter().map(|g| format!("{:.0}", 100.0 * g)).collect();
+        eprintln!(
+            "background in % by row from the horizon down: {}",
+            text.join(" ")
+        );
+        assert!(shows[0] > 0.95 && shows[93] < 0.03);
+        let steepest = shows.windows(2).map(|g| (g[0] - g[1]).abs());
+        assert!(steepest.fold(0.0, f32::max) < 0.12, "a hard line");
+    }
+
+    /// The big ring's shader for the planet has no number for its very middle
+    /// now and then. That may not leave a hole.
+    #[test]
+    fn the_middle_of_the_planet_leaves_no_hole() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
+        let mut draw = PatchDraw::new(ctx, format);
+        let mut patch = clumped(ctx, 1_000, 1);
+        let shown = patch.shown(&ctx.client, 0.0);
+        let mut camera = Camera::new();
+        // Pixels as wide as in a window with 1080 rows. It takes one very close
+        // to the middle.
+        camera.fov_y = 0.115;
+        for k in 0..400 {
+            // Up here only the planet is in the middle of the picture.
+            camera.now = Pose {
+                target: Vec3::new(0.0, 0.0, 30.0),
+                yaw: 1e-5 * k as f32,
+                pitch: 7e-6 * k as f32,
+                distance: 1.0,
+            };
+            let scene = Scene {
+                shown: &shown,
+                particles: 1_000,
+                size: patch.setup().size,
+                camera: &camera,
+                home: [0; 2],
+                distance: 1.6,
+                exposure: 1.0,
+            };
+            let shot = shoot(ctx, &mut draw, &mut backdrop, (320, 180), &scene);
+            let middle = (60..120).flat_map(|y| (130..190).map(move |x| (y * 320 + x) as usize));
+            let dark = middle
+                .map(|k| shot.color[k].max_element())
+                .fold(1.0, f32::min);
+            assert!(dark > 0.02, "{dark} in view {k}");
         }
     }
 
@@ -814,6 +1350,7 @@ mod tests {
                 particles: 4,
                 size,
                 camera: &camera,
+                home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
             };
