@@ -407,7 +407,7 @@ impl MoonMove {
     }
 
     /// Finite, in range, and an orbit the rule allows for the mass in effect.
-    fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
+    pub(crate) fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
         let bad = |why| Err(ReplayError::InvalidMove { seq, why });
         if !self.pos.iter().chain(&self.vel).all(|x| x.is_finite()) {
             return bad("position or velocity is not finite");
@@ -710,7 +710,7 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
     Ok(tick)
 }
 
-fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
+pub(crate) fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
     for s in [&r.revision, &r.backend, &r.driver] {
         if s.len() as u64 > MAX_RECEIPT_FIELD as u64 {
             return Err(ReplayError::TooLarge {
@@ -1073,13 +1073,13 @@ impl fmt::Display for Replay {
     }
 }
 
-struct Reader<'a> {
-    bytes: &'a [u8],
-    pos: usize,
+pub(crate) struct Reader<'a> {
+    pub bytes: &'a [u8],
+    pub pos: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], ReplayError> {
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8], ReplayError> {
         let left = self.bytes.len() - self.pos;
         if n > left {
             return Err(ReplayError::Truncated {
@@ -1098,23 +1098,23 @@ impl<'a> Reader<'a> {
         Ok(a)
     }
 
-    fn u8(&mut self) -> Result<u8, ReplayError> {
+    pub fn u8(&mut self) -> Result<u8, ReplayError> {
         Ok(self.array::<1>()?[0])
     }
 
-    fn u32(&mut self) -> Result<u32, ReplayError> {
+    pub fn u32(&mut self) -> Result<u32, ReplayError> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
-    fn u64(&mut self) -> Result<u64, ReplayError> {
+    pub fn u64(&mut self) -> Result<u64, ReplayError> {
         Ok(u64::from_le_bytes(self.array()?))
     }
 
-    fn f64(&mut self) -> Result<f64, ReplayError> {
+    pub fn f64(&mut self) -> Result<f64, ReplayError> {
         Ok(f64::from_bits(self.u64()?))
     }
 
-    fn string(&mut self) -> Result<String, ReplayError> {
+    pub fn string(&mut self) -> Result<String, ReplayError> {
         let len = self.u32()?;
         if len > MAX_RECEIPT_FIELD {
             return Err(ReplayError::TooLarge {
