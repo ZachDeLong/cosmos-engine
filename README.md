@@ -2,6 +2,10 @@
 
 A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million particles**, and watch the wakes wind into spirals, live on one desktop GPU.
 
+![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
+
+*50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation.*
+
 - **Fast.** 50 million particles at about 80 fps, 100 million at about 40, simulated and drawn on an RTX 5060 Ti at 1080p.
 - **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can seek back past a throw.
 - **Checked.** The physics was compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, and the screen tells you when a run leaves the range that was tested.
@@ -40,7 +44,7 @@ At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three
 
 By Zach DeLong. Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
 
-**Next:** several moons, a better-looking planet and a Windows download. [Roadmap](docs/RING-MILESTONES.md).
+**Next:** several moons and a Windows download. [Roadmap](docs/RING-MILESTONES.md).
 
 ---
 
