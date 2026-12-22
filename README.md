@@ -21,7 +21,7 @@ Download it from the [Releases page](https://github.com/ZachDeLong/cosmos-engine
 
 ```sh
 cargo run --release -p cosmos-viewer                          # 1 million particles
-cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory, 8 s to load
+cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory
 cargo run --release -p cosmos-viewer -- --patch               # the ring patch
 ```
 
@@ -114,7 +114,7 @@ To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shade
 cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
 cargo run --release -p cosmos-viewer -- --patch          # ring patch: particles that collide and clump
-cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory, 8 s to load
+cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory
 cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
 cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a saved run
@@ -122,7 +122,7 @@ cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a sa
 
 The controls are: drag to orbit the view, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Drag the moon to put it on a new circular orbit, let go while moving to throw it, or press Esc to cancel. This mode is exploratory: from then on, tracers that come within 3 Hill radii of the moon are tinted, because their exact paths are not reliable ([design](docs/MOON-THROW.md), ADR-038).
 
-Above 1 million tracers the viewer switches to a compact kernel with the same arithmetic and draws each tracer as light in the image. Accuracy is qualified up to 1 million only ([design and results](docs/SCALE-PUSH.md), ADR-039).
+Above 1 million tracers the viewer switches to a compact kernel with the same arithmetic and draws each tracer as light in the image. Accuracy is qualified up to 1 million only ([design and results](docs/SCALE-PUSH.md), ADR-039). Such a ring loads beside the running one: 50 million in one to two seconds, with the window still responding ([how](docs/LOADING.md), ADR-045).
 
 Each live run records its moon edits, moon moves and step batches. The HUD's run-file box saves the run, opens a saved run for faithful replay and restarts a replay. A file that fails validation leaves the running experiment untouched. `cosmos-bench replay` checks a saved run headlessly in a fresh process. See [replay verification](docs/REPLAY-VERIFY.md).
 
