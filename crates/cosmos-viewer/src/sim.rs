@@ -38,6 +38,9 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
+/// The same with steps about the moons. A million tracers and 1024 of those take
+/// integrated graphics about as long as Windows lets a driver be busy.
+const ABOUT_STEP_BUDGET: u64 = 256;
 /// The same for a large ring, in tracer-steps: about 30 ms of a frame on an
 /// RTX 5060 Ti (research/notes/scale-ceiling.md). Past it simulated time slows
 /// down, as it does past [`STEP_BUDGET`], instead of the frame rate collapsing.
@@ -82,7 +85,11 @@ pub fn free_place(moons: &[Moon]) -> [f64; 2] {
 /// or without steps `about` these.
 pub fn step_budget(n: usize, moons: usize, about: bool) -> u64 {
     if n <= LARGE_RING {
-        return STEP_BUDGET;
+        return if about {
+            ABOUT_STEP_BUDGET
+        } else {
+            STEP_BUDGET
+        };
     }
     let work = LARGE_STEP_BUDGET / n as u64;
     with_moons(work, moons, about).clamp(1, STEP_BUDGET)
@@ -1601,7 +1608,7 @@ mod tests {
     #[test]
     fn only_large_rings_get_a_smaller_step_budget() {
         for n in [1, 10_000, LARGE_RING] {
-            assert_eq!(step_budget(n, 1, true), STEP_BUDGET);
+            assert_eq!(step_budget(n, 1, true), 256);
             assert_eq!(step_budget(n, 8, false), STEP_BUDGET);
         }
         assert_eq!(step_budget(LARGE_RING + 1, 1, false), 599);

@@ -1,6 +1,6 @@
 # Steps about the moon: a trial for Zach
 
-22 December 2026 · Claude · **A trial on a branch, not merged and not approved.** It is off unless you ask for it. [All numbers](../research/notes/near-moon.md).
+22 December 2026 · Claude · **Zach said yes on 22 December. It is being built in on this branch and still has to pass [EXP-055](validation/near-moon-protocol.md)**; until then the numbers below are the trial's. [All of those](../research/notes/near-moon.md).
 
 ![The same ring today and with the fix](media/near-moon.png)
 
@@ -40,15 +40,9 @@ At normal speed it costs nothing you could notice: moving data is what takes the
 
 ## Try it
 
-On the branch `claude/near-moon`:
+On the branch `claude/near-moon`, start the viewer, set the moon's mass, drag it into the ring and let time run. Such a run is saved in a new format, which older versions refuse.
 
-```powershell
-$env:COSMOS_NEAR_MOON = "1"; cargo run --release -p cosmos-viewer
-```
-
-Set the moon's mass, drag it into the ring and let time run. Such a run cannot be saved, because the file would not play back the same way without the trial. Close the terminal to be back to normal.
-
-## If you say yes
+## What had to happen after the yes
 
 1. The method gets a number in new run files. Old files, and rings whose moon is never moved, keep today's method bit for bit.
 2. The hover text and the README lose the fault they now describe.

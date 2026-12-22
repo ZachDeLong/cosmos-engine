@@ -727,7 +727,7 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
 /// them. Windows resets a graphics driver when one submission takes two
 /// seconds, and a batch of 2,000 steps for 50M tracers took longer (2.4 s, all
 /// its chunks in one submission). This is about 25 ms on that card.
-const MOST_WORK: u64 = 1_000_000_000;
+pub(crate) const MOST_WORK: u64 = 1_000_000_000;
 
 /// (first batch end, batch count, steps) of one dispatch.
 type Dispatch = (usize, usize, u64);

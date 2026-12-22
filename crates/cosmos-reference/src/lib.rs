@@ -11,6 +11,7 @@ pub mod comparison;
 pub mod diagnostics;
 pub mod encounter;
 pub mod experiments;
+pub mod fine;
 pub mod forces;
 pub mod guides;
 pub mod hybrid;

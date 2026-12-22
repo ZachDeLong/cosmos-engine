@@ -20,7 +20,8 @@
 use cosmos_core::Vec3;
 use cosmos_core::rng::Rng;
 use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN, TAU};
-use cosmos_reference::moons::{MAX_MOONS, Moon, Moons};
+use cosmos_reference::fine;
+use cosmos_reference::moons::{Moon, Moons};
 use cosmos_reference::near::{About, Fate, Rows, Tracer};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
@@ -35,12 +36,8 @@ fn dot(a: P, b: P) -> f64 {
 fn norm(a: P) -> f64 {
     dot(a, a).sqrt()
 }
-/// a + b s
-fn add(a: P, b: P, s: f64) -> P {
-    [a[0] + b[0] * s, a[1] + b[1] * s]
-}
 fn sub(a: P, b: P) -> P {
-    add(a, b, -1.0)
+    [a[0] - b[0], a[1] - b[1]]
 }
 fn flat(v: Vec3) -> P {
     [v.x, v.y]
@@ -212,175 +209,13 @@ fn engine(start: P, path: &Path, outs: &[u64], how: About) -> Vec<Out> {
 
 // ------------------------------------------------------------ the reference
 
-/// Columns of the extrapolation: order 16.
-const COLUMNS: usize = 8;
-/// The moons relative to the planet, and last the tracer relative to one moon.
-type Each = [P; MAX_MOONS + 1];
-
-struct System<'a> {
-    moons: &'a [Moon],
-    /// The moon the tracer is measured from.
-    base: usize,
-}
-
-impl System<'_> {
-    fn force(&self, y: &Each) -> Each {
-        let n = self.moons.len();
-        let pull = |d: P, gm: f64| {
-            let d2 = dot(d, d);
-            let g = gm / (d2 * d2.sqrt());
-            [d[0] * g, d[1] * g]
-        };
-        let mut a = [[0.0; 2]; MAX_MOONS + 1];
-        let mut planet = [0.0; 2];
-        for i in 0..n {
-            planet = add(planet, pull(y[i], self.moons[i].gm), 1.0);
-            a[i] = pull(y[i], -1.0);
-        }
-        for i in 0..n {
-            a[i] = sub(a[i], planet);
-            for j in 0..n {
-                if i != j && self.moons[j].gm > 0.0 {
-                    a[i] = add(a[i], pull(sub(y[j], y[i]), self.moons[j].gm), 1.0);
-                }
-            }
-        }
-        let (s, q) = (y[MAX_MOONS], y[self.base]);
-        let mut t = add(
-            pull(s, -self.moons[self.base].gm),
-            pull(add(s, q, 1.0), -1.0),
-            1.0,
-        );
-        t = add(t, pull(q, 1.0), 1.0);
-        for i in (0..n).filter(|&i| i != self.base && self.moons[i].gm > 0.0) {
-            let d = sub(y[i], q);
-            t = add(
-                t,
-                sub(pull(sub(d, s), self.moons[i].gm), pull(d, self.moons[i].gm)),
-                1.0,
-            );
-        }
-        a[MAX_MOONS] = t;
-        a
-    }
-
-    /// Störmer's rule with 1 to [`COLUMNS`] substeps, extrapolated to zero substep.
-    fn step(&self, y: &Each, v: &Each, h: f64) -> (Each, Each) {
-        let a0 = self.force(y);
-        let used: Vec<usize> = (0..self.moons.len()).chain([MAX_MOONS]).collect();
-        let mut table = [([[0.0; 2]; MAX_MOONS + 1], [[0.0; 2]; MAX_MOONS + 1]); COLUMNS];
-        for j in 0..COLUMNS {
-            let n = (j + 1) as f64;
-            let s = h / n;
-            let (mut x, mut d) = (*y, *v);
-            for &i in &used {
-                d[i] = add([0.0; 2], add(v[i], a0[i], 0.5 * s), s);
-                x[i] = add(x[i], d[i], 1.0);
-            }
-            for _ in 1..=j {
-                let a = self.force(&x);
-                for &i in &used {
-                    d[i] = add(d[i], a[i], s * s);
-                    x[i] = add(x[i], d[i], 1.0);
-                }
-            }
-            let a = self.force(&x);
-            for &i in &used {
-                d[i] = add([d[i][0] / s, d[i][1] / s], a[i], 0.5 * s);
-            }
-            table[j] = (x, d);
-            // Neville's rule in the square of the substep.
-            for l in (0..j).rev() {
-                let ratio = (n / (l + 1) as f64).powi(2) - 1.0;
-                let (up, old) = (table[l + 1], table[l]);
-                for &i in &used {
-                    table[l].0[i] = add(up.0[i], sub(up.0[i], old.0[i]), 1.0 / ratio);
-                    table[l].1[i] = add(up.1[i], sub(up.1[i], old.1[i]), 1.0 / ratio);
-                }
-            }
-        }
-        table[0]
-    }
-
-    /// The shortest time scale: to orbit the planet, or to orbit or cross a moon.
-    fn scale(&self, y: &Each, v: &Each) -> f64 {
-        let q = y[self.base];
-        let (s, w) = (y[MAX_MOONS], v[MAX_MOONS]);
-        let meet = |d: P, v: P, gm: f64| {
-            let d2 = dot(d, d);
-            (d2 * d2.sqrt() / gm).min(d2 / dot(v, v))
-        };
-        let mut t2 = norm(add(s, q, 1.0)).powi(3);
-        for (i, m) in self.moons.iter().enumerate().filter(|(_, m)| m.gm > 0.0) {
-            t2 = t2.min(norm(y[i]).powi(3));
-            let d = add(s, sub(q, y[i]), 1.0);
-            t2 = t2.min(meet(d, add(w, sub(v[self.base], v[i]), 1.0), m.gm));
-            for (k, o) in self.moons.iter().enumerate().skip(i + 1) {
-                if o.gm > 0.0 {
-                    t2 = t2.min(meet(sub(y[k], y[i]), sub(v[k], v[i]), m.gm + o.gm));
-                }
-            }
-        }
-        t2.sqrt()
-    }
-}
-
-/// Smallest distance to the origin on the segment a-b, squared.
-fn closest2(a: P, b: P) -> f64 {
-    let e = sub(b, a);
-    let s = (-dot(a, e) / dot(e, e).max(1e-300)).clamp(0.0, 1.0);
-    let c = add(a, e, s);
-    dot(c, c)
-}
-
-fn reference((mut r, mut v): (P, P), path: &Path, outs: &[u64], share: f64) -> Vec<Out> {
-    let dt = engine_dt();
-    let mut rows = vec![];
-    let mut near = f64::INFINITY;
-    for k in 0..outs[outs.len() - 1] as usize {
-        // The moons start each step where the engine's mover has them.
-        let moons = &path.at[k];
-        let marks = &path.rows.rows[k * path.rows.parts * path.rows.count..];
-        let (mut y, mut u): (Each, Each) = Default::default();
-        for (i, m) in moons.iter().enumerate() {
-            (y[i], u[i]) = (flat(m.r), flat(m.v));
-        }
-        let mut sys = System { moons, base: 0 };
-        (y[MAX_MOONS], u[MAX_MOONS]) = (sub(r, y[0]), sub(v, u[0]));
-        let mut now = 0.0;
-        while now < dt {
-            // Measure from the moon that pulls hardest.
-            let (q, uq) = (y[sys.base], u[sys.base]);
-            let to = |i: usize| add(y[MAX_MOONS], sub(q, y[i]), 1.0);
-            let force = |i: usize| moons[i].gm / dot(to(i), to(i));
-            let best = (0..moons.len()).max_by(|&a, &b| force(a).total_cmp(&force(b)));
-            let best = best.expect("a moon");
-            if best != sys.base {
-                y[MAX_MOONS] = to(best);
-                u[MAX_MOONS] = add(u[MAX_MOONS], sub(uq, u[best]), 1.0);
-                sys.base = best;
-            }
-            let mut h = share * sys.scale(&y, &u);
-            let last = now + h >= dt;
-            if last {
-                h = dt - now;
-            }
-            let (y1, u1) = sys.step(&y, &u, h);
-            for i in (0..moons.len()).filter(|&i| moons[i].gm > 0.0) {
-                let from = add(y[MAX_MOONS], sub(y[sys.base], y[i]), 1.0);
-                let to = add(y1[MAX_MOONS], sub(y1[sys.base], y1[i]), 1.0);
-                near = near.min(closest2(from, to) * marks[i].mark as f64);
-            }
-            (y, u) = (y1, u1);
-            now = if last { dt } else { now + h };
-        }
-        r = add(y[MAX_MOONS], y[sys.base], 1.0);
-        v = add(u[MAX_MOONS], u[sys.base], 1.0);
-        if outs.contains(&(k as u64 + 1)) {
-            rows.push(out(&path.at[k + 1], r, v, !r[0].is_finite(), near, 0.0));
-        }
-    }
-    rows
+fn reference(start: (P, P), path: &Path, outs: &[u64], share: f64) -> Vec<Out> {
+    let all = fine::follow(start, &path.at, outs, share, engine_dt());
+    let one = |(s, &k): (fine::State, &u64)| {
+        let moons = &path.at[k as usize];
+        out(moons, s.r, s.v, !s.r[0].is_finite(), s.near, 0.0)
+    };
+    all.into_iter().zip(outs).map(one).collect()
 }
 
 fn main() {

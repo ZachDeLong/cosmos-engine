@@ -12,7 +12,7 @@
 // A kernel's variable needs a value before its branches give it one.
 #![allow(clippy::eq_op, clippy::manual_clamp, unused_assignments)]
 
-use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan_for};
+use crate::compact::{CAM, Chunk, Compact, MOST_WORK, View, add_light, groups, plan_for};
 use crate::context::Client;
 use crate::moons::{Mover, Start};
 use crate::packing::{Orbit, orbit_at};
@@ -792,7 +792,16 @@ pub(crate) fn run(
                     onto.is_some(),
                 );
             }
-            store.queued(client, c.n as u64 * steps * cost);
+            // Never two long dispatches in one submission.
+            let work = c.n as u64 * steps * cost;
+            store.queued(
+                client,
+                if work > MOST_WORK / 2 {
+                    MOST_WORK
+                } else {
+                    work
+                },
+            );
             k0 += steps;
             dispatches += 1;
         }
