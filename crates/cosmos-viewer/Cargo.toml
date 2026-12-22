@@ -23,7 +23,14 @@ winit = "=0.30.13"
 glam = "0.34.3"
 png = "0.18.1"
 
+[target.'cfg(windows)'.dependencies]
+# The message box of the packaged program. The version egui-winit already uses.
+windows-sys = { version = "0.61.2", optional = true, features = ["Win32_UI_WindowsAndMessaging"] }
+
 [features]
+# The Windows download (scripts/package-windows.ps1): no console window, and
+# errors in a message box instead.
+package = ["dep:windows-sys"]
 # EXP-050 validation-only hooks (reduced effective limit, ring placement).
 # Never enabled in release builds; built in a separate target directory.
 validation = ["cosmos-gpu/validation", "cosmos-core/validation"]

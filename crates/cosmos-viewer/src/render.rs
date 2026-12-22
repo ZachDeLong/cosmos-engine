@@ -4,11 +4,12 @@
 //! into an image of counters instead (`cosmos_gpu::compact`), which is added
 //! to the scene.
 //!
-//! Passes: HDR scene (planet and moon impostors with depth, moon orbit,
-//! additive ring sprites) → tone map to the surface → HUD. GPU time for the
+//! Passes: HDR scene (stars, planet and moon impostors with depth, moon
+//! orbit, additive ring sprites) → tone map to the surface → HUD. GPU time for the
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
+use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::render::DRAW_SPV;
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
@@ -18,8 +19,64 @@ pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const ORBIT_POINTS: usize = 512;
 const QUERY_SLOTS: usize = 4;
+/// Towards the sun, in world space (z is the ring's normal). Decoration: from
+/// the starting view it lights the planet from the left, low over the ring.
+const SUN: Vec3 = Vec3::new(0.03, -0.95, 0.21);
 
-/// Host mirror of the shader `Frame` uniform (std140, 176 bytes).
+/// The ring's colours by density. Decoration: nothing here is simulated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Theme {
+    #[default]
+    Saturn,
+    Ice,
+    Grey,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::Saturn, Theme::Ice, Theme::Grey];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Saturn => "Saturn",
+            Theme::Ice => "Ice",
+            Theme::Grey => "Grey",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Theme> {
+        Theme::ALL
+            .into_iter()
+            .find(|t| t.name().eq_ignore_ascii_case(s))
+    }
+
+    /// Linear colour at the ring's starting inner and outer edge. Both have
+    /// the same luminance, so only the density changes the brightness.
+    pub fn ring(self) -> [Vec3; 2] {
+        let ends = match self {
+            Theme::Saturn => [Vec3::new(1.0, 0.62, 0.34), Vec3::new(1.0, 0.82, 0.58)],
+            Theme::Ice => [Vec3::new(0.34, 0.62, 1.0), Vec3::new(0.70, 0.90, 1.0)],
+            Theme::Grey => [Vec3::new(0.86, 0.89, 1.0); 2],
+        };
+        ends.map(|c| c * (0.892 / luminance(c)))
+    }
+
+    /// Linear colour of tracers that passed close to a moved moon (ADR-038).
+    /// It marks unreliable paths, so it has to stand out from [`Theme::ring`].
+    pub fn mark(self) -> Vec3 {
+        match self {
+            Theme::Saturn => Vec3::new(0.16, 0.62, 1.45),
+            Theme::Ice => Vec3::new(1.35, 0.50, 0.14),
+            Theme::Grey => Vec3::new(1.0, 0.56, 0.30),
+        }
+    }
+}
+
+/// Relative luminance of a linear sRGB colour.
+fn luminance(c: Vec3) -> f32 {
+    c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
+}
+
+/// Host mirror of the shader `Frame` uniform (std140, 256 bytes).
 #[derive(Clone, Copy, Debug)]
 pub struct FrameUniform {
     pub view_proj: Mat4,
@@ -46,11 +103,24 @@ pub enum RingSource<'a> {
 }
 
 impl FrameUniform {
-    fn bytes(&self) -> Vec<u8> {
-        let mut f = Vec::with_capacity(44);
+    /// Where the camera is: the point that projects to zero across, up and in
+    /// depth from the eye.
+    fn eye(&self) -> Vec3 {
+        let vp = self.view_proj.as_dmat4();
+        let rows = [0, 1, 3].map(|i| vp.row(i));
+        let m = glam::DMat3::from_cols_array_2d(&rows.map(|r| r.truncate().to_array()));
+        let at = glam::DVec3::from_array(rows.map(|r| -r.w));
+        (m.transpose().inverse() * at).as_vec3()
+    }
+
+    fn bytes(&self, planet_radius: f32, theme: Theme) -> Vec<u8> {
+        // Tangents of half the field of view, from the projection's scale.
+        let tan = |row: usize| self.view_proj.row(row).truncate().length_recip();
+        let sun = SUN.normalize();
+        let mut f = Vec::with_capacity(64);
         f.extend_from_slice(&self.view_proj.to_cols_array());
-        f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, 0.0]);
-        f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, 0.0]);
+        f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, tan(0)]);
+        f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, tan(1)]);
         f.extend_from_slice(&[self.viewport[0], self.viewport[1], self.sprite_px, self.tau]);
         f.extend_from_slice(&[
             self.intensity,
@@ -59,7 +129,14 @@ impl FrameUniform {
             self.exposure,
         ]);
         f.extend_from_slice(&self.line);
-        f.extend_from_slice(&[self.light, 0.0, 0.0, 0.0]);
+        f.extend_from_slice(&[self.light, RING_R_MIN as f32, RING_R_MAX as f32, 0.0]);
+        let eye = self.eye();
+        f.extend_from_slice(&[eye.x, eye.y, eye.z, planet_radius]);
+        f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
+        let [inner, outer] = theme.ring();
+        for c in [inner, outer, theme.mark()] {
+            f.extend_from_slice(&[c.x, c.y, c.z, 0.0]);
+        }
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 }
@@ -87,6 +164,9 @@ struct QuerySlot {
 }
 
 pub struct Renderer {
+    pub theme: Theme,
+    /// Radius of the planet's disc, from [`Renderer::set_discs`].
+    planet_radius: f32,
     uniform: wgpu::Buffer,
     discs: wgpu::Buffer,
     orbit: wgpu::Buffer,
@@ -95,7 +175,9 @@ pub struct Renderer {
     light_layout: wgpu::BindGroupLayout,
     light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
+    sky_pipe: wgpu::RenderPipeline,
     disc_pipe: wgpu::RenderPipeline,
+    halo_pipe: wgpu::RenderPipeline,
     line_bind: wgpu::BindGroup,
     line_pipe: wgpu::RenderPipeline,
     tone_layout: wgpu::BindGroupLayout,
@@ -209,7 +291,7 @@ impl Renderer {
         };
         let uniform = buf(
             "frame",
-            176,
+            256,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
         let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
@@ -288,6 +370,18 @@ impl Renderer {
             tri,
             Some((false, wgpu::CompareFunction::Always)),
         );
+        // Covers every pixel, so it also clears the image.
+        let sky_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "tone_vs",
+            "sky_fs",
+            HDR_FORMAT,
+            None,
+            tri,
+            Some((false, wgpu::CompareFunction::Always)),
+        );
         let disc_pipe = pipeline(
             device,
             &module,
@@ -295,9 +389,20 @@ impl Renderer {
             "disc_vs",
             "disc_fs",
             HDR_FORMAT,
-            None,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             tri,
             Some((true, wgpu::CompareFunction::Less)),
+        );
+        let halo_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "disc_vs",
+            "halo_fs",
+            HDR_FORMAT,
+            Some(additive),
+            tri,
+            Some((false, wgpu::CompareFunction::LessEqual)),
         );
         let line_pipe = pipeline(
             device,
@@ -373,6 +478,8 @@ impl Renderer {
             })
             .collect();
         Self {
+            theme: Theme::default(),
+            planet_radius: 0.0,
             uniform,
             discs,
             orbit,
@@ -381,7 +488,9 @@ impl Renderer {
             light_layout,
             light_pipe,
             disc_bind,
+            sky_pipe,
             disc_pipe,
+            halo_pipe,
             line_bind,
             line_pipe,
             tone_layout,
@@ -462,7 +571,8 @@ impl Renderer {
     }
 
     /// Planet and moon impostors: (centre, radius, colour).
-    pub fn set_discs(&self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+    pub fn set_discs(&mut self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+        self.planet_radius = discs[0].1;
         let mut data = Vec::new();
         for (c, r, col) in discs {
             for v in [c[0], c[1], c[2], *r, col[0], col[1], col[2], 0.0] {
@@ -487,7 +597,11 @@ impl Renderer {
         show_orbit: bool,
     ) {
         self.ensure_targets(device, size);
-        queue.write_buffer(&self.uniform, 0, &frame.bytes());
+        queue.write_buffer(
+            &self.uniform,
+            0,
+            &frame.bytes(self.planet_radius, self.theme),
+        );
         let (layout, pipe, buffers, draw) = match ring {
             RingSource::Sprites(b, n) => (&self.ring_layout, &self.ring_pipe, b.to_vec(), (6, n)),
             RingSource::Light(b) => (&self.light_layout, &self.light_pipe, vec![b], (3, 1)),
@@ -526,12 +640,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.0035,
-                            g: 0.004,
-                            b: 0.0055,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -547,9 +656,14 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.disc_pipe);
             pass.set_bind_group(0, &self.disc_bind, &[]);
+            pass.set_pipeline(&self.sky_pipe);
+            pass.draw(0..3, 0..1);
+            pass.set_pipeline(&self.disc_pipe);
             pass.draw(0..6, 0..2);
+            // The planet's atmosphere; it hides nothing.
+            pass.set_pipeline(&self.halo_pipe);
+            pass.draw(0..6, 0..1);
             if show_orbit {
                 pass.set_pipeline(&self.line_pipe);
                 pass.set_bind_group(0, &self.line_bind, &[]);
@@ -623,6 +737,56 @@ impl Renderer {
                 s.readback.unmap();
                 s.ready.store(false, Ordering::Release);
                 s.state = SlotState::Free;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_eye_comes_from_the_projection() {
+        let mut cam = crate::camera::Camera::new();
+        for (yaw, pitch, distance) in [(-0.6, 0.52, 2.7), (2.0, -1.5, 0.1), (0.3, 0.01, 40.0)] {
+            cam.now.yaw = yaw;
+            cam.now.pitch = pitch;
+            cam.now.distance = distance;
+            cam.now.target = Vec3::new(0.4, -0.2, 0.0);
+            let (view_proj, right, up) = cam.matrices(1.6);
+            let frame = FrameUniform {
+                view_proj,
+                right,
+                up,
+                viewport: [1600.0, 1000.0],
+                sprite_px: 1.0,
+                tau: 0.0,
+                intensity: 1.0,
+                color_mode: 0.0,
+                color_gain: 1.0,
+                exposure: 1.0,
+                line: [0.0; 4],
+                light: 0.0,
+            };
+            let off = frame.eye().distance(cam.eye());
+            assert!(off < 1e-5 * (1.0 + distance), "{off:e} at {distance}");
+        }
+    }
+
+    /// Marked tracers have unreliable paths, so their colour must differ
+    /// clearly from the ring's in every theme, at both ends of the ring.
+    #[test]
+    fn the_mark_stands_out_in_every_theme() {
+        // Shares of red, green and blue, which brightness does not change.
+        let hue = |c: Vec3| c / (c.x + c.y + c.z);
+        let grey = hue(Theme::Grey.mark()).distance(hue(Theme::Grey.ring()[0]));
+        for theme in Theme::ALL {
+            let [inner, outer] = theme.ring();
+            assert!((luminance(inner) - luminance(outer)).abs() < 1e-5);
+            for ring in [inner, outer] {
+                let d = hue(theme.mark()).distance(hue(ring));
+                assert!(d >= grey, "{theme:?}: {d} against {grey} for grey");
             }
         }
     }

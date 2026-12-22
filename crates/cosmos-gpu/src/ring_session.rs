@@ -236,7 +236,10 @@ const LARGE_RING_SPARE: u64 = 640 << 20;
 
 /// Refuse a large ring of `n` tracers, with its saved starting point, if the
 /// device has no room for it, and say how many would fit.
-fn check_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
+pub fn check_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
+    if n <= LARGE_RING as u64 {
+        return Ok(());
+    }
     let each = (compact::BYTES_PER_TRACER + compact::SNAPSHOT_BYTES_PER_TRACER) as u64;
     let need = n * each + LARGE_RING_SPARE;
     // Buffers of rings already dropped may still be held for reuse.

@@ -5,6 +5,7 @@
 //! cargo run --release -p cosmos-viewer -- --tracers 200000
 //! cargo run --release -p cosmos-viewer -- --bench [--out baselines/phase2a-viewer.json]
 //! cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240]
+//! cargo run --release -p cosmos-viewer -- --theme ice                  # ring colours: saturn, ice, grey
 //! cargo run --release -p cosmos-viewer -- --run-file runs/a.cosmosrp     # path for Save/Open
 //! cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp       # replay a saved run
 //! cargo run --release -p cosmos-viewer -- --tracers 100000 --frames 300 \
@@ -37,15 +38,20 @@
 //! taken (tens of bytes per step), the frame uniform, and once a second a
 //! 32-byte diagnostics record reduced on the GPU.
 
+// The packaged download opens without a console window behind it.
+#![cfg_attr(feature = "package", windows_subsystem = "windows")]
+
 mod bench;
 mod camera;
 mod compare;
 mod encbench;
 mod encbench43;
+mod fatal;
 mod flick;
 mod guides;
 mod hud;
 mod qualify;
+mod record;
 mod render;
 mod sim;
 
@@ -54,7 +60,7 @@ use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
-use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource};
+use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
 use sim::Clock;
 use std::future::Future;
 use std::path::PathBuf;
@@ -71,6 +77,9 @@ use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
 
+/// A recording starts here, after the first uneven frames.
+const RECORD_FROM: u64 = 60;
+
 static PROCESS_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
 /// Milliseconds since `main` started.
@@ -82,7 +91,7 @@ pub fn process_ms() -> f64 {
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
 /// Radii of the discs that stand for the planet and the moon.
-const PLANET_DISC: f32 = 0.26;
+const PLANET_DISC: f32 = 0.30;
 const MOON_DISC: f32 = 0.022;
 /// Light one tracer's sprite adds at brightness 1 and the default size: the
 /// sprite's falloff summed over its 1.25 px half-width.
@@ -158,6 +167,8 @@ pub struct Args {
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
     pub radial: bool,
+    /// Ring colours by density.
+    pub theme: Theme,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -192,6 +203,8 @@ pub struct Args {
     pub inspect: bool,
     /// Release qualification trial (EXP-045).
     pub qualify: Option<qualify::Plan>,
+    /// Record the window to a video file.
+    pub record: Option<record::Plan>,
     /// End a `--frames` replay as soon as it finishes.
     pub until_finished: bool,
 }
@@ -208,6 +221,7 @@ fn parse_args() -> Args {
         screenshot: None,
         screenshot_after: 240,
         radial: false,
+        theme: Theme::default(),
         kernel: None,
         replay: None,
         run_file: None,
@@ -228,6 +242,7 @@ fn parse_args() -> Args {
         #[cfg(feature = "validation")]
         hide_limit_notice: false,
         qualify: None,
+        record: None,
         until_finished: false,
     };
     let mut q_warm = 10.0;
@@ -236,6 +251,13 @@ fn parse_args() -> Args {
     let mut q_out = PathBuf::from("target/qualify/trial.json");
     let mut q_workload = None;
     let mut seek_flag: Option<String> = None;
+    let mut rec = record::Plan {
+        file: PathBuf::new(),
+        seconds: 10.0,
+        views: Vec::new(),
+        hud: false,
+        throws: Vec::new(),
+    };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -279,6 +301,10 @@ fn parse_args() -> Args {
                 a.radial = next(i) == "radial";
                 i += 1;
             }
+            "--theme" => {
+                a.theme = Theme::parse(&next(i)).expect("--theme saturn|ice|grey");
+                i += 1;
+            }
             "--replay" => {
                 a.replay = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -315,6 +341,36 @@ fn parse_args() -> Args {
                 a.script_seeks.push((
                     f.parse().expect("--script-seek FRAME:TICK"),
                     t.parse().expect("--script-seek FRAME:TICK"),
+                ));
+                i += 1;
+            }
+            "--record" => {
+                rec.file = PathBuf::from(next(i));
+                i += 1;
+            }
+            "--record-seconds" => {
+                rec.seconds = next(i).parse().expect("--record-seconds S");
+                i += 1;
+            }
+            "--record-view" => {
+                let usage = "--record-view SECOND:YAW,PITCH,DISTANCE,FOLLOW";
+                let v = next(i);
+                let (t, p) = v.split_once(':').expect(usage);
+                let p: Vec<f32> = p.split(',').map(|x| x.parse().expect(usage)).collect();
+                rec.views
+                    .push((t.parse().expect(usage), p.try_into().expect(usage)));
+                i += 1;
+            }
+            "--record-hud" => rec.hud = true,
+            "--record-throw" => {
+                let v = next(i);
+                let usage = "--record-throw SECOND:OUTWARD,FORWARD";
+                let (t, p) = v.split_once(':').expect(usage);
+                let (o, f) = p.split_once(',').expect(usage);
+                rec.throws.push((
+                    t.parse().expect(usage),
+                    o.parse().expect(usage),
+                    f.parse().expect(usage),
                 ));
                 i += 1;
             }
@@ -422,6 +478,7 @@ fn parse_args() -> Args {
             out: q_out,
         });
     }
+    a.record = (!rec.file.as_os_str().is_empty()).then_some(rec);
     a
 }
 
@@ -456,6 +513,7 @@ struct Gfx {
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
+    record: Option<record::Recorder>,
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
     qualify_render: Vec<f64>,
@@ -491,6 +549,9 @@ impl App {
                 Window::default_attributes()
                     .with_title("Cosmos Engine · ring")
                     .with_inner_size(size)
+                    // At 150% display scaling the panels hide most of the ring
+                    // in a window of the default size.
+                    .with_maximized(cfg!(feature = "package") && self.args.window.is_none())
                     .with_resizable(!fixed),
             )
             .expect("window"),
@@ -500,9 +561,11 @@ impl App {
         ));
         desc.backends = wgpu::Backends::VULKAN;
         let instance = wgpu::Instance::new(desc);
-        let surface = instance.create_surface(window.clone()).expect("surface");
+        let surface = instance
+            .create_surface(window.clone())
+            .unwrap_or_else(|e| fatal::no_gpu(&e.to_string()));
         let ctx = cubecl::future::block_on(GpuContext::from_instance(instance, Some(&surface)))
-            .expect("GPU context");
+            .unwrap_or_else(|e| fatal::no_gpu(&e.to_string()));
         let caps = surface.get_capabilities(&ctx.adapter);
         let format = caps
             .formats
@@ -550,10 +613,7 @@ impl App {
                 eprintln!("opening run file {}…", path.display());
                 match Clock::open(&ctx, path) {
                     Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("cannot replay: {e}");
-                        std::process::exit(2);
-                    }
+                    Err(e) => fatal::exit(&format!("cannot replay: {e}")),
                 }
             }
             None => {
@@ -569,10 +629,7 @@ impl App {
                 );
                 match run {
                     Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("cannot start: {e}");
-                        std::process::exit(2);
-                    }
+                    Err(e) => fatal::exit(&format!("cannot start: {e}")),
                 }
             }
         };
@@ -610,6 +667,7 @@ impl App {
         let refresh_mhz = window
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz());
+        clock.sim().prepare_move(&ctx.client);
         self.gfx = Some(Gfx {
             window,
             surface,
@@ -624,6 +682,7 @@ impl App {
             camera: Camera::new(),
             display: hud::Display {
                 color_mode: self.args.radial as u32,
+                theme: self.args.theme,
                 run_path: self
                     .args
                     .run_file
@@ -635,6 +694,8 @@ impl App {
                 inspect: self.args.inspect,
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
+                show_hud: self.args.record.as_ref().is_none_or(|r| r.hud),
+                show_guides: self.args.record.as_ref().is_none_or(|r| r.hud),
                 ..Default::default()
             },
             stats,
@@ -652,6 +713,7 @@ impl App {
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
+            record: None,
             qualify_physics: Vec::new(),
             qualify_render: Vec::new(),
             clock_build_ms,
@@ -738,6 +800,37 @@ impl Gfx {
         self.frames += 1;
         if self.frames > 2 {
             self.frame_stats(real_dt);
+        }
+        if self.frames == RECORD_FROM
+            && let Some(plan) = args.record.clone()
+        {
+            let size = (self.config.width, self.config.height);
+            match record::Recorder::new(plan, size, self.config.format) {
+                Ok(r) => self.record = Some(r),
+                Err(e) => return self.record_failed(el, e),
+            }
+        } else if let Some(r) = self.record.as_mut() {
+            let throw = r.tick(real_dt);
+            let sim = self.clock.sim();
+            let at = sim.moon_relative(sim.time() + self.clock.tau());
+            if let Some([yaw, pitch, distance, follow]) = r.view() {
+                self.camera.goal = camera::Pose {
+                    target: glam::Vec3::new(at.x as f32, at.y as f32, 0.0) * follow,
+                    yaw,
+                    pitch,
+                    distance,
+                };
+                self.camera.now = self.camera.goal;
+            }
+            if let Some((outward, forward)) = throw {
+                let radius = at.x.hypot(at.y);
+                let v = (self.clock.run.moon_mass() + 1.0).sqrt() / (radius * radius.sqrt());
+                let push = [
+                    v * (outward * at.x - forward * at.y),
+                    v * (outward * at.y + forward * at.x),
+                ];
+                self.clock.pending_move = Some(([at.x, at.y], push));
+            }
         }
         // Scripted edits enter exactly like the HUD's Apply button.
         for &(f, gm) in &args.script_edits {
@@ -928,6 +1021,7 @@ impl Gfx {
                 / (self.clock.n as f32 * 1e-6)
                 / cosmos_gpu::compact::UNITS as f32,
         };
+        self.renderer.theme = d.theme;
         self.renderer.set_discs(
             &self.ctx.queue,
             &[
@@ -1063,6 +1157,10 @@ impl Gfx {
                     bench::encode_capture(&self.ctx.device, &mut enc, &tex.texture),
                 )
             });
+        let recorded = self
+            .record
+            .as_mut()
+            .is_some_and(|r| r.capture(&self.ctx.device, &mut enc, &tex.texture));
         let submitted = self.ctx.queue.submit([enc.finish()]);
         self.in_flight = self.clock.sim().is_compact().then_some(submitted);
         self.renderer.after_submit();
@@ -1090,6 +1188,24 @@ impl Gfx {
         self.window.pre_present_notify();
         self.ctx.queue.present(tex);
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        if let Some(r) = self.record.as_mut() {
+            if recorded {
+                r.after_submit();
+            }
+            let ended = match r.collect() {
+                Ok(()) if r.done() => r.finish(&self.ctx.device).map(Some),
+                other => other.map(|()| None),
+            };
+            match ended {
+                Ok(None) => {}
+                Ok(Some(done)) => {
+                    eprintln!("{done}");
+                    el.exit();
+                    return;
+                }
+                Err(e) => return self.record_failed(el, e),
+            }
+        }
 
         if let Some(e) = self.enc.as_ref()
             && e.finished()
@@ -1396,6 +1512,13 @@ impl Gfx {
             }
             Err(e) => self.clock.error = Some(format!("seek refused: {e}")),
         }
+    }
+
+    fn record_failed(&mut self, el: &ActiveEventLoop, e: std::io::Error) {
+        eprintln!("cannot record: {e} (recording needs ffmpeg on the path)");
+        self.record = None;
+        self.exit_code = 1;
+        el.exit();
     }
 
     /// Report the run's state, save it if asked, and set the exit status.
@@ -1786,6 +1909,7 @@ fn seek_candidates(flag: Option<&str>) -> cosmos_gpu::ring_session::SeekCandidat
 
 fn main() {
     PROCESS_START.get_or_init(Instant::now);
+    fatal::show_panics();
     let args = parse_args();
     let el = EventLoop::new().expect("event loop");
     el.set_control_flow(ControlFlow::Poll);

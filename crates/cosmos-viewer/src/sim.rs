@@ -12,14 +12,14 @@
 //! `tau` never enter the record.
 
 use crate::compare::Comparison;
-use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt};
+use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
 use cosmos_core::scenario;
 use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
-use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING};
+use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
@@ -258,7 +258,9 @@ impl Clock {
 
     /// Open a run file for faithful playback from tick zero. The file is
     /// size-checked, decoded, validated, its fixture regenerated and hash
-    /// checked, and its edits preflighted before any GPU state is built.
+    /// checked, and its edits preflighted before any GPU state is built. A
+    /// tiny file can ask for a very large ring, so one that the GPU has no
+    /// room for is refused before its fixture takes up main memory.
     /// Returns a new clock; on error nothing is changed.
     pub fn open(ctx: &GpuContext, path: &Path) -> Result<Self, String> {
         let shown = path.display();
@@ -271,7 +273,9 @@ impl Clock {
             ));
         }
         let bytes = std::fs::read(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
-        let run = Session::open(&bytes, |r, sc| build_for_record(ctx, r, sc))
+        let replay = Replay::decode(&bytes).map_err(|e| format!("{shown}: {e}"))?;
+        check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
+        let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
             .map_err(|e| format!("{shown}: {e}"))?;
         Ok(Self::from_playback(run, Some(path.to_path_buf())))
     }

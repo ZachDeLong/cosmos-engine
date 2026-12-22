@@ -1,6 +1,7 @@
 //! Heads-up display: telemetry and controls. Restrained dark styling;
 //! numbers in monospace; colour only where something needs attention.
 
+use crate::render::Theme;
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius, limit_message, limit_notice};
 use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
@@ -14,6 +15,8 @@ use egui::{Color32, RichText};
 
 pub struct Display {
     pub color_mode: u32,
+    /// Ring colours by density.
+    pub theme: Theme,
     pub color_gain: f32,
     pub intensity: f32,
     pub sprite_px: f32,
@@ -78,6 +81,7 @@ impl Default for Display {
     fn default() -> Self {
         Self {
             color_mode: 0,
+            theme: Theme::default(),
             color_gain: 6000.0,
             intensity: 0.018,
             sprite_px: 1.25,
@@ -796,6 +800,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         .resizable(false)
         .collapsible(true)
         .default_width(270.0)
+        // As tall as the contents, up to the scroll area's limit.
+        .default_height(2000.0)
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .max_height((right_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
@@ -891,6 +897,27 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 ui.selectable_value(&mut d.color_mode, 0, "Density");
                 ui.selectable_value(&mut d.color_mode, 1, "Radial velocity");
             });
+            if d.color_mode == 0 {
+                ui.horizontal(|ui| {
+                    for theme in Theme::ALL {
+                        ui.selectable_value(&mut d.theme, theme, theme.name());
+                    }
+                });
+                if clock.summary.marked_tracers > 0 {
+                    let c = d.theme.mark();
+                    let c = c / c.max_element();
+                    ui.label(
+                        RichText::new("This colour: passed close to the moved moon")
+                            .color(egui::Rgba::from_rgb(c.x, c.y, c.z))
+                            .small(),
+                    );
+                }
+                ui.label(
+                    RichText::new("Brightness shows how many tracers there are. Colours and shadows are decoration.")
+                        .color(DIM)
+                        .small(),
+                );
+            }
             if d.color_mode == 1 {
                 ui.add(
                     egui::Slider::new(&mut d.color_gain, 100.0..=200000.0)
@@ -930,7 +957,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag the moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nPlanet and moon discs are markers; both are point masses. T_moon = {:.4}",
+                    "Drag: orbit view · Drag the moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nThe planet's bands, the sunlight and the stars are decoration: planet and moon are point masses. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
