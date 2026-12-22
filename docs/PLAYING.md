@@ -6,7 +6,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 - 64-bit Windows 10 or 11.
 - A graphics card with a Vulkan driver from its maker. Built for and tested on an NVIDIA RTX 5060 Ti. It also ran on the AMD graphics built into a Ryzen 7 9700X, at about 15 frames per second in a large window. Nothing else has been tried.
-- For more than 1 million particles, about 1 GB of graphics memory per 14 million particles plus 0.7 GB, and a fast card.
+- For more than 1 million particles, about 1 GB of graphics memory per 17 million particles plus 0.7 GB, and a fast card.
 
 ## Start
 
@@ -30,18 +30,32 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 3. Raise the moon mass, press **Apply**, and throw it again.
 4. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 5. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-6. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
+6. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
 7. Press **Save**, then **Open and replay**: the same run plays back exactly.
+
+## Ring patch: particles up close
+
+Press **Ring patch** in the Controls panel. You see a small square of ring, repeated in every direction, whose particles bounce off each other and pull on each other. The big ring waits until you press **Back to the big ring**.
+
+1. Watch for ten seconds. Gravity gathers the particles into slanted clumps that keep forming and tearing apart. These are self-gravity wakes, and Saturn's A and B rings have them.
+2. Press **G** to turn gravity off. The clumps dissolve. Press **G** again and they come back.
+3. Zoom in with the wheel until you see single particles, then press **[** a few times for slow motion.
+4. Lower **Distance from the planet**. Closer in, the planet's tide wins and clumps stay small.
+5. Raise the density, or lower the bounciness.
+
+Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
+
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Far away, where they would be smaller than a pixel, a few larger ones stand for all of them. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
 
 ## More particles
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-10 million is a good next step. 50 million ran at about 80 frames per second on an RTX 5060 Ti. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
+10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
 
 ## What it does not model
 
-- Particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The moons feel each other, but not the particles.
+- In the big ring, particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The ring patch has those. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
 - The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles go through them, unless the moons are solid.
 - With solid moons, particles splash off a moon by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.

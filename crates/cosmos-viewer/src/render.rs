@@ -801,36 +801,254 @@ impl Renderer {
             }
         }
     }
+
+    /// Only the sky and the planet, without rings, into an HDR image: what lies
+    /// behind the ring patch (`patch_draw`). Sun and stars are turned by `turn`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_backdrop(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        hdr: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
+        frame: &FrameUniform,
+        planet: [f32; 3],
+        radius: f32,
+        turn: f32,
+    ) {
+        self.set_discs(queue, &[(planet, radius, [0.50, 0.46, 0.41])]);
+        let bytes = frame.bytes(radius, self.theme, false, turn);
+        queue.write_buffer(&self.uniform, 0, &bytes);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("backdrop"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: hdr,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &self.disc_bind, &[]);
+        pass.set_pipeline(&self.sky_pipe);
+        pass.draw(0..3, 0..1);
+        pass.set_pipeline(&self.star_pipe);
+        pass.set_bind_group(0, &self.star_bind, &[]);
+        pass.draw(0..6, 0..self.star_count);
+        pass.set_bind_group(0, &self.disc_bind, &[]);
+        pass.set_pipeline(&self.disc_pipe);
+        pass.draw(0..6, 0..1);
+        pass.set_pipeline(&self.halo_pipe);
+        pass.draw(0..6, 0..1);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::{Camera, Pose};
+
+    fn seen_from(cam: &Camera, size: (u32, u32)) -> FrameUniform {
+        let viewport = [size.0 as f32, size.1 as f32];
+        let (view_proj, right, up) = cam.matrices(viewport[0] / viewport[1]);
+        FrameUniform {
+            view_proj,
+            right,
+            up,
+            viewport,
+            sprite_px: 1.0,
+            tau: 0.0,
+            intensity: 1.0,
+            color_mode: 0.0,
+            color_gain: 1.0,
+            exposure: 1.0,
+            line: [0.0; 4],
+            light: 0.0,
+        }
+    }
+
+    /// Linear colour of a pixel of [`HDR_FORMAT`], for finite values.
+    fn rgb(pixel: [u8; 8]) -> Vec3 {
+        let half = |i: usize| {
+            let x = u16::from_le_bytes([pixel[i], pixel[i + 1]]) as i32;
+            let (power, part) = ((x >> 10) & 31, (x & 1023) as f32 / 1024.0);
+            let size = part + (power > 0) as i32 as f32;
+            (1 - (x >> 15) * 2) as f32 * size * 2f32.powi(power.max(1) - 15)
+        };
+        Vec3::new(half(0), half(2), half(4))
+    }
+
+    /// A sphere is drawn where a line of sight meets it ahead of the camera and
+    /// nowhere else, wherever it is, and its glow has no hard edge. It used to fill half the view behind the
+    /// camera's back, and to vanish close by when its centre was behind.
+    #[test]
+    fn a_sphere_is_drawn_exactly_where_it_is_seen() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let (device, queue) = (&ctx.device, &ctx.queue);
+        let mut renderer = Renderer::new(device, queue, wgpu::TextureFormat::Rgba8UnormSrgb);
+        let size = (192u32, 108u32);
+        renderer.ensure_targets(device, size);
+        let make = |format, usage| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            })
+        };
+        let hdr = make(HDR_FORMAT, wgpu::TextureUsages::COPY_SRC);
+        let depth = make(DEPTH_FORMAT, wgpu::TextureUsages::empty());
+        let (hdr_view, depth_view) = (
+            hdr.create_view(&Default::default()),
+            depth.create_view(&Default::default()),
+        );
+        let mut picture = |cam: &Camera, centre: Vec3, radius: f32| -> Vec<[u8; 8]> {
+            let frame = seen_from(cam, size);
+            let mut enc = device.create_command_encoder(&Default::default());
+            let at = centre.to_array();
+            renderer.encode_backdrop(
+                queue,
+                &mut enc,
+                &hdr_view,
+                &depth_view,
+                &frame,
+                at,
+                radius,
+                0.0,
+            );
+            let c = crate::bench::encode_capture(device, &mut enc, &hdr);
+            queue.submit([enc.finish()]);
+            c.buffer
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, |r| r.expect("map"));
+            device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .expect("poll");
+            let data = c.buffer.slice(..).get_mapped_range().expect("mapped");
+            data.chunks(c.row as usize)
+                .flat_map(|row| row.as_chunks::<8>().0[..size.0 as usize].to_vec())
+                .collect()
+        };
+
+        const R: f32 = 0.3;
+        let mut poses = Vec::new();
+        // The big ring's view of a moon, looking down past the planet, as in the
+        // recording that showed the fault.
+        for k in 0..12 {
+            let (s, c) = (k as f32 * std::f32::consts::TAU / 12.0).sin_cos();
+            let target = Vec3::new(0.72 * c, 0.72 * s, 0.0);
+            poses.push((target, -1.0, 0.65, 0.75, Vec3::ZERO));
+        }
+        // As in the ring patch's backdrop, whose camera only turns: from right
+        // above the clouds to where the patch starts, here on the day side.
+        for away in [1.012, 1.2, 1.64] {
+            for k in 0..12 {
+                for pitch in [-1.5, -0.8, 0.0, 0.8, 1.5] {
+                    let yaw = k as f32 * std::f32::consts::TAU / 12.0;
+                    let planet = Vec3::new(0.0, R * away, 0.0);
+                    poses.push((Vec3::ZERO, yaw, pitch, 1e-3, planet));
+                }
+            }
+        }
+        // Inside it, where there is nothing to see.
+        poses.push((Vec3::ZERO, 0.3, 0.4, 0.1, Vec3::ZERO));
+
+        let (mut most, mut beside, mut behind) = (0, 0, 0);
+        for (target, yaw, pitch, distance, planet) in poses {
+            let mut cam = Camera::new();
+            cam.now = Pose {
+                target,
+                yaw,
+                pitch,
+                distance,
+            };
+            let with = picture(&cam, planet, R);
+            let without = picture(&cam, Vec3::new(0.0, 0.0, 1e3), 1e-6);
+            let (_, right, up) = cam.matrices(16.0 / 9.0);
+            let to = planet - cam.eye();
+            let tan = (cam.fov_y * 0.5).tan();
+            let (w, h) = (size.0 as f32, size.1 as f32);
+            let mut seen = 0;
+            // The light added at pixels that do not show the sphere, and how far
+            // ahead they pass it.
+            let mut glow = Vec::with_capacity(with.len());
+            for (i, (a, b)) in with.iter().zip(&without).enumerate() {
+                let (x, y) = (i as u32 % size.0, i as u32 / size.0);
+                let x = (2.0 * (x as f32 + 0.5) / w - 1.0) * tan * w / h;
+                let y = (1.0 - 2.0 * (y as f32 + 0.5) / h) * tan;
+                let dir = (up.cross(right) + right * x + up * y).normalize();
+                let along = to.dot(dir);
+                let miss = (to - dir * along).length() / R;
+                let ahead = along > 0.0 && to.length() > R;
+                let pixel = 2.0 * tan / h * along / R;
+                let hit = ahead && miss < 1.0;
+                let lowest = if ahead { miss } else { to.length() / R };
+                let edge = lowest > 1.0 - 2.0 * pixel && lowest < 1.0 + 2.0 * pixel;
+                let added = rgb(*a) - rgb(*b);
+                glow.push((!hit && !edge).then_some((added, along / R)));
+                // Not the soft edge, nor the glow around it.
+                if edge || !hit && lowest > 1.0 && lowest < 1.25 {
+                    continue;
+                }
+                seen += hit as u32;
+                assert_eq!(
+                    a != b,
+                    hit,
+                    "pixel {i}, yaw {yaw}, pitch {pitch}, from {:?} to {planet:?}",
+                    cam.eye()
+                );
+            }
+            let row = size.0 as usize;
+            let next = |i: usize| [(i % row).checked_sub(1).map(|_| i - 1), i.checked_sub(row)];
+            for (i, j) in (0..glow.len()).flat_map(|i| next(i).map(|j| (i, j))) {
+                let Some((a, b)) = j.and_then(|j| glow[i].zip(glow[j])) else {
+                    continue;
+                };
+                // Near the outline the glow is steep, but not here.
+                if a.1.min(b.1) < 0.3 {
+                    let step = (a.0 - b.0).abs().max_element();
+                    assert!(step < 0.03, "{step} at {i}, yaw {yaw}, pitch {pitch}");
+                }
+            }
+            let forward = to.dot(up.cross(right));
+            most = most.max(seen);
+            beside += (forward > 0.0 && seen == 0) as u32;
+            behind += (forward < 0.0 && seen > 0) as u32;
+        }
+        // The poses hold every case.
+        assert!(most == size.0 * size.1, "{most} pixels at most");
+        assert!(beside > 5 && behind > 5, "{beside} beside, {behind} behind");
+    }
 
     #[test]
     fn the_eye_comes_from_the_projection() {
-        let mut cam = crate::camera::Camera::new();
+        let mut cam = Camera::new();
         for (yaw, pitch, distance) in [(-0.6, 0.52, 2.7), (2.0, -1.5, 0.1), (0.3, 0.01, 40.0)] {
             cam.now.yaw = yaw;
             cam.now.pitch = pitch;
             cam.now.distance = distance;
             cam.now.target = Vec3::new(0.4, -0.2, 0.0);
-            let (view_proj, right, up) = cam.matrices(1.6);
-            let frame = FrameUniform {
-                view_proj,
-                right,
-                up,
-                viewport: [1600.0, 1000.0],
-                sprite_px: 1.0,
-                tau: 0.0,
-                intensity: 1.0,
-                color_mode: 0.0,
-                color_gain: 1.0,
-                exposure: 1.0,
-                line: [0.0; 4],
-                light: 0.0,
-            };
-            let off = frame.eye().distance(cam.eye());
+            let off = seen_from(&cam, (1600, 1000)).eye().distance(cam.eye());
             assert!(off < 1e-5 * (1.0 + distance), "{off:e} at {distance}");
         }
     }

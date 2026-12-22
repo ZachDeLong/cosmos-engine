@@ -204,7 +204,7 @@ fn phase_add(ph: f64, dz: f64, corr: f64, #[comptime] p64: bool) -> f64 {
 /// Residual Kepler drift in f32, the baseline's expressions verbatim.
 /// Returns (δr', u', w', Δz, corr, iterations, ok).
 #[cube]
-pub(crate) fn drift32(dr: f32, u: f32, w: f32, h: f32) -> (f32, f32, f32, f32, f32, u32, bool) {
+fn drift32(dr: f32, u: f32, w: f32, h: f32) -> (f32, f32, f32, f32, f32, u32, bool) {
     let r1 = 1.0f32 + dr;
     let dv = 2.0f32 * w + w * w + u * u;
     let di = -2.0f32 * dr / r1 - dv;

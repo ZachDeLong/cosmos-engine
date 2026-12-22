@@ -18,6 +18,9 @@
 //! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [twice]`: 20 orbits, written as
 //! `ring-patch wakes` does for `ring-patch.py measure`. `twice` repeats the run
 //! and compares bits.
+//! `overlap TAU HILL EPS SIZE SEED [PUSH]`: how far particles sink into each
+//! other, orbit by orbit. `overlap-file FILE...`: the same for the last
+//! snapshot of a wake run.
 //! `wake-time N...`: milliseconds per step once wakes have formed.
 
 #[path = "../tests/patch_cpu/mod.rs"]
@@ -586,6 +589,108 @@ fn wakes(
     write("positions.txt", text.as_bytes());
 }
 
+/// The touching pairs of one snapshot.
+#[derive(Default)]
+struct Sunk {
+    pairs: usize,
+    /// Pairs that overlap by more than 0.2 radii.
+    over: usize,
+    /// All overlaps added up, and the deepest one.
+    sum: f64,
+    deepest: f64,
+}
+
+impl Sunk {
+    fn add(&mut self, pos: &[[f32; 3]], size: f64, shift: f32) {
+        for pair in cpu::touching(pos, size, shift) {
+            let d = -cpu::gap(pos, pair, size, shift).0;
+            self.pairs += 1;
+            self.over += usize::from(d > 0.2);
+            self.sum += d;
+            self.deepest = self.deepest.max(d);
+        }
+    }
+
+    fn share(&self) -> f64 {
+        100.0 * self.over as f64 / self.pairs as f64
+    }
+}
+
+/// How far particles sink into each other, orbit by orbit from the start: the
+/// deepest overlap in any step, and the share of touching pairs over 0.2 radii
+/// in ten snapshots an orbit. The last line covers orbits 6 to 20, with the
+/// overlap per particle that `ring-patch.rs` prints as `overlap`.
+fn overlap(ctx: &GpuContext, [tau, hill, eps, size, seed]: [f64; 5], push: f64) {
+    let c = &ctx.client;
+    let (pos, vel) = cpu::start_with(tau, size, seed as u64, hill);
+    let setup = Setup {
+        size,
+        hill,
+        push,
+        restitution: eps,
+        measure: true,
+        ..WAKES
+    };
+    let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+    println!("overlap tau={tau} hill={hill} eps={eps} size={size} seed={seed} push={push}");
+    let (mut late, mut deepest) = (Sunk::default(), 0.0f64);
+    for orbit in 1..=20 {
+        let mut now = Sunk::default();
+        for _ in 0..10 {
+            (0..STEPS / 10).for_each(|_| p.step(c));
+            let pos = places(&p.bodies(c));
+            now.add(&pos, size, p.shift());
+            if orbit > 5 {
+                late.add(&pos, size, p.shift());
+            }
+        }
+        let deep = p.tally(c).deepest;
+        if orbit > 5 {
+            deepest = deepest.max(deep);
+        }
+        println!(
+            "  orbit {orbit}: deepest {deep:.3}, over 0.2: {:.3}% of {} pairs a snapshot",
+            now.share(),
+            now.pairs / 10
+        );
+    }
+    println!(
+        "  orbits 6 to 20: deepest {deepest:.3}, over 0.2: {:.3}%, overlap per particle {:.4}",
+        late.share(),
+        late.sum / (150 * pos.len()) as f64
+    );
+}
+
+/// The same for the last snapshot of a wake run, here or on the CPU, from its
+/// `positions.txt` after 20 orbits.
+fn overlap_file(path: &str) {
+    let text = std::fs::read_to_string(path).expect("positions.txt");
+    let head = text.lines().next().expect("header");
+    let size: f64 = head
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("size="))
+        .and_then(|w| w.parse().ok())
+        .expect("size");
+    let pos: Vec<[f32; 3]> = text
+        .lines()
+        .skip(1)
+        .map(|l| {
+            let mut q = l.split_whitespace().map(|w| w.parse().expect("number"));
+            std::array::from_fn(|_| q.next().expect("three numbers"))
+        })
+        .collect();
+    let shift = (1.5 * size * 20.0 * std::f64::consts::TAU).rem_euclid(size);
+    let mut last = Sunk::default();
+    last.add(&pos, size, shift as f32);
+    println!(
+        "{path}: deepest {:.3}, over 0.2: {} of {} pairs, {:.3}%",
+        last.deepest,
+        last.over,
+        last.pairs,
+        last.share()
+    );
+}
+
 fn wake_time(ctx: &GpuContext, n: usize) {
     let c = &ctx.client;
     let size = side(n, WAKE_TAU);
@@ -660,6 +765,11 @@ fn main() {
                 .filter_map(number)
                 .for_each(|n| wake_time(&ctx, n as usize));
         }
+        "overlap" => {
+            let of = std::array::from_fn(|k| number(k + 1).expect("TAU HILL EPS SIZE SEED"));
+            return overlap(&ctx, of, number(6).unwrap_or(0.0));
+        }
+        "overlap-file" => return args[1..].iter().for_each(|f| overlap_file(f)),
         "wakes" => {
             let [tau, hill, eps, size, seed] =
                 std::array::from_fn(|k| number(k + 2).expect("DIR TAU HILL EPS SIZE SEED"));

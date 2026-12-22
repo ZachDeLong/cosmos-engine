@@ -20,6 +20,7 @@ pub mod kernels;
 pub mod lab;
 pub mod math64;
 pub mod moons;
+pub mod packing;
 pub mod patch;
 pub mod profile;
 pub mod render;

@@ -7,7 +7,7 @@
 | cosmos-core | Typed massive and tracer states, explicit units and softening, seeded fixtures and hashes | [ADR-003](../research/CATALOG.md#adr-003) |
 | cosmos-reference | CPU f64 analytic and numerical checks, direct forces, integrators, diagnostics and comparisons | [ADR-007](../research/CATALOG.md#adr-007) |
 | cosmos-gpu | Shared wgpu device, CubeCL compute, resident polar tracer state, compact diagnostics and drawing access | [ADR-005](../research/CATALOG.md#adr-005), [ADR-009](../research/CATALOG.md#adr-009) |
-| shaders/cosmos-draw | Rust-GPU draw shaders built separately to committed SPIR-V | [ADR-002](../research/CATALOG.md#adr-002) |
+| shaders/cosmos-draw, shaders/cosmos-patch | Rust-GPU draw shaders built separately to committed SPIR-V | [ADR-002](../research/CATALOG.md#adr-002) |
 | cosmos-viewer | Presentation, camera, controls and scheduling at fixed physics ticks | [ADR-010](../research/CATALOG.md#adr-010) |
 | cosmos-bench | Reproducible reference, device and long-horizon benchmark suites | [ADR-012](../research/CATALOG.md#adr-012) |
 | research/tool | Standalone Cargo alias for records, evidence checks, validation and isolated repeats | [ADR-023](../research/CATALOG.md#adr-023) |

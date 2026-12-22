@@ -1545,10 +1545,11 @@ mod tests {
         assert_eq!(ends[0], ends[1]);
     }
 
-    /// A solid moon thrown into the ring crosses it in slow motion, once: not
-    /// when it comes round again, and not if the user turned that off.
+    /// A solid moon thrown into the ring crosses it in slow motion, the second
+    /// time less slowly, and after that at full speed. Not at all if the user
+    /// turned that off or the moons are not solid.
     #[test]
-    fn a_thrown_solid_moon_brings_slow_motion_once() {
+    fn a_thrown_solid_moon_brings_slow_motion_twice() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
@@ -1562,26 +1563,31 @@ mod tests {
                 pos: [0.95, 0.0],
                 push: [-0.28, 0.0],
             }];
-            // Frames until it is through the ring, and slow frames after.
-            let (mut first, mut later, mut outside) = (0, 0, false);
-            for frame in 0..1500 {
+            // Frames with the moon over the ring, for each time it goes through.
+            let mut passes: Vec<u32> = Vec::new();
+            let mut over = false;
+            for _ in 0..2400 {
                 let budget = c.plan(1.0 / 60.0);
                 c.step(budget);
                 assert!(c.error.is_none(), "{:?}", c.error);
                 let r = c.sim().shown_moons(c.tau())[0].r.norm();
-                if !outside && frame > 30 && r > 0.9 {
-                    (first, outside) = (frame, true);
+                let now = r < 0.86;
+                if now && !over {
+                    passes.push(0);
                 }
-                later += (outside && frame > first + 120 && c.slow.active()) as u32;
+                over = now;
+                *passes.last_mut().unwrap_or(&mut 0) += now as u32;
             }
-            assert!(outside, "it never came out");
-            (first, later)
+            // The last pass may not be over.
+            passes.pop();
+            passes
         };
-        let ((slow, again), (fast, _), (never, _)) =
-            (run(true, true), run(false, true), run(true, false));
-        println!("{slow} frames with slow motion, {fast} without, {again} slow ones later");
-        assert!(slow > 3 * fast && slow > 120, "{slow} {fast}");
-        assert_eq!((again, never), (0, fast));
+        let (slow, fast, never) = (run(true, true), run(false, true), run(true, false));
+        println!("frames in each pass: {slow:?} with slow motion, {fast:?} without");
+        let usual = fast[2];
+        assert!(slow[0] > 3 * usual && slow[1] > 3 * usual / 2 && slow[1] < slow[0]);
+        assert!(slow[2..].iter().all(|&n| n < usual + usual / 4), "{slow:?}");
+        assert_eq!(never[..2], fast[..2]);
     }
 
     /// Two moons collide in slow motion. Every frame of the replay shows what

@@ -291,7 +291,9 @@ pub fn light_fs(
 /// Sphere impostors: the planet (instance 0) and the moons. `discs[2i]` =
 /// (centre, radius), `discs[2i + 1]` = (colour, 0). The quad faces the camera
 /// and is a little larger than the sphere, to hold its perspective outline and
-/// the planet's atmosphere. Depth is the quad's plane, through the centre.
+/// the planet's atmosphere. Depth is the quad's plane, through the centre. When
+/// that plane is not in front of the camera, a sphere that still reaches into
+/// view gets the whole image at depth 0, where the plane's depth ends too.
 #[spirv(vertex)]
 pub fn disc_vs(
     #[spirv(vertex_index)] vertex_index: u32,
@@ -311,14 +313,24 @@ pub fn disc_vs(
     let world = d.truncate()
         + (frame.right.truncate() * corner.x + frame.up.truncate() * corner.y) * d.w * grow;
     *out_pos = frame.view_proj * world.extend(1.0);
+    let centre = frame.view_proj * d.truncate().extend(1.0);
+    if centre.z < 0.0 {
+        // Whether the sphere and its glow reach into the cone around the image;
+        // `wide` is the tangent of the cone's angle.
+        let wide = vec2(frame.right.w, frame.up.w).length();
+        let aside = (away * away - centre.w * centre.w).max(0.0).sqrt();
+        if aside - centre.w * wide < 1.2 * d.w * (1.0 + wide * wide).sqrt() {
+            *out_pos = vec4(corner.x, corner.y, 0.0, 1.0);
+        }
+    }
     *out_disc = d;
     let planet = if instance_index == 0 { 1.0 } else { 0.0 };
     *out_color = col.truncate().extend(planet);
 }
 
-/// Where a ray passes a sphere: the unit normal where it enters (or, just
-/// outside the outline, where it comes closest), the distance of closest
-/// approach in radii, and the size of a pixel there in radii.
+/// Where a ray passes a sphere: the unit normal where it enters, the distance
+/// of closest approach in radii (1e6 for a sphere that is not ahead), and the
+/// size of a pixel there in radii, never negative.
 struct Pass {
     normal: Vec3,
     miss: f32,
@@ -338,7 +350,9 @@ fn pass_sphere(frame: &Frame, dir: Vec3, disc: Vec4) -> Pass {
     Pass {
         normal: (dir * (along - depth) - to).normalize(),
         miss: miss_out,
-        pixel: along * 2.0 * frame.up.w / frame.p0.y / disc.w,
+        // Behind the camera `along` is negative. With its sign, `disc_fs` took
+        // the half of the image that faces away from the sphere as covered.
+        pixel: along.abs() * 2.0 * frame.up.w / frame.p0.y / disc.w,
     }
 }
 
@@ -424,14 +438,19 @@ pub fn halo_fs(
     out: &mut Vec4,
 ) {
     let dir = ray(frame, at).normalize();
-    let hit = pass_sphere(frame, dir, disc);
-    let high = hit.miss - 1.0;
+    // From the lowest point ahead to the planet's centre. Looking up from close
+    // by that is where the camera is, and the glow fades towards the zenith.
+    let to = disc.truncate() - frame.eye.truncate();
+    let along = to.dot(dir);
+    let down = to - dir * along.max(0.0);
+    let high = down.length() / disc.w - 1.0;
     if high <= 0.0 || high > 0.2 {
         spirv_std::arch::kill();
     }
-    let sun = daylight(hit.normal.dot(frame.sun.truncate()) + 0.08);
+    let sun = daylight(0.08 - down.normalize().dot(frame.sun.truncate()));
     let glow = 0.17 * (-high / 0.014).exp() + 0.025 * (-high / 0.05).exp();
-    *out = (Vec3::new(0.50, 0.68, 1.0) * (glow * sun)).extend(0.0);
+    let share = smoothstep(-0.35, 0.35, along / disc.w);
+    *out = (Vec3::new(0.50, 0.68, 1.0) * (glow * sun * share)).extend(0.0);
 }
 
 /// Line strip through `points` in world space (a moon's orbit; w: brightness).

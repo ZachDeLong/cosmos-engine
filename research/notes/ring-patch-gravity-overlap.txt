@@ -1,0 +1,251 @@
+Overlap in the wake runs, for ring-patch-gravity.md. RTX 5060 Ti, 21 December 2026, code 0b6056a.
+
+== GPU, orbit by orbit ==
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=1 push=0
+  orbit 1: deepest 1.931, over 0.2: 1.525% of 550 pairs a snapshot
+  orbit 2: deepest 0.380, over 0.2: 0.067% of 2379 pairs a snapshot
+  orbit 3: deepest 0.632, over 0.2: 0.536% of 5859 pairs a snapshot
+  orbit 4: deepest 0.848, over 0.2: 1.284% of 7545 pairs a snapshot
+  orbit 5: deepest 0.841, over 0.2: 0.870% of 6606 pairs a snapshot
+  orbit 6: deepest 1.169, over 0.2: 1.973% of 7942 pairs a snapshot
+  orbit 7: deepest 1.276, over 0.2: 1.772% of 7957 pairs a snapshot
+  orbit 8: deepest 1.857, over 0.2: 3.008% of 8331 pairs a snapshot
+  orbit 9: deepest 1.760, over 0.2: 2.850% of 8141 pairs a snapshot
+  orbit 10: deepest 1.802, over 0.2: 2.021% of 7695 pairs a snapshot
+  orbit 11: deepest 1.159, over 0.2: 2.291% of 7956 pairs a snapshot
+  orbit 12: deepest 1.933, over 0.2: 2.990% of 8347 pairs a snapshot
+  orbit 13: deepest 1.923, over 0.2: 2.474% of 8157 pairs a snapshot
+  orbit 14: deepest 1.536, over 0.2: 2.541% of 8232 pairs a snapshot
+  orbit 15: deepest 1.543, over 0.2: 2.648% of 8359 pairs a snapshot
+  orbit 16: deepest 1.968, over 0.2: 3.489% of 8699 pairs a snapshot
+  orbit 17: deepest 0.946, over 0.2: 1.920% of 7585 pairs a snapshot
+  orbit 18: deepest 1.531, over 0.2: 1.865% of 7479 pairs a snapshot
+  orbit 19: deepest 1.242, over 0.2: 1.704% of 7336 pairs a snapshot
+  orbit 20: deepest 1.261, over 0.2: 2.212% of 8023 pairs a snapshot
+  orbits 6 to 20: deepest 1.968, over 0.2: 2.404%, overlap per particle 0.0120
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=2 push=0
+  orbit 1: deepest 1.821, over 0.2: 1.073% of 568 pairs a snapshot
+  orbit 2: deepest 0.642, over 0.2: 0.116% of 2495 pairs a snapshot
+  orbit 3: deepest 0.803, over 0.2: 0.471% of 5963 pairs a snapshot
+  orbit 4: deepest 0.998, over 0.2: 0.999% of 7459 pairs a snapshot
+  orbit 5: deepest 1.799, over 0.2: 2.723% of 8732 pairs a snapshot
+  orbit 6: deepest 1.984, over 0.2: 2.480% of 8184 pairs a snapshot
+  orbit 7: deepest 1.691, over 0.2: 2.864% of 8399 pairs a snapshot
+  orbit 8: deepest 1.953, over 0.2: 2.859% of 8125 pairs a snapshot
+  orbit 9: deepest 1.830, over 0.2: 1.996% of 7802 pairs a snapshot
+  orbit 10: deepest 1.147, over 0.2: 1.826% of 7644 pairs a snapshot
+  orbit 11: deepest 1.827, over 0.2: 4.259% of 9292 pairs a snapshot
+  orbit 12: deepest 1.933, over 0.2: 2.469% of 7615 pairs a snapshot
+  orbit 13: deepest 1.676, over 0.2: 2.478% of 8669 pairs a snapshot
+  orbit 14: deepest 1.914, over 0.2: 2.642% of 8081 pairs a snapshot
+  orbit 15: deepest 1.693, over 0.2: 1.885% of 7457 pairs a snapshot
+  orbit 16: deepest 1.526, over 0.2: 2.063% of 7960 pairs a snapshot
+  orbit 17: deepest 1.318, over 0.2: 1.420% of 7162 pairs a snapshot
+  orbit 18: deepest 1.300, over 0.2: 1.396% of 7765 pairs a snapshot
+  orbit 19: deepest 1.677, over 0.2: 2.580% of 7989 pairs a snapshot
+  orbit 20: deepest 1.765, over 0.2: 2.586% of 8051 pairs a snapshot
+  orbits 6 to 20: deepest 1.984, over 0.2: 2.423%, overlap per particle 0.0120
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=3 push=0
+  orbit 1: deepest 1.849, over 0.2: 0.896% of 569 pairs a snapshot
+  orbit 2: deepest 0.491, over 0.2: 0.063% of 2386 pairs a snapshot
+  orbit 3: deepest 0.698, over 0.2: 0.377% of 5829 pairs a snapshot
+  orbit 4: deepest 1.054, over 0.2: 1.586% of 8129 pairs a snapshot
+  orbit 5: deepest 1.268, over 0.2: 2.132% of 7992 pairs a snapshot
+  orbit 6: deepest 1.178, over 0.2: 2.064% of 7564 pairs a snapshot
+  orbit 7: deepest 1.550, over 0.2: 2.327% of 8435 pairs a snapshot
+  orbit 8: deepest 1.243, over 0.2: 2.758% of 8694 pairs a snapshot
+  orbit 9: deepest 1.965, over 0.2: 2.603% of 8730 pairs a snapshot
+  orbit 10: deepest 1.919, over 0.2: 3.729% of 8616 pairs a snapshot
+  orbit 11: deepest 1.229, over 0.2: 2.715% of 8315 pairs a snapshot
+  orbit 12: deepest 1.776, over 0.2: 2.554% of 8234 pairs a snapshot
+  orbit 13: deepest 1.357, over 0.2: 2.370% of 7899 pairs a snapshot
+  orbit 14: deepest 1.445, over 0.2: 2.453% of 8079 pairs a snapshot
+  orbit 15: deepest 1.627, over 0.2: 2.861% of 8331 pairs a snapshot
+  orbit 16: deepest 1.639, over 0.2: 2.102% of 7633 pairs a snapshot
+  orbit 17: deepest 1.253, over 0.2: 1.471% of 7825 pairs a snapshot
+  orbit 18: deepest 1.479, over 0.2: 1.978% of 7718 pairs a snapshot
+  orbit 19: deepest 1.278, over 0.2: 2.525% of 8395 pairs a snapshot
+  orbit 20: deepest 1.427, over 0.2: 2.289% of 7555 pairs a snapshot
+  orbits 6 to 20: deepest 1.965, over 0.2: 2.470%, overlap per particle 0.0123
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=4 push=0
+  orbit 1: deepest 1.898, over 0.2: 1.076% of 567 pairs a snapshot
+  orbit 2: deepest 0.360, over 0.2: 0.066% of 2406 pairs a snapshot
+  orbit 3: deepest 0.602, over 0.2: 0.390% of 5736 pairs a snapshot
+  orbit 4: deepest 1.270, over 0.2: 2.088% of 8109 pairs a snapshot
+  orbit 5: deepest 1.750, over 0.2: 2.594% of 8655 pairs a snapshot
+  orbit 6: deepest 1.798, over 0.2: 2.587% of 7881 pairs a snapshot
+  orbit 7: deepest 1.242, over 0.2: 2.052% of 8001 pairs a snapshot
+  orbit 8: deepest 1.551, over 0.2: 2.749% of 8850 pairs a snapshot
+  orbit 9: deepest 1.441, over 0.2: 2.883% of 8216 pairs a snapshot
+  orbit 10: deepest 1.900, over 0.2: 3.192% of 7951 pairs a snapshot
+  orbit 11: deepest 1.866, over 0.2: 1.620% of 7914 pairs a snapshot
+  orbit 12: deepest 1.085, over 0.2: 1.822% of 7646 pairs a snapshot
+  orbit 13: deepest 1.820, over 0.2: 1.920% of 8357 pairs a snapshot
+  orbit 14: deepest 1.641, over 0.2: 2.950% of 8187 pairs a snapshot
+  orbit 15: deepest 1.649, over 0.2: 2.640% of 8889 pairs a snapshot
+  orbit 16: deepest 1.350, over 0.2: 2.810% of 8076 pairs a snapshot
+  orbit 17: deepest 1.059, over 0.2: 1.535% of 7596 pairs a snapshot
+  orbit 18: deepest 1.206, over 0.2: 2.602% of 8156 pairs a snapshot
+  orbit 19: deepest 1.678, over 0.2: 2.755% of 8370 pairs a snapshot
+  orbit 20: deepest 1.451, over 0.2: 2.521% of 8262 pairs a snapshot
+  orbits 6 to 20: deepest 1.900, over 0.2: 2.453%, overlap per particle 0.0123
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=1 push=10
+  orbit 1: deepest 1.931, over 0.2: 1.046% of 564 pairs a snapshot
+  orbit 2: deepest 0.347, over 0.2: 0.037% of 2437 pairs a snapshot
+  orbit 3: deepest 0.372, over 0.2: 0.049% of 5552 pairs a snapshot
+  orbit 4: deepest 0.518, over 0.2: 0.168% of 7321 pairs a snapshot
+  orbit 5: deepest 0.591, over 0.2: 0.214% of 7353 pairs a snapshot
+  orbit 6: deepest 0.611, over 0.2: 0.304% of 7227 pairs a snapshot
+  orbit 7: deepest 0.691, over 0.2: 0.218% of 7831 pairs a snapshot
+  orbit 8: deepest 0.845, over 0.2: 0.205% of 7328 pairs a snapshot
+  orbit 9: deepest 0.596, over 0.2: 0.243% of 6883 pairs a snapshot
+  orbit 10: deepest 0.585, over 0.2: 0.212% of 7734 pairs a snapshot
+  orbit 11: deepest 0.679, over 0.2: 0.312% of 8112 pairs a snapshot
+  orbit 12: deepest 0.678, over 0.2: 0.407% of 7292 pairs a snapshot
+  orbit 13: deepest 0.566, over 0.2: 0.276% of 7394 pairs a snapshot
+  orbit 14: deepest 0.637, over 0.2: 0.235% of 7954 pairs a snapshot
+  orbit 15: deepest 0.619, over 0.2: 0.207% of 6915 pairs a snapshot
+  orbit 16: deepest 0.506, over 0.2: 0.134% of 7337 pairs a snapshot
+  orbit 17: deepest 0.720, over 0.2: 0.219% of 7383 pairs a snapshot
+  orbit 18: deepest 0.611, over 0.2: 0.330% of 8307 pairs a snapshot
+  orbit 19: deepest 0.653, over 0.2: 0.252% of 7814 pairs a snapshot
+  orbit 20: deepest 0.556, over 0.2: 0.202% of 6548 pairs a snapshot
+  orbits 6 to 20: deepest 0.845, over 0.2: 0.252%, overlap per particle 0.0073
+overlap tau=0.5 hill=0.81 eps=0.5 size=400.7 seed=2 push=10
+  orbit 1: deepest 1.821, over 0.2: 0.978% of 552 pairs a snapshot
+  orbit 2: deepest 0.409, over 0.2: 0.024% of 2488 pairs a snapshot
+  orbit 3: deepest 0.440, over 0.2: 0.033% of 5405 pairs a snapshot
+  orbit 4: deepest 0.537, over 0.2: 0.156% of 7385 pairs a snapshot
+  orbit 5: deepest 0.586, over 0.2: 0.277% of 7604 pairs a snapshot
+  orbit 6: deepest 0.643, over 0.2: 0.145% of 7774 pairs a snapshot
+  orbit 7: deepest 0.578, over 0.2: 0.226% of 7884 pairs a snapshot
+  orbit 8: deepest 0.509, over 0.2: 0.194% of 6961 pairs a snapshot
+  orbit 9: deepest 0.527, over 0.2: 0.122% of 6979 pairs a snapshot
+  orbit 10: deepest 0.513, over 0.2: 0.190% of 6731 pairs a snapshot
+  orbit 11: deepest 0.542, over 0.2: 0.244% of 7978 pairs a snapshot
+  orbit 12: deepest 0.687, over 0.2: 0.268% of 7645 pairs a snapshot
+  orbit 13: deepest 0.587, over 0.2: 0.239% of 7246 pairs a snapshot
+  orbit 14: deepest 0.476, over 0.2: 0.089% of 6776 pairs a snapshot
+  orbit 15: deepest 0.604, over 0.2: 0.145% of 7031 pairs a snapshot
+  orbit 16: deepest 0.643, over 0.2: 0.189% of 7683 pairs a snapshot
+  orbit 17: deepest 0.621, over 0.2: 0.240% of 8108 pairs a snapshot
+  orbit 18: deepest 0.897, over 0.2: 0.266% of 7823 pairs a snapshot
+  orbit 19: deepest 0.558, over 0.2: 0.256% of 7702 pairs a snapshot
+  orbit 20: deepest 0.552, over 0.2: 0.229% of 7147 pairs a snapshot
+  orbits 6 to 20: deepest 0.897, over 0.2: 0.205%, overlap per particle 0.0070
+overlap tau=0.6 hill=0.675 eps=0.4 size=278.3 seed=1 push=0
+  orbit 1: deepest 1.952, over 0.2: 0.838% of 704 pairs a snapshot
+  orbit 2: deepest 0.205, over 0.2: 0.000% of 2359 pairs a snapshot
+  orbit 3: deepest 0.273, over 0.2: 0.010% of 2961 pairs a snapshot
+  orbit 4: deepest 0.313, over 0.2: 0.019% of 3094 pairs a snapshot
+  orbit 5: deepest 0.249, over 0.2: 0.006% of 3148 pairs a snapshot
+  orbit 6: deepest 0.307, over 0.2: 0.010% of 3061 pairs a snapshot
+  orbit 7: deepest 0.265, over 0.2: 0.007% of 2989 pairs a snapshot
+  orbit 8: deepest 0.245, over 0.2: 0.007% of 2904 pairs a snapshot
+  orbit 9: deepest 0.252, over 0.2: 0.007% of 3042 pairs a snapshot
+  orbit 10: deepest 0.341, over 0.2: 0.023% of 3034 pairs a snapshot
+  orbit 11: deepest 0.245, over 0.2: 0.003% of 2973 pairs a snapshot
+  orbit 12: deepest 0.296, over 0.2: 0.003% of 2889 pairs a snapshot
+  orbit 13: deepest 0.238, over 0.2: 0.000% of 2855 pairs a snapshot
+  orbit 14: deepest 0.269, over 0.2: 0.000% of 2790 pairs a snapshot
+  orbit 15: deepest 0.235, over 0.2: 0.000% of 2832 pairs a snapshot
+  orbit 16: deepest 0.218, over 0.2: 0.000% of 2929 pairs a snapshot
+  orbit 17: deepest 0.268, over 0.2: 0.017% of 2999 pairs a snapshot
+  orbit 18: deepest 0.295, over 0.2: 0.000% of 3024 pairs a snapshot
+  orbit 19: deepest 0.223, over 0.2: 0.007% of 3018 pairs a snapshot
+  orbit 20: deepest 0.256, over 0.2: 0.000% of 3115 pairs a snapshot
+  orbits 6 to 20: deepest 0.341, over 0.2: 0.006%, overlap per particle 0.0026
+overlap tau=0.6 hill=0.675 eps=0.4 size=278.3 seed=2 push=0
+  orbit 1: deepest 1.876, over 0.2: 0.622% of 723 pairs a snapshot
+  orbit 2: deepest 0.237, over 0.2: 0.000% of 2330 pairs a snapshot
+  orbit 3: deepest 0.213, over 0.2: 0.000% of 2876 pairs a snapshot
+  orbit 4: deepest 0.251, over 0.2: 0.003% of 2939 pairs a snapshot
+  orbit 5: deepest 0.260, over 0.2: 0.013% of 3124 pairs a snapshot
+  orbit 6: deepest 0.256, over 0.2: 0.003% of 3078 pairs a snapshot
+  orbit 7: deepest 0.325, over 0.2: 0.010% of 3072 pairs a snapshot
+  orbit 8: deepest 0.314, over 0.2: 0.032% of 3115 pairs a snapshot
+  orbit 9: deepest 0.263, over 0.2: 0.006% of 3266 pairs a snapshot
+  orbit 10: deepest 0.286, over 0.2: 0.020% of 3046 pairs a snapshot
+  orbit 11: deepest 0.361, over 0.2: 0.007% of 3036 pairs a snapshot
+  orbit 12: deepest 0.387, over 0.2: 0.022% of 3133 pairs a snapshot
+  orbit 13: deepest 0.274, over 0.2: 0.020% of 3027 pairs a snapshot
+  orbit 14: deepest 0.267, over 0.2: 0.010% of 2975 pairs a snapshot
+  orbit 15: deepest 0.268, over 0.2: 0.003% of 3074 pairs a snapshot
+  orbit 16: deepest 0.243, over 0.2: 0.007% of 3046 pairs a snapshot
+  orbit 17: deepest 0.207, over 0.2: 0.000% of 2811 pairs a snapshot
+  orbit 18: deepest 0.228, over 0.2: 0.007% of 2886 pairs a snapshot
+  orbit 19: deepest 0.293, over 0.2: 0.027% of 3017 pairs a snapshot
+  orbit 20: deepest 0.367, over 0.2: 0.007% of 3019 pairs a snapshot
+  orbits 6 to 20: deepest 0.387, over 0.2: 0.012%, overlap per particle 0.0027
+overlap tau=0.6 hill=0.675 eps=0.4 size=278.3 seed=3 push=0
+  orbit 1: deepest 1.881, over 0.2: 0.896% of 725 pairs a snapshot
+  orbit 2: deepest 0.233, over 0.2: 0.000% of 2218 pairs a snapshot
+  orbit 3: deepest 0.209, over 0.2: 0.004% of 2805 pairs a snapshot
+  orbit 4: deepest 0.238, over 0.2: 0.017% of 2902 pairs a snapshot
+  orbit 5: deepest 0.233, over 0.2: 0.004% of 2835 pairs a snapshot
+  orbit 6: deepest 0.289, over 0.2: 0.003% of 2874 pairs a snapshot
+  orbit 7: deepest 0.211, over 0.2: 0.000% of 2870 pairs a snapshot
+  orbit 8: deepest 0.250, over 0.2: 0.016% of 3109 pairs a snapshot
+  orbit 9: deepest 0.285, over 0.2: 0.016% of 3071 pairs a snapshot
+  orbit 10: deepest 0.280, over 0.2: 0.010% of 2995 pairs a snapshot
+  orbit 11: deepest 0.251, over 0.2: 0.003% of 2961 pairs a snapshot
+  orbit 12: deepest 0.255, over 0.2: 0.006% of 3078 pairs a snapshot
+  orbit 13: deepest 0.274, over 0.2: 0.013% of 3075 pairs a snapshot
+  orbit 14: deepest 0.231, over 0.2: 0.000% of 2852 pairs a snapshot
+  orbit 15: deepest 0.242, over 0.2: 0.003% of 2967 pairs a snapshot
+  orbit 16: deepest 0.236, over 0.2: 0.003% of 2995 pairs a snapshot
+  orbit 17: deepest 0.222, over 0.2: 0.000% of 2883 pairs a snapshot
+  orbit 18: deepest 0.200, over 0.2: 0.000% of 2947 pairs a snapshot
+  orbit 19: deepest 0.239, over 0.2: 0.000% of 2937 pairs a snapshot
+  orbit 20: deepest 0.268, over 0.2: 0.007% of 3029 pairs a snapshot
+  orbits 6 to 20: deepest 0.289, over 0.2: 0.006%, overlap per particle 0.0026
+overlap tau=0.6 hill=0.675 eps=0.4 size=278.3 seed=4 push=0
+  orbit 1: deepest 1.923, over 0.2: 0.542% of 756 pairs a snapshot
+  orbit 2: deepest 0.195, over 0.2: 0.000% of 2296 pairs a snapshot
+  orbit 3: deepest 0.240, over 0.2: 0.003% of 2954 pairs a snapshot
+  orbit 4: deepest 0.249, over 0.2: 0.003% of 3143 pairs a snapshot
+  orbit 5: deepest 0.309, over 0.2: 0.006% of 3107 pairs a snapshot
+  orbit 6: deepest 0.227, over 0.2: 0.006% of 3079 pairs a snapshot
+  orbit 7: deepest 0.265, over 0.2: 0.003% of 3006 pairs a snapshot
+  orbit 8: deepest 0.285, over 0.2: 0.014% of 2934 pairs a snapshot
+  orbit 9: deepest 0.241, over 0.2: 0.000% of 2995 pairs a snapshot
+  orbit 10: deepest 0.319, over 0.2: 0.023% of 3066 pairs a snapshot
+  orbit 11: deepest 0.238, over 0.2: 0.007% of 2939 pairs a snapshot
+  orbit 12: deepest 0.337, over 0.2: 0.030% of 3032 pairs a snapshot
+  orbit 13: deepest 0.250, over 0.2: 0.000% of 2946 pairs a snapshot
+  orbit 14: deepest 0.288, over 0.2: 0.023% of 3053 pairs a snapshot
+  orbit 15: deepest 0.269, over 0.2: 0.007% of 3022 pairs a snapshot
+  orbit 16: deepest 0.322, over 0.2: 0.010% of 2869 pairs a snapshot
+  orbit 17: deepest 0.226, over 0.2: 0.003% of 2933 pairs a snapshot
+  orbit 18: deepest 0.264, over 0.2: 0.007% of 2911 pairs a snapshot
+  orbit 19: deepest 0.390, over 0.2: 0.091% of 3195 pairs a snapshot
+  orbit 20: deepest 0.318, over 0.2: 0.010% of 2984 pairs a snapshot
+  orbits 6 to 20: deepest 0.390, over 0.2: 0.016%, overlap per particle 0.0027
+
+== CPU model on the Mac, orbits 6 to 20, from its run.txt (overlap is per particle) ==
+a10-1 overlap=0.0127~0.0004 deepest=1.911 
+a10-2 overlap=0.0116~0.0004 deepest=1.989 
+a10-3 overlap=0.0128~0.0004 deepest=1.967 
+p10-1 overlap=0.0072~0.0002 deepest=0.925 
+s10-1 overlap=0.0026~0.0000 deepest=0.352 
+s10-2 overlap=0.0027~0.0000 deepest=0.386 
+s10-3 overlap=0.0026~0.0000 deepest=0.332 
+
+== Last snapshot only, both, same code ==
+CPU/a10-1: deepest 0.994, over 0.2: 94 of 6836 pairs, 1.375%
+CPU/a10-2: deepest 1.597, over 0.2: 205 of 8241 pairs, 2.488%
+CPU/a10-3: deepest 0.794, over 0.2: 155 of 8625 pairs, 1.797%
+CPU/p10-1: deepest 0.252, over 0.2: 4 of 6965 pairs, 0.057%
+CPU/s10-1: deepest 0.265, over 0.2: 1 of 2827 pairs, 0.035%
+CPU/s10-2: deepest 0.142, over 0.2: 0 of 2860 pairs, 0.000%
+CPU/s10-3: deepest 0.200, over 0.2: 0 of 2918 pairs, 0.000%
+GPU/a10-1: deepest 1.041, over 0.2: 153 of 7634 pairs, 2.004%
+GPU/a10-2: deepest 1.458, over 0.2: 320 of 8736 pairs, 3.663%
+GPU/a10-3: deepest 1.228, over 0.2: 161 of 7689 pairs, 2.094%
+GPU/a10-4: deepest 1.048, over 0.2: 287 of 9779 pairs, 2.935%
+GPU/p10-1: deepest 0.389, over 0.2: 16 of 6873 pairs, 0.233%
+GPU/p10-2: deepest 0.266, over 0.2: 10 of 7726 pairs, 0.129%
+GPU/s10-1: deepest 0.135, over 0.2: 0 of 3006 pairs, 0.000%
+GPU/s10-2: deepest 0.120, over 0.2: 0 of 3149 pairs, 0.000%
+GPU/s10-3: deepest 0.119, over 0.2: 0 of 2936 pairs, 0.000%
+GPU/s10-4: deepest 0.176, over 0.2: 0 of 3058 pairs, 0.000%

@@ -170,6 +170,8 @@ pub struct Actions {
     pub cancel_seek: bool,
     /// [`Display::solid`] was changed.
     pub solid: bool,
+    /// Open the ring patch.
+    pub open_patch: bool,
 }
 
 /// Closest approach of any tracer to the moon, cumulative since reset.
@@ -1177,6 +1179,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             });
             count_list(ui, clock.n, d, &mut act);
             preset_list(ui, clock.preset, &mut act);
+            act.open_patch = ui
+                .button("Ring patch: see particles up close")
+                .on_hover_text("A small square of ring where particles collide and attract each other. This ring waits meanwhile.")
+                .clicked();
             ui.add_space(4.0);
             ui.label(RichText::new("Simulation speed (starting-moon periods / s)").color(DIM));
             ui.add(
@@ -1184,8 +1190,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     .logarithmic(true)
                     .max_decimals(2),
             );
-            if clock.slow.active() {
-                let slow = crate::slow::SLOW.min(clock.speed);
+            if let Some(slow) = clock.slow.active() {
+                let slow = slow.min(clock.speed);
                 let text = format!("Slow motion: {slow} periods / s until the moon has passed.");
                 ui.label(RichText::new(text).color(ACCENT).small());
             }

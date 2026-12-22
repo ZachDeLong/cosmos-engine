@@ -2,7 +2,7 @@
 
 21 December 2026 · Claude · base 83de775 · exploratory (Tier 2)
 
-**Answer.** Yes, as far as the reference goes. The same wakes form: against three CPU seeds c² is within 2.4%, viscosity within 1% and the angles within 1°. **The wake test stays open** until the fourth seed is in, but every measure is inside its limit so far. 65,000 particles fit in 12 ms, just. One limit was missed: the pull goes over my rounding limit for a few particles, because of pairs exactly half a patch apart.
+**Answer.** Yes. The same wakes form as in the CPU model, over four seeds each: c² and viscosity agree within 1% and the angles within 0.2°. 65,000 particles fit in 12 ms, just. One limit was missed: the pull goes over my rounding limit for a few particles, because of pairs exactly half a patch apart.
 
 ![Wakes on the GPU](ring-patch-gravity.png)
 
@@ -43,7 +43,7 @@ Code 81e4ed6, RTX 5060 Ti, driver 621.47. [Raw output](ring-patch-gravity-result
 | 1 | **Miss** | 2 to 11 of 25,554 particles over the limit in each of 9 comparisons, the worst at 1.47 times. Median relative error 0.0002%, worst 0.04% |
 | 2 | **Pass** | Momentum: departure 1.19 × 10⁻⁶, against 1.49 × 10⁻⁶ for the CPU model in f32. Energy: largest change 29.569 of 47,505, against 29.568 |
 | 3 | **Pass** | Same bits after 10,000 steps |
-| 4 | **Open** | Three of four CPU seeds are in, all measures inside the limit so far. See below |
+| 4 | **Pass** | Every measure is inside its limit, over four seeds each. See below |
 | 5 | **65,000** | 11.9 ms. 60,000 takes 10.0 |
 
 Collisions-only runs still give the same bits as before gravity was added.
@@ -52,29 +52,41 @@ Collisions-only runs still give the same bits as before gravity was added.
 
 ### Wakes
 
-Means over seeds: four on the GPU, three on the CPU. The last column is the CPU's largest minus smallest seed so far, which is the limit. A fourth seed can only widen it, but it also moves the CPU mean.
+Means over four seeds each. The limit is the CPU's largest minus smallest seed. The CPU runs are the Mac's, measured here with its code ([raw output](ring-patch-gravity-results.txt), [fourth seed](ring-patch-gravity-wakes.txt)).
 
-| | Measure | GPU | CPU | Difference | Limit so far |
+| | Measure | GPU | CPU | Difference | Limit |
 |---|---|---:|---:|---:|---:|
-| `a10` | c² | 30.72 | 31.46 | 0.74 | 2.80 |
-| | Viscosity | 6.781 | 6.846 | 0.065 | 0.373 |
-| | Inner angle | 26.85° | 26.93° | 0.08° | 0.3° |
-| | Outer angle | 9.4° | 8.4° | 1.0° | 4.2° |
-| | Lean at 0.5 | 22.88° | 22.73° | 0.14° | 0.4° |
-| | Lean at 1 | 19.15° | 18.93° | 0.22° | 0.3° |
-| `s10` | c² | 4.544 | 4.578 | 0.033 | 0.171 |
-| | Viscosity | 1.886 | 1.889 | 0.004 | 0.024 |
-| | Lean at 0.5 | 18.43° | 18.43° | 0.01° | 0.2° |
+| `a10` | c² | 30.72 | 31.00 | 0.28 | 3.05 |
+| | Viscosity | 6.781 | 6.821 | 0.040 | 0.373 |
+| | Inner angle | 26.85° | 27.00° | 0.15° | 0.4° |
+| | Outer angle | 9.4° | 9.2° | 0.2° | 4.7° |
+| | Lean at 0.5 | 22.88° | 22.80° | 0.08° | 0.5° |
+| | Lean at 1 | 19.15° | 19.00° | 0.15° | 0.4° |
+| `s10` | c² | 4.544 | 4.586 | 0.042 | 0.171 |
+| | Viscosity | 1.886 | 1.890 | 0.005 | 0.024 |
+| | Lean at 0.5 | 18.43° | 18.45° | 0.03° | 0.2° |
 | | Lean at 1 | 16.28° | 16.30° | 0.03° | 0.3° |
-| | Spacing, single snapshots | 1.18 | 1.17 | 0.02 | 0.03 |
+| | Spacing, single snapshots | 1.18 | 1.20 | 0.02 | 0.14 |
 
-With only two CPU seeds in, three of the leans were over their limit, because those seeds happened to agree to 0.1°. The limit is a weak one with so few seeds.
+The fourth seed came in after the rest of this note. With only two CPU seeds in, three of the leans were over their limit, because those two happened to agree to 0.1°.
 
 **Against the published values**, by the Mac's rules:
 - **Angles pass.** Inner 26.9° on the GPU (29.5 ± 5), outer 9.4° (12.3 ± 5).
-- **Spacing does not pass.** The averaged map must show a next crest on both sides in three of four seeds. The GPU shows one on both sides in one seed, and on one side in the other three, at 1.13 to 1.17 wavelengths (published 1.21). All three CPU seeds also show only one side. So this looks like the model or the measure, not the GPU.
+- **Spacing does not pass.** The averaged map must show a next crest on both sides in three of four seeds. The GPU shows one on both sides in one seed, and on one side in the other three, at 1.13 to 1.17 wavelengths (published 1.21). All four CPU seeds also show only one side. So this looks like the model or the measure, not the GPU.
 
-**Sinking.** At depth 0.5 some resting particles sink almost fully into each other, on both: the deepest overlap is 1.90 to 1.98 of a possible 2. With `push=10` it is 0.84 and 0.90 (CPU 0.93, one seed), c² is 29.8 and 29.5, and the inner angle is 0.5° lower. I would turn it on for the sandbox.
+**Sinking.** Added after the runs above, at the lead session's request, with no limit set. Orbits 6 to 20, all seeds together ([orbit by orbit](ring-patch-gravity-overlap.txt), code 0b6056a):
+
+| | Deepest overlap | Touching pairs over 0.2 radii | Overlap per particle, GPU | CPU |
+|---|---:|---:|---:|---:|
+| `a10` | 1.98 | 2.4% | 0.0122 | 0.0124 |
+| `p10` (`push=10`) | 0.90 | 0.23% | 0.0072 | 0.0072 |
+| `s10` | 0.39 | 0.01% | 0.0027 | 0.0026 |
+
+- The GPU sinks as much as the CPU model does. A full overlap is 2.
+- **It levels off.** At depth 0.5 the share climbs to about 2 to 3% by orbit 5, as the wakes form, and then swings between 1.4 and 4.3% without growing.
+- The deep overlaps in orbit 1 are the random starting positions. They are gone by orbit 2.
+- `push=10` cuts the share about tenfold. c² is then 29.8 and 29.5, and the inner angle 0.5° lower. The option is off by default here, and on in [the viewer's ring patch](../../docs/RING-PATCH.md#7-on-screen). One of the Mac's two `p10` runs is in.
+- One snapshot is not enough to compare: the CPU's last ones give 1.4, 2.5 and 1.8%, the GPU's 2.0 to 3.7%.
 
 ### Speed
 
@@ -104,6 +116,6 @@ Another session's CPU jobs, the desktop, a browser and the Claude app were runni
 - **Contacts in much denser clumps**, such as a moonlet or a higher Hill ratio.
 - **Exact replay elsewhere.** One card and driver.
 
-**Next.** Finish test 4 when seed 4 of `a10` and `s10` is in: run the `measure` command below on them and update the table. The GPU side is done. Then drawing and controls. More particles need the mesh.
+**Next.** Drawing and controls. More particles need the mesh.
 
-**Reproduce.** `cargo run --release -p cosmos-gpu --example ring_patch --` with `pull`, `free`, `wake-time 65000`, or `wakes DIR 0.5 0.81 0.5 400.7 1` (`s10`: `0.6 0.675 0.4 278.3 1`; `p10`: add `10`). Then `python ring-patch.py measure DIR`, from commit b2725cf. Picture: `python ring-patch-gravity.py DIR/positions.txt 400.7 out.png`. Small tests: `crates/cosmos-gpu/tests/patch.rs`.
+**Reproduce.** `cargo run --release -p cosmos-gpu --example ring_patch --` with `pull`, `free`, `wake-time 65000`, or `wakes DIR 0.5 0.81 0.5 400.7 1` (`s10`: `0.6 0.675 0.4 278.3 1`; `p10`: add `10`). `overlap` takes the same numbers without DIR. Then `python ring-patch.py measure DIR`, from commit b2725cf. Picture: `python ring-patch-gravity.py DIR/positions.txt 400.7 out.png`. Small tests: `crates/cosmos-gpu/tests/patch.rs`.

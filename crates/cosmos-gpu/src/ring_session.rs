@@ -563,10 +563,9 @@ impl GpuRing {
     fn with_sim(ctx: &GpuContext, sc: &Scenario, hill_factor: f64, sim: RingSim) -> Self {
         let n = sim.n as u64;
         Self {
-            analytic_upload_bytes: if sim.is_compact() {
-                compact::expected_setup_bytes(n)
-            } else {
-                expected_setup_bytes(n)
+            analytic_upload_bytes: match &sim.compact {
+                Some(c) => c.expected_setup_bytes(),
+                None => expected_setup_bytes(n),
             },
             sim,
             last_ended: None,

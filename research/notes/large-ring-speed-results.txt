@@ -1,0 +1,26 @@
+Large rings, 22 December 2026, RTX 5060 Ti, driver 621.47. See docs/OPTIMIZATION.md.
+
+1. Viewer at 1920x1080, --qualify live (1 moon period/s) and live5 (5), three 30-second trials.
+   Build 567731f. In braces: steps in a frame: (frames, mean ms).
+
+100-live-1.json 100000000 frames 2297 mean 13.1 p50 13.6 p95 14.7 p99 16.6 max 17.8 periods/s 1.00 limited 0 {0: (1119, 11.8), 1: (1177, 14.3)}
+100-live-2.json 100000000 frames 2387 mean 12.6 p50 12.0 p95 14.1 p99 14.4 max 17.6 periods/s 1.00 limited 0 {0: (1209, 11.3), 1: (1177, 13.9)}
+100-live-3.json 100000000 frames 2387 mean 12.6 p50 11.9 p95 14.2 p99 16.4 max 17.9 periods/s 1.00 limited 0 {0: (1210, 11.3), 1: (1176, 13.9)}
+100-live5-1.json 100000000 frames 2135 mean 14.1 p50 14.0 p95 14.5 p99 16.8 max 18.8 periods/s 5.00 limited 0 {2: (532, 13.9), 3: (1589, 14.1), 4: (13, 16.1)}
+100-live5-2.json 100000000 frames 2137 mean 14.0 p50 14.0 p95 14.5 p99 16.7 max 17.2 periods/s 5.00 limited 0 {2: (531, 13.8), 3: (1599, 14.1), 4: (6, 15.9)}
+100-live5-3.json 100000000 frames 2136 mean 14.1 p50 14.0 p95 14.5 p99 16.7 max 17.3 periods/s 5.00 limited 0 {2: (526, 13.8), 3: (1604, 14.1), 4: (5, 15.7)}
+50-live-1.json 50000000 frames 4241 mean 7.1 p50 7.0 p95 8.0 p99 8.4 max 10.2 periods/s 1.00 limited 0 {0: (3063, 6.8), 1: (1177, 7.7)}
+50-live-2.json 50000000 frames 4556 mean 6.6 p50 6.4 p95 7.4 p99 7.6 max 9.0 periods/s 1.00 limited 0 {0: (3379, 6.3), 1: (1176, 7.3)}
+50-live-3.json 50000000 frames 4521 mean 6.6 p50 6.4 p95 7.5 p99 7.8 max 10.0 periods/s 1.00 limited 0 {0: (3343, 6.4), 1: (1177, 7.4)}
+50-live5-1.json 50000000 frames 3995 mean 7.5 p50 7.4 p95 8.0 p99 8.6 max 10.0 periods/s 5.00 limited 0 {1: (2106, 7.5), 2: (1888, 7.5)}
+50-live5-2.json 50000000 frames 4050 mean 7.4 p50 7.4 p95 7.7 p99 8.0 max 9.5 periods/s 5.00 limited 0 {1: (2215, 7.4), 2: (1834, 7.4)}
+50-live5-3.json 50000000 frames 4014 mean 7.5 p50 7.4 p95 7.9 p99 8.1 max 9.5 periods/s 5.00 limited 0 {1: (2144, 7.5), 2: (1869, 7.5)}
+
+2. The several-moons test at 50M that had reset the driver, build 254c95e, three runs in a row.
+
+run 1 02:02:16
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 234.12s
+run 2 02:06:13
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 233.73s
+run 3 02:10:08
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 240.98s

@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 41 records
+### [Architecture decisions](#architecture-decisions), 42 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -96,6 +96,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
 - [ADR-043](#adr-043) · **provisional** · Solid moons: ring particles splash off a moon by a simple rule
+- [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2036,7 +2037,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
-**Used by** [ADR-040](#adr-040) · [ADR-043](#adr-043)
+**Used by** [ADR-040](#adr-040) · [ADR-043](#adr-043) · [ADR-044](#adr-044)
 
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
@@ -2056,7 +2057,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-043](#adr-043)
+**Used by** [ADR-043](#adr-043) · [ADR-044](#adr-044)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2066,17 +2067,17 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Decision** The ring patch is a mode of its own: a small square of ring that orbits with the planet (a shearing sheet), with edges that wrap and slide. Particles are hard spheres of one size that keep a fixed share of their speed in a bounce. All contacts of a step are resolved at once, at 500 steps per orbit, and neighbours come from a flat grid sorted every step in a fixed order. Gravity is a direct sum over all pairs first, and a mesh with near pairs added by hand later. It has its own kernels in patch.rs. wh_polar, the big ring's kernels and the default solver are unchanged. Zach approved the design (docs/RING-PATCH.md) on 21 December 2026; Claude wrote and built it.
 
-**Why** Every ring simulation opened for the design uses this frame, and motion between collisions has an exact formula, so long steps are safe. Without gravity the GPU is within 0.1% of the CPU model and 3.5% of the published dispersion and viscosity, repeats bit for bit, and steps 1 million particles in under 1 ms. With gravity, the same wakes form as in the CPU model, their angles are within 5 degrees of the published ones, and 65,000 particles fit in 12 ms. Gravity is about 99% of that step, so sorting and contacts are not what limits the size. Files that are still changing are not sealed: the design (docs/RING-PATCH.md), the notes research/notes/ring-patch.md and ring-patch-gravity.md, the CPU model research/notes/ring-patch.rs, and crates/cosmos-gpu/src/patch.rs with its tests and example, all as of commit 81e4ed6bfa57916a84323055a3d63ca0441d11f5. The gravity results in the note were added right after it.
+**Why** Every ring simulation opened for the design uses this frame, and motion between collisions has an exact formula, so long steps are safe. Without gravity the GPU is within 0.1% of the CPU model and 3.5% of the published dispersion and viscosity, repeats bit for bit, and steps 1 million particles in under 1 ms. With gravity, the same wakes form as in the CPU model (four seeds each, every measure inside its limit), their angles are within 5 degrees of the published ones, and 65,000 particles fit in 12 ms. Gravity is about 99% of that step, so sorting and contacts are not what limits the size. Files that are still changing are not sealed: the design (docs/RING-PATCH.md), the notes research/notes/ring-patch.md and ring-patch-gravity.md, the CPU model research/notes/ring-patch.rs, and crates/cosmos-gpu/src/patch.rs with its tests and example, all as of commit 81e4ed6bfa57916a84323055a3d63ca0441d11f5. The gravity results in the note were added right after it.
 
 **Alternatives** Collisions in the big ring: its 50 million particles ignore each other and have no size or mass, so this would be a different and much slower simulation. Springs instead of hard spheres: needed 8,000 steps per orbit; 2,000 failed. One contact at a time, as published codes do: hard on a GPU, and agrees within about 1% at 500 steps. Splitting a push between a particle's contacts: dense patches came out up to 81% too cold. 200 steps per orbit: about 10% low in viscosity, fine for a fast mode. A tree for gravity: harder on a GPU, with little gain in a thin, evenly filled patch. The mesh first: more particles, but no simple sum on the GPU to check it against.
 
-**Limits** No accuracy claim. The comparison of wakes with the CPU model is still open: three of its four seeds were in, with every measure inside its limit so far. The published wake spacing does not pass by the rule set for it, on the GPU or in the three CPU seeds. The pull misses its rounding limit for a few particles with a partner exactly half a patch away, where rounding picks one of two equal images. Without a push, resting particles in wakes can sink almost fully into each other. One card and driver, 20 orbits, one particle size, no friction or spin. The GPU copies the CPU model's formulas, so their agreement is not independent evidence.
+**Limits** No accuracy claim. The published wake spacing does not pass by the rule set for it, on the GPU or in the four CPU seeds. The pull misses its rounding limit for a few particles with a partner exactly half a patch away, where rounding picks one of two equal images. Without a push, resting particles in wakes can sink almost fully into each other. One card and driver, 20 orbits, one particle size, no friction or spin. The GPU copies the CPU model's formulas, so their agreement is not independent evidence.
 
 **Revisit** If the wake tests fail at 500 steps, all-at-once contacts drift from one-at-a-time in dense clumps, or sorting takes more than half the frame. For gravity: when more than about 60,000 particles are wanted at 60 fps, move to the mesh.
 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt)
+**Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
 
 ### ADR-043
 
@@ -2095,6 +2096,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
 **Evidence** [solid-moons.md](../research/notes/solid-moons.md)
+
+### ADR-044
+
+**Pack large rings' orbits and hand long work to the GPU in short submissions** · 2026-12-22 · accepted · [record](../decisions/ADR-044.json)
+
+**Decision** Rings above 1,000,000 tracers keep each orbit's constants in 10 bytes instead of 24, or 34 instead of 48 bytes per tracer in all. The kernels rebuild the constants from an integer table and a measured correction, bit for bit; a ring that does not fit keeps the plain form. The compact kernel and the kernel of several moons run without CubeCL's bounds checks, leave the solver's loop with a break, and write warnings and closest approach only when they change. Work above about 1 billion tracer-steps is submitted in pieces, so that no submission comes near the two seconds after which Windows resets a graphics driver. Results, run files, wh_polar and the default solver are unchanged. Zach asked for the optimization on 22 December 2026, on the condition that results stay the same; Claude wrote and tested it.
+
+**Why** At one step per frame a large ring's time goes to moving data: about 50 bytes per tracer and step. One step plus drawing at 50M went from 9.5 to 6.7 ms and 12 steps from 24.6 to 15.4 ms, with the same sums of pictures, states and warnings at 1M and 50M, and the same digest of a 50M run with a throw as before. A batch of 2,000 steps at 50M took about 2.4 s in one submission, and the test that did this reset the driver in three runs; with short submissions it passed three times in a row.
+
+**Alternatives** Keep the bounds checks: about a quarter slower with many steps per frame. The old solver loop without checks, or unrolling it: faster, but other bits, because the driver then rounds some sums differently. Light counters packed into bytes: slower. State in 8 instead of 16 bytes: at best 1.5 times faster, but it changes results and needs the accuracy checks.
+
+**Limits** One GPU and driver. Without bounds checks a mistake in a kernel would read or write past a buffer, so the sizes passed to them must stay right. That the long submission caused the resets fits all that was seen but was not proven separately. On much slower cards a single dispatch of a long batch could still take too long.
+
+**Revisit** If a large ring ever differs from wh_polar by one bit, if the driver resets again, if another GPU maker's hardware behaves differently, or when tracers start to collide and need another order in memory.
+
+**Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Evidence** [large-ring-speed-results.txt](../research/notes/large-ring-speed-results.txt) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
 
 ## Assumptions
 
