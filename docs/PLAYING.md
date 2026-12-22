@@ -32,7 +32,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 4. Raise the moon mass, press **Apply**, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-7. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
+7. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Drag the timeline back to before the hit to see it again. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
 8. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## Ring patch: particles up close

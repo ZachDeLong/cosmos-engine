@@ -953,8 +953,9 @@ impl RingSim {
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
         if let Some(c) = &self.compact {
             if self.solid {
+                let two = c.two_pay();
                 for (draw, fine) in [(false, false), (true, false), (true, true)] {
-                    crate::solid::prepare(client, &c.chunks[0], moons, draw, fine);
+                    crate::solid::prepare(client, &c.chunks[0], moons, draw, two, fine);
                 }
                 return;
             }
@@ -973,7 +974,7 @@ impl RingSim {
             flags: client.empty(self.n * 4),
         };
         if self.solid {
-            crate::solid::prepare(client, &chunk, moons, false, true);
+            crate::solid::prepare(client, &chunk, moons, false, false, true);
         } else {
             moons::prepare(client, &chunk, moons, false);
         }

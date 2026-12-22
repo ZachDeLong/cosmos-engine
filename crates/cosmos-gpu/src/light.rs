@@ -11,6 +11,10 @@
 //! added. The GPU compares the two sums and, if they differ, draws the image
 //! again with [`crate::compact`]'s four writes and stays with those for
 //! [`RESTS`] images. So the image is always the same as with four writes.
+//!
+//! Tracers that splashed off a solid moon shine brighter, and there are many of
+//! them in a few pixels. They would spill all the time. So [`crate::solid`] adds
+//! them to the image itself, and [`unpack`] adds the others to that.
 
 use crate::compact::{CAM, Chunk, Spot, UNITS, fill, groups, spot};
 use crate::context::Client;
@@ -27,13 +31,32 @@ pub(crate) const FOUR: usize = 0;
 const REST: usize = 1;
 pub(crate) const WAY: usize = 2;
 /// Counters for the light added, so that not every cube waits for the same.
-const SUMS: usize = 64;
+pub(crate) const SUMS: usize = 64;
 /// Threads per cube of [`unpack`].
 const PIXELS: u32 = 256;
 
 /// Words of one row of pairs in an image `wide` pixels across.
-fn half(wide: u32) -> u32 {
+pub(crate) fn half(wide: u32) -> u32 {
     wide / 2 + 1
+}
+
+/// Add a tracer's light, [`UNITS`], to the pairs of an image `high` pixels high.
+#[cube]
+pub(crate) fn add_pairs(pairs: &[Atomic<u32>], s: Spot, high: u32, half: u32, mark: u32) {
+    let set = half * high;
+    let mut at = s.y * half + (s.x >> 1u32) + (s.x & 1u32) * set;
+    if mark > 0u32 {
+        at += 2u32 * set;
+    }
+    let row = (4u32 - s.px) + (s.px << 16u32);
+    let above = row * (4u32 - s.py);
+    let below = row * s.py;
+    if above > 0u32 {
+        pairs[at as usize].fetch_add(above);
+    }
+    if below > 0u32 {
+        pairs[(at + half) as usize].fetch_add(below);
+    }
 }
 
 /// Draw every tracer at step `k` into `pairs`, and add up the light.
@@ -66,22 +89,9 @@ fn draw_pairs(
         let rr = o.r0 * (1.0f32 + state[b]);
         let th = turn_angle(o.turn0 + k * o.rate) + state[b + 3];
         let mark = (flags[i as usize] >> 7u32) & 3u32;
-        let Spot { seen, x, y, px, py } = spot(cam, rr, th, o.vc, state[b + 2]);
-        if seen {
-            let set = half * cam[22] as u32;
-            let mut at = y * half + (x >> 1u32) + (x & 1u32) * set;
-            if mark > 0u32 {
-                at += 2u32 * set;
-            }
-            let row = (4u32 - px) + (px << 16u32);
-            let above = row * (4u32 - py);
-            let below = row * py;
-            if above > 0u32 {
-                pairs[at as usize].fetch_add(above);
-            }
-            if below > 0u32 {
-                pairs[(at + half) as usize].fetch_add(below);
-            }
+        let s = spot(cam, rr, th, o.vc, state[b + 2]);
+        if s.seen {
+            add_pairs(pairs, s, cam[22] as u32, half, mark);
             sum[0usize].fetch_add(UNITS);
         }
     }
@@ -92,7 +102,7 @@ fn draw_pairs(
     }
 }
 
-/// Write the image that `pairs` holds, and add up its light.
+/// Add what `pairs` holds to the image, and add up its light.
 #[cube(launch)]
 fn unpack(
     pairs: &[u32],
@@ -123,7 +133,7 @@ fn unpack(
             let word = pairs[(row + set + (from >> 1u32)) as usize];
             v += (word >> ((from & 1u32) * 16u32)) & 65535u32;
         }
-        image[i as usize] = v;
+        image[i as usize] += v;
         sum[0usize].fetch_add(v);
     }
     sync_cube();
@@ -179,11 +189,19 @@ fn wipe(image: &mut [u32], way: &[u32], n: u32) {
     }
 }
 
+/// Two planes of two sets of pairs.
+fn words(size: (u32, u32)) -> usize {
+    4 * half(size.0) as usize * size.1 as usize
+}
+
 /// The buffers of a two-write image of one size.
+#[derive(Clone)]
 pub(crate) struct Pairs {
     size: (u32, u32),
-    pairs: Handle,
-    added: Handle,
+    /// Where [`add_pairs`] writes, and how many words that is.
+    pub pairs: (Handle, usize),
+    /// The light added to them, in [`SUMS`] counters.
+    pub added: Handle,
     found: Handle,
     /// [`FOUR`] and [`REST`].
     pub way: Handle,
@@ -191,41 +209,37 @@ pub(crate) struct Pairs {
 
 impl Pairs {
     /// The buffers for images of `size`, made anew if they had another.
-    pub fn sized<'a>(kept: &'a mut Option<Self>, client: &Client, size: (u32, u32)) -> &'a Self {
+    pub fn sized(kept: &mut Option<Self>, client: &Client, size: (u32, u32)) -> Self {
         if kept.as_ref().is_none_or(|p| p.size != size) {
             *kept = Some(Self {
                 size,
-                pairs: client.empty(Self::words(size) * 4),
+                pairs: (client.empty(words(size) * 4), words(size)),
                 added: client.empty(SUMS * 4),
                 found: client.empty(SUMS * 4),
                 way: upload_u32(client, &[0; WAY]),
             });
         }
-        kept.as_ref().expect("made")
+        kept.clone().expect("made")
     }
 
-    /// Two planes of two sets of pairs.
-    fn words(size: (u32, u32)) -> usize {
-        4 * half(size.0) as usize * size.1 as usize
-    }
-
-    /// Draw every tracer at step `k` into `image`. Afterwards it is done, or
-    /// clear and marked in [`Self::way`] for a pass with four writes.
-    pub fn draw(&self, client: &Client, chunks: &[Chunk], cam: &Handle, image: &Handle, k: u32) {
-        let (wide, high) = self.size;
-        let words = Self::words(self.size);
-        let pixels = (wide * high * 2) as usize;
-        let way = || arg(&self.way, WAY);
-        let one = CubeCount::Static(1, 1, 1);
+    /// Before the tracers are added: choose how to draw, and clear the pairs.
+    pub fn begin(&self, client: &Client) {
         choose::launch(
             client,
-            one.clone(),
+            CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(SUMS as u32),
-            way(),
+            arg(&self.way, WAY),
             arg(&self.added, SUMS),
             arg(&self.found, SUMS),
         );
-        fill(client, &self.pairs, 0, words, 0);
+        fill(client, &self.pairs.0, 0, self.pairs.1, 0);
+    }
+
+    /// Draw every tracer at step `k` into `image`, which is clear. Afterwards it
+    /// is done, or clear again and marked in [`Self::way`] for a pass with four
+    /// writes.
+    pub fn draw(&self, client: &Client, chunks: &[Chunk], cam: &Handle, image: &Handle, k: u32) {
+        self.begin(client);
         for c in chunks {
             let (params, clock) = c.orbits();
             // SAFETY: every buffer holds `n` tracers. `spot` gives a pixel that
@@ -241,23 +255,32 @@ impl Pairs {
                     clock,
                     arg(&c.flags, c.n),
                     arg(cam, CAM),
-                    arg(&self.pairs, words),
+                    arg(&self.pairs.0, self.pairs.1),
                     arg(&self.added, SUMS),
-                    way(),
+                    arg(&self.way, WAY),
                     c.n as u32,
                     k,
-                    half(wide),
+                    half(self.size.0),
                     c.packed,
                 );
             }
         }
+        self.end(client, image);
+    }
+
+    /// After the tracers were added: add the pairs to `image`, or clear it and
+    /// ask for four writes.
+    pub fn end(&self, client: &Client, image: &Handle) {
+        let (wide, high) = self.size;
+        let pixels = (wide * high * 2) as usize;
+        let way = || arg(&self.way, WAY);
         let over = || (groups(pixels, PIXELS), CubeDim::new_1d(PIXELS));
         let (cubes, dim) = over();
         unpack::launch(
             client,
             cubes,
             dim,
-            arg(&self.pairs, words),
+            arg(&self.pairs.0, self.pairs.1),
             arg(image, pixels),
             arg(&self.found, SUMS),
             wide,
@@ -266,7 +289,7 @@ impl Pairs {
         );
         judge::launch(
             client,
-            one,
+            CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
             way(),
             arg(&self.added, SUMS),

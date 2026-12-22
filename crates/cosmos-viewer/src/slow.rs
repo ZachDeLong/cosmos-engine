@@ -4,11 +4,12 @@
 //! throw the run therefore slows down shortly before the moon reaches the ring,
 //! and speeds up again after it has left. When it comes round and goes through
 //! once more the run slows down half as much, and then no more until the next
-//! throw. A replay does the same.
+//! throw. A replay does the same, and so does a run that goes back to before a
+//! hit or into the middle of one.
 
 use cosmos_core::scenario::{RING_PLANET_MASS, RING_R_MAX, RING_R_MIN};
-use cosmos_gpu::ring::RingSim;
-use cosmos_reference::moons::{Moon, disc_radius};
+use cosmos_gpu::ring::{Edit, RingSim};
+use cosmos_reference::moons::{Moon, Moons, disc_radius};
 use std::f64::consts::TAU;
 
 /// Moon periods per second in slow motion, for the first pass through the ring
@@ -26,6 +27,8 @@ const AT_MOST: f64 = 0.6;
 /// Seconds in which the speed changes by a factor e, down and up.
 const DOWN_S: f64 = 0.08;
 const UP_S: f64 = 0.45;
+/// Most steps to look back for passes, about fifty periods.
+const BACK: u64 = 2000;
 
 #[derive(Clone, Debug)]
 pub struct Slow {
@@ -39,6 +42,9 @@ pub struct Slow {
     since: Option<(f64, f64)>,
     /// Between the wanted speed (0) and slow motion (1).
     share: f64,
+    /// The run was just put at another place. If a moon is about to hit there,
+    /// it starts in slow motion.
+    fresh: bool,
 }
 
 impl Default for Slow {
@@ -49,8 +55,14 @@ impl Default for Slow {
             left: 0,
             since: None,
             share: 0.0,
+            fresh: false,
         }
     }
+}
+
+/// Whether this put a moon somewhere: a throw, a move or a new moon.
+fn throws(e: &Edit) -> bool {
+    e.moved_to.is_some() || e.gm_before == 0.0
 }
 
 /// Whether `m` is thrown and its disc is over the ring.
@@ -59,6 +71,41 @@ fn ploughs(m: &Moon) -> bool {
     let ring = RING_R_MIN - disc..RING_R_MAX + disc;
     let with = Moon::circular(0, m.gm, m.r, RING_PLANET_MASS).v;
     ring.contains(&r) && (m.v - with).norm() > THROWN
+}
+
+/// How often thrown moons have gone through the ring since the last throw, up to
+/// as often as is shown slowly. One that is there now does not count yet. The
+/// moons are followed back along their way.
+fn passes(sim: &RingSim) -> usize {
+    let last = sim.edits.iter().rev().find(|e| throws(e));
+    let (Some(moons), Some(last)) = (sim.moons(), last) else {
+        return SLOW.len();
+    };
+    let turned = |list: &[Moon]| -> Vec<Moon> {
+        let turn = |m: &Moon| Moon { v: -m.v, ..*m };
+        list.iter().map(turn).collect()
+    };
+    let mut back = Moons::new(moons.gm_central, moons.dt, turned(&moons.list));
+    let apart = (AFTER * TAU / moons.dt) as u64;
+    // Steps since one was over the ring.
+    let mut clear = match moons.list.iter().any(ploughs) {
+        true => 0,
+        false => apart,
+    };
+    let mut passes = 0;
+    for _ in 0..(sim.step - last.step).min(BACK) {
+        back.step();
+        if !turned(&back.list).iter().any(ploughs) {
+            clear += 1;
+            continue;
+        }
+        passes += (clear >= apart) as usize;
+        clear = 0;
+        if passes == SLOW.len() {
+            break;
+        }
+    }
+    passes
 }
 
 impl Slow {
@@ -72,11 +119,13 @@ impl Slow {
         SLOW[(SLOW.len() - 1).saturating_sub(self.left)]
     }
 
-    /// Forget everything, for a run at another place: a seek, or a new run.
+    /// The run is at another place, after a seek.
     pub fn reset(&mut self, sim: &RingSim) {
         *self = Self {
             on: self.on,
             seen: sim.edits.len(),
+            left: SLOW.len() - passes(sim),
+            fresh: true,
             ..Self::default()
         };
     }
@@ -85,10 +134,9 @@ impl Slow {
     /// `tau` the time past the ring's step.
     pub fn speed(&mut self, sim: &RingSim, tau: f64, speed: f64, real: f64) -> f64 {
         let new = sim.edits.get(self.seen..).unwrap_or_default();
-        let thrown = new
-            .iter()
-            .any(|e| e.moved_to.is_some() || e.gm_before == 0.0);
+        let thrown = new.iter().any(throws);
         self.seen = sim.edits.len();
+        let fresh = std::mem::take(&mut self.fresh) && !thrown;
         if !self.on || !sim.splashes() {
             (self.left, self.since, self.share) = (0, None, 0.0);
             return speed;
@@ -105,6 +153,9 @@ impl Slow {
         if self.left > 0 && ready && (0..=4).any(|k| over(soon * k as f64 / 4.0)) {
             self.left -= 1;
             self.since = Some((now, now));
+            if fresh {
+                self.share = 1.0;
+            }
         }
         let slow = self.pass();
         if let Some((from, until)) = &mut self.since {

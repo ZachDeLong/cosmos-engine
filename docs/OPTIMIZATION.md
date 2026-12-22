@@ -49,6 +49,7 @@ Draw only: medians of whole calls without a window, in alternating runs of both 
 - **What changed.** Two pixels next to each other share one 32-bit word, 16 bits each, and one addition does both.
 - **What could go wrong.** 16 bits hold the light of 4,095 tracers. More would spill into the next pixel. A spill always takes light away, so the GPU compares the light added with the light in the image. If they differ, it draws that image and the next 60 with four writes. A test puts 200,000 tracers into a few pixels to force this.
 - **What is left.** The check and the pass that waits for a spill cost about 0.7 ms at 50M. Below 10 million tracers that is more than the two writes save, so smaller rings are drawn as before.
+- **Solid moons.** Rings with solid moons do the same, except in slow motion with more than four moons, where it is slower. Particles that splashed shine too brightly for 16 bits and keep four writes. [Note](../research/notes/solid-moons-draw.md).
 
 ## What limits it
 

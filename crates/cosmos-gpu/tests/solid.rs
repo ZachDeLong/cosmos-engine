@@ -7,10 +7,11 @@ use cosmos_core::run4::MoonState;
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::{CHUNK, View};
+use cosmos_gpu::compact::{CHUNK, TWO_WRITES_FROM, UNITS, View};
 use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
 use cosmos_reference::moons::{MOON_DISC, Moon, MoonTracers, Moons};
 use cosmos_reference::splash::{FASTEST, SLOWEST};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 fn context() -> Option<&'static GpuContext> {
@@ -233,6 +234,72 @@ fn a_throw_through_the_ring_agrees_with_f64() {
         assert!(hits > n / 200, "{hits}");
         assert!((hits as f64 / cpu_hits as f64 - 1.0).abs() < 0.01);
         assert!((push - cpu_push).norm() < 0.01 * cpu_push.norm());
+    }
+}
+
+/// Between steps a large ring is drawn with two writes for each particle, 16 bits
+/// for each pixel, and four for those that splashed. The image must be the one
+/// that four writes for all make, with and without the exact path near the moons,
+/// also when a pixel has too much light for 16 bits, and for the images after
+/// that.
+#[test]
+fn a_splash_is_the_same_with_two_writes_as_with_four() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let usual = TWO_WRITES_FROM.load(Relaxed);
+    // The light of 4,000 particles fits in 16 bits without the tenfold light of
+    // those that splashed. That of 200,000 does not, even without them.
+    for (n, chunk) in [(4_000, 1_500), (200_000, 70_000)] {
+        let (h, sc) = Header::ring_scenario(12, n).unwrap();
+        let moons: Vec<Moon> = (0..4)
+            .map(|k| Moon {
+                id: k,
+                ..thrown(k as f64 / 4.0)
+            })
+            .collect();
+        let mut ring = started(ctx, &sc, h.dt, Some(chunk), &moons, true);
+        ring.advance(400).unwrap();
+        let tilts = ring.sim.read_tilts(ring.client()).unwrap();
+        let wet = tilts.iter().filter(|t| **t != 0).count();
+        let mut most = 0;
+        // A scale of 40 puts the ring into a few dozen pixels, one of 2000 into
+        // one, or four if the image has an even number.
+        let scales = [1.2, 40.0, 1.2, 2000.0, 0.3, 2000.0, 1.2];
+        let rest = std::iter::repeat_n(1.2, 65);
+        for (k, scale) in scales.into_iter().chain(rest).enumerate() {
+            let size = [(600, 500), (601, 333)][k % 2];
+            let plane = (size.0 * size.1) as usize;
+            let mut v = View {
+                size,
+                tau: h.dt * (k % 5) as f64 / 5.0,
+                ..view()
+            };
+            (v.view_proj[0], v.view_proj[5]) = (1.0 / scale, 1.0 / scale);
+            ring.sim.draw_finely(k % 3 != 0);
+            let image = |v: View, from: usize| {
+                TWO_WRITES_FROM.store(from, Relaxed);
+                let h = ring.sim.image(ring.client(), v).unwrap();
+                TWO_WRITES_FROM.store(usual, Relaxed);
+                let all = ring.client().read_one(h).unwrap();
+                let words = all.as_chunks::<4>().0[..2 * plane].iter();
+                words.map(|w| u32::from_le_bytes(*w)).collect::<Vec<_>>()
+            };
+            // By radial velocity the first plane has all light, by four writes. In
+            // between, so that no image is taken for the one before it.
+            let velocity = View { radial: true, ..v };
+            let two = image(v, 0);
+            let all = image(velocity, 0);
+            let four = image(v, usize::MAX);
+            assert!(two == four, "image {k} of {n}");
+            let sums = (0..plane).map(|i| two[i] + two[plane + i]);
+            assert!(sums.eq(all[..plane].iter().copied()), "image {k} of {n}");
+            most = most.max(two.iter().copied().max().unwrap());
+        }
+        println!("{wet} of {n} splashed, at most {most} light in a pixel");
+        // At a scale of 2000 all of them are in four pixels at most.
+        let dry = (n as usize - wet) * UNITS as usize;
+        assert!(wet > 0 && most > 1 << 16);
+        assert_eq!(dry / 4 > 1 << 16, n == 200_000, "whether it spills");
     }
 }
 

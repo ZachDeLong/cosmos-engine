@@ -26,8 +26,9 @@
 // `x == x` is the kernels' NaN test (as in `wh`), and kernels clamp by hand.
 #![allow(clippy::eq_op, clippy::manual_clamp)]
 
-use crate::compact::{CAM, Chunk, Compact, View, fill, groups, plan};
+use crate::compact::{CAM, Chunk, Compact, Spot, UNITS, View, fill, groups, plan};
 use crate::context::Client;
+use crate::light::{FOUR, Pairs, SUMS, WAY, add_pairs, half};
 use crate::moons::Start;
 use crate::packing::{Orbit, orbit_at};
 use crate::wh::{
@@ -53,6 +54,11 @@ const COMING: usize = 2 * MAX_MOONS * ROW;
 /// round. And how much faster a particle does that a moon has disturbed.
 const RING_SHEAR: f64 = 0.35;
 const DISTURBED: f32 = 0.45;
+/// With the exact path near moons, drawing with two writes per particle is
+/// faster up to this many. At 50 million it saves 0.4 ms with four and costs
+/// 0.8 ms with six and 2 ms with eight; why is not known. Without the exact path
+/// it always saves 0.8 to 1 ms.
+const MOST_FINE: usize = 4;
 const TURN: f32 = std::f32::consts::TAU;
 const HALF_TURN: f32 = std::f32::consts::PI;
 
@@ -587,21 +593,15 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
     inside
 }
 
-/// [`crate::compact`]'s `add_light` for a particle at any height, already moved
-/// to where it is drawn.
+/// [`crate::compact`]'s `spot` for a particle at any height, already moved to
+/// where it is drawn.
 #[cube]
-#[allow(clippy::too_many_arguments)]
-fn add_light(
-    cam: &[f32],
-    image: &[Atomic<u32>],
-    x: f32,
-    y: f32,
-    z: f32,
-    u: f32,
-    w: f32,
-    mark: u32,
-    wet: u32,
-) {
+fn spot(cam: &[f32], x: f32, y: f32, z: f32) -> Spot {
+    let mut seen = false;
+    let mut at_x = 0u32;
+    let mut at_y = 0u32;
+    let mut px = 0u32;
+    let mut py = 0u32;
     let wide = cam[21];
     let high = cam[22];
     let cw = cam[3] * x + cam[7] * y + cam[11] * z + cam[15];
@@ -631,52 +631,94 @@ fn add_light(
         if !covered {
             let ix = f32::floor(fx);
             let iy = f32::floor(fy);
-            let px = ((fx - ix) * 4.0f32 + 0.5f32) as u32;
-            let py = ((fy - iy) * 4.0f32 + 0.5f32) as u32;
-            let row = wide as u32;
-            let plane = row * high as u32;
-            let at = iy as u32 * row + ix as u32;
-            // Broken ice shows more surface.
-            let mut shine = 1u32;
+            px = ((fx - ix) * 4.0f32 + 0.5f32) as u32;
+            py = ((fy - iy) * 4.0f32 + 0.5f32) as u32;
+            at_x = ix as u32;
+            at_y = iy as u32;
+            seen = true;
+        }
+    }
+    Spot {
+        seen,
+        x: at_x,
+        y: at_y,
+        px,
+        py,
+    }
+}
+
+/// Add a particle's light to the image with four writes.
+#[cube]
+fn add_four(cam: &[f32], image: &[Atomic<u32>], s: &Spot, mark: u32, wet: u32) {
+    let row = cam[21] as u32;
+    let plane = row * cam[22] as u32;
+    let mut first = s.y * row + s.x;
+    if cam[23] < 0.5f32 && mark > 0u32 {
+        first += plane;
+    }
+    // Broken ice shows more surface.
+    let mut shine = 1u32;
+    if wet > 0u32 {
+        shine = SHINE;
+    }
+    let l0 = (4u32 - s.px) * (4u32 - s.py) * shine;
+    let l1 = s.px * (4u32 - s.py) * shine;
+    let l2 = (4u32 - s.px) * s.py * shine;
+    let l3 = s.px * s.py * shine;
+    if l0 > 0u32 {
+        image[first as usize].fetch_add(l0);
+    }
+    if l1 > 0u32 {
+        image[(first + 1) as usize].fetch_add(l1);
+    }
+    if l2 > 0u32 {
+        image[(first + row) as usize].fetch_add(l2);
+    }
+    if l3 > 0u32 {
+        image[(first + row + 1) as usize].fetch_add(l3);
+    }
+}
+
+/// [`crate::compact`]'s `add_light` for a particle at any height, already moved
+/// to where it is drawn.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn add_light(
+    cam: &[f32],
+    image: &[Atomic<u32>],
+    x: f32,
+    y: f32,
+    z: f32,
+    u: f32,
+    w: f32,
+    mark: u32,
+    wet: u32,
+) {
+    let s = spot(cam, x, y, z);
+    if s.seen {
+        add_four(cam, image, &s, mark, wet);
+        if cam[23] > 0.5f32 {
+            let mut light = 1u32;
             if wet > 0u32 {
-                shine = SHINE;
+                light = SHINE;
             }
-            let l0 = (4u32 - px) * (4u32 - py) * shine;
-            let l1 = px * (4u32 - py) * shine;
-            let l2 = (4u32 - px) * py * shine;
-            let l3 = px * py * shine;
-            let mut first = at;
-            if cam[23] < 0.5f32 && mark > 0u32 {
-                first = at + plane;
+            let row = cam[21] as u32;
+            let second = s.y * row + s.x + row * cam[22] as u32;
+            let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
+            let mut t = u / speed * cam[24];
+            if t > 1.0f32 {
+                t = 1.0f32;
             }
-            if l0 > 0u32 {
-                image[first as usize].fetch_add(l0);
+            if t < -1.0f32 {
+                t = -1.0f32;
             }
-            if l1 > 0u32 {
-                image[(first + 1) as usize].fetch_add(l1);
-            }
-            if l2 > 0u32 {
-                image[(first + row) as usize].fetch_add(l2);
-            }
-            if l3 > 0u32 {
-                image[(first + row + 1) as usize].fetch_add(l3);
-            }
-            if cam[23] > 0.5f32 {
-                let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
-                let mut t = u / speed * cam[24];
-                if t > 1.0f32 {
-                    t = 1.0f32;
-                }
-                if t < -1.0f32 {
-                    t = -1.0f32;
-                }
-                let q = ((t + 1.0f32) * 16.0f32 + 0.5f32) as u32;
-                let second = at + plane;
-                image[second as usize].fetch_add(l0 * q);
-                image[(second + 1) as usize].fetch_add(l1 * q);
-                image[(second + row) as usize].fetch_add(l2 * q);
-                image[(second + row + 1) as usize].fetch_add(l3 * q);
-            }
+            light *= ((t + 1.0f32) * 16.0f32 + 0.5f32) as u32;
+            let (l, r) = (4u32 - s.px, s.px);
+            let (above, below) = ((4u32 - s.py) * light, s.py * light);
+            image[second as usize].fetch_add(l * above);
+            image[(second + 1) as usize].fetch_add(r * above);
+            image[(second + row) as usize].fetch_add(l * below);
+            image[(second + row + 1) as usize].fetch_add(r * below);
         }
     }
 }
@@ -1016,10 +1058,23 @@ fn wh_solid(
     }
 }
 
-/// Every particle `tau` after step `k`, without stepping: into the image, or as
-/// what a plain ring's sprites are drawn from (`out_pos`, `out_vel`, as
-/// `wh_polar` writes them; position w is how brightly it shines, velocity w = 1
-/// marks, and a lost particle is parked far away).
+/// Where [`show_solid`] puts the particles.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+enum Onto {
+    /// What a plain ring's sprites are drawn from (`out_pos`, `out_vel`, as
+    /// `wh_polar` writes them; position w is how brightly it shines, velocity w =
+    /// 1 marks, and a lost particle is parked far away).
+    Sprites,
+    /// The image, with four writes for each.
+    Image,
+    /// Two writes, into the pairs of [`crate::light`]. Those that splashed go
+    /// into the image: they shine too brightly for 16 bits.
+    Pairs,
+    /// The image with four writes, unless two were enough.
+    ImageAfterPairs,
+}
+
+/// Every particle `tau` after step `k`, without stepping.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn show_solid(
@@ -1030,6 +1085,9 @@ fn show_solid(
     tilts: &[u32],
     cam: &[f32],
     image: &[Atomic<u32>],
+    pairs: &[Atomic<u32>],
+    added: &[Atomic<u32>],
+    way: &[u32],
     coming: &[V4],
     out_pos: &mut [f32],
     out_vel: &mut [f32],
@@ -1039,13 +1097,29 @@ fn show_solid(
     dt: f32,
     tau: f32,
     nan: f32,
+    half: u32,
     #[comptime] nm: u32,
     #[comptime] orbits: bool,
-    #[comptime] light: bool,
+    #[comptime] onto: Onto,
     #[comptime] fine: bool,
 ) {
+    // The light this cube adds to the pairs.
+    let sum = Shared::<[Atomic<u32>]>::new_slice(1usize);
+    if comptime![onto == Onto::Pairs] {
+        if UNIT_POS == 0u32 {
+            sum[0usize].store(0u32);
+        }
+        sync_cube();
+    }
     let i = ABSOLUTE_POS as u32;
-    if i < n {
+    let mut go = i < n;
+    if comptime![onto == Onto::Pairs] {
+        go = go && way[FOUR] == 0u32;
+    }
+    if comptime![onto == Onto::ImageAfterPairs] {
+        go = go && way[FOUR] == 1u32;
+    }
+    if go {
         let b = (i * 4) as usize;
         let Orbit {
             r0,
@@ -1088,7 +1162,17 @@ fn show_solid(
             nm,
             fine,
         );
-        if comptime![light] {
+        if comptime![onto == Onto::Pairs] {
+            let s = spot(cam, px, py, pz);
+            if s.seen {
+                if wet > 0u32 {
+                    add_four(cam, image, &s, mark, wet);
+                } else {
+                    add_pairs(pairs, s, cam[22] as u32, half, mark);
+                    sum[0usize].fetch_add(UNITS);
+                }
+            }
+        } else if comptime![onto != Onto::Sprites] {
             add_light(cam, image, px, py, pz, pu, pw, mark, wet);
         } else {
             // Sprites are coloured by the share of the speed that is radial. It
@@ -1129,6 +1213,13 @@ fn show_solid(
             out_vel[b + 3] = hue;
         }
     }
+    if comptime![onto == Onto::Pairs] {
+        sync_cube();
+        if UNIT_POS == 0u32 {
+            let v = sum[0usize].load();
+            added[(CUBE_POS as u32 % SUMS as u32) as usize].fetch_add(v);
+        }
+    }
 }
 
 // ------------------------------------------------------------------ host
@@ -1143,6 +1234,37 @@ pub(crate) struct Solid {
     none: Handle,
     /// Draw the coming step itself between steps; see [`shown`].
     pub fine: AtomicBool,
+}
+
+/// Whether two writes per particle are faster than four with this many moons.
+fn two_pay(moons: usize, fine: bool) -> bool {
+    !fine || moons <= MOST_FINE
+}
+
+/// What [`Solid::show`] writes into.
+struct To<'a> {
+    onto: Onto,
+    cam: &'a Handle,
+    /// The image and how many words it has.
+    image: (&'a Handle, usize),
+    two: Option<&'a Pairs>,
+    /// Words of a row of pairs.
+    half: u32,
+    /// Positions and velocities, by chunk.
+    sprites: Option<&'a [(Handle, Handle)]>,
+}
+
+impl<'a> To<'a> {
+    fn sprites(store: &'a Compact, to: &'a [(Handle, Handle)]) -> Self {
+        Self {
+            onto: Onto::Sprites,
+            cam: &store.no_camera,
+            image: (&store.no_image, 1),
+            two: None,
+            half: 0,
+            sprites: Some(to),
+        }
+    }
 }
 
 /// The moons as [`wh_solid`] reads them, one [`ROW`] for each of `slots`. A moon
@@ -1330,8 +1452,28 @@ impl Solid {
         if store.shows(&v, from.step, from.edits) {
             return;
         }
-        let canvas = store.canvas(client, &v, &moons.ahead(v.tau));
-        self.show(client, store, moons, from, v.tau, Some(&canvas), None);
+        let (cam, image, pixels) = store.canvas(client, &v, &moons.ahead(v.tau));
+        let show = |onto, two| {
+            let to = To {
+                onto,
+                cam: &cam,
+                image: (&image, pixels),
+                two,
+                half: half(v.size.0),
+                sprites: None,
+            };
+            self.show(client, store, moons, from, v.tau, to);
+        };
+        let pays = two_pay(numbers(moons).len(), self.fine.load(Ordering::Relaxed));
+        match store.pairs(client, &v).filter(|_| pays) {
+            Some(p) => {
+                p.begin(client);
+                show(Onto::Pairs, Some(&p));
+                p.end(client, &image);
+                show(Onto::ImageAfterPairs, Some(&p));
+            }
+            None => show(Onto::Image, None),
+        }
         store.now_shows(v, from.step, from.edits);
     }
 
@@ -1346,7 +1488,7 @@ impl Solid {
     ) -> Option<(Handle, Handle)> {
         let to = self.between.as_ref()?;
         let one = std::slice::from_ref(to);
-        self.show(client, store, moons, from, tau, None, Some(one));
+        self.show(client, store, moons, from, tau, To::sprites(store, one));
         Some(to.clone())
     }
 
@@ -1359,11 +1501,9 @@ impl Solid {
         from: &Start,
         to: (Handle, Handle),
     ) {
-        self.show(client, store, moons, from, 0.0, None, Some(&[to]));
+        self.show(client, store, moons, from, 0.0, To::sprites(store, &[to]));
     }
 
-    /// `light`: into this camera and image. `sprites`: into these, by chunk.
-    #[allow(clippy::too_many_arguments)]
     fn show(
         &self,
         client: &Client,
@@ -1371,22 +1511,31 @@ impl Solid {
         moons: &Moons,
         from: &Start,
         tau: f64,
-        light: Option<&(Handle, Handle, usize)>,
-        sprites: Option<&[(Handle, Handle)]>,
+        to: To,
     ) {
         let slots = numbers(moons);
         let next = upload_f32(client, &coming(moons, &slots));
-        let none = (store.no_camera.clone(), store.no_image.clone(), 1);
-        let (cam, image, words) = light.unwrap_or(&none);
+        let (image, words) = to.image;
         let mut first = 0;
         for (k, (c, tilts)) in store.chunks.iter().zip(&self.tilts).enumerate() {
-            let (pos, vel, len) = match sprites {
+            let (pos, vel, len) = match to.sprites {
                 Some(to) => (&to[k].0, &to[k].1, c.n * 4),
                 None => (&self.none, &self.none, 4),
+            };
+            let none = || arg(&self.none, 4);
+            let (pairs, added, way) = match to.two {
+                Some(p) => (
+                    arg(&p.pairs.0, p.pairs.1),
+                    arg(&p.added, SUMS),
+                    arg(&p.way, WAY),
+                ),
+                None => (none(), none(), none()),
             };
             let (params, clock) = c.orbits();
             // SAFETY: as above. `pos` and `vel` have a place for every particle
             // if it is written there, and the kernel leaves them alone if not.
+            // The same holds for `pairs`, `added` and `way`. A pixel that `spot` gives
+            // has a neighbour to the right and below, whose pairs are inside.
             #[allow(unsafe_code)]
             unsafe {
                 show_solid::launch_unchecked(
@@ -1398,8 +1547,11 @@ impl Solid {
                     clock,
                     arg(&c.flags, c.n),
                     arg(tilts, c.n),
-                    arg(cam, CAM),
-                    arg(image, *words),
+                    arg(to.cam, CAM),
+                    arg(image, words),
+                    pairs,
+                    added,
+                    way,
                     arg(&next, COMING / 4),
                     arg(pos, len),
                     arg(vel, len),
@@ -1409,9 +1561,10 @@ impl Solid {
                     from.dt as f32,
                     tau as f32,
                     f32::NAN,
+                    to.half,
                     slots.len() as u32,
                     c.packed,
-                    light.is_some(),
+                    to.onto,
                     self.fine.load(Ordering::Relaxed),
                 );
             }
@@ -1431,7 +1584,7 @@ impl Solid {
     ) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
         let sizes = store.chunks.iter().map(|c| c.n * 16);
         let to: Vec<_> = sizes.map(|b| (client.empty(b), client.empty(b))).collect();
-        self.show(client, store, moons, from, tau, None, Some(&to));
+        self.show(client, store, moons, from, tau, To::sprites(store, &to));
         let (mut pos, mut vel) = (Vec::new(), Vec::new());
         for ((p, v), c) in to.iter().zip(&store.chunks) {
             pos.extend_from_slice(read_f32(client, p, c.n * 4).as_chunks::<4>().0);
@@ -1443,7 +1596,9 @@ impl Solid {
 
 /// Compile [`wh_solid`] and [`show_solid`] for `moons` moons. Launched over no
 /// particles: nothing is written.
-pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, fine: bool) {
+///
+/// `draw`: into an image, and with `two` also with two writes for each particle.
+pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, two: bool, fine: bool) {
     assert!(moons <= MAX_MOONS);
     let word = || client.empty(16);
     let (rows, cam) = (client.empty(COMING * 4), client.empty(CAM * 4));
@@ -1483,37 +1638,49 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, fine
             fine,
         );
     }
-    let (params, clock) = c.orbits();
-    let (cubes, dim) = small();
     let (pos, vel) = (word(), word());
-    // SAFETY: the same.
-    #[allow(unsafe_code)]
-    unsafe {
-        show_solid::launch_unchecked(
-            client,
-            cubes,
-            dim,
-            arg(&c.state, c.n * 4),
-            params,
-            clock,
-            arg(&c.flags, c.n),
-            arg(&tilts, 4),
-            arg(&cam, CAM),
-            arg(&one, 4),
-            arg(&rows, COMING / 4),
-            arg(&pos, 4),
-            arg(&vel, 4),
-            0,
-            0,
-            0,
-            0.0,
-            0.0,
-            f32::NAN,
-            moons as u32,
-            c.packed,
-            draw,
-            fine,
-        );
+    let (pairs, sum, way) = (word(), word(), word());
+    let onto: &[Onto] = match (draw, two && two_pay(moons, fine)) {
+        (false, _) => &[Onto::Sprites],
+        (true, false) => &[Onto::Image],
+        (true, true) => &[Onto::Image, Onto::Pairs, Onto::ImageAfterPairs],
+    };
+    for &onto in onto {
+        let (params, clock) = c.orbits();
+        let (cubes, dim) = small();
+        // SAFETY: the same.
+        #[allow(unsafe_code)]
+        unsafe {
+            show_solid::launch_unchecked(
+                client,
+                cubes,
+                dim,
+                arg(&c.state, c.n * 4),
+                params,
+                clock,
+                arg(&c.flags, c.n),
+                arg(&tilts, 4),
+                arg(&cam, CAM),
+                arg(&one, 4),
+                arg(&pairs, 4),
+                arg(&sum, 4),
+                arg(&way, 4),
+                arg(&rows, COMING / 4),
+                arg(&pos, 4),
+                arg(&vel, 4),
+                0,
+                0,
+                0,
+                0.0,
+                0.0,
+                f32::NAN,
+                0,
+                moons as u32,
+                c.packed,
+                onto,
+                fine,
+            );
+        }
     }
 }
 

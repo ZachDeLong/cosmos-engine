@@ -419,6 +419,60 @@ mod tests {
         assert!(throw(&mut c) == end, "the same throw, the same splash");
     }
 
+    /// Back at a moment between the throw and the hit, or in the middle of the
+    /// hit, it plays in slow motion again, and so does the second one. Later ones
+    /// do not.
+    #[test]
+    fn a_hit_is_slow_again_after_going_back() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        c.speed = 0.5;
+        assert!(c.want_solid(gpu, true));
+        c.pending_moons.push(MoonChange::Throw {
+            id: 0,
+            pos: [0.95, 0.0],
+            push: [-0.28, 0.0],
+        });
+        let over = |c: &Clock| c.sim().shown_moons(c.tau())[0].r.norm() < 0.86;
+        // The steps at which it comes over the ring and leaves it, and the frames
+        // in between.
+        let pass = |c: &mut Clock| {
+            let mut frames = 0u32;
+            while !over(c) {
+                play(c, 1);
+            }
+            let from = c.run.tick();
+            while over(c) {
+                play(c, 1);
+                frames += 1;
+            }
+            (from, c.run.tick(), frames)
+        };
+        let first: Vec<_> = (0..4).map(|_| pass(&mut c)).collect();
+        println!("live: {first:?}");
+        let usual = first[3].2;
+        assert!(first[0].2 > 3 * usual && first[1].2 > 3 * usual / 2);
+        // Going on drops what came after, so the last hit is first.
+        for (k, &(from, to, frames)) in first.iter().enumerate().rev() {
+            let middle = (from + to) / 2;
+            let before = if k == 0 { 1 } else { from - 10 };
+            for tick in [middle, before] {
+                go(gpu, &mut c, tick);
+                c.paused = false;
+                play(&mut c, 1);
+                let slow = c.slow.active();
+                if tick == middle {
+                    assert_eq!(slow, [Some(0.1), Some(0.2), None, None][k], "in hit {k}");
+                }
+            }
+            let seen = pass(&mut c).2;
+            println!("hit {k} from step {before}: {seen} frames, {frames} live");
+            assert!(seen.abs_diff(frames) <= 2 + frames / 8, "hit {k}");
+        }
+    }
+
     #[test]
     fn arrow_keys_go_at_least_one_recorded_step() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
