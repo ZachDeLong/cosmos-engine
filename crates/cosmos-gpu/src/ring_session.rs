@@ -15,7 +15,7 @@ use crate::ring::{FUSE_MAX_STEPS, ReplayMode, RingSim, Snapshot};
 use crate::wh::CUBE;
 use crate::wh_x::XCfg;
 use cosmos_core::Vec3;
-use cosmos_core::replay::{Header, Kernel, MoonMove};
+use cosmos_core::replay::{CloseRule, Header, Kernel, MoonMove};
 use cosmos_core::run4::{MoonEvent, MoonState};
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::{RingBackend, Session};
@@ -768,12 +768,12 @@ impl RingBackend for GpuRing {
     fn advance(&mut self, steps: u64) -> Result<(), GpuRingError> {
         // EXP-050: the ring refuses before any dispatch; counters move only
         // after success.
-        let (start, moons) = (self.sim.step, self.sim.moon_count());
+        let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(&[steps]));
         self.sim
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, &[steps]),
+            Some(bytes) => bytes,
             None => self.uploads(start, &[steps], ReplayMode::default()),
         };
         Ok(())
@@ -782,12 +782,12 @@ impl RingBackend for GpuRing {
     fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), GpuRingError> {
         // EXP-050: the whole request is validated before any batch runs or
         // any counter moves.
-        let (start, moons) = (self.sim.step, self.sim.moon_count());
+        let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(batches));
         self.sim
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, batches),
+            Some(bytes) => bytes,
             None => self.uploads(start, batches, self.mode),
         };
         Ok(())
@@ -827,6 +827,9 @@ impl RingBackend for GpuRing {
                 m.close,
             )
             .map_err(|e| GpuRingError(format!("moon move: {e:?}")))?;
+        if crate::near::asked() && self.sim.moons().is_none() && m.close == CloseRule::Mark {
+            self.sim.use_near_kernel(&self.client, true);
+        }
         let o = &self.sim.two_body.orbit;
         let d = m.close.hill_distance(m.radius(), o.a, o.e);
         self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), d);

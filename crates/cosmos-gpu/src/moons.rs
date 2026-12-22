@@ -16,6 +16,7 @@
 use crate::GpuContext;
 use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan};
 use crate::context::Client;
+use crate::near;
 use crate::packing::{Orbit, orbit_at};
 use crate::ring::Snapshot;
 use crate::ring_session::{GpuRing, GpuRingError};
@@ -382,6 +383,8 @@ pub(crate) struct Several {
     pub plain: Option<Arc<Compact>>,
     /// Moons that ended and were not reported yet.
     pub ended: Vec<MoonEvent>,
+    /// Whether to step with [`crate::near`]'s kernel, a trial.
+    pub near: bool,
 }
 
 /// Where a pass starts.
@@ -394,7 +397,7 @@ pub(crate) struct Start {
 }
 
 /// Bytes uploaded to step `batches` with `moons` moons.
-pub fn expected_upload_bytes(moons: usize, batches: &[u64]) -> u64 {
+fn expected_upload_bytes(moons: usize, batches: &[u64]) -> u64 {
     match batches.iter().sum::<u64>() {
         0 => 0,
         steps => {
@@ -433,6 +436,7 @@ impl Several {
             marking,
             plain,
             ended: Vec::new(),
+            near: near::asked(),
         }
     }
 
@@ -441,6 +445,15 @@ impl Several {
             Mover::Moons(m) => Some(m),
             Mover::OneMoon(_) => None,
         }
+    }
+
+    /// Bytes uploaded to step `batches` from `step` on.
+    pub fn upload_bytes(&self, step: u64, dt: f64, batches: &[u64]) -> u64 {
+        if self.near {
+            let parts = near::parts(&self.mover, step, dt);
+            return near::expected_upload_bytes(self.count(), parts, batches);
+        }
+        expected_upload_bytes(self.count(), batches)
     }
 
     /// How many moons the next pass loops over.
@@ -503,6 +516,13 @@ impl Several {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
+        if self.near {
+            let Self { mover, ended, .. } = self;
+            let marking = self.marking;
+            return near::run(
+                client, store, mover, marking, ended, from, batches, may_draw,
+            );
+        }
         let (plan, ends, end) = plan(store.chunks[0].n, from.step, batches);
         if plan.is_empty() {
             return (0, 0, from.step);
@@ -593,6 +613,9 @@ pub(crate) fn outputs(client: &Client, store: &Compact, pos: &Handle, vel: &Hand
 /// a frame. Launched over no tracers: nothing is written.
 pub(crate) fn prepare(client: &Client, chunk: &Chunk, moons: usize, draw: bool) {
     assert!(moons <= MAX_MOONS);
+    if near::asked() {
+        return near::prepare(client, chunk, moons, draw);
+    }
     let c = chunk;
     let floats = || client.empty(CAM * 4);
     let (rows, cam) = (floats(), floats());

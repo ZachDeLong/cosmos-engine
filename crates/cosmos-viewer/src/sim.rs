@@ -524,6 +524,11 @@ impl Clock {
     /// it, then renamed). Returns a confirmation for the HUD.
     pub fn save(&self, path: &Path) -> Result<String, String> {
         let shown = path.display();
+        if cosmos_gpu::near::asked() && self.sim().moon_moved() {
+            let why =
+                "this run used the trial of steps about the moon, which run files do not know";
+            return Err(format!("not saved: {why}"));
+        }
         let mut replay = self.run.replay().map_err(|e| e.to_string())?;
         if !self.is_playback() {
             // A replayed file is written back as it was.

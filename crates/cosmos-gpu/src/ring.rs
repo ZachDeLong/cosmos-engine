@@ -759,6 +759,16 @@ impl RingSim {
             .expect("the shipped kernel");
     }
 
+    /// Step with [`crate::near`]'s trial kernel from now on, or stop doing so.
+    /// `COSMOS_NEAR_MOON=1` does it once a moon is moved or added.
+    #[doc(hidden)]
+    pub fn use_near_kernel(&mut self, client: &Client, on: bool) {
+        if self.several.is_none() {
+            self.use_moons_kernel(client);
+        }
+        self.several.as_mut().expect("just made").near = on;
+    }
+
     fn take_several(
         &mut self,
         client: &Client,
@@ -835,6 +845,9 @@ impl RingSim {
             edits: self.edits.len(),
         };
         let mut several = self.several.take().expect("several moons");
+        if let Mover::OneMoon(p) = &mut several.mover {
+            *p = self.two_body;
+        }
         let plain = several.plain.clone();
         let store = self.compact.as_ref().or(plain.as_deref()).expect("chunks");
         let (bytes, dispatches, end) = several.run(client, store, &from, batches, may_draw);
@@ -848,9 +861,13 @@ impl RingSim {
         self.step = end;
     }
 
-    /// How many moons the next step loops over, once there may be several.
-    pub(crate) fn moon_count(&self) -> Option<usize> {
-        Some(self.several.as_ref()?.count())
+    /// Bytes that stepping `batches` uploads, once there may be several moons.
+    pub(crate) fn moon_upload_bytes(&self, batches: &[u64]) -> Option<u64> {
+        Some(
+            self.several
+                .as_ref()?
+                .upload_bytes(self.step, self.dt, batches),
+        )
     }
 
     /// Compile the kernel for `moons` moons ahead of its first use.
@@ -923,7 +940,9 @@ impl RingSim {
     /// The old limit was already applied after the last batch. Does nothing
     /// before the first move, so runs without one are unchanged.
     pub fn reset_closest(&mut self, client: &Client) {
-        if !self.moon_moved() {
+        // The kernel for several moons keeps it in another unit, and counts the
+        // present distance itself.
+        if !self.moon_moved() || self.several.is_some() {
             return;
         }
         let moon = self.moon_relative(self.time());

@@ -18,6 +18,7 @@ pub mod integrate;
 pub mod kepler;
 pub mod lanes;
 pub mod moons;
+pub mod near;
 pub mod profile;
 pub mod replay;
 pub mod wh;
