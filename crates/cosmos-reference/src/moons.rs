@@ -24,6 +24,7 @@
 
 use crate::comparison::closest_approach;
 use crate::kepler::{KeplerError, kepler_drift};
+use crate::near::{self, Rows};
 use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
@@ -710,6 +711,8 @@ pub struct MoonTracers {
     pub near: Vec<f64>,
     /// A failed solve sets the tracer to NaN, as in the shipped kernels.
     pub failures: u64,
+    /// Take steps about the moons ([`near::control`]). Off unless set.
+    pub about: bool,
 }
 
 impl MoonTracers {
@@ -722,6 +725,7 @@ impl MoonTracers {
             v,
             near,
             failures: 0,
+            about: false,
         };
         s.measure_now();
         s
@@ -759,6 +763,17 @@ impl MoonTracers {
 
     pub fn step(&mut self) -> Vec<Ended> {
         let dt = self.moons.dt;
+        if self.about {
+            let mut ended = Vec::new();
+            let say = |_, e| ended.push(e);
+            let rows = Rows::follow(&mut self.moons, 0, 1, None, near::REACH, say);
+            for ((r, v), c) in self.r.iter_mut().zip(&mut self.v).zip(&mut self.near) {
+                let was = r.is_finite();
+                *c = c.min(near::control(r, v, &rows, 0, dt));
+                self.failures += (was && !r.is_finite()) as u64;
+            }
+            return ended;
+        }
         self.kick(0.5 * dt);
         let before = self.r.clone();
         for (r, v) in self.r.iter_mut().zip(&mut self.v) {

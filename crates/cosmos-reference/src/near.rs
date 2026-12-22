@@ -1,5 +1,5 @@
-//! Steps about a moon: a trial, not used by the engine unless asked for
-//! (research/notes/near-moon.md).
+//! Steps about a moon (ADR-046, docs/NEAR-MOON.md): how the ring is stepped in
+//! a run in which a moon has been moved or others have joined it.
 //!
 //! The ring's method follows an exact orbit about the planet and adds the moon
 //! as a kick. Close to the moon that kick is huge, and tracers fly out of the
@@ -7,14 +7,17 @@
 //! the other way round: an exact orbit about the moon ([`single::about_moon`]),
 //! with the planet's tide and the other moons as the kick.
 //!
-//! [`Tracer`] does in f32 on the CPU what the trial kernel does on the GPU
+//! [`Tracer`] does in f32 on the CPU what the kernel does on the GPU
 //! (`cosmos-gpu/src/near.rs`), with the arithmetic of `wh_polar` for every
 //! other step. The last bits differ, because the card rounds sines and
-//! divisions its own way.
+//! divisions its own way. [`control`] does it in f64 with the f64 method for
+//! the other steps.
 
+use crate::comparison::closest_approach;
+use crate::kepler::kepler_drift;
 use crate::moons::{Ended, Moon, Moons};
 use crate::wh::TwoBody;
-use cosmos_core::detmath;
+use cosmos_core::{Vec3, detmath};
 
 /// A step is taken about a moon if the tracer would come within this many Hill
 /// radii of it, going straight on.
@@ -24,14 +27,39 @@ pub const REACH: f64 = 1.0;
 /// Closer in a moon may still bring it back, so it is followed.
 pub const GONE: f32 = 2.0;
 
-/// Equal parts of such a step. One is enough, except for a heavy moon that
-/// comes close to the planet, where the tide changes faster.
+/// Equal parts of a step about a moon: [`MOST_PARTS`] if a moon heavier than
+/// this comes closer to the planet than half the ring's scale, where the tide
+/// changes faster. Otherwise one is enough.
+const HEAVY: f64 = 1.5e-4;
+pub const MOST_PARTS: usize = 4;
+
+fn parts_for(gm: f64, near: f64, gm_central: f64) -> usize {
+    if gm > HEAVY * gm_central && near < 0.5 {
+        MOST_PARTS
+    } else {
+        1
+    }
+}
+
+/// In how many parts a step about one of these moons is taken now.
 pub fn parts(moons: &[Moon], gm_central: f64) -> usize {
-    let hard = |m: &Moon| {
+    let one = |m: &Moon| {
         let near = m.orbit(gm_central).map_or(0.0, |(a, e)| a * (1.0 - e));
-        m.gm > 1.5e-4 * gm_central && near < 0.5
+        parts_for(m.gm, near, gm_central)
     };
-    if moons.iter().any(hard) { 4 } else { 1 }
+    moons.iter().map(one).max().unwrap_or(1)
+}
+
+/// The same for the one moon on its exact orbit.
+pub fn orbit_parts(p: &TwoBody) -> usize {
+    parts_for(p.gm_secondary, p.orbit.a * (1.0 - p.orbit.e), p.gm_central)
+}
+
+/// The most [`parts`] can say for these moons before one is changed. Moons that
+/// merge add up.
+pub fn most_parts(moons: &Moons) -> usize {
+    let all: f64 = moons.list.iter().map(|m| m.gm).sum();
+    parts_for(all, 0.0, moons.gm_central)
 }
 
 type S = [f32; 2];
@@ -216,8 +244,10 @@ impl Row {
     /// `limit`: the marking distance; `reach` in Hill radii. A moon without mass
     /// is skipped.
     pub fn new(m: &Moon, limit: f64, reach: f64) -> Self {
+        let r = [m.r.x as f32, m.r.y as f32];
+        let v = [m.v.x as f32, m.v.y as f32];
         if m.gm <= 0.0 {
-            let (r, v) = ([m.r.x as f32, m.r.y as f32], [0.0; 2]);
+            // Where it is still matters if it ended in the step before.
             return Self {
                 r,
                 v,
@@ -227,8 +257,8 @@ impl Row {
         let d = m.r.norm();
         let near = reach * detmath::cbrt(m.gm / 3.0) * d;
         Self {
-            r: [m.r.x as f32, m.r.y as f32],
-            v: [m.v.x as f32, m.v.y as f32],
+            r,
+            v,
             gm: m.gm as f32,
             ind: (m.gm / (d * d * d)) as f32,
             mark: (1.0 / (limit * limit)) as f32,
@@ -246,63 +276,110 @@ impl Row {
 }
 
 /// The moons at every part of every step from `first` on, and at the end of the
-/// last: `count` for each of [`Rows::parts`] moments a step.
+/// last: `count` for each moment, and room for `parts` moments a step.
+///
+/// How many parts a step has depends only on the moons at its start. So it is
+/// the same however many steps are followed at once, live and in a replay.
 #[derive(Clone, Debug)]
 pub struct Rows {
     pub first: u64,
     pub count: usize,
     pub parts: usize,
     pub rows: Vec<Row>,
+    /// The same in f64, with each moon's marking distance.
+    exact: Vec<(Moon, f64)>,
+    /// The parts of each step.
+    own: Vec<usize>,
+}
+
+/// A moon that is there no longer goes on alone, without mass, to where it
+/// would be `tau` later. A tracer whose step about it has begun ends there.
+fn alone(m: &Moon, gm_central: f64, dt: f64, tau: f64) -> Moon {
+    let there = Moons::new(gm_central, dt, vec![*m]).ahead(tau);
+    let r = m.r + m.v * tau;
+    let there = there.first().copied().unwrap_or(Moon { r, ..*m });
+    Moon { gm: 0.0, ..there }
 }
 
 impl Rows {
+    fn new(first: u64, count: usize, parts: usize) -> Self {
+        Self {
+            first,
+            count,
+            parts,
+            rows: Vec::new(),
+            exact: Vec::new(),
+            own: Vec::new(),
+        }
+    }
+
+    fn put(&mut self, m: Moon, limit: f64, reach: f64) {
+        self.rows.push(Row::new(&m, limit, reach));
+        self.exact.push((m, limit));
+    }
+
+    /// Fill the room of a step that has `own` parts. A kernel sees by the mass
+    /// that there is nothing here.
+    fn fill(&mut self, own: usize) {
+        self.own.push(own);
+        let all = self.own.len() * self.parts * self.count;
+        let gm = -1.0;
+        self.rows.resize(
+            all,
+            Row {
+                gm: gm as f32,
+                ..Row::default()
+            },
+        );
+        let (r, v) = (Vec3::ZERO, Vec3::ZERO);
+        self.exact.resize(all, (Moon { id: 0, gm, r, v }, 1.0));
+    }
+
     /// `steps` steps of several moons, which are moved. A moon that ends keeps
-    /// its place without mass, and counts until the end of its step.
+    /// its place without mass, and counts until the end of its step. `parts`:
+    /// of every step, or `None` for what [`parts`] says of each.
     pub fn follow(
         moons: &mut Moons,
         first: u64,
         steps: u64,
-        parts: usize,
+        parts: Option<usize>,
         reach: f64,
         mut ended: impl FnMut(u64, Ended),
     ) -> Self {
+        let (gm, dt) = (moons.gm_central, moons.dt);
+        let room = parts.unwrap_or_else(|| most_parts(moons));
         let mut slots = moons.list.clone();
-        let mut rows = Vec::with_capacity((steps as usize * parts + 1) * slots.len());
+        let mut rows = Self::new(first, slots.len(), room);
         for k in 0..=steps {
-            if k > 0 {
-                for e in moons.step() {
-                    ended(first + k, e);
+            for m in &slots {
+                rows.put(*m, m.mark_radius(gm), reach);
+            }
+            if k == steps {
+                break;
+            }
+            let own = parts.unwrap_or_else(|| self::parts(&moons.list, gm));
+            for part in 1..own {
+                let tau = dt * part as f64 / own as f64;
+                let then = moons.ahead(tau);
+                for s in slots.clone() {
+                    let there = then.iter().find(|m| m.id == s.id);
+                    let m = there.copied().unwrap_or_else(|| alone(&s, gm, dt, tau));
+                    rows.put(m, m.mark_radius(gm), reach);
                 }
+            }
+            rows.fill(own);
+            for e in moons.step() {
+                ended(first + k + 1, e);
             }
             for s in &mut slots {
                 match moons.get(s.id) {
                     Some(m) => *s = *m,
-                    None => s.gm = 0.0,
-                }
-            }
-            let last = k == steps;
-            for part in 0..if last { 1 } else { parts } {
-                let tau = moons.dt * part as f64 / parts as f64;
-                let then = (part > 0).then(|| moons.ahead(tau));
-                for s in &slots {
-                    let mut m = *s;
-                    if let Some(then) = &then {
-                        // One that merges within this step goes straight on.
-                        m.r += m.v * tau;
-                        let still = then.len() == moons.list.len();
-                        m = *then.iter().find(|x| still && x.id == s.id).unwrap_or(&m);
-                    }
-                    let limit = m.mark_radius(moons.gm_central);
-                    rows.push(Row::new(&m, limit, reach));
+                    None if s.gm > 0.0 => *s = alone(s, gm, dt, dt),
+                    None => {}
                 }
             }
         }
-        Self {
-            first,
-            count: slots.len(),
-            parts,
-            rows,
-        }
+        rows
     }
 
     /// The same for one moon on its exact orbit, with one marking distance.
@@ -312,25 +389,121 @@ impl Rows {
         dt: f64,
         first: u64,
         steps: u64,
-        parts: usize,
+        parts: Option<usize>,
         reach: f64,
     ) -> Self {
-        let at = |i: u64| {
+        let parts = parts.unwrap_or_else(|| orbit_parts(orbit));
+        let mut rows = Self::new(first, 1, parts);
+        for i in 0..=steps * parts as u64 {
             let t = (first as f64 + i as f64 / parts as f64) * dt;
-            Row::new(&Moon::first(orbit, t).expect("bound moon"), limit, reach)
-        };
-        Self {
-            first,
-            count: 1,
-            parts,
-            rows: (0..=steps * parts as u64).map(at).collect(),
+            rows.put(Moon::first(orbit, t).expect("bound moon"), limit, reach);
         }
+        rows.own = vec![parts; steps as usize];
+        rows
+    }
+
+    /// In how many parts step `step` is taken about a moon.
+    fn own(&self, step: u64) -> usize {
+        self.own[(step - self.first) as usize]
+    }
+
+    /// Where the moons are at `part` of step `step`, in `rows` and `exact`.
+    fn place(&self, step: u64, part: usize) -> std::ops::Range<usize> {
+        let k = (step - self.first) as usize;
+        let part = match self.own.get(k) {
+            // The end of a step is where the next one starts.
+            Some(&own) if part == own => self.parts,
+            _ => part,
+        };
+        let i = (k * self.parts + part) * self.count;
+        i..i + self.count
     }
 
     fn at(&self, step: u64, part: usize) -> &[Row] {
-        let i = ((step - self.first) as usize * self.parts + part) * self.count;
-        &self.rows[i..i + self.count]
+        &self.rows[self.place(step, part)]
     }
+}
+
+/// What pulls at `r`, relative to the planet, besides the planet: the moons,
+/// each less what it does to the planet itself.
+fn pulls(moons: &[(Moon, f64)], r: Vec3) -> Vec3 {
+    let mut all = Vec3::ZERO;
+    for (m, _) in moons.iter().filter(|m| m.0.gm > 0.0) {
+        let (d, q) = (m.r - r, m.r);
+        all += (d / (d.norm2() * d.norm()) - q / (q.norm2() * q.norm())) * m.gm;
+    }
+    all
+}
+
+/// Motion about a mass `gm` for a time `h`, and the closest distance on the way.
+fn about_mass(gm: f64, r: Vec3, v: Vec3, h: f64) -> Option<(Vec3, Vec3, f64)> {
+    let root = gm.sqrt();
+    let end = double::about_moon([r.x, r.y], [v.x / root, v.y / root], h * root)?;
+    let [x, y] = end.w.map(|w| w * root);
+    let to = Vec3::new(end.s[0], end.s[1], 0.0);
+    Some((to, Vec3::new(x, y, 0.0), end.near))
+}
+
+/// One step of a tracer in f64, about a moon if it would come near one: the
+/// numerical control for the kernels, with the f64 method for other steps.
+/// Position and velocity are relative to the planet, whose mass is 1. Returns
+/// the smallest distance to a moon on the way, in marking distances. A tracer
+/// that is lost gets NaN.
+pub fn control(r: &mut Vec3, v: &mut Vec3, rows: &Rows, step: u64, dt: f64) -> f64 {
+    let at = |step, part| &rows.exact[rows.place(step, part)];
+    let (from, to) = (at(step, 0), at(step + 1, 0));
+    let (r0, mut near) = (*r, f64::INFINITY);
+    let mut best = f64::INFINITY;
+    let mut about = None;
+    for (j, (m, _)) in from.iter().enumerate().filter(|(_, m)| m.0.gm > 0.0) {
+        let (d, d2) = (m.r - *r, (m.r - *r).norm2());
+        let reach = REACH * detmath::cbrt(m.gm / 3.0) * m.r.norm();
+        if d2 < best && closest_approach(d, d + (m.v - *v) * dt) < reach {
+            (best, about) = (d2, Some(j));
+        }
+    }
+    let end = if let Some(j) = about {
+        let own = rows.own(step);
+        let h = dt / own as f64;
+        // The planet and the other moons, less what they do to this one.
+        let tide = |part: usize, s: Vec3| {
+            let all = at(step, part);
+            let q = all[j].0.r;
+            let others: Vec<_> = (0..all.len()).filter(|&i| i != j).map(|i| all[i]).collect();
+            let planet = |x: Vec3| x * (-1.0 / (x.norm2() * x.norm()));
+            planet(s + q) - planet(q) + pulls(&others, s + q) - pulls(&others, q)
+        };
+        let ((m, limit), end) = (from[j], to[j].0);
+        let (mut s, mut w) = (*r - m.r, *v - m.v);
+        let mut ok = true;
+        for part in 0..own {
+            w += tide(part, s) * (0.5 * h);
+            let Some((s1, w1, d)) = about_mass(m.gm, s, w, h) else {
+                ok = false;
+                break;
+            };
+            near = near.min(d / limit);
+            s = s1;
+            w = w1 + tide(part + 1, s) * (0.5 * h);
+        }
+        ok.then_some((s + end.r, w + end.v))
+    } else {
+        let v0 = *v + pulls(from, *r) * (0.5 * dt);
+        let solved = kepler_drift(1.0, *r, v0, dt).ok().map(|x| (x.0, x.1));
+        let close = r.norm() < GONE as f64;
+        let bound = 0.5 * v0.norm2() < 1.0 / r.norm();
+        let other = || about_mass(1.0, *r, v0, dt).map(|x| (x.0, x.1));
+        let end = solved.or_else(|| (close || bound).then(other).flatten());
+        end.map(|(r, v)| (r, v + pulls(to, r) * (0.5 * dt)))
+    };
+    let nan = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
+    (*r, *v) = end
+        .filter(|e| e.0.is_finite() && e.1.is_finite())
+        .unwrap_or((nan, nan));
+    for ((o, _), (m, limit)) in from.iter().zip(to).filter(|(_, m)| m.0.gm > 0.0) {
+        near = near.min(closest_approach(o.r - r0, m.r - *r) / limit);
+    }
+    near
 }
 
 /// How a tracer is doing.
@@ -560,12 +733,13 @@ impl Tracer {
         let (u, w) = (self.vc * self.u, self.vc * (1.0 + self.w));
         let m = rows.at(k, 0)[j];
         let root = m.gm.sqrt();
-        let h = dt / rows.parts as f32;
+        let own = rows.own(k);
+        let h = dt / own as f32;
         let mut p = [rr * c - m.r[0], rr * s - m.r[1]];
         let mut x = [u * c - w * s - m.v[0], u * s + w * c - m.v[1]];
         let kick = |x: S, g: S| [x[0] + g[0] * (0.5 * h), x[1] + g[1] * (0.5 * h)];
         let mut g = tide(rows.at(k, 0), j, p);
-        for part in 1..=rows.parts {
+        for part in 1..=own {
             x = kick(x, g);
             let y = [x[0] / root, x[1] / root];
             let end = match how {
@@ -661,9 +835,8 @@ impl Tracer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kepler::kepler_drift;
-    use cosmos_core::Vec3;
     use cosmos_core::rng::Rng;
+    use cosmos_core::scenario::TAU;
 
     /// A pass as a tracer near a moon of mass `m` could have it, in units in
     /// which the moon's mass is 1: place, velocity and time.
@@ -687,6 +860,136 @@ mod tests {
 
     fn off(a: [f64; 2], b: [f64; 2]) -> f64 {
         (a[0] - b[0]).hypot(a[1] - b[1])
+    }
+
+    const DT: f64 = 0.16;
+
+    /// A moon let go at its farthest point, at `turn` turns.
+    fn moon(id: u32, gm: f64, a: f64, e: f64, turn: f64) -> Moon {
+        let (s, c) = (turn * TAU).sin_cos();
+        let far = a * (1.0 + e);
+        let mut m = Moon::circular(id, gm, Vec3::new(far * c, far * s, 0.0), 1.0);
+        m.v = m.v * (1.0 - e).sqrt();
+        m
+    }
+
+    /// Tracers on circular orbits all over the ring.
+    fn ring(n: usize, seed: u64) -> Vec<[f64; 2]> {
+        let mut g = Rng::new(seed);
+        let one = |_| {
+            let r = g.range(0.55 * 0.55, 0.85 * 0.85).sqrt();
+            let (s, c) = g.range(0.0, TAU).sin_cos();
+            [r * c, r * s]
+        };
+        (0..n).map(one).collect()
+    }
+
+    /// In how many parts a step is taken depends on the moons at its start and
+    /// not on how many steps are followed at once. A replay follows many. Two
+    /// moons merge here to one that needs more parts, and another comes close to
+    /// the planet and leaves again.
+    #[test]
+    fn the_parts_of_a_step_do_not_depend_on_the_batch() {
+        let merging = vec![
+            moon(0, 1e-4, 0.49, 0.0, 0.0),
+            moon(1, 1e-4, 0.52, 0.0, 0.06),
+        ];
+        let swinging = vec![
+            moon(0, 2e-4, 0.62, 0.194, 0.0),
+            moon(1, 3e-4, 0.85, 0.1, 0.4),
+        ];
+        for (list, name) in [(merging, "merging"), (swinging, "swinging")] {
+            let start = Moons::new(1.0, DT, list);
+            assert_eq!(most_parts(&start), MOST_PARTS);
+            let steps = 400;
+            let whole = {
+                let mut m = start.clone();
+                Rows::follow(&mut m, 0, steps, None, REACH, |_, _| {})
+            };
+            let kinds: std::collections::BTreeSet<_> = whole.own.iter().collect();
+            assert_eq!(kinds.len(), 2, "{name}: both kinds of step");
+            let tracers: Vec<Tracer> = ring(300, 4)
+                .iter()
+                .map(|r| Tracer::circular(*r, DT))
+                .collect();
+            let (mut a, mut b) = (tracers.clone(), tracers);
+            let mut m = start.clone();
+            for k in 0..steps {
+                let one = Rows::follow(&mut m, k, 1, None, REACH, |_, _| {});
+                for (a, b) in a.iter_mut().zip(&mut b) {
+                    a.advance(&one, k, k + 1, DT, About::Single);
+                    b.advance(&whole, k, k + 1, DT, About::Single);
+                }
+            }
+            let bits = |t: &Tracer| [t.dr, t.u, t.w, t.ph, t.near].map(f32::to_bits);
+            assert!(a.iter().zip(&b).all(|(a, b)| bits(a) == bits(b)), "{name}");
+        }
+    }
+
+    /// A tracer whose step about a moon is on its way when that moon merges goes
+    /// on from where it is.
+    #[test]
+    fn a_tracer_survives_the_end_of_the_moon_it_goes_about() {
+        let list = vec![moon(0, 1e-5, 0.7, 0.0, 0.0), moon(1, 1e-5, 0.735, 0.0, 0.1)];
+        let mut m = Moons::new(1.0, DT, list);
+        let mut end = None;
+        let mut k = 0;
+        while end.is_none() {
+            let before = m.clone();
+            let rows = Rows::follow(&mut m, k, 1, None, REACH, |_, e| end = Some(e));
+            if let Some(e) = &end {
+                let gone = *before.get(e.id).unwrap();
+                for turn in 0..16 {
+                    // At rest half a Hill radius from the moon that ends.
+                    let (s, c) = (turn as f64 / 16.0 * TAU).sin_cos();
+                    let d = 0.5 * (1e-5f64 / 3.0).cbrt() * 0.7;
+                    let (mut r, mut v) = (gone.r + Vec3::new(c * d, s * d, 0.0), gone.v);
+                    control(&mut r, &mut v, &rows, k, DT);
+                    let other = m.list[0];
+                    // Near what is left, at about its speed.
+                    let (off, slip) = ((r - other.r).norm(), (v - other.v).norm());
+                    assert!(off < 0.04 && slip < 0.15, "{turn}: {off} {slip}");
+                }
+            }
+            k += 1;
+            assert!(k < 200, "they merge at step 31");
+        }
+    }
+
+    /// The f64 control and the f32 method agree tracer by tracer until a close
+    /// pass has made the rounding large, and on what is lost.
+    #[test]
+    fn the_control_agrees_with_f32() {
+        let start = ring(4000, 9);
+        let mut m = Moons::new(1.0, DT, vec![moon(0, 1e-5, 0.7, 0.1, 0.0)]);
+        let steps = 780;
+        let rows = Rows::follow(&mut m, 0, steps, None, REACH, |_, _| {});
+        let (mut near, mut lost, mut off) = (0, [0; 2], Vec::new());
+        for p in start {
+            let mut t = Tracer::circular(p, DT);
+            t.advance(&rows, 0, steps, DT, About::Single);
+            let d = p[0].hypot(p[1]);
+            let s = d.powf(-1.5);
+            let mut r = Vec3::new(p[0], p[1], 0.0);
+            let mut v = Vec3::new(-p[1] * s, p[0] * s, 0.0);
+            let mut c = f64::INFINITY;
+            for k in 0..steps {
+                c = c.min(control(&mut r, &mut v, &rows, k, DT));
+            }
+            near += (t.near < 1.0) as usize;
+            lost[0] += (t.fate != Fate::In) as usize;
+            lost[1] += !r.is_finite() as usize;
+            if t.near > 1.0 && c > 1.0 {
+                let (q, _) = t.state(steps);
+                off.push((q[0] - r.x).hypot(q[1] - r.y));
+            }
+        }
+        off.sort_by(f64::total_cmp);
+        let most = off[off.len() * 99 / 100];
+        println!("{near} came close, lost {lost:?}, 99% of the others within {most:.1e}");
+        assert!(near > 1000 && off.len() > 500);
+        assert_eq!(lost, [0, 0]);
+        assert!(most < 1e-3);
     }
 
     #[test]

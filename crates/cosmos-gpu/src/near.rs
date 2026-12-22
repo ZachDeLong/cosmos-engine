@@ -1,6 +1,6 @@
-//! A trial, off unless `COSMOS_NEAR_MOON=1` is set: steps about the moon
-//! (research/notes/near-moon.md). Not approved physics. A run made with it does
-//! not play back without it, so the viewer will not save one.
+//! Steps about the moons (ADR-046, docs/NEAR-MOON.md): the kernel that steps
+//! the ring once a moon has been moved or others have joined it. Files from
+//! before it existed play back with the kernels they were made with.
 //!
 //! [`wh_near`] is [`crate::moons`]'s kernel with one thing more. A step that
 //! would bring a tracer within a Hill radius of a moon follows an exact orbit
@@ -12,7 +12,7 @@
 // A kernel's variable needs a value before its branches give it one.
 #![allow(clippy::eq_op, clippy::manual_clamp, unused_assignments)]
 
-use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan};
+use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan_for};
 use crate::context::Client;
 use crate::moons::{Mover, Start};
 use crate::packing::{Orbit, orbit_at};
@@ -21,7 +21,6 @@ use cosmos_core::run4::MoonEvent;
 use cosmos_reference::moons::Moon;
 use cosmos_reference::near::{self, GONE, REACH, Rows};
 use cubecl::prelude::*;
-use std::sync::OnceLock;
 
 /// Floats per moon and moment: [`cosmos_reference::near::Row::words`].
 pub(crate) const ROW: usize = 8;
@@ -29,11 +28,10 @@ const PI: f32 = std::f32::consts::PI;
 /// No moon.
 const NONE: u32 = 99;
 
-/// Whether the environment asks for the trial.
-pub fn asked() -> bool {
-    static ASKED: OnceLock<bool> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var("COSMOS_NEAR_MOON").is_ok_and(|v| v == "1"))
-}
+/// What a step of this kernel may take, in steps of the shipped one: with
+/// steps about a moon in one part, and in several. Measured at most 1.8 and 2.8
+/// (research/notes/near-moon.md).
+const COST: [u64; 2] = [2, 3];
 
 // ---------------------------------------------------------------- kernels
 
@@ -291,9 +289,10 @@ fn compact(x: f32, y: f32, vx: f32, vy: f32, r0: f32, vc: f32, angle: f32) -> No
     }
 }
 
-/// One whole step about moon `j`, in `parts` equal parts: where it ends
-/// relative to the planet, and (its closest distance / the marking distance)².
-/// `row`: the moons at its start, with those of the later parts behind them.
+/// One whole step about moon `j`: where it ends relative to the planet, and (its
+/// closest distance / the marking distance)². `row`: the moons at its start.
+/// Behind them is room for `parts` moments a step. A step uses all of them as
+/// its parts, or if the mass in the second is negative, it has one part.
 /// (`c`, `s`, `rr`): where the tracer is.
 #[cube]
 #[allow(clippy::too_many_arguments)]
@@ -311,10 +310,18 @@ fn step_about(
     dt: f32,
     #[comptime] nm: u32,
 ) -> Place {
-    let stride = nm * 8u32;
+    // For one part there is a row there too: the end of the step.
+    let mut own = 1u32;
+    let mut stride = 0u32;
+    if parts > 1u32 && moons[(row + nm * 8u32 + 2u32) as usize] < 0.0f32 {
+        stride = parts * nm * 8u32;
+    } else {
+        own = parts;
+        stride = nm * 8u32;
+    }
     let m = (row + j * 8u32) as usize;
     let root = f32::sqrt(moons[m + 2]);
-    let h = dt / f32::cast_from(parts);
+    let h = dt / f32::cast_from(own);
     let half = 0.5f32 * h;
     let vr = vc * u;
     let vt = vc * (1.0f32 + w);
@@ -326,7 +333,7 @@ fn step_about(
     let g = tide(moons, row, j, x, y, nm);
     let mut gx = g.x;
     let mut gy = g.y;
-    for part in 1..parts + 1u32 {
+    for part in 1..own + 1u32 {
         vx += gx * half;
         vy += gy * half;
         let to = about_moon(x, y, vx / root, vy / root, h * root);
@@ -341,7 +348,7 @@ fn step_about(
         vx = to.vx * root + gx * half;
         vy = to.vy * root + gy * half;
     }
-    let e = (row + parts * stride + j * 8u32) as usize;
+    let e = (row + own * stride + j * 8u32) as usize;
     Place {
         x: x + moons[e],
         y: y + moons[e + 1],
@@ -413,7 +420,7 @@ fn look(
 }
 
 /// [`crate::moons`]'s kernel with steps about the moons. `moons`: [`ROW`]
-/// floats for each of `nm` moons, `parts` times a step.
+/// floats for each of `nm` moons, with room for `parts` moments a step.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn wh_near(
@@ -681,7 +688,7 @@ fn wh_near(
 
 // ------------------------------------------------------------------ host
 
-/// Bytes uploaded to step `batches`.
+/// Bytes uploaded to step `batches`, with room for `parts` moments a step.
 pub(crate) fn expected_upload_bytes(moons: usize, parts: usize, batches: &[u64]) -> u64 {
     let steps = batches.iter().sum::<u64>();
     if steps == 0 {
@@ -691,14 +698,11 @@ pub(crate) fn expected_upload_bytes(moons: usize, parts: usize, batches: &[u64])
     4 * (rows.max(1) + batches.iter().filter(|&&b| b > 0).count() as u64)
 }
 
-/// In how many parts a step about a moon is taken.
-pub(crate) fn parts(mover: &Mover, step: u64, dt: f64) -> usize {
+/// The most parts that a step about a moon may take before a moon is changed.
+pub(crate) fn parts(mover: &Mover) -> usize {
     match mover {
-        Mover::Moons(m) => near::parts(&m.list, m.gm_central),
-        Mover::OneMoon(p) => {
-            let m = Moon::first(p, step as f64 * dt).expect("bound moon");
-            near::parts(&[m], p.gm_central)
-        }
+        Mover::Moons(m) => near::most_parts(m),
+        Mover::OneMoon(p) => near::orbit_parts(p),
     }
 }
 
@@ -715,22 +719,23 @@ pub(crate) fn run(
     batches: &[u64],
     may_draw: bool,
 ) -> (u64, u64, u64) {
-    let (plan, ends, end) = plan(store.chunks[0].n, from.step, batches);
+    let cost = COST[(parts(mover) > 1) as usize];
+    let (plan, ends, end) = plan_for(store.chunks[0].n, from.step, batches, cost);
     if plan.is_empty() {
         return (0, 0, from.step);
     }
-    let (steps, parts) = (end - from.step, parts(mover, from.step, from.dt));
+    let steps = end - from.step;
     let rows = match mover {
         Mover::OneMoon(p) => {
             let limit = from.encounter_radius;
-            Rows::orbit(p, limit, from.dt, from.step, steps, parts, REACH)
+            Rows::orbit(p, limit, from.dt, from.step, steps, None, REACH)
         }
         Mover::Moons(m) => {
             let say = |k, e: cosmos_reference::moons::Ended| ended.push(e.event(k));
-            Rows::follow(m, from.step, steps, parts, REACH, say)
+            Rows::follow(m, from.step, steps, None, REACH, say)
         }
     };
-    let nm = rows.count;
+    let (nm, parts) = (rows.count, rows.parts);
     let mut words: Vec<f32> = rows.rows.iter().flat_map(|r| r.words()).collect();
     if words.is_empty() {
         words.push(0.0);
@@ -756,8 +761,8 @@ pub(crate) fn run(
             let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
             let (cam, image, pixels) = onto.unwrap_or(&none);
             let (params, clock) = c.orbits();
-            // SAFETY: as in [`Compact::run`], with rows for every moon and every
-            // part of each step from the first to the end of the last.
+            // SAFETY: as in [`Compact::run`], with rows for every moon, and room
+            // for all parts of each step from the first to the end of the last.
             #[allow(unsafe_code)]
             unsafe {
                 wh_near::launch_unchecked(
@@ -787,7 +792,7 @@ pub(crate) fn run(
                     onto.is_some(),
                 );
             }
-            store.queued(client, c.n as u64 * steps);
+            store.queued(client, c.n as u64 * steps * cost);
             k0 += steps;
             dispatches += 1;
         }

@@ -21,7 +21,7 @@ use cosmos_core::Vec3;
 use cosmos_core::rng::Rng;
 use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN, TAU};
 use cosmos_reference::moons::{MAX_MOONS, Moon, Moons};
-use cosmos_reference::near::{self, About, Fate, Rows, Tracer};
+use cosmos_reference::near::{About, Fate, Rows, Tracer};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -108,7 +108,7 @@ struct Path {
     rows: Rows,
 }
 
-fn path(name: &str, steps: u64, parts: usize, reach: f64) -> Path {
+fn path(name: &str, steps: u64, parts: Option<usize>, reach: f64) -> Path {
     let start = Moons::new(1.0, engine_dt(), several(name));
     let mut m = start.clone();
     let mut nearest = f64::INFINITY;
@@ -410,11 +410,7 @@ fn main() {
                 _ => (1.0, 1),
             };
             let share = v.first().map_or(1.0, |x| x / 100.0);
-            let parts = if parts == 0 {
-                near::parts(&several(system), 1.0)
-            } else {
-                parts
-            };
+            let parts = (parts > 0).then_some(parts);
             let path = path(system, outs[outs.len() - 1], parts, reach);
             let clock = Instant::now();
             let rows = parallel(&start, |r, v| match name {

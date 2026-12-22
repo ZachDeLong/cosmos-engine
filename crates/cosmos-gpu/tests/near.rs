@@ -1,17 +1,17 @@
-//! The trial of steps about the moon (`near.rs`, research/notes/near-moon.md):
-//! the shipped kernels' bits where no tracer is near a moon, and the CPU's
-//! f32 where many are.
+//! Steps about the moons (`near.rs`, ADR-046): the older kernels' bits where no
+//! tracer is near a moon, the CPU's f32 where many are, and the same words
+//! however many steps a call takes.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::Vec3;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header, MoonMove};
-use cosmos_core::run4::MoonState;
+use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring_session::GpuRing;
 use cosmos_reference::moons::{Moon, Moons};
-use cosmos_reference::near::{About, Fate, REACH, Rows, Tracer, parts};
+use cosmos_reference::near::{About, Fate, REACH, Rows, Tracer};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -188,9 +188,7 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
         let mut cpu: Vec<Tracer> = start.map(|r| Tracer::circular([r.x, r.y], h.dt)).collect();
         let mut k = 0;
         for &b in &batches {
-            // As the kernel does at the start of each call.
-            let parts = parts(&moons.list, 1.0);
-            let rows = Rows::follow(&mut moons, k, b, parts, REACH, |_, _| {});
+            let rows = Rows::follow(&mut moons, k, b, None, REACH, |_, _| {});
             std::thread::scope(|s| {
                 for part in cpu.chunks_mut(n.div_ceil(8)) {
                     let rows = &rows;
@@ -236,29 +234,84 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
     }
 }
 
-/// A run with one moon that is moved and then made heavier takes the trial too,
-/// and is cured by it.
+/// The recorded batches in one call each, as live, and many in a call, as in a
+/// seek, give the same words, although two moons merge to one that needs steps
+/// in more parts, and another comes close to the planet and leaves again.
+#[test]
+fn the_words_do_not_depend_on_the_calls() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(14, 30_001).unwrap();
+    let merging = [
+        moon(0, 1e-4, 0.49, 0.0, 0.0),
+        moon(1, 1e-4, 0.52, 0.0, 0.06),
+    ];
+    let swinging = [
+        moon(0, 2e-4, 0.62, 0.194, 0.0),
+        moon(1, 3e-4, 0.85, 0.1, 0.4),
+    ];
+    let batches: Vec<u64> = [1, 1, 2, 40, 3].into_iter().cycle().take(60).collect();
+    for (list, chunk) in [
+        (merging, Some(9_000)),
+        (swinging, Some(9_000)),
+        (swinging, None),
+    ] {
+        let sums = [1, 7, 60].map(|together| {
+            let mut ring = match chunk {
+                Some(c) => GpuRing::compact(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, c),
+                None => GpuRing::plain(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None),
+            }
+            .unwrap();
+            ring.set_method(TracerMethod::AboutMoons).unwrap();
+            let states: Vec<MoonState> = list.iter().map(Moon::state).collect();
+            ring.start_moons(&states).unwrap();
+            for b in batches.chunks(together) {
+                ring.advance_batches(b, true).unwrap();
+            }
+            assert!(ring.sim.steps_about_moons());
+            assert_eq!(ring.sim.upload_bytes, ring.analytic_upload_bytes);
+            ring.sim.checksum_live(ring.client())
+        });
+        assert_eq!(sums, [sums[0]; 3]);
+    }
+}
+
+/// A run with one moon that is moved and then made heavier is cured too. Marks
+/// from before others join stay.
 #[test]
 fn one_moved_moon_loses_fewer() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let (h, sc) = Header::ring_scenario(12, 20_000).unwrap();
-    let lost = |near: bool| {
-        let mut r = GpuRing::compact(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, 8_000).unwrap();
+    let lost = |method, large: bool| {
+        let factor = ENCOUNTER_HILL_FACTOR;
+        let mut r = match large {
+            true => GpuRing::compact(ctx, &sc, h.dt, factor, 8_000).unwrap(),
+            false => GpuRing::plain(ctx, &sc, h.dt, factor, None).unwrap(),
+        };
+        r.set_method(method).unwrap();
         r.advance(40).unwrap();
         let m = MoonMove::thrown(40, [0.7, 0.0], [0.0, 0.05], h.moon_mass);
         r.move_moon(&m).unwrap();
-        if near {
-            r.sim.use_near_kernel(&ctx.client, true);
-        }
+        assert!(r.sim.steps_about_moons() == (method == TracerMethod::AboutMoons));
         r.advance(10).unwrap();
         r.set_moon_mass(3e-4).unwrap();
         r.advance(785).unwrap();
         let sum = r.sim.summary(r.client());
         assert!(sum.marked_tracers > 8_000, "{sum:?}");
+        let marked = |r: &GpuRing| -> Vec<bool> { marks(r).iter().map(|m| *m > 0).collect() };
+        let was = marked(&r);
+        let tick = r.sim.step;
+        let first = r.first_moon().unwrap();
+        r.moon_event(&MoonEvent::HandOver { tick, first }).unwrap();
+        r.moon_event(&MoonEvent::Remove { tick, id: 0 }).unwrap();
+        r.advance(3).unwrap();
+        assert!(marked(&r) == was, "nobody is unmarked");
         sum.lost_tracers
     };
-    let (today, trial) = (lost(false), lost(true));
-    println!("lost of 20,000: {today} today, {trial} with steps about the moon");
-    assert!(today > 800 && trial < 20);
+    for large in [true, false] {
+        let [old, new] = [TracerMethod::Kicks, TracerMethod::AboutMoons].map(|m| lost(m, large));
+        println!("lost of 20,000: {old} with kicks, {new} with steps about the moon");
+        assert!(old > 800 && new < 20);
+    }
 }

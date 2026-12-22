@@ -7,7 +7,7 @@
 use cosmos_core::Vec3;
 use cosmos_core::hash::StableHasher;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Event, Header, MoonMove, Receipt, Replay};
-use cosmos_core::run4::{End, MoonEvent, MoonState};
+use cosmos_core::run4::{End, MoonEvent, MoonState, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
@@ -259,7 +259,7 @@ fn replay_every_way(
     moons: &[MoonState],
 ) {
     let r = Arc::new(Replay::decode(bytes).unwrap());
-    assert_eq!(r.format_version(), 4);
+    assert_eq!(r.format_version(), r.method().format_version());
     assert_eq!(r.encode(), bytes);
     let end = *stops.last().unwrap();
     let mut each = SeekCandidates::QUALIFIED;
@@ -291,10 +291,17 @@ fn replay_every_way(
 
 /// One of everything a player can do to moons.
 fn busy_run(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
+    for method in [TracerMethod::Kicks, TracerMethod::AboutMoons] {
+        busy_run_with(ctx, seed, n, chunk, method);
+    }
+}
+
+fn busy_run_with(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>, method: TracerMethod) {
     let (header, sc) = Header::ring_scenario(seed, n).unwrap();
     let ring = ring(ctx, &sc, header.dt, chunk);
     drop(sc);
     let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+    s.use_method(method).unwrap();
     let mut stops = Vec::new();
     let still = [0.0, 0.0];
     let go = |s: &mut Session<GpuRing>, stops: &mut Vec<(u64, u64)>, batches: &[u64]| {
@@ -350,8 +357,12 @@ fn busy_run(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
 
     let marked = s.backend().sim.summary(s.backend().client()).marked_tracers;
     assert!(marked > n / 20, "{marked} marked");
+    let lost = s.backend().sim.summary(s.backend().client()).lost_tracers;
     let (bytes, moons) = (s.encode().unwrap(), s.moons().unwrap());
-    println!("{} bytes, {} tracers, {marked} marked", bytes.len(), n);
+    println!(
+        "{method:?}: {} bytes, {n} tracers, {marked} marked, {lost} lost",
+        bytes.len()
+    );
     drop(s);
     replay_every_way(ctx, &bytes, chunk, &stops, &moons);
 }
@@ -381,12 +392,17 @@ fn a_run_that_starts_with_several_moons_plays_back() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
-    for chunk in [Some(2_000), None] {
+    let methods = [TracerMethod::Kicks, TracerMethod::AboutMoons];
+    for (chunk, method) in [Some(2_000), None]
+        .into_iter()
+        .flat_map(|c| methods.map(|m| (c, m)))
+    {
         let list = [at(0, 1e-5, 0.6, 0.0), at(1, 3e-5, 0.8, 0.4)];
         let list = list.iter().map(Moon::state).collect();
         let ring = ring(ctx, &sc, header.dt, chunk);
         let by = Receipt::default();
         let mut s = Session::record_with_moons(ring, header, by, "two moons", list).unwrap();
+        s.use_method(method).unwrap();
         let mut stops = vec![(0, sum(&s))];
         for b in [1, 80, 7] {
             s.frame(b).unwrap();
@@ -403,8 +419,13 @@ fn preparing_for_more_moons_writes_nothing() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
-    for chunk in [Some(2_000), None] {
+    let methods = [TracerMethod::Kicks, TracerMethod::AboutMoons];
+    for (chunk, method) in [Some(2_000), None]
+        .into_iter()
+        .flat_map(|c| methods.map(|m| (c, m)))
+    {
         let mut ring = ring(ctx, &sc, header.dt, chunk);
+        ring.set_method(method).unwrap();
         ring.advance(30).unwrap();
         let before = ring.sim.checksum_live(&ctx.client);
         let first = ring.first_moon().unwrap();
@@ -413,6 +434,7 @@ fn preparing_for_more_moons_writes_nothing() {
                 ring.start_moons(&[first]).unwrap();
             }
             let at = ring.sim.checksum_live(&ctx.client);
+            ring.sim.prepare_move(&ctx.client);
             for moons in 0..=8 {
                 let t = std::time::Instant::now();
                 ring.sim.prepare_moons(&ctx.client, moons);

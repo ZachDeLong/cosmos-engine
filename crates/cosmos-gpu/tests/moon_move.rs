@@ -1,6 +1,7 @@
 //! Moving and throwing the moon (ADR-037, ADR-038, exploratory): what happens
 //! to tracers that pass close, its replay by every path a run can take, and
-//! the marked set and ring density against the f64 method.
+//! the marked set and ring density against the f64 method. By kicks, as files
+//! up to format 4 were made, and by steps about the moon (ADR-046).
 //!
 //! None of this is an accuracy claim about close passes. It checks that the
 //! rule is applied as stated and that a run with moves is reproducible.
@@ -9,6 +10,7 @@
 
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, Event, Header, MoonMove, Receipt, Replay};
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::{RingBackend, Session, SessionError};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError, SeekCandidates};
@@ -40,6 +42,14 @@ fn record(ctx: &GpuContext, seed: u64, n: u64) -> Session<GpuRing> {
     let (header, sc) = Header::ring_scenario(seed, n).unwrap();
     let ring = GpuRing::for_record(ctx, &header, &sc).unwrap();
     Session::record(ring, header, Receipt::default()).unwrap()
+}
+
+const METHODS: [TracerMethod; 2] = [TracerMethod::Kicks, TracerMethod::AboutMoons];
+
+fn record_by(ctx: &GpuContext, seed: u64, n: u64, method: TracerMethod) -> Session<GpuRing> {
+    let mut s = record(ctx, seed, n);
+    s.use_method(method).unwrap();
+    s
 }
 
 fn play(ctx: &GpuContext, r: &Arc<Replay>, c: SeekCandidates) -> Session<GpuRing> {
@@ -86,6 +96,7 @@ fn as_format_2(r: &Replay) -> Replay {
 /// on a bare ring.
 fn step_through(ctx: &GpuContext, r: &Replay) -> Vec<(u64, u64)> {
     let mut ring = GpuRing::for_record(ctx, r.header(), &r.scenario().unwrap()).unwrap();
+    ring.set_method(r.method()).unwrap();
     let mut seen = Vec::new();
     for e in r.events() {
         match *e {
@@ -103,8 +114,8 @@ fn step_through(ctx: &GpuContext, r: &Replay) -> Vec<(u64, u64)> {
 
 /// A drag, a mass edit, a throw and another drag, in batches of several
 /// lengths.
-fn busy_run(ctx: &GpuContext) -> Session<GpuRing> {
-    let mut s = record(ctx, 12, 4096);
+fn busy_run(ctx: &GpuContext, method: TracerMethod) -> Session<GpuRing> {
+    let mut s = record_by(ctx, 12, 4096, method);
     let go = |s: &mut Session<GpuRing>, batches: &[u64]| {
         for &b in batches {
             s.frame(b).unwrap();
@@ -123,15 +134,19 @@ fn busy_run(ctx: &GpuContext) -> Session<GpuRing> {
     s
 }
 
-/// Design check 2, small: every path a replay can take, for both rules.
+/// Design check 2, small: every path a replay can take, for both rules and both
+/// methods.
 #[test]
 fn a_run_with_moves_replays_to_the_same_words_by_every_path() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let live = busy_run(ctx);
-    let new = Replay::decode(&live.encode().unwrap()).unwrap();
-    let old = as_format_2(&new);
-    for r in [new, old] {
+    let [kicks, about] = METHODS.map(|m| busy_run(ctx, m));
+    let read = |s: &Session<GpuRing>| Replay::decode(&s.encode().unwrap()).unwrap();
+    let (new, old) = (read(&about), read(&kicks));
+    assert_eq!((new.format_version(), old.format_version()), (5, 3));
+    let oldest = as_format_2(&old);
+    for (r, live) in [(new, &about), (old, &kicks), (oldest, &kicks)] {
+        let few = r.method() == TracerMethod::AboutMoons;
         let r = Arc::new(r);
         let rule = r.moves().next().unwrap().close;
         assert_eq!(r.moves().count(), 3);
@@ -155,9 +170,10 @@ fn a_run_with_moves_replays_to_the_same_words_by_every_path() {
                 assert_eq!((sum.marked_tracers, sum.lost_tracers), (0, 0));
             }
             CloseRule::Mark => {
-                assert_eq!(words(&live), end);
+                assert_eq!(words(live), end);
                 assert_eq!(live.backend().sim.summary(live.backend().client()), sum);
-                assert!(count(1) > 0 && count(2) > 0, "{sum:?}");
+                assert!(count(1) > 0 && (few || count(2) > 0), "{sum:?}");
+                assert!(!few || count(2) < 5, "{sum:?}");
                 assert_eq!(sum.marked_tracers, count(1) + count(2));
                 assert_eq!((sum.removed_tracers, sum.lost_tracers), (0, count(2)));
             }
@@ -323,6 +339,35 @@ fn encounter_radius_is_taken_at_the_far_point() {
     }
 }
 
+/// The closest approach since the last change is told by either method, though
+/// they keep it in other units.
+#[test]
+fn the_closest_approach_starts_again_with_every_change() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let mut told = METHODS.map(|method| {
+        let mut s = record_by(ctx, 12, 4096, method);
+        let mut all = Vec::new();
+        for (pos, mass) in [([0.7, 0.0], 2e-8), ([0.0, -0.6], 3e-8), ([-0.8, 0.1], 4e-8)] {
+            s.edit_moon_mass(mass).unwrap();
+            s.move_moon(pos).unwrap();
+            s.frame(2).unwrap();
+            all.push(
+                s.backend()
+                    .sim
+                    .summary(s.backend().client())
+                    .min_moon_distance,
+            );
+        }
+        all
+    });
+    let about = told[1].split_off(0);
+    println!("{:?} {about:?}", told[0]);
+    for (a, b) in told[0].iter().zip(&about) {
+        assert!(*a > 0.0 && (a / b - 1.0).abs() < 1e-2, "{a} {b}");
+    }
+}
+
 /// The single moon is shown on the orbit it is on: at the start, after a mass
 /// edit and after a throw. Its position is the one the steps use.
 #[test]
@@ -392,7 +437,12 @@ fn a_refused_move_leaves_the_ring_and_record_unchanged() {
 fn tracers_under_the_dropped_moon_are_lost_not_failed() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let mut s = record(ctx, 12, 1_000_000);
+    for method in METHODS {
+        dropped(record_by(ctx, 12, 1_000_000, method));
+    }
+}
+
+fn dropped(mut s: Session<GpuRing>) {
     s.frame(20).unwrap();
     for (pos, mass) in [([0.7, 0.0], 1e-5), ([0.0, -0.6], 3e-4), ([-0.8, 0.1], 6e-5)] {
         s.edit_moon_mass(mass).unwrap();
@@ -410,19 +460,28 @@ fn tracers_under_the_dropped_moon_are_lost_not_failed() {
         }
     }
     let sum = s.backend().sim.summary(s.backend().client());
-    assert!(sum.lost_tracers > 0, "{sum:?}");
+    println!("{:?}: {} lost", s.method(), sum.lost_tracers);
+    let many = s.method() == TracerMethod::Kicks;
+    assert_eq!(sum.lost_tracers > 1000, many, "{sum:?}");
 }
 
 /// Design check 4 of ADR-038: on the GPU at 10,000 tracers, the marked set
 /// differs from the f64 method's by under 1%, and no radial bin of the ring
 /// by more than 10%. The moons are those of `research/notes/moon-throw.md`
 /// (part 2) and the drags checked for ADR-037. Bins are 0.02 wide from 0.50
-/// to 0.90, as in the note, where f64 has at least 100 tracers.
+/// to 0.90, as in the note, where f64 has at least 100 tracers. With steps
+/// about the moon close tracers really scatter and no two methods agree on each
+/// of them, so there it takes 20,000 tracers and bins of at least 1,000.
 #[test]
 fn marked_set_and_density_match_the_f64_method() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let n = 10_000usize;
+    match_f64(ctx, TracerMethod::Kicks, 10_000, 100);
+    match_f64(ctx, TracerMethod::AboutMoons, 20_000, 1000);
+}
+
+fn match_f64(ctx: &GpuContext, method: TracerMethod, n: usize, least: i64) {
+    println!("{method:?}");
     let mut worst = Vec::new();
     for (a, e, mass) in [
         (0.7, 0.0, 1e-5),
@@ -437,13 +496,14 @@ fn marked_set_and_density_match_the_f64_method() {
         (0.7, 0.1, 3e-4),
     ] {
         let (header, sc) = Header::ring_scenario(12, n as u64).unwrap();
-        let mut gpu = record(ctx, 12, n as u64);
+        let mut gpu = record_by(ctx, 12, n as u64, method);
         let mut cpu = Session::record(
             CpuRing::new(&sc, header.dt).unwrap(),
             header,
             Receipt::default(),
         )
         .unwrap();
+        cpu.use_method(method).unwrap();
         // Let go at the nearest point.
         let r: f64 = a * (1.0 - e);
         let v = ((1.0 + mass) * (1.0 + e) / r).sqrt();
@@ -479,7 +539,7 @@ fn marked_set_and_density_match_the_f64_method() {
         let off = hg
             .iter()
             .zip(&hc)
-            .filter(|(_, c)| **c >= 100)
+            .filter(|(_, c)| **c >= least)
             .map(|(g, c)| (g - c).abs() as f64 / *c as f64)
             .fold(0.0, f64::max);
         println!(

@@ -53,7 +53,9 @@ pub const MOST_AHEAD: f64 = 15.9;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
-fn with_moons(work: u64, moons: usize) -> u64 {
+/// Steps `about` the moons take up to half as long again (docs/NEAR-MOON.md).
+fn with_moons(work: u64, moons: usize, about: bool) -> u64 {
+    let work = if about { work * 2 / 3 } else { work };
     (work * 5 / (4 + moons.max(1) as u64)).max(1)
 }
 
@@ -76,13 +78,14 @@ pub fn free_place(moons: &[Moon]) -> [f64; 2] {
     best(around, &|p, m| (p[0] - m.r.x).hypot(p[1] - m.r.y))
 }
 
-/// Most physics steps dispatched in one frame for `n` tracers and `moons`.
-pub fn step_budget(n: usize, moons: usize) -> u64 {
+/// Most physics steps dispatched in one frame for `n` tracers and `moons`, with
+/// or without steps `about` these.
+pub fn step_budget(n: usize, moons: usize, about: bool) -> u64 {
     if n <= LARGE_RING {
         return STEP_BUDGET;
     }
     let work = LARGE_STEP_BUDGET / n as u64;
-    with_moons(work, moons).clamp(1, STEP_BUDGET)
+    with_moons(work, moons, about).clamp(1, STEP_BUDGET)
 }
 // Seek budgets (incumbent and EXP-047 candidates) live in
 // `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
@@ -521,11 +524,6 @@ impl Clock {
     /// it, then renamed). Returns a confirmation for the HUD.
     pub fn save(&self, path: &Path) -> Result<String, String> {
         let shown = path.display();
-        if cosmos_gpu::near::asked() && self.sim().moon_moved() {
-            let why =
-                "this run used the trial of steps about the moon, which run files do not know";
-            return Err(format!("not saved: {why}"));
-        }
         let mut replay = self.run.replay().map_err(|e| e.to_string())?;
         if !self.is_playback() {
             // A replayed file is written back as it was.
@@ -728,7 +726,8 @@ impl Clock {
         self.owed += real_dt.min(0.25) * self.speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
-        let most = step_budget(self.n, self.moon_count());
+        let about = self.sim().steps_about_moons();
+        let most = step_budget(self.n, self.moon_count(), about);
         self.limited = steps > most;
         if self.limited {
             steps = most;
@@ -788,7 +787,8 @@ impl Clock {
         if self.sim().is_compact() {
             b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
         }
-        b.max_work = with_moons(b.max_work, self.moon_count());
+        let about = self.sim().steps_about_moons();
+        b.max_work = with_moons(b.max_work, self.moon_count(), about);
         b
     }
 
@@ -1601,14 +1601,15 @@ mod tests {
     #[test]
     fn only_large_rings_get_a_smaller_step_budget() {
         for n in [1, 10_000, LARGE_RING] {
-            assert_eq!(step_budget(n, 1), STEP_BUDGET);
-            assert_eq!(step_budget(n, 8), STEP_BUDGET);
+            assert_eq!(step_budget(n, 1, true), STEP_BUDGET);
+            assert_eq!(step_budget(n, 8, false), STEP_BUDGET);
         }
-        assert_eq!(step_budget(LARGE_RING + 1, 1), 599);
-        assert_eq!(step_budget(50_000_000, 0), 12);
-        assert_eq!(step_budget(50_000_000, 1), 12);
-        assert_eq!(step_budget(50_000_000, 8), 5);
-        assert_eq!(step_budget(usize::MAX, 1), 1);
+        assert_eq!(step_budget(LARGE_RING + 1, 1, false), 599);
+        assert_eq!(step_budget(50_000_000, 0, false), 12);
+        assert_eq!(step_budget(50_000_000, 1, false), 12);
+        assert_eq!(step_budget(50_000_000, 1, true), 8);
+        assert_eq!(step_budget(50_000_000, 8, false), 5);
+        assert_eq!(step_budget(usize::MAX, 1, true), 1);
     }
 
     #[test]

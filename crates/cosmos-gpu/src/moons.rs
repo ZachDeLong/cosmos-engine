@@ -358,8 +358,9 @@ fn write_outputs(
 #[derive(Clone)]
 pub(crate) enum Mover {
     Moons(Moons),
-    /// The ring's one moon on its shipped exact orbit. Tests only: with it
-    /// [`wh_moons`] must give the shipped kernel's state bit for bit.
+    /// The ring's one moon on its exact orbit, for [`crate::near`]. With
+    /// [`wh_moons`] in tests only: it must give the shipped kernel's state bit
+    /// for bit.
     OneMoon(TwoBody),
 }
 
@@ -383,8 +384,6 @@ pub(crate) struct Several {
     pub plain: Option<Arc<Compact>>,
     /// Moons that ended and were not reported yet.
     pub ended: Vec<MoonEvent>,
-    /// Whether to step with [`crate::near`]'s kernel, a trial.
-    pub near: bool,
 }
 
 /// Where a pass starts.
@@ -394,6 +393,8 @@ pub(crate) struct Start {
     /// For [`Mover::OneMoon`].
     pub encounter_radius: f64,
     pub edits: usize,
+    /// Step with [`crate::near`]'s kernel.
+    pub near: bool,
 }
 
 /// Bytes uploaded to step `batches` with `moons` moons.
@@ -436,7 +437,6 @@ impl Several {
             marking,
             plain,
             ended: Vec::new(),
-            near: near::asked(),
         }
     }
 
@@ -447,10 +447,10 @@ impl Several {
         }
     }
 
-    /// Bytes uploaded to step `batches` from `step` on.
-    pub fn upload_bytes(&self, step: u64, dt: f64, batches: &[u64]) -> u64 {
-        if self.near {
-            let parts = near::parts(&self.mover, step, dt);
+    /// Bytes uploaded to step `batches`, with [`crate::near`]'s kernel if `near`.
+    pub fn upload_bytes(&self, batches: &[u64], near: bool) -> u64 {
+        if near {
+            let parts = near::parts(&self.mover);
             return near::expected_upload_bytes(self.count(), parts, batches);
         }
         expected_upload_bytes(self.count(), batches)
@@ -516,7 +516,7 @@ impl Several {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
-        if self.near {
+        if from.near {
             let Self { mover, ended, .. } = self;
             let marking = self.marking;
             return near::run(
@@ -609,11 +609,43 @@ pub(crate) fn outputs(client: &Client, store: &Compact, pos: &Handle, vel: &Hand
     );
 }
 
-/// Compile [`wh_moons`] for `moons` moons, so that adding a moon does not stall
-/// a frame. Launched over no tracers: nothing is written.
-pub(crate) fn prepare(client: &Client, chunk: &Chunk, moons: usize, draw: bool) {
+/// Compile what the first move of a moon needs besides [`crate::near`]'s kernel:
+/// for a plain ring what changes its form (its chunk and diagnostics) and what
+/// its sprites, at `out`, are drawn from. Writes nothing.
+pub(crate) fn prepare_move(client: &Client, plain: Option<(Chunk, &Handle)>, out: [&Handle; 2]) {
+    let Some((c, diag)) = plain else { return };
+    let one = || (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
+    let (groups, dim) = one();
+    pack_flags::launch(
+        client,
+        groups,
+        dim,
+        arg(diag, c.n * DIAG_U),
+        arg(&c.flags, c.n),
+        0,
+    );
+    let (groups, dim) = one();
+    write_outputs::launch(
+        client,
+        groups,
+        dim,
+        arg(&c.state, c.n * 4),
+        arg(&c.params, c.n * 4),
+        arg(&c.clock, c.n * 2),
+        arg(&c.flags, c.n),
+        arg(out[0], c.n * 4),
+        arg(out[1], c.n * 4),
+        0,
+        0,
+    );
+}
+
+/// Compile [`wh_moons`], or [`crate::near`]'s kernel, for `moons` moons, so that
+/// adding a moon does not stall a frame. Launched over no tracers: nothing is
+/// written.
+pub(crate) fn prepare(client: &Client, chunk: &Chunk, moons: usize, draw: bool, near: bool) {
     assert!(moons <= MAX_MOONS);
-    if near::asked() {
+    if near {
         return near::prepare(client, chunk, moons, draw);
     }
     let c = chunk;
