@@ -52,7 +52,7 @@ It is exploratory and makes no accuracy claim. Particles are drawn at the size t
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
+10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. A large ring takes a second or two to load. You keep playing with the ring you have until it is ready, and **Cancel** or **Esc** stops it. If your graphics card cannot hold both, the old ring goes first and 1 million particles stand in for it; the screen says so. If a large ring fails to load, you get a message and play on with the ring on screen.
 
 ## What it does not model
 

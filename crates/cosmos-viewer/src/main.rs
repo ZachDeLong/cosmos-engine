@@ -28,7 +28,9 @@
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
-//! would; `--compare` (or `--compare-unedited`) opens the comparison view
+//! would, `--script-count FRAME:N` picks another number of tracers, and
+//! `--script-cancel FRAME` stops a seek or a load as Escape does;
+//! `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
 //! succeed only if it ends at tick T (an unfinished replay is then not an
 //! error);
@@ -60,6 +62,7 @@ mod fatal;
 mod flick;
 mod guides;
 mod hud;
+mod loading;
 mod opening;
 mod patch_draw;
 mod patch_mode;
@@ -79,6 +82,7 @@ use cosmos_gpu::compact::disc_radius;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
 use cosmos_reference::moons;
+use loading::{Job, News};
 use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
 use sim::Clock;
 use std::future::Future;
@@ -209,6 +213,8 @@ pub struct Args {
     pub speed: Option<f64>,
     /// Scripted seeks: (frame, tick).
     pub script_seeks: Vec<(u64, u64)>,
+    /// Pick another number of tracers at these frames: (frame, tracers).
+    pub script_counts: Vec<(u64, usize)>,
     /// Pause or play at these frames, as Space does.
     pub script_pauses: Vec<u64>,
     pub paused: bool,
@@ -263,6 +269,7 @@ fn parse_args() -> Args {
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
+        script_counts: Vec::new(),
         script_pauses: Vec::new(),
         paused: false,
         expect_tick: None,
@@ -412,6 +419,15 @@ fn parse_args() -> Args {
                 a.script_seeks.push((
                     f.parse().expect("--script-seek FRAME:TICK"),
                     t.parse().expect("--script-seek FRAME:TICK"),
+                ));
+                i += 1;
+            }
+            "--script-count" => {
+                let v = next(i);
+                let (f, n) = v.split_once(':').expect("--script-count FRAME:N");
+                a.script_counts.push((
+                    f.parse().expect("--script-count FRAME:N"),
+                    n.parse().expect("--script-count FRAME:N"),
                 ));
                 i += 1;
             }
@@ -597,8 +613,8 @@ struct Gfx {
     drag: Option<Drag>,
     /// The ring patch, while it is open.
     patch: Option<patch_mode::PatchMode>,
-    /// Waits for a frame that says it is loading.
-    job: Option<Job>,
+    /// Makes large rings and opens files beside the run on screen.
+    loader: loading::Loader,
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
@@ -617,14 +633,6 @@ struct Gfx {
 /// Frames at the start of a `--frames` run left out of its statistics: they
 /// load the ring and compile kernels.
 const SETTLE: u64 = 300;
-
-/// Work that stops the window while it loads a ring.
-enum Job {
-    /// With this many tracers, from this preset.
-    Start(usize, usize),
-    Open(PathBuf),
-    RestartReplay,
-}
 
 struct App {
     args: Args,
@@ -828,7 +836,7 @@ impl App {
             buttons: (false, false),
             drag: None,
             patch: None,
-            job: None,
+            loader: Default::default(),
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
@@ -892,7 +900,9 @@ impl Gfx {
         let sim = self.clock.sim();
         let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
-        if *done <= cosmos_core::run4::MAX_MOONS && !measured {
+        // A small ring may only stand in for one that is loading.
+        let not_now = self.loader.is_loading() || sim.is_compact() && self.loader.rehearses();
+        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !not_now {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
@@ -1036,11 +1046,18 @@ impl Gfx {
             }
         }
         if args.script_cancels.contains(&self.frames) {
-            self.clock.cancel_seek();
+            self.stop();
         }
         if args.script_pauses.contains(&self.frames) {
             self.clock.toggle_pause();
         }
+        for &(f, n) in &args.script_counts {
+            if f == self.frames {
+                self.queue(Job::Start(n, self.clock.preset));
+            }
+        }
+        self.loader.frame(real_dt);
+        self.take_loaded();
         let sync0 = self.clock.sync.ms;
         if let Some(q) = self.qualify.as_mut() {
             let counters = qualify::Counters {
@@ -1254,8 +1271,7 @@ impl Gfx {
             let text = hud::drag_text(&m, d.mass, limit);
             (d.pos, orbit_path(planet, &m, d.mass), limit, text)
         });
-        // This frame says what is loading, and the work follows it.
-        let job = self.job.take();
+        self.display.loading = self.loader.shown();
         // Numbers help once there is more than one, unless the planet is in
         // front.
         let eye = self.camera.eye();
@@ -1479,8 +1495,8 @@ impl Gfx {
             el.exit();
             return;
         }
-        if let Some(job) = job {
-            self.run_job(job);
+        if actions.cancel_loading || actions.open_patch {
+            self.stop_loading();
         }
         if actions.open_patch {
             self.open_patch(&patch_mode::Plan::default());
@@ -1491,9 +1507,11 @@ impl Gfx {
             self.opening = self.opening.filter(|_| actions.preset.is_none());
             self.queue(Job::Start(n, preset));
         }
-        if actions.find_room {
+        // A ring on its way takes part of it, and asks for itself.
+        if actions.find_room && !self.loader.is_loading() {
             let most = *hud::COUNTS.last().expect("counts");
             self.display.room = Some(self.clock.room(&self.ctx, most));
+            self.loader.get_ready(&self.ctx, &self.clock);
         }
         if actions.save_run {
             let path = sim::unused_path(&PathBuf::from(self.display.run_path.trim()));
@@ -1906,48 +1924,76 @@ impl Gfx {
         }
     }
 
-    /// Do `job` at once if it is quick, or after a frame that says what is
-    /// loading.
+    /// Do `job` at once if it is quick, or beside the run on screen, which then
+    /// stays until the other one is ready ([`Gfx::take_loaded`]).
     fn queue(&mut self, job: Job) {
-        let count = |n| format!("Loading {} particles…", hud::count_text(n));
-        let text = match &job {
-            Job::Start(n, _) if *n > LARGE_RING => count(*n),
-            Job::RestartReplay if self.clock.n > LARGE_RING => count(self.clock.n),
-            // Its size is known only once it is read.
-            Job::Open(path) => format!("Loading {}…", path.display()),
-            _ => return self.run_job(job),
-        };
-        self.display.loading = Some(text);
-        self.job = Some(job);
-    }
-
-    fn run_job(&mut self, job: Job) {
+        self.loader.cancel();
+        self.display.start_error = None;
         match job {
-            Job::Start(n, preset) => self.start_run(n, preset),
-            Job::Open(path) => match Clock::open(&self.ctx, &path) {
-                Ok(c) => {
-                    self.display.file_status =
-                        Some((true, format!("replaying {}", path.display())));
-                    self.replace_clock(c);
+            Job::Start(n, preset) if n <= LARGE_RING || self.enc.is_some() => {
+                self.start_run(n, preset);
+            }
+            Job::RestartReplay if self.clock.n <= LARGE_RING => {
+                match self.clock.restart_replay(&self.ctx) {
+                    Some(Ok(c)) => self.replace_clock(c),
+                    Some(Err(e)) => self.display.file_status = Some((false, e)),
+                    None => {}
                 }
-                // The running experiment is untouched.
-                Err(e) => self.display.file_status = Some((false, e)),
-            },
-            Job::RestartReplay => match self.clock.restart_replay(&self.ctx) {
-                Some(Ok(c)) => self.replace_clock(c),
-                Some(Err(e)) => self.display.file_status = Some((false, e)),
-                None => {}
-            },
+            }
+            job => return self.loader.start(&self.ctx, &self.clock, job),
         }
-        self.display.loading = None;
         // The wait is not a slow frame.
         self.last_frame = Instant::now();
+    }
+
+    /// Show what has been loaded, or say why it was not.
+    fn take_loaded(&mut self) {
+        let Some((job, news)) = self.loader.news() else {
+            return;
+        };
+        let done = matches!(news, News::Done(_));
+        match (news, job) {
+            (News::StandIn(run), _) | (News::Done(Ok(run)), Job::Start(..)) => {
+                self.clock = *run;
+                self.show_new_run();
+            }
+            (News::Done(Ok(run)), job) => {
+                if let Job::Open(path) = job {
+                    let text = format!("replaying {}", path.display());
+                    self.display.file_status = Some((true, text));
+                }
+                self.replace_clock(*run);
+            }
+            // The run on screen is untouched.
+            (News::Done(Err(e)), Job::Start(..)) => self.display.start_error = Some(e),
+            (News::Done(Err(e)), _) => self.display.file_status = Some((false, e)),
+        }
+        self.loader.dropped(done);
+    }
+
+    /// What Escape stops: loading, or else a seek.
+    fn stop(&mut self) {
+        match self.loader.is_loading() {
+            true => self.stop_loading(),
+            false => drop(self.clock.cancel_seek()),
+        }
+    }
+
+    fn stop_loading(&mut self) {
+        if let Some(left) = self.loader.cancel() {
+            self.display.start_error = Some(left);
+        }
     }
 
     /// A new live run of the same fixture (a new record) with `n` tracers.
     fn start_run(&mut self, n: usize, preset: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
         self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
+        self.show_new_run();
+    }
+
+    /// Set the window up for a run that has just started.
+    fn show_new_run(&mut self) {
         if let Some(o) = self.opening {
             o.begin(&self.ctx, &mut self.clock);
             let guide = self.display.guide.take();
@@ -2120,9 +2166,7 @@ impl Gfx {
                             self.seek(k);
                         }
                     }
-                    Key::Named(NamedKey::Escape) => {
-                        self.clock.cancel_seek();
-                    }
+                    Key::Named(NamedKey::Escape) => self.stop(),
                     Key::Character(c) => match c.as_str() {
                         "r" | "R" => self.queue(Job::Start(self.clock.n, self.clock.preset)),
                         "c" | "C" => self.camera.reset(),
@@ -2188,6 +2232,14 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
         if let Some(g) = &self.gfx {
             g.window.request_redraw();
+        }
+    }
+
+    /// The process may end without dropping anything, but not while a thread
+    /// uses the driver.
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if let Some(g) = &mut self.gfx {
+            g.loader = Default::default();
         }
     }
 }

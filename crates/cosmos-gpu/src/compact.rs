@@ -604,6 +604,27 @@ pub(crate) struct Chunk {
 }
 
 impl Chunk {
+    /// Room for `n` tracers with packed orbits. No warnings, and nothing met.
+    pub fn empty(client: &Client, n: usize) -> Self {
+        let (params, clock) = packing::words(n);
+        let c = Self {
+            n,
+            state: client.empty(n * 16),
+            params: client.empty(params * 4),
+            clock: client.empty(clock * 4),
+            packed: true,
+            emin: client.empty(n * 4),
+            flags: client.empty(n * 4),
+        };
+        c.clear(client);
+        c
+    }
+
+    fn clear(&self, client: &Client) {
+        fill(client, &self.emin, 0, self.n, f32::MAX.to_bits());
+        fill(client, &self.flags, 0, self.n, 0);
+    }
+
     /// Words of `params` and `clock`.
     fn orbit_words(&self) -> (usize, usize) {
         match self.packed {
@@ -747,14 +768,8 @@ impl Compact {
         self.chunks.iter().map(words).sum::<usize>() as u64 * 4
     }
 
-    /// Upload `sc` in chunks of `chunk` tracers. Returns the store and the
-    /// bytes uploaded.
-    pub fn new(
-        client: &Client,
-        sc: &Scenario,
-        dt: f64,
-        chunk: usize,
-    ) -> Result<(Self, u64), GpuWhError> {
+    /// Upload `sc` in chunks of `chunk` tracers.
+    pub fn new(client: &Client, sc: &Scenario, dt: f64, chunk: usize) -> Result<Self, GpuWhError> {
         assert!(chunk > 0 && chunk <= CHUNK);
         let t = &sc.state.tracers;
         let mut chunks = Vec::new();
@@ -794,30 +809,26 @@ impl Compact {
                 emin: client.empty(n * 4),
                 flags: client.empty(n * 4),
             };
-            fill(client, &c.emin, 0, n, f32::MAX.to_bits());
-            fill(client, &c.flags, 0, n, 0);
+            c.clear(client);
             // Staging copies of one chunk at a time.
             cubecl::future::block_on(client.sync())
                 .map_err(|e| GpuWhError::Setup(format!("upload: {e:?}")))?;
             chunks.push(c);
             at = to;
         }
-        let store = Self {
-            chunks,
-            image: Mutex::default(),
-            work: AtomicU64::new(0),
-            no_camera: upload_f32(client, &[0.0f32; CAM]),
-            no_image: client.empty(4),
-        };
-        let bytes = store.expected_setup_bytes();
-        Ok((store, bytes))
+        Ok(Self::of(client, chunks))
     }
 
     /// A plain ring's own buffers seen as one chunk, with packed diagnostics,
     /// for the kernel of several moons.
     pub fn of_plain(client: &Client, chunk: Chunk) -> Self {
+        Self::of(client, vec![chunk])
+    }
+
+    /// A ring from its chunks.
+    pub fn of(client: &Client, chunks: Vec<Chunk>) -> Self {
         Self {
-            chunks: vec![chunk],
+            chunks,
             image: Mutex::default(),
             work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
@@ -964,15 +975,19 @@ impl Compact {
     /// The image of `v` at the present step, drawn now unless a stepping pass
     /// already did.
     pub fn draw(&self, client: &Client, p: &Pass, v: View) -> Handle {
+        // Two writes leave out the colours of velocities, and the light must
+        // add up in 32 bits.
+        let all: usize = self.chunks.iter().map(|c| c.n).sum();
+        let fit = all >= TWO_WRITES_FROM.load(Relaxed) && all < (u32::MAX / UNITS) as usize;
+        self.draw_with(client, p, v, !v.radial && fit)
+    }
+
+    /// [`Compact::draw`], with `two` writes per tracer or four.
+    pub fn draw_with(&self, client: &Client, p: &Pass, v: View, two: bool) -> Handle {
         let key = Some((v, p.start, p.edits));
         self.image().wanted = None;
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
-            // Two writes leave out the colours of velocities, and the light must
-            // add up in 32 bits.
-            let all: usize = self.chunks.iter().map(|c| c.n).sum();
-            let fit = all >= TWO_WRITES_FROM.load(Relaxed) && all < (u32::MAX / UNITS) as usize;
-            let two = !v.radial && fit;
             let mut im = self.image();
             let pairs = two.then(|| {
                 let pairs = Pairs::sized(&mut im.pairs, client, v.size);
@@ -1115,6 +1130,16 @@ impl Compact {
             out.extend_from_slice(read_f32(client, &c.state, c.n * 4).as_chunks::<4>().0);
         }
         out
+    }
+
+    /// Every word of every buffer, as it lies on the device.
+    pub fn read_device(&self, client: &Client) -> Vec<Vec<u32>> {
+        let all = self.chunks.iter().flat_map(|c| {
+            let (params, clock) = c.orbit_words();
+            let orbits = [(&c.params, params), (&c.clock, clock)];
+            c.changing().into_iter().chain(orbits)
+        });
+        all.map(|(h, words)| read_u32(client, h, words)).collect()
     }
 
     pub fn read_params(&self, client: &Client) -> Vec<[f32; 4]> {

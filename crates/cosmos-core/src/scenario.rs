@@ -107,11 +107,17 @@ fn unit_vector(rng: &mut Rng) -> Vec3 {
 
 /// Uniform direction in the xy plane, by rejection from the square.
 fn unit_vector_xy(rng: &mut Rng) -> Vec3 {
+    let (v, n2) = in_disc(rng);
+    v / n2.sqrt()
+}
+
+/// A point in the unit disc but its middle, and its squared distance from that.
+fn in_disc(rng: &mut Rng) -> (Vec3, f64) {
     loop {
         let v = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.0);
         let n2 = v.norm2();
         if n2 > 1e-12 && n2 <= 1.0 {
-            return v / n2.sqrt();
+            return (v, n2);
         }
     }
 }
@@ -220,11 +226,46 @@ pub fn ring_fixture(n_tracers: usize, seed: u64, with_moon: bool) -> Scenario {
 /// [`ring_fixture`] with the moon on a circular orbit of radius `moon_a`.
 /// Tracers are identical for every `moon_a` (and with the moon off).
 pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
+    let mut sc = ring_bodies(n_tracers, seed, with_moon, moon_a);
     let mut rng = Rng::new(seed);
+    let planet = (sc.state.massive.pos[0], sc.state.massive.vel[0]);
+    // Sized once: growing would briefly need twice the memory at 50M.
+    let mut tracers = Tracers {
+        id: Vec::with_capacity(n_tracers),
+        pos: Vec::with_capacity(n_tracers),
+        vel: Vec::with_capacity(n_tracers),
+    };
+    for k in 0..n_tracers {
+        let (pos, vel) = ring_tracer(&mut rng, planet);
+        tracers.push(BodyId(2 + k as u32), pos, vel);
+    }
+    sc.state.tracers = tracers;
+    sc
+}
+
+/// The next tracer of a ring about `planet` (its position and velocity).
+pub(crate) fn ring_tracer(rng: &mut Rng, planet: (Vec3, Vec3)) -> (Vec3, Vec3) {
+    let r0s = RING_R_MIN * RING_R_MIN;
+    let r1s = RING_R_MAX * RING_R_MAX;
+    let r = (r0s + (r1s - r0s) * rng.uniform()).sqrt();
+    let u = unit_vector_xy(rng);
+    let tangent = Vec3::new(-u.y, u.x, 0.0);
+    let v = (RING_PLANET_MASS / r).sqrt();
+    (planet.0 + u * r, planet.1 + tangent * v)
+}
+
+/// Pass over the random numbers of one tracer.
+pub(crate) fn skip_tracer(rng: &mut Rng) {
+    rng.next_u64();
+    in_disc(rng);
+}
+
+/// [`ring_fixture_moon`] before it has its tracers.
+pub(crate) fn ring_bodies(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
     let mp = RING_PLANET_MASS;
     let mm = RING_MOON_MASS;
     let mut massive = Massive::default();
-    let (planet_pos, planet_vel) = if with_moon {
+    if with_moon {
         let total = mp + mm;
         // Relative circular speed about the common centre.
         let v_rel = (total / moon_a).sqrt();
@@ -239,30 +280,8 @@ pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f
             Vec3::new(fm * moon_a, 0.0, 0.0),
             Vec3::new(0.0, fm * v_rel, 0.0),
         );
-        (pp, pv)
     } else {
         massive.push(BodyId(0), mp, Vec3::ZERO, Vec3::ZERO);
-        (Vec3::ZERO, Vec3::ZERO)
-    };
-
-    // Sized once: growing would briefly need twice the memory at 50M.
-    let mut tracers = Tracers {
-        id: Vec::with_capacity(n_tracers),
-        pos: Vec::with_capacity(n_tracers),
-        vel: Vec::with_capacity(n_tracers),
-    };
-    let r0s = RING_R_MIN * RING_R_MIN;
-    let r1s = RING_R_MAX * RING_R_MAX;
-    for k in 0..n_tracers {
-        let r = (r0s + (r1s - r0s) * rng.uniform()).sqrt();
-        let u = unit_vector_xy(&mut rng);
-        let tangent = Vec3::new(-u.y, u.x, 0.0);
-        let v = (mp / r).sqrt();
-        tracers.push(
-            BodyId(2 + k as u32),
-            planet_pos + u * r,
-            planet_vel + tangent * v,
-        );
     }
 
     let r = RING_R_MIN;
@@ -274,7 +293,7 @@ pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f
         state: State {
             step: 0,
             massive,
-            tracers,
+            tracers: Tracers::default(),
         },
         force: ForceModel::NEWTON_NBODY,
         period: TAU * (r * r * r / mp).sqrt(),

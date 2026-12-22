@@ -1,6 +1,7 @@
 //! Heads-up display: telemetry and controls. Restrained dark styling;
 //! numbers in monospace; colour only where something needs attention.
 
+use crate::loading;
 use crate::opening::Guide;
 use crate::presets::PRESETS;
 use crate::render::Theme;
@@ -39,8 +40,8 @@ pub struct Display {
     pub room: Option<u64>,
     /// Why the last count asked for was refused.
     pub start_error: Option<String>,
-    /// Shown while something loads that stops the window for a while.
-    pub loading: Option<String>,
+    /// What is loading beside this run.
+    pub loading: Option<loading::Shown>,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
     /// The moon it was last set from.
@@ -169,6 +170,7 @@ pub struct Actions {
     pub close_compare: bool,
     pub export_report: bool,
     pub cancel_seek: bool,
+    pub cancel_loading: bool,
     /// Open the ring patch.
     pub open_patch: bool,
 }
@@ -862,7 +864,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
     ui.checkbox(&mut d.follow, "Turn the view with the selected moon");
 }
 
-/// Say what is loading, over everything else and in the first frame.
+/// Say how far a seek is, over everything else.
 fn loading_box(ctx: &egui::Context, text: &str) {
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("loading"));
     let painter = ctx.layer_painter(layer);
@@ -888,7 +890,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let tick = clock.run.tick();
     let seek = clock.seek.as_ref();
     let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
-    if let Some(text) = d.loading.as_ref().or(seek.as_ref()) {
+    if let Some(loading) = &d.loading {
+        let line = d
+            .layout
+            .moved
+            .map_or(ctx.content_rect().top(), |r| r.bottom());
+        act.cancel_loading = loading::show(ctx, loading, line + MARGIN);
+    }
+    if let Some(text) = &seek {
         loading_box(ctx, text);
     }
     // Outside every panel, and drawn even with the HUD hidden.
