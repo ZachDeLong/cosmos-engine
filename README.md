@@ -62,6 +62,7 @@ By Zach DeLong. Decisions are written down with the evidence and the alternative
 | `cosmos-viewer` | Interactive ring viewer (winit, egui HUD, Rust-GPU shaders) and its 1080p benchmark |
 | `cosmos-bench` | Release benchmark that writes machine-readable baselines (`run`, `check`, `gpu`) |
 | `shaders/cosmos-draw` | Rust-GPU draw shaders. Not a workspace member; built to the committed `crates/cosmos-gpu/shaders/cosmos_draw.spv` |
+| `shaders/cosmos-patch` | The same for the ring patch mode, built to `crates/cosmos-viewer/shaders/cosmos_patch.spv` |
 
 Seeded initial conditions use only `+ − × ÷ √` (the Plummer radius uses a Newton cube root built from those operations). The seeded hash therefore depends only on IEEE-754 arithmetic, not on the platform's libm.
 
@@ -99,13 +100,14 @@ cargo gpu build --shader-crate shaders/cosmos-draw --output-dir target/spv-check
 cmp target/spv-check/cosmos_draw.spv crates/cosmos-gpu/shaders/cosmos_draw.spv
 ```
 
-To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shaders` instead.
+To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shaders` instead. For `shaders/cosmos-patch`, build into `target/spv-check` and copy `cosmos_patch.spv` to `crates/cosmos-viewer/shaders`.
 
 ## Viewer
 
 ```sh
 cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
+cargo run --release -p cosmos-viewer -- --patch          # ring patch: particles that collide and clump
 cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory, 8 s to load
 cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
