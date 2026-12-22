@@ -280,14 +280,16 @@ pub struct Capture {
     pub row: u32,
 }
 
-/// Copy the presented frame (scene + HUD) into a mappable buffer.
+/// Copy a picture, such as the presented frame (scene + HUD), into a mappable
+/// buffer.
 pub fn encode_capture(
     device: &wgpu::Device,
     enc: &mut wgpu::CommandEncoder,
     tex: &wgpu::Texture,
 ) -> Capture {
     let (width, height) = (tex.width(), tex.height());
-    let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let pixel = tex.format().block_copy_size(None).expect("a plain format");
+    let row = (width * pixel).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("capture"),
         size: (row * height) as u64,
