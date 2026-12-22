@@ -8,10 +8,10 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 
 *50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: close to the moon, particles are scattered about a third too weakly, and the shapes of the wakes have not been checked against a finer simulation.*
 
-- **Fast.** 50 million particles at about 140 fps, 100 million at about 80 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p.
+- **Fast.** 50 million particles at about 170 fps, 100 million at about 85 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p. The v0.2.0 download is a little slower, at about 140 and 80.
 - **Up to eight moons.** They pull on each other, and merge when they touch.
 - **A close-up where particles interact.** In the ring patch, up to 60,000 particles collide and pull on each other, and gather into the slanted clumps that Saturn's rings have.
-- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can seek back past a throw.
+- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can go back past a throw, also in a live run, and throw the moon another way.
 - **Checked, within limits.** With the moon left alone, up to 1 million particles were tested against a much finer reference run, and 10,000 were compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, in an exploratory study. The screen tells you when a run leaves the range that was tested.
 - **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
 
@@ -36,7 +36,7 @@ In the big ring each particle feels the planet and the moons, but not the other 
 - **Step and draw in one pass.** The kernel that moves a particle also adds its light to the image. One step plus drawing 50 million went from [71 ms](research/notes/scale-ceiling.md) to [about 7](docs/OPTIMIZATION.md) without a window.
 - **The same physics, bit for bit.** At 10 million particles the fast kernel matches the original one exactly, through a drag, a throw and a mass change.
 
-In the viewer, 100 million averages about 13 ms per frame at normal speed and 14 at five times that, with 95% of frames under 14.8 ms. 60 fps allows 16.7. [All results](docs/OPTIMIZATION.md), and [the design](docs/SCALE-PUSH.md).
+In the viewer, 100 million averages about 12 ms per frame at normal speed and 14 at five times that, with 95% of frames under 14.8 ms. 60 fps allows 16.7. [All results](docs/OPTIMIZATION.md), and [the design](docs/SCALE-PUSH.md).
 
 ## What it gets right, and what it doesn't
 
