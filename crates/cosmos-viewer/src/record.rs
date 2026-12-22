@@ -22,10 +22,9 @@ const FPS: u64 = 60;
 pub struct Plan {
     pub file: PathBuf,
     pub seconds: f64,
-    /// Camera turn, radians per second.
-    pub spin: f32,
-    /// Starting camera: yaw, pitch and distance.
-    pub view: Option<[f32; 3]>,
+    /// Camera path, in time order: (second, [yaw, pitch, distance, follow]).
+    /// It looks at `follow` times the moon's position: 0 is the planet.
+    pub views: Vec<(f64, [f32; 4])>,
     pub hud: bool,
     /// Throws of the moon from where it is: (second, outward, forward), as
     /// fractions of its circular speed.
@@ -95,8 +94,16 @@ impl Recorder {
         })
     }
 
-    pub fn spin(&self) -> f32 {
-        self.plan.spin
+    /// The camera now, eased between the plan's views.
+    pub fn view(&self) -> Option<[f32; 4]> {
+        let (views, now) = (&self.plan.views, self.seconds());
+        let next = views.partition_point(|v| v.0 <= now);
+        let (Some(b), Some(a)) = (views.get(next), views.get(next.wrapping_sub(1))) else {
+            return views.get(next).or(views.last()).map(|v| v.1);
+        };
+        let x = ((now - a.0) / (b.0 - a.0)) as f32;
+        let ease = x * x * (3.0 - 2.0 * x);
+        Some(std::array::from_fn(|i| a.1[i] + (b.1[i] - a.1[i]) * ease))
     }
 
     /// Advance the recording's clock. Returns a throw that is now due.

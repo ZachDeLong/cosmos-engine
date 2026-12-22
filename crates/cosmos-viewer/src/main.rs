@@ -250,8 +250,7 @@ fn parse_args() -> Args {
     let mut rec = record::Plan {
         file: PathBuf::new(),
         seconds: 10.0,
-        spin: 0.0,
-        view: None,
+        views: Vec::new(),
         hud: false,
         throws: Vec::new(),
     };
@@ -349,17 +348,13 @@ fn parse_args() -> Args {
                 rec.seconds = next(i).parse().expect("--record-seconds S");
                 i += 1;
             }
-            "--record-spin" => {
-                rec.spin = next(i).parse().expect("--record-spin RADIANS_PER_S");
-                i += 1;
-            }
             "--record-view" => {
-                let usage = "--record-view YAW,PITCH,DISTANCE";
-                let p: Vec<f32> = next(i)
-                    .split(',')
-                    .map(|x| x.parse().expect(usage))
-                    .collect();
-                rec.view = Some(p.try_into().expect(usage));
+                let usage = "--record-view SECOND:YAW,PITCH,DISTANCE,FOLLOW";
+                let v = next(i);
+                let (t, p) = v.split_once(':').expect(usage);
+                let p: Vec<f32> = p.split(',').map(|x| x.parse().expect(usage)).collect();
+                rec.views
+                    .push((t.parse().expect(usage), p.try_into().expect(usage)));
                 i += 1;
             }
             "--record-hud" => rec.hud = true,
@@ -803,14 +798,6 @@ impl Gfx {
         if self.frames > 2 {
             self.frame_stats(real_dt);
         }
-        if let (1, Some([yaw, pitch, distance])) =
-            (self.frames, args.record.as_ref().and_then(|r| r.view))
-        {
-            self.camera.goal.yaw = yaw;
-            self.camera.goal.pitch = pitch;
-            self.camera.goal.distance = distance;
-            self.camera.now = self.camera.goal;
-        }
         if self.frames == RECORD_FROM
             && let Some(plan) = args.record.clone()
         {
@@ -820,10 +807,19 @@ impl Gfx {
                 Err(e) => return self.record_failed(el, e),
             }
         } else if let Some(r) = self.record.as_mut() {
-            self.camera.goal.yaw += r.spin() * real_dt as f32;
-            if let Some((outward, forward)) = r.tick(real_dt) {
-                let sim = self.clock.sim();
-                let at = sim.moon_relative(sim.time() + self.clock.tau());
+            let throw = r.tick(real_dt);
+            let sim = self.clock.sim();
+            let at = sim.moon_relative(sim.time() + self.clock.tau());
+            if let Some([yaw, pitch, distance, follow]) = r.view() {
+                self.camera.goal = camera::Pose {
+                    target: glam::Vec3::new(at.x as f32, at.y as f32, 0.0) * follow,
+                    yaw,
+                    pitch,
+                    distance,
+                };
+                self.camera.now = self.camera.goal;
+            }
+            if let Some((outward, forward)) = throw {
                 let radius = at.x.hypot(at.y);
                 let v = (self.clock.run.moon_mass() + 1.0).sqrt() / (radius * radius.sqrt());
                 let push = [
