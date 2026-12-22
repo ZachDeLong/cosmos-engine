@@ -260,7 +260,7 @@ fn wh_moons(
         near[i as usize] = nmin;
         if comptime![draw] {
             let th = turn_angle(turn0 + kb0 * rate) + ph;
-            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark);
+            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark, 0u32);
         }
     }
 }
@@ -414,6 +414,7 @@ impl Several {
                 state: p.state.clone(),
                 params: p.params.clone(),
                 clock: p.clock.clone(),
+                packed: None,
                 emin: p.emin.clone(),
                 flags,
             };

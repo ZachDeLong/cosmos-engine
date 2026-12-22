@@ -866,6 +866,7 @@ impl RingSim {
             state: self.state.clone(),
             params: self.params.clone(),
             clock: self.clock.clone(),
+            packed: None,
             emin: self.emin.clone(),
             flags: client.empty(self.n * 4),
         };

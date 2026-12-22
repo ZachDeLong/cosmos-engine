@@ -74,6 +74,103 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
     inside
 }
 
+/// EXPERIMENT switches: 1 no bounds checks, 2 skip zero light, 4 write flags
+/// and closest approach only when changed, 8 count light in bytes first.
+pub static TUNE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn tune() -> u32 {
+    TUNE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Add `add` to a word of four byte counters. A byte that overflows moves 256
+/// to its pixel's full counter; the carry it leaves in the next byte is taken
+/// back there. `corner` is the pixel of byte 0.
+#[cube]
+fn add_bytes(image: &[Atomic<u32>], word: u32, add: u32, corner: u32, row: u32) {
+    if add > 0u32 {
+        let old = image[word as usize].fetch_add(add);
+        let carry = ((old & add) | ((old | add) & !(old + add))) & 2155905152u32;
+        if carry > 0u32 {
+            if carry & 128u32 > 0u32 {
+                image[corner as usize].fetch_add(256u32);
+                image[(corner + 1) as usize].fetch_add(4294967295u32);
+            }
+            if carry & 32768u32 > 0u32 {
+                image[(corner + 1) as usize].fetch_add(256u32);
+                image[(corner + row) as usize].fetch_add(4294967295u32);
+            }
+            if carry & 8388608u32 > 0u32 {
+                image[(corner + row) as usize].fetch_add(256u32);
+                image[(corner + row + 1) as usize].fetch_add(4294967295u32);
+            }
+            if carry & 2147483648u32 > 0u32 {
+                image[(corner + row + 1) as usize].fetch_add(256u32);
+            }
+        }
+    }
+}
+
+/// One tracer's four weights, into byte counters shared by 2 x 2 pixels.
+/// `region` is the first word of those of its plane.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn splat_packed(
+    image: &[Atomic<u32>],
+    first: u32,
+    row: u32,
+    region: u32,
+    ix: u32,
+    iy: u32,
+    l0: u32,
+    l1: u32,
+    l2: u32,
+    l3: u32,
+) {
+    let ox = ix & 1u32;
+    let oy = iy & 1u32;
+    let half = row / 2u32;
+    let word = region + (iy >> 1u32) * half + (ix >> 1u32);
+    let corner = first - ox - oy * row;
+    let mut top = l0 + (l1 << 8u32);
+    let mut low = l2 + (l3 << 8u32);
+    let mut top_right = 0u32;
+    let mut low_right = 0u32;
+    if ox > 0u32 {
+        top = l0 << 8u32;
+        low = l2 << 8u32;
+        top_right = l1;
+        low_right = l3;
+    }
+    if oy == 0u32 {
+        add_bytes(image, word, top + (low << 16u32), corner, row);
+        add_bytes(image, word + 1u32, top_right + (low_right << 16u32), corner + 2u32, row);
+    } else {
+        add_bytes(image, word, top << 16u32, corner, row);
+        add_bytes(image, word + 1u32, top_right << 16u32, corner + 2u32, row);
+        let below = corner + 2u32 * row;
+        add_bytes(image, word + half, low, below, row);
+        add_bytes(image, word + half + 1u32, low_right, below + 2u32, row);
+    }
+}
+
+/// Add the byte counters to the full ones.
+#[cube(launch)]
+fn unpack_light(image: &mut [u32], plane: u32, row: u32) {
+    let i = ABSOLUTE_POS as u32;
+    if i < 2u32 * plane {
+        let mut at = i;
+        let mut region = 2u32 * plane;
+        if i >= plane {
+            at = i - plane;
+            region += plane / 4u32;
+        }
+        let y = at / row;
+        let x = at - y * row;
+        let word = image[(region + (y >> 1u32) * (row / 2u32) + (x >> 1u32)) as usize];
+        let shift = ((y & 1u32) * 2u32 + (x & 1u32)) * 8u32;
+        image[i as usize] += (word >> shift) & 255u32;
+    }
+}
+
 /// Add one tracer at polar (`rr`, `th`) to the image, moved on along its own
 /// angular rate by the display-only sub-step.
 ///
@@ -96,6 +193,7 @@ pub(crate) fn add_light(
     u: f32,
     w: f32,
     mark: u32,
+    #[comptime] tune: u32,
 ) {
     let a = th + vc * (1.0f32 + w) / rr * cam[20];
     let x = rr * f32::cos(a);
@@ -141,10 +239,31 @@ pub(crate) fn add_light(
             if cam[23] < 0.5f32 && mark > 0u32 {
                 first = at + plane;
             }
-            image[first as usize].fetch_add(l0);
-            image[(first + 1) as usize].fetch_add(l1);
-            image[(first + row) as usize].fetch_add(l2);
-            image[(first + row + 1) as usize].fetch_add(l3);
+            if comptime![tune & 8u32 > 0u32] {
+                let mut region = 2u32 * plane;
+                if first > at {
+                    region += plane / 4u32;
+                }
+                splat_packed(image, first, row, region, ix as u32, iy as u32, l0, l1, l2, l3);
+            } else if comptime![tune & 2u32 > 0u32] {
+                if l0 > 0u32 {
+                    image[first as usize].fetch_add(l0);
+                }
+                if l1 > 0u32 {
+                    image[(first + 1) as usize].fetch_add(l1);
+                }
+                if l2 > 0u32 {
+                    image[(first + row) as usize].fetch_add(l2);
+                }
+                if l3 > 0u32 {
+                    image[(first + row + 1) as usize].fetch_add(l3);
+                }
+            } else {
+                image[first as usize].fetch_add(l0);
+                image[(first + 1) as usize].fetch_add(l1);
+                image[(first + row) as usize].fetch_add(l2);
+                image[(first + row + 1) as usize].fetch_add(l3);
+            }
             if cam[23] > 0.5f32 {
                 let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
                 let mut t = u / speed * cam[24];
@@ -172,11 +291,11 @@ pub(crate) fn add_light(
 /// marked or removed (1) or lost (2), 9–31 warned steps, saturating.
 /// `rule`: 0 none, 1 [`CloseRule::Mark`], 2 [`CloseRule::Remove`], with the
 /// limit `close`.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn wh_polar_compact(
     state: &mut [f32],
-    params: &[f32],
+    params: &[u32],
     clock: &[u32],
     moon: &[f32],
     flags: &mut [u32],
@@ -195,6 +314,7 @@ fn wh_polar_compact(
     nan: f32,
     #[comptime] rule: u32,
     #[comptime] draw: bool,
+    #[comptime] tune: u32,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
@@ -203,19 +323,47 @@ fn wh_polar_compact(
         let mut u = state[b + 1];
         let mut w = state[b + 2];
         let mut ph = state[b + 3];
-        let r0 = params[b];
-        let vc = params[b + 1];
-        let h = params[b + 2];
-        let cb = (i * 2) as usize;
-        let turn0 = clock[cb];
-        let rate = clock[cb + 1];
+        let mut r0 = 0.0f32;
+        let mut vc = 0.0f32;
+        let mut h = 0.0f32;
+        let mut turn0 = 0u32;
+        let mut rate = 0u32;
+        if comptime![tune & 16u32 > 0u32] {
+            let cb = (i * 2) as usize;
+            let bits = params[cb];
+            turn0 = params[cb + 1];
+            let t = bits - clock[0];
+            let shift = clock[1];
+            let row = (4u32 + (t >> shift) * 9u32) as usize;
+            let f = t << (32u32 - shift);
+            let f2 = u32::mul_hi(f, f);
+            let half = clock[(PACK_TABLE as u32 + (i >> 1u32)) as usize];
+            let fix = (half >> ((i & 1u32) * 16u32)) & 65535u32;
+            rate = clock[row] - u32::mul_hi(clock[row + 1], f) + u32::mul_hi(clock[row + 2], f2)
+                + (fix & 255u32) - 128u32;
+            let hi = clock[row + 3] - u32::mul_hi(clock[row + 4], f)
+                + u32::mul_hi(clock[row + 5], f2) + ((fix >> 8u32) & 15u32) - 8u32;
+            let vi = clock[row + 6] - u32::mul_hi(clock[row + 7], f)
+                + u32::mul_hi(clock[row + 8], f2) + (fix >> 12u32) - 8u32;
+            r0 = f32::reinterpret(bits);
+            h = f32::cast_from(hi) * f32::reinterpret(clock[2]);
+            vc = f32::cast_from(vi) * f32::reinterpret(clock[3]);
+        } else {
+            r0 = f32::reinterpret(params[b]);
+            vc = f32::reinterpret(params[b + 1]);
+            h = f32::reinterpret(params[b + 2]);
+            let cb = (i * 2) as usize;
+            turn0 = clock[cb];
+            rate = clock[cb + 1];
+        }
         let packed = flags[i as usize];
         let mut it_max = packed & 31u32;
         let mut failed = (packed >> 5u32) & 1u32;
         let mut nonfinite = (packed >> 6u32) & 1u32;
         let mut mark = (packed >> 7u32) & 3u32;
         let mut enc_steps = packed >> 9u32;
-        let mut emin = enc_min[i as usize];
+        let before = enc_min[i as usize];
+        let mut emin = before;
 
         let mut kb0 = k0;
         for bi in 0..nb {
@@ -375,18 +523,28 @@ fn wh_polar_compact(
         state[b + 1] = u;
         state[b + 2] = w;
         state[b + 3] = ph;
-        flags[i as usize] =
+        let now =
             it_max + (failed << 5u32) + (nonfinite << 6u32) + (mark << 7u32) + (enc_steps << 9u32);
-        enc_min[i as usize] = emin;
+        if comptime![tune & 4u32 > 0u32] {
+            if now != packed {
+                flags[i as usize] = now;
+            }
+            if emin != before {
+                enc_min[i as usize] = emin;
+            }
+        } else {
+            flags[i as usize] = now;
+            enc_min[i as usize] = emin;
+        }
         if comptime![draw] {
             let th = turn_angle(turn0 + kb0 * rate) + ph;
-            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark);
+            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark, tune);
         }
     }
 }
 
 /// Draw without stepping: every tracer at step `k`.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn draw_compact(
     state: &[f32],
@@ -397,6 +555,7 @@ fn draw_compact(
     image: &[Atomic<u32>],
     n: u32,
     k: u32,
+    #[comptime] tune: u32,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
@@ -406,7 +565,7 @@ fn draw_compact(
         let th = turn_angle(clock[c] + k * clock[c + 1]) + state[b + 3];
         let mark = (flags[i as usize] >> 7u32) & 3u32;
         let (vc, u, w) = (params[b + 1], state[b + 1], state[b + 2]);
-        add_light(cam, image, rr, th, vc, u, w, mark);
+        add_light(cam, image, rr, th, vc, u, w, mark, tune);
     }
 }
 
@@ -507,6 +666,85 @@ pub fn disc_radius(radius: f32, gm: f64) -> f32 {
     radius * disc_scale(gm) as f32
 }
 
+/// Words before the corrections in a packed clock buffer: 4 of header and 9
+/// for each of 256 pieces.
+pub const PACK_TABLE: usize = 4 + 256 * 9;
+
+/// EXPERIMENT: parameters and clock in 10 bytes a tracer instead of 24.
+fn pack(pa: &[f32], cl: &[u32]) -> Option<(Vec<u32>, Vec<u32>)> {
+    let n = pa.len() / 4;
+    let r0 = |i: usize| pa[i * 4];
+    let (lo, hi) = (0..n).fold((f32::MAX, 0f32), |(a, b), i| (a.min(r0(i)), b.max(r0(i))));
+    let base = lo.to_bits();
+    let span = hi.to_bits() - base;
+    let shift = (32 - span.leading_zeros()).max(9) - 8;
+    // Every value is a power of the radius, taken from the first tracer.
+    let p = &pa[..4];
+    let (r, vc, h) = (p[0] as f64, p[1] as f64, p[2] as f64);
+    let (kv, kh) = (vc * r.sqrt(), h * r * r.sqrt());
+    let turns = 4294967296.0 / std::f64::consts::TAU;
+    // Units: the spacing of f32 at the smallest value.
+    let unit = |x: f64| 2f64.powi(x.log2().floor() as i32 - 23);
+    let far = hi as f64;
+    let (uh, uv) = (unit(kh / far / far.sqrt() * 0.999_999), unit(kv / far.sqrt() * 0.999_999));
+    let mut t = vec![base, shift, (uh as f32).to_bits(), (uv as f32).to_bits()];
+    let at = |x: f64| f32::from_bits(base) as f64 + 0.0 * x;
+    let _ = at;
+    let radius = |x: f64| {
+        // The value of the (fractional) bit pattern base + x.
+        let b = base as f64 + x;
+        let (a, f) = (b.floor() as u32, b.fract());
+        let (p, q) = (f32::from_bits(a) as f64, f32::from_bits(a + 1) as f64);
+        p + (q - p) * f
+    };
+    for s in 0..256u32 {
+        let w = (1u64 << shift) as f64;
+        let x = [0.0, 0.5, 1.0].map(|f| radius((s as f64 + f) * w));
+        let scaled: [(f64, f64); 3] = [(kh * turns, -1.5), (kh / uh, -1.5), (kv / uv, -0.5)];
+        for (k, e) in scaled {
+            let [a, m, b] = x.map(|r| k * r.powf(e));
+            let c = (2.0 * (a + b) - 4.0 * m).max(0.0);
+            t.extend([a, a - b + c, c].map(|v| v.round() as u32));
+        }
+    }
+    assert_eq!(t.len(), PACK_TABLE);
+    let mut two = Vec::with_capacity(n * 2);
+    let mut fix = vec![0u32; n.div_ceil(2)];
+    let hi32 = |a: u32, b: u32| ((a as u64 * b as u64) >> 32) as u32;
+    let mut worst = [0i32; 3];
+    for i in 0..n {
+        let bits = r0(i).to_bits();
+        two.extend([bits, cl[i * 2]]);
+        let x = bits - base;
+        let row = 4 + (x >> shift) as usize * 9;
+        let f = x << (32 - shift);
+        let f2 = hi32(f, f);
+        let get = |k: usize| t[row + k].wrapping_sub(hi32(t[row + k + 1], f)).wrapping_add(hi32(t[row + k + 2], f2));
+        let h = pa[i * 4 + 2] as f64 / uh;
+        let v = pa[i * 4 + 1] as f64 / uv;
+        if h.fract() != 0.0 || v.fract() != 0.0 {
+            return None;
+        }
+        let off = [
+            cl[i * 2 + 1].wrapping_sub(get(0)) as i32,
+            (h as u32).wrapping_sub(get(3)) as i32,
+            (v as u32).wrapping_sub(get(6)) as i32,
+        ];
+        for k in 0..3 {
+            worst[k] = worst[k].max(off[k].abs());
+        }
+        if !(-128..128).contains(&off[0]) || !(-8..8).contains(&off[1]) || !(-8..8).contains(&off[2]) {
+            println!("cannot pack {i}: {off:?}");
+            return None;
+        }
+        let word = (off[0] + 128) as u32 | ((off[1] + 8) as u32) << 8 | ((off[2] + 8) as u32) << 12;
+        fix[i / 2] |= word << (i % 2 * 16);
+    }
+    println!("packed, largest corrections {worst:?}");
+    t.extend(fix);
+    Some((two, t))
+}
+
 #[derive(Default)]
 struct Image {
     /// The counters and how many there are.
@@ -522,6 +760,7 @@ pub(crate) struct Chunk {
     pub state: Handle,
     pub params: Handle,
     pub clock: Handle,
+    pub packed: Option<(Handle, Handle)>,
     pub emin: Handle,
     pub flags: Handle,
 }
@@ -664,8 +903,10 @@ impl Compact {
             })?;
             drop(wh);
             let n = to - at;
+            let packed = pack(&pa, &cl).map(|(a, b)| (upload_u32(client, &a), upload_u32(client, &b)));
             let c = Chunk {
                 n,
+                packed,
                 state: upload_f32(client, &st),
                 params: upload_f32(client, &pa),
                 clock: upload_u32(client, &cl),
@@ -726,18 +967,28 @@ impl Compact {
             Some(CloseRule::Remove) => 2,
         };
         let mut dispatches = 0;
+        let tune = tune() & if view.is_some_and(|v| v.radial) { 23 } else { 31 };
         for c in &self.chunks {
+            let packed = c.packed.as_ref().filter(|_| tune & 16 > 0);
+            let (pa, npa, cl, ncl) = match packed {
+                Some((a, b)) => (a, c.n * 2, b, PACK_TABLE + c.n.div_ceil(2)),
+                None => (&c.params, c.n * 4, &c.clock, c.n * 2),
+            };
+            let tune = if packed.is_none() { tune & 15 } else { tune };
             let mut k0 = p.start;
             for (d, &(first, nb, steps)) in plan.iter().enumerate() {
                 let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
                 let (cam, image, words) = onto.unwrap_or(&none);
-                wh_polar_compact::launch(
+                if tune & 1 > 0 {
+                    #[allow(unsafe_code)]
+                    unsafe {
+                wh_polar_compact::launch_unchecked(
                     client,
                     groups(c.n, CUBE),
                     CubeDim::new_1d(CUBE),
                     arg(&c.state, c.n * 4),
-                    arg(&c.params, c.n * 4),
-                    arg(&c.clock, c.n * 2),
+                    arg(pa, npa),
+                    arg(cl, ncl),
                     arg(&moon, eph.len()),
                     arg(&c.flags, c.n),
                     arg(&c.emin, c.n),
@@ -755,15 +1006,62 @@ impl Compact {
                     f32::NAN,
                     rule,
                     onto.is_some(),
+                    tune,
                 );
+                    }
+                } else {
+                wh_polar_compact::launch(
+                    client,
+                    groups(c.n, CUBE),
+                    CubeDim::new_1d(CUBE),
+                    arg(&c.state, c.n * 4),
+                    arg(pa, npa),
+                    arg(cl, ncl),
+                    arg(&moon, eph.len()),
+                    arg(&c.flags, c.n),
+                    arg(&c.emin, c.n),
+                    arg(&ends_h, ends.len()),
+                    arg(cam, CAM),
+                    arg(image, *words),
+                    c.n as u32,
+                    k0 as u32,
+                    first as u32,
+                    nb as u32,
+                    p.start as u32,
+                    p.dt as f32,
+                    (p.encounter_radius * p.encounter_radius) as f32,
+                    p.encounter_radius as f32,
+                    f32::NAN,
+                    rule,
+                    onto.is_some(),
+                    tune,
+                );
+                }
                 k0 += steps;
                 dispatches += 1;
             }
         }
         if let Some(v) = view {
+            self.unpack(client, &v);
             self.now_shows(v, end, p.edits);
         }
         (bytes, dispatches)
+    }
+
+    fn unpack(&self, client: &Client, v: &View) {
+        if tune() & 8 == 0 || v.radial {
+            return;
+        }
+        let (h, words) = self.image().words.clone().expect("image");
+        let plane = v.size.0 as usize * v.size.1 as usize;
+        unpack_light::launch(
+            client,
+            groups(2 * plane, WORD_CUBE),
+            CubeDim::new_1d(WORD_CUBE),
+            arg(&h, words),
+            plane as u32,
+            v.size.0,
+        );
     }
 
     /// The view waiting to be drawn, if any.
@@ -780,7 +1078,7 @@ impl Compact {
     /// tracers: (camera, image, image words).
     pub fn canvas(&self, client: &Client, v: &View, moons: &[Moon]) -> (Handle, Handle, usize) {
         let plane = v.size.0 as usize * v.size.1 as usize;
-        let words = plane * 2;
+        let words = plane * 2 + plane / 2;
         let mut im = self.image();
         if im.words.as_ref().is_none_or(|(_, w)| *w != words) {
             im.words = Some((client.empty(words * 4), words));
@@ -822,7 +1120,27 @@ impl Compact {
         self.image().wanted = None;
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
+            let tune = tune() & if v.radial { 23 } else { 31 };
             for c in &self.chunks {
+                if tune & 1 > 0 {
+                    #[allow(unsafe_code)]
+                    unsafe {
+                draw_compact::launch_unchecked(
+                    client,
+                    groups(c.n, CUBE),
+                    CubeDim::new_1d(CUBE),
+                    arg(&c.state, c.n * 4),
+                    arg(&c.params, c.n * 4),
+                    arg(&c.clock, c.n * 2),
+                    arg(&c.flags, c.n),
+                    arg(&cam, CAM),
+                    arg(&image, words),
+                    c.n as u32,
+                    p.start as u32,
+                    tune,
+                );
+                    }
+                } else {
                 draw_compact::launch(
                     client,
                     groups(c.n, CUBE),
@@ -835,8 +1153,11 @@ impl Compact {
                     arg(&image, words),
                     c.n as u32,
                     p.start as u32,
+                    tune,
                 );
+                }
             }
+            self.unpack(client, &v);
             self.image().drawn = key;
         }
         let im = self.image();
