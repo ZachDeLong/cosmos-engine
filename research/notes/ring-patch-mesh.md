@@ -22,6 +22,13 @@ Wake runs: 160 radii wide, 500 steps per orbit, 5 orbits to settle, 15 measured,
 
 **Added before any wake run had finished.** "Angles" in M5 are the lean at 0.5 and 1 critical wavelength and the fitted inner and outer angle, as measured in commit 087a514 on the Mac, with the fit reaching 1.5 wavelengths. "Peak excess" is the highest point of the pair map smoothed over one radius.
 
+**Added on 22 December, after the wake runs of M5 and before the two tests below.** At depth 0.6 the mesh gave a c² 5.7% lower than direct sum, by 4.7 standard errors. My guess is that direct sum is the one that is off. It leaves out the ring beyond its square. An even sheet there pulls a particle back towards the middle plane by 8√2 G n/L³ times its height (n particles, patch side L). Two tests, four seeds each:
+
+- Direct sum with that pull added gives the mesh's c² (3.56), not plain direct sum's (3.78).
+- A mesh with a fifth of the error (6-point splines, 20 layers) gives the same c² as the mesh.
+
+"Gives the same" means within two standard errors.
+
 ## Results
 
-Not run yet.
+Not written yet.

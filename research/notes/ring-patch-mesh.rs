@@ -114,9 +114,18 @@ impl Patch {
         })
     }
 
+    /// Direct sum leaves out the ring beyond its square. An even sheet there pulls every particle back towards the
+    /// middle plane, by 8 sqrt(2) n / size^3 times its height. This adds that.
+    fn sheet(&self, f: &mut V3) {
+        let n = self.len() as f64;
+        let mean = self.x[2].iter().map(|z| *z as f64).sum::<f64>() / n;
+        let c = 8.0 * 2f64.sqrt() * n / (self.size as f64).powi(3);
+        for (f, z) in f[2].iter_mut().zip(&self.x[2]) { *f -= (c * (*z as f64 - mean)) as F; }
+    }
+
     /// The same patch repeated without end in x and y, exact to about 1e-6 (Ewald's sum for a slab, `e` sets the
-    /// split and must not matter). Overlapping pairs keep the cap.
-    fn periodic(&self, threads: usize, e: f64) -> V3 {
+    /// split and must not matter), for the `first` particles. Overlapping pairs keep the cap.
+    fn periodic(&self, first: usize, threads: usize, e: f64) -> V3 {
         let (n, l, shift) = (self.len(), self.size as f64, self.shift as f64);
         let a = e / l;
         let most = (2.0 * a * 5.5 / (TAU / l)).ceil() as i32 + 1;
@@ -133,7 +142,7 @@ impl Patch {
         // The waves' heights, tabulated: straight lines between points 0.02 apart are good to 1e-7.
         let high = 2.0 * self.x[2].iter().fold(0.0, |a: f64, z| a.max(z.abs() as f64));
         let far: Vec<Vec<(f64, f64)>> = waves.iter().map(|w| (0..(high * 50.0) as usize + 2).map(|q| far(w.2, q as f64 * 0.02 + 1e-300, a)).collect()).collect();
-        rows(n, threads, |i| {
+        rows(first.min(n), threads, |i| {
             let mut f = [0.0f64; 3];
             for j in 0..n {
                 if i == j { continue; }
@@ -513,12 +522,13 @@ impl Cells {
 struct Setup {
     tau: f64, size: f64, steps: usize, eps: f64, settle: f64, orbits: f64, seed: u64, hill: f64, push: f64, threads: usize,
     mesh: usize, // cells along a side; 0 is direct sum
-    order: usize, layers: usize, kind: Layers, a: f64, cut: f64, ik: bool, fixed: bool, exact: bool, noise: f64,
+    order: usize, layers: usize, kind: Layers, a: f64, cut: f64, ik: bool, fixed: bool, exact: bool, noise: f64, sample: usize,
+    sheet: bool, // direct sum with the even sheet beyond its square
 }
 
 fn parse(args: &[String]) -> Setup {
     let mut s = Setup { tau: 0.5, size: 160.0, steps: 500, eps: 0.5, settle: 5.0, orbits: 10.0, seed: 1, hill: 0.0, push: 10.0,
-        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true, noise: 0.0 };
+        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true, noise: 0.0, sample: usize::MAX, sheet: false };
     // Lengths in radii: h is the mesh spacing asked for in z, ah = a * spacing in x and y, cut in units of 1/a.
     let (mut ah, mut acut, mut hz, mut top) = (0.65, 2.6, 0.0, 0.0);
     for q in args {
@@ -530,6 +540,8 @@ fn parse(args: &[String]) -> Setup {
             "push" => s.push = f, "threads" => s.threads = f as usize, "mesh" => s.mesh = f as usize,
             "order" => s.order = f as usize, "layers" => s.layers = f as usize, "ah" => ah = f, "acut" => acut = f,
             "hz" => hz = f, "top" => top = f, "ik" => s.ik = f != 0.0, "fixed" => s.fixed = f != 0.0, "exact" => s.exact = f != 0.0,
+            "sample" => s.sample = f as usize, // particles given the exact sum, the first ones: their order is random
+            "sheet" => s.sheet = f != 0.0,
             "noise" => s.noise = f, // error put into every sine and cosine of the transform
             _ => panic!("unknown key {k}"),
         }
@@ -553,7 +565,7 @@ impl Setup {
         })
     }
     fn name(&self) -> String {
-        if self.mesh == 0 { return "gravity=direct".into(); }
+        if self.mesh == 0 { return format!("gravity=direct sheet={}", self.sheet as u8); }
         format!("gravity=mesh mesh={} order={} layers={} kind={:?} a={:.4} cut={:.2} ik={} fixed={}", self.mesh, self.order, self.layers, self.kind, self.a, self.cut, self.ik as u8, self.fixed as u8)
     }
 }
@@ -579,7 +591,7 @@ fn simulate(s: &Setup, mut each: impl FnMut(f64, &Patch)) -> String {
         if s.hill > 0.0 {
             p.shift = place((step as f64 - 0.5) * dt);
             p.drift(0.5 * dt);
-            let f = match &mesh { Some(m) => { let r = m.pull(&p, &mut cells); near += r.1[0]; r.0 } None => p.direct(s.threads) };
+            let f = match &mesh { Some(m) => { let r = m.pull(&p, &mut cells); near += r.1[0]; r.0 } None => { let mut f = p.direct(s.threads); if s.sheet { p.sheet(&mut f); } f } };
             let mean: Vec<f64> = f.iter().map(|a| a.iter().map(|q| *q as f64).sum::<f64>() / n as f64).collect();
             net = net.max(mean[0].hypot(mean[1]) * gm);
             for k in 0..3 { for i in 0..n { p.u[k][i] += (gm * dt) as F * f[k][i]; } }
@@ -651,9 +663,9 @@ fn load(file: &str) -> Patch {
 /// Difference of two force fields over the root mean square of `b`, in %: all, in the plane, vertical, then the
 /// median and the worst 1% of particles.
 fn gap(a: &V3, b: &V3) -> String {
-    let n = a[0].len();
+    let n = a[0].len().min(b[0].len());
     let sq = |k: usize, i: usize| (a[k][i] as f64 - b[k][i] as f64).powi(2);
-    let size = (b.iter().flatten().map(|q| (*q as f64).powi(2)).sum::<f64>() / n as f64).sqrt();
+    let size = (b.iter().flat_map(|q| &q[..n]).map(|q| (*q as f64).powi(2)).sum::<f64>() / n as f64).sqrt();
     let rms = |ks: &[usize]| 100.0 * (ks.iter().map(|&k| (0..n).map(|i| sq(k, i)).sum::<f64>()).sum::<f64>() / n as f64).sqrt() / size;
     let mut each: Vec<f64> = (0..n).map(|i| 100.0 * (sq(0, i) + sq(1, i) + sq(2, i)).sqrt() / size).collect();
     each.sort_by(f64::total_cmp);
@@ -678,10 +690,15 @@ fn force(file: &str, args: &[String]) {
         v
     };
     let direct = kept("direct", &|| p.direct(s.threads));
-    let exact = s.exact.then(|| kept("exact", &|| p.periodic(s.threads, 5.0)));
+    let exact = s.exact.then(|| kept("exact", &|| p.periodic(s.sample, s.threads, 5.0)));
     let Some(mesh) = s.mesh() else {
         println!("n={} shift={:.3}", p.len(), p.shift / p.size);
-        if let Some(e) = &exact { println!("  direct against periodic: {}", gap(&direct, e)); }
+        if let Some(e) = &exact {
+            println!("  direct against periodic: {}", gap(&direct, e));
+            let mut f = direct.clone();
+            p.sheet(&mut f);
+            println!("  direct with the sheet:   {}", gap(&f, e));
+        }
         return;
     };
     let clock = std::time::Instant::now();
@@ -783,7 +800,7 @@ fn test() {
     // The periodic sum must not depend on its own split.
     let mut p = Patch::new(60, 30.0, 0.0, 2.0, &mut rng);
     p.shift = 11.0;
-    println!("periodic sum, two splits: {}", gap(&p.periodic(4, 5.0), &p.periodic(4, 7.0)));
+    println!("periodic sum, two splits: {}", gap(&p.periodic(60, 4, 5.0), &p.periodic(60, 4, 7.0)));
     // The pair search finds every particle within reach, across the edges, at several offsets.
     for k in 0..50 {
         let mut p = Patch::new(200, 40.0 + 0.3 * k as f64, 1.0, 1.0, &mut rng);
