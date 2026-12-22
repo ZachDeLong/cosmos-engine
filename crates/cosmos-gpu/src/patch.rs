@@ -138,7 +138,9 @@ fn drift(
 /// Add `kick` (particle mass times G times the step) times the sum of r/|r|³
 /// towards the nearest image of every particle. Closer than touching, a pair
 /// pulls with r/8, so a particle does not pull itself.
-#[cube(launch)]
+///
+/// Runs without CubeCL's bounds checks, which made it 38% slower.
+#[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn gravity(pos: &[V4], vel: &mut [V4], n: u32, size: f32, per: f32, shift: f32, kick: f32) {
     let i = ABSOLUTE_POS as u32;
@@ -652,18 +654,24 @@ impl Patch {
 
     fn pass_gravity(&self, client: &Client, vel: &Handle, kick: f64) {
         let n = self.n;
-        gravity::launch(
-            client,
-            CubeCount::Static((n as u32).div_ceil(TILE), 1, 1),
-            CubeDim::new_1d(TILE),
-            arg(&self.pos, n),
-            arg(vel, n),
-            n as u32,
-            self.setup.size as f32,
-            (1.0 / self.setup.size) as f32,
-            self.shift as f32,
-            kick as f32,
-        );
+        // SAFETY: `pos` and `vel` hold `n` particles, and the kernel reads and
+        // writes them only below `n`. `lane` and `k` stay below TILE, the
+        // length of the shared tile. Every loop ends.
+        #[allow(unsafe_code)]
+        unsafe {
+            gravity::launch_unchecked(
+                client,
+                CubeCount::Static((n as u32).div_ceil(TILE), 1, 1),
+                CubeDim::new_1d(TILE),
+                arg(&self.pos, n),
+                arg(vel, n),
+                n as u32,
+                self.setup.size as f32,
+                (1.0 / self.setup.size) as f32,
+                self.shift as f32,
+                kick as f32,
+            );
+        }
     }
 
     fn sum_blocks(&self, client: &Client, from: &Handle, to: &Handle, len: usize) {
@@ -823,6 +831,7 @@ impl Patch {
     }
 
     /// One step with the device time of each of [`PASSES`], in milliseconds.
+    /// The gravity pass comes out far too short, so time whole steps for that.
     pub fn step_timed(&mut self, client: &Client) -> [f64; PASSES.len()] {
         let mut times = [0.0; PASSES.len()];
         self.passes(client, |k, pass| {

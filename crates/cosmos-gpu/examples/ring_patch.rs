@@ -589,13 +589,22 @@ fn wakes(
 fn wake_time(ctx: &GpuContext, n: usize) {
     let c = &ctx.client;
     let size = side(n, WAKE_TAU);
-    let run = |hill: f64| {
-        let (pos, vel) = cpu::start_with(WAKE_TAU, size, 1, hill);
-        let setup = Setup {
-            size,
-            hill,
-            ..WAKES
-        };
+    let (pos, vel) = cpu::start_with(WAKE_TAU, size, 1, WAKES.hill);
+    let full = Setup { size, ..WAKES };
+    let bounce = Setup { hill: 0.0, ..full };
+    let batch = |what: &str, p: &mut Patch, steps: usize, wall: &mut Vec<f64>| {
+        let t = Instant::now();
+        (0..steps).for_each(|_| p.step(c));
+        sync(ctx);
+        wall.push(t.elapsed().as_secs_f64() * 1e3 / steps as f64);
+        if wall.len() == 20 {
+            let [mid, best, worst] = [0.5, 0.0, 1.0].map(|q| median(wall, q));
+            println!(
+                "wake-time n={n} {what}: {mid:.3} ms per step (best {best:.3}, worst {worst:.3} of 20 batches of {steps})"
+            );
+        }
+    };
+    let settle = |setup: Setup| {
         let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
         for k in 0..5 * STEPS {
             p.step(c);
@@ -604,36 +613,37 @@ fn wake_time(ctx: &GpuContext, n: usize) {
             }
         }
         sync(ctx);
+        p
+    };
+    let mut wakes = settle(full);
+    let mut wall = Vec::new();
+    (0..20).for_each(|_| batch("whole step, wakes", &mut wakes, 50, &mut wall));
+    // Collisions alone, for 0.1 orbit from the same positions every time, so
+    // the wakes have no time to spread.
+    for (what, from) in [
+        ("collisions alone, wakes", wakes),
+        ("collisions alone, even patch", settle(bounce)),
+    ] {
+        let b = from.bodies(c).by_number();
+        let cut = |v: &[[f32; 4]]| v.iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>();
+        let (pos, vel) = (cut(&b.pos), cut(&b.vel));
         let mut wall = Vec::new();
         for _ in 0..20 {
-            let t = Instant::now();
-            for _ in 0..50 {
-                p.step(c);
-            }
+            let mut p = Patch::new(c, bounce, &pos, &vel).expect("patch");
+            p.step(c);
             sync(ctx);
-            wall.push(t.elapsed().as_secs_f64() * 20.0);
+            batch(what, &mut p, 50, &mut wall);
         }
-        let mut passes = vec![Vec::new(); PASSES.len()];
-        for _ in 0..60 {
-            for (v, t) in passes.iter_mut().zip(p.step_timed(c)) {
-                v.push(t);
-            }
-        }
-        let parts: Vec<String> = PASSES
-            .iter()
-            .zip(&mut passes)
-            .map(|(name, v)| format!("{name} {:.3}", median(v, 0.5)))
+        let mut p = Patch::new(c, bounce, &pos, &vel).expect("patch");
+        let times: Vec<_> = (0..50).map(|_| p.step_timed(c)).collect();
+        let parts: Vec<String> = (2..PASSES.len())
+            .map(|k| {
+                let mut v: Vec<f64> = times.iter().map(|t| t[k]).collect();
+                format!("{} {:.4}", PASSES[k], median(&mut v, 0.5))
+            })
             .collect();
-        println!(
-            "wake-time n={n} hill={hill}: {:.3} ms per step (best {:.3}, worst {:.3} of 20 batches of 50) | {}",
-            median(&mut wall, 0.5),
-            median(&mut wall, 0.0),
-            median(&mut wall, 1.0),
-            parts.join(", ")
-        );
-    };
-    run(WAKES.hill);
-    run(0.0);
+        println!("wake-time n={n} {what}, passes: {}", parts.join(", "));
+    }
 }
 
 fn main() {
