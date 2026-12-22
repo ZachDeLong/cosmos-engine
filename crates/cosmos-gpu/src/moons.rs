@@ -559,6 +559,7 @@ impl Several {
                         onto.is_some(),
                     );
                 }
+                store.queued(client, c.n as u64 * steps);
                 k0 += steps;
                 dispatches += 1;
             }

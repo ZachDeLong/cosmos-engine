@@ -40,6 +40,7 @@ use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_scale};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Tracers in one chunk. One dispatch takes at most 8,388,480.
@@ -636,6 +637,8 @@ impl Pass {
 pub(crate) struct Compact {
     pub chunks: Vec<Chunk>,
     image: Mutex<Image>,
+    /// Tracer-steps queued since the last submission: [`Self::queued`].
+    work: AtomicU64,
     /// Stand-ins for the camera and image of a pass that does not draw.
     pub no_camera: Handle,
     pub no_image: Handle,
@@ -650,17 +653,18 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
     }
 }
 
-/// Tracer-steps one dispatch fuses at most: tens of milliseconds here, so that
-/// a card many times slower stays under the two seconds after which Windows
-/// resets a graphics driver.
+/// Tracer-steps to fuse into one dispatch and to queue before the GPU gets
+/// them. Windows resets a graphics driver when one submission takes two
+/// seconds, and a batch of 2,000 steps for 50M tracers took longer (2.4 s, all
+/// its chunks in one submission). This is about 25 ms on that card.
 const MOST_WORK: u64 = 1_000_000_000;
 
 /// (first batch end, batch count, steps) of one dispatch.
 type Dispatch = (usize, usize, u64);
 
 /// Fuse `batches` of `n` tracers from step `start` into dispatches of at most
-/// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own): the dispatches, the
-/// step each batch ends at, and the last of those.
+/// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own):
+/// the dispatches, the step each batch ends at, and the last of those.
 pub(crate) fn plan(n: usize, start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
     let most = (MOST_WORK / n.max(1) as u64).min(FUSE_MAX_STEPS);
     let mut plan: Vec<Dispatch> = Vec::new();
@@ -752,6 +756,7 @@ impl Compact {
         let store = Self {
             chunks,
             image: Mutex::default(),
+            work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         };
@@ -765,6 +770,7 @@ impl Compact {
         Self {
             chunks: vec![chunk],
             image: Mutex::default(),
+            work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         }
@@ -835,6 +841,7 @@ impl Compact {
                         onto.is_some(),
                     );
                 }
+                self.queued(client, c.n as u64 * steps);
                 k0 += steps;
                 dispatches += 1;
             }
@@ -843,6 +850,17 @@ impl Compact {
             self.now_shows(v, end, p.edits);
         }
         (bytes, dispatches)
+    }
+
+    /// Count `work` tracer-steps just queued, and submit once there are
+    /// [`MOST_WORK`]. An ordinary frame stays below that.
+    pub fn queued(&self, client: &Client, work: u64) {
+        let work = work + self.work.fetch_add(work, Relaxed);
+        if work >= MOST_WORK {
+            self.work.store(0, Relaxed);
+            // A failure shows at the next read, as it would without this.
+            let _ = client.flush();
+        }
     }
 
     /// The view waiting to be drawn, if any.
