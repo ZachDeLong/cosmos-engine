@@ -1222,7 +1222,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight and the stars are decoration: planet and moon are point masses. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight and the haze are decoration: planet and moon are point masses. Star positions and colours are from the Bright Star Catalogue (Hoffleit & Warren 1991, via VizieR, CDS Strasbourg); faint stars are brightened. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)

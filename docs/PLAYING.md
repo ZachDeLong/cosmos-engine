@@ -43,6 +43,7 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - Particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
 - The planet and moons are points. Their size, bands and shadows are decoration, so nothing lands on them.
+- The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of tinted particles are not reliable one by one.
 
