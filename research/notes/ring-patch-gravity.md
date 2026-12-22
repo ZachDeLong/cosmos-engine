@@ -25,3 +25,5 @@ u × [ (16 + √N) × Σf + 9 L × Σ' f / max(r, 2) ].
 - The last sum runs over pairs seen across an edge. Subtracting numbers of size L leaves an error of up to 3uL in the distance, and a pull changes by at most 3 times that over r.
 
 **What cannot be conserved.** The sliding edges do work on the patch, so total energy is only tested far from them.
+
+**Added before any GPU run.** The Mac found that at depth 0.5 a few particles at rest on each other sink in, one pair almost completely, and added two runs with `push=10` (`p10`, 087a514). So I added `push` to the contact kernel too, off by default. The four `a10` seeds without it still decide test 4. I will compare the two `p10` seeds as an extra.

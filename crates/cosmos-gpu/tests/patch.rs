@@ -1,5 +1,4 @@
-//! The colliding ring patch (docs/RING-PATCH.md, step 1) against the CPU
-//! model, small enough to run every time. The full tests are in
+//! The ring patch (docs/RING-PATCH.md, steps 1 and 2) against the CPU model, small enough to run every time. The full tests are in
 //! `examples/ring_patch.rs`.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
@@ -32,6 +31,9 @@ fn setup(size: f64, measure: bool) -> Setup {
         steps: 500,
         restitution: 0.5,
         measure,
+        hill: 0.0,
+        contacts: true,
+        push: 0.0,
     }
 }
 
@@ -152,13 +154,27 @@ fn clumps_and_wide_patches_sort_correctly() {
 /// The same impulses as the CPU model, where many contacts share a particle.
 #[test]
 fn one_step_matches_the_cpu_model() {
+    one_step(0.0);
+}
+
+/// The same with overlapping pairs pushed apart.
+#[test]
+fn one_step_with_a_push_matches_the_cpu_model() {
+    one_step(10.0);
+}
+
+fn one_step(push: f64) {
     let Some(ctx) = context() else { return };
     let size = side(4000, 1.5);
     let (pos, vel) = cpu::start(1.5, size, 5);
-    let mut p = Patch::new(&ctx.client, setup(size, true), &pos, &vel).unwrap();
+    let s = Setup {
+        push,
+        ..setup(size, true)
+    };
+    let mut p = Patch::new(&ctx.client, s, &pos, &vel).unwrap();
     p.step(&ctx.client);
     let got = p.bodies(&ctx.client).by_number();
-    let (at, speed, flow, hits) = cpu::run(&pos, &vel, size, 500, 1);
+    let (at, speed, flow, hits) = cpu::run(&pos, &vel, size, 500, 1, push);
     let mut worst = [0.0f64; 2];
     for i in 0..pos.len() {
         for k in 0..3 {
@@ -166,7 +182,8 @@ fn one_step_matches_the_cpu_model() {
             worst[1] = worst[1].max((got.vel[i][k] as f64 - speed[i][k]).abs());
         }
     }
-    let (gpu_flow, gpu_hits) = p.tally(&ctx.client);
+    let t = p.tally(&ctx.client);
+    let (gpu_flow, gpu_hits) = (t.flow, t.hits);
     eprintln!("worst {worst:?}, flow {gpu_flow} {flow}, impulses {gpu_hits} {hits}");
     assert_eq!(gpu_hits, hits as f64);
     assert!(hits > 1000);
@@ -212,4 +229,107 @@ fn bad_patches_are_refused() {
         ..good
     };
     assert!(new(bouncy, &one, &one));
+}
+
+/// Every particle's pull within what rounding allows: an even patch, one with
+/// fewer particles than a tile, and a tight ball across the edges.
+#[test]
+fn gravity_matches_the_cpu_model() {
+    let Some(ctx) = context() else { return };
+    let with = |size: f64| Setup {
+        hill: 0.81,
+        ..setup(size, false)
+    };
+    let (even, _) = cpu::start(0.5, 120.0, 7);
+    let (ball, _) = cpu::start(1.5, 30.0, 8);
+    // Centred on a corner, so that it wraps over both kinds of edge.
+    let ball: Vec<[f32; 3]> = ball
+        .iter()
+        .map(|p| {
+            let x = 60.0 + 0.3 * p[0];
+            let y = 60.0 + 0.3 * p[1];
+            // Past the outer edge lies the inner one, 13 further along.
+            let over = |q: f32| if q > 60.0 { q - 120.0 } else { q };
+            if x > 60.0 {
+                [x - 120.0, over(over(y) + 13.0), p[2]]
+            } else {
+                [x, over(y), p[2]]
+            }
+        })
+        .collect();
+    for (pos, what) in [
+        (&even, "even"),
+        (&even[..50].to_vec(), "few"),
+        (&ball, "ball"),
+    ] {
+        for shift in [0.0, 13.0, 60.0, 119.99] {
+            let mut p = Patch::new(&ctx.client, with(120.0), pos, pos).unwrap();
+            let gpu = p.pull(&ctx.client, shift);
+            let cpu = cpu::pull(pos, 120.0, shift as f32);
+            let limit = cpu::rounding_limit(pos, 120.0, shift as f32);
+            let mut worst = 0.0f64;
+            for i in 0..pos.len() {
+                let off: f64 = (0..3).map(|k| (gpu[i][k] as f64 - cpu[i][k]).powi(2)).sum();
+                worst = worst.max(off.sqrt() / limit[i]);
+            }
+            eprintln!("{what} {shift}: {worst:.3} of the limit");
+            assert!(worst < 1.0, "{what} {shift}: {worst} times the limit");
+        }
+    }
+}
+
+/// Where gravity comes in the step: a few whole steps without contacts.
+#[test]
+fn a_step_with_gravity_matches_the_cpu_model() {
+    let Some(ctx) = context() else { return };
+    let size = side(1000, 0.5);
+    let (pos, vel) = cpu::start_with(0.5, size, 2, 0.81);
+    let mut p = Patch::new(
+        &ctx.client,
+        Setup {
+            hill: 0.81,
+            contacts: false,
+            ..setup(size, false)
+        },
+        &pos,
+        &vel,
+    )
+    .unwrap();
+    for _ in 0..5 {
+        p.step(&ctx.client);
+    }
+    let got = p.bodies(&ctx.client);
+    cpu::free(&pos, &vel, size, 0.81, 500, 5, |k, at, speed| {
+        if k < 5 {
+            return;
+        }
+        let mut worst = [0.0f64; 2];
+        for i in 0..pos.len() {
+            for k in 0..3 {
+                worst[0] = worst[0].max((got.pos[i][k] as f64 - at[i][k]).abs());
+                worst[1] = worst[1].max((got.vel[i][k] as f64 - speed[i][k]).abs());
+            }
+        }
+        eprintln!("worst {worst:?}");
+        assert!(worst[0] < 1e-3 && worst[1] < 1e-3, "{worst:?}");
+    });
+}
+
+#[test]
+fn a_run_with_gravity_repeats_bit_for_bit() {
+    let Some(ctx) = context() else { return };
+    let size = side(3000, 0.5);
+    let (pos, vel) = cpu::start_with(0.5, size, 3, 0.81);
+    let run = || {
+        let s = Setup {
+            hill: 0.81,
+            ..setup(size, false)
+        };
+        let mut p = Patch::new(&ctx.client, s, &pos, &vel).unwrap();
+        for _ in 0..600 {
+            p.step(&ctx.client);
+        }
+        bits(&p.bodies(&ctx.client))
+    };
+    assert!(run() == run());
 }
