@@ -2,13 +2,15 @@
 
 A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million particles**, and watch the wakes wind into spirals, live on one desktop GPU.
 
-**[Download for Windows](https://github.com/ZachDeLong/cosmos-engine/releases)** (v0.1.0, an early test build; [how to play](https://github.com/ZachDeLong/cosmos-engine/blob/v0.1.0/docs/PLAYING.md)), or [build it yourself](#try-it).
+**[Download for Windows](https://github.com/ZachDeLong/cosmos-engine/releases)** (v0.1.0, an early test build; [how to play](https://github.com/ZachDeLong/cosmos-engine/blob/v0.1.0/docs/PLAYING.md)), or [build it yourself](#try-it). The download is slower than what you see here and has one moon and no ring patch; those need a build until v0.2.0.
 
 ![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
 
 *50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: close to the moon, particles are scattered about a third too weakly, and the shapes of the wakes have not been checked against a finer simulation.*
 
-- **Fast.** 50 million particles at about 80 fps, 100 million at about 40 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p.
+- **Fast.** 50 million particles at about 140 fps, 100 million at about 80 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p.
+- **Up to eight moons.** They pull on each other, and merge when they touch.
+- **A close-up where particles interact.** In the ring patch, up to 60,000 particles collide and pull on each other, and gather into the slanted clumps that Saturn's rings have.
 - **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can seek back past a throw.
 - **Checked, within limits.** With the moon left alone, up to 1 million particles were tested against a much finer reference run, and 10,000 were compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, in an exploratory study. The screen tells you when a run leaves the range that was tested.
 - **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
@@ -20,33 +22,34 @@ Download it from the [Releases page](https://github.com/ZachDeLong/cosmos-engine
 ```sh
 cargo run --release -p cosmos-viewer                          # 1 million particles
 cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory, 8 s to load
+cargo run --release -p cosmos-viewer -- --patch               # the ring patch
 ```
 
-Drag the moon and let go while moving to throw it. Space pauses, `[` and `]` change speed, R starts over. [All controls](#viewer).
+Drag the moon and let go while moving to throw it. Space pauses, `[` and `]` change speed, A adds a moon, R starts over. [How to play](docs/PLAYING.md).
 
 ## How it gets to 50 million
 
-Each particle feels the planet and the moon, but not the other particles, so a GPU can move them all independently.
+In the big ring each particle feels the planet and the moons, but not the other particles, so a GPU can move them all independently.
 
 - **An integrator made for orbits.** Wisdom–Holman follows each particle's orbit around the planet almost exactly and adds the moon as small kicks. That needs only 16 steps per orbit at the ring's inner edge.
-- **Less data to move.** Tests showed that memory traffic, not arithmetic, set the frame time. Particles went from 108 to 48 bytes each.
-- **Step and draw in one pass.** The kernel that moves a particle also adds its light to the image. One step plus drawing 50 million went from 71 ms to 9–13 ms in a [windowless test](research/notes/scale-ceiling.md).
+- **Less data to move.** Tests showed that memory traffic, not arithmetic, set the frame time. Particles went from 108 to 34 bytes each.
+- **Step and draw in one pass.** The kernel that moves a particle also adds its light to the image. One step plus drawing 50 million went from [71 ms](research/notes/scale-ceiling.md) to [about 7](docs/OPTIMIZATION.md) without a window.
 - **The same physics, bit for bit.** At 10 million particles the fast kernel matches the original one exactly, through a drag, a throw and a mass change.
 
-At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three trials just missed the 60 fps target for its slowest 5% of frames (16.9 ms against 16.7). [Design and all results](docs/SCALE-PUSH.md).
+In the viewer, 100 million averages about 13 ms per frame at normal speed and 14 at five times that, with 95% of frames under 14.8 ms. 60 fps allows 16.7. [All results](docs/OPTIMIZATION.md), and [the design](docs/SCALE-PUSH.md).
 
 ## What it gets right, and what it doesn't
 
 - **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. Ten moon periods last about 20 seconds at the starting speed. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md), and the moon's own effect on the ring came out within 1%.
 - **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable. In [a study of six moved moons](research/notes/moon-throw.md), the ring's density from the inside out stayed within about 10% of a finer reference, while close particles were usually scattered about a third too weakly.
-- **Not modelled.** Particles do not collide or attract each other. Real rings do both. The ring is flat, the planet is a perfect sphere, and the moon is far heavier for its planet than Saturn's ring moons are, so its effects are exaggerated.
+- **Not modelled.** In the big ring, particles do not collide or attract each other. Real rings do both. The [ring patch](docs/RING-PATCH.md) does both for a small square of ring, as an exploration without an accuracy claim: its particles have one size, do not spin or rub, and never stick or break. The ring is flat, the planet is a perfect sphere, and the moon is far heavier for its planet than Saturn's ring moons are, so its effects are exaggerated.
 - **Failures stay in the record.** An 8,000-period run failed two of its accuracy tests, and several designs for close encounters were tried and rejected. They are all in the [research catalog](research/CATALOG.md).
 
 ## How it was made
 
 By Zach DeLong. Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
 
-**Next:** several moons, in v0.2.0. [Roadmap](docs/RING-MILESTONES.md).
+**Next:** a moon that knocks particles out of the ring, then collisions in the big ring near an impact. [Roadmap](docs/RING-MILESTONES.md).
 
 ---
 

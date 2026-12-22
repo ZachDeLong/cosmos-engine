@@ -6,7 +6,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 - 64-bit Windows 10 or 11.
 - A graphics card with a Vulkan driver from its maker. Built for and tested on an NVIDIA RTX 5060 Ti. It also ran on the AMD graphics built into a Ryzen 7 9700X, at about 15 frames per second in a large window. Nothing else has been tried.
-- For more than 1 million particles, about 1 GB of graphics memory per 14 million particles plus 0.7 GB, and a fast card.
+- For more than 1 million particles, about 1 GB of graphics memory per 17 million particles plus 0.7 GB, and a fast card.
 
 ## Start
 
@@ -50,7 +50,7 @@ It is exploratory and makes no accuracy claim. Particles are drawn at the size t
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-10 million is a good next step. 50 million ran at about 80 frames per second on an RTX 5060 Ti. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
+10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
 
 ## What it does not model
 
