@@ -150,7 +150,7 @@ pub struct Plan {
 impl Plan {
     pub const USAGE: &str = "--patch-set KEY=VALUE or --patch-at SECOND:KEY=VALUE, with \
         particles, density, bounce, hill, speed or gravity=on|off; --patch-set also takes \
-        warm=STEPS and view=YAW,PITCH,DISTANCE";
+        warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close";
 
     pub fn set(&mut self, text: &str) -> Option<()> {
         let (key, value) = text.split_once('=')?;
@@ -167,8 +167,10 @@ impl Plan {
 
     pub fn set_at(&mut self, text: &str) -> Option<()> {
         let (second, rest) = text.split_once(':')?;
-        let (key, value) = rest.split_once('=')?;
-        Choice::default().set(key, value)?;
+        let (key, value) = rest.split_once('=').unwrap_or((rest, ""));
+        if rest != "close" {
+            Choice::default().set(key, value)?;
+        }
         self.changes
             .push((second.parse().ok()?, key.into(), value.into()));
         Some(())
@@ -202,8 +204,8 @@ pub struct PatchMode {
 
 const HOME: Pose = Pose {
     target: glam::Vec3::ZERO,
-    yaw: 0.45,
-    pitch: 0.24,
+    yaw: 0.52,
+    pitch: 0.25,
     distance: 2.0,
 };
 
@@ -626,9 +628,13 @@ impl Gfx {
         if p.frames > SETTLE {
             p.times.push(real_dt * 1e3);
         }
+        let mut back = false;
         while let Some(k) = p.changes.iter().position(|c| c.0 <= p.clock) {
             let (_, key, value) = p.changes.remove(k);
-            p.choice.set(&key, &value).expect("checked when read");
+            match key.as_str() {
+                "close" => back = true,
+                _ => p.choice.set(&key, &value).expect("checked when read"),
+            }
         }
         p.camera.update(real_dt as f32);
         p.advance(&self.ctx, real_dt);
@@ -646,8 +652,7 @@ impl Gfx {
         let size = (self.config.width, self.config.height);
 
         let raw = self.egui_state.take_egui_input(&self.window);
-        let mut back = false;
-        let mut out = self.egui_ctx.run_ui(raw, |ui| back = p.ui(ui.ctx(), fps));
+        let mut out = self.egui_ctx.run_ui(raw, |ui| back |= p.ui(ui.ctx(), fps));
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
         let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -797,6 +802,7 @@ mod tests {
         assert_eq!(p.set("gravity=off"), Some(()));
         assert_eq!(p.set("view=0.1,0.2,0.3"), Some(()));
         assert_eq!(p.set_at("2.5:gravity=on"), Some(()));
+        assert_eq!(p.set_at("4:close"), Some(()));
         assert!(!p.choice.attracts() && p.choice.particles == 5000);
         for bad in ["density=3", "gravity=maybe", "colour=1", "particles=9", "x"] {
             assert_eq!(p.set(bad), None, "{bad}");

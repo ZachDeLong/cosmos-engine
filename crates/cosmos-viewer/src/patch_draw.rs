@@ -16,22 +16,29 @@ pub const PATCH_SPV: &[u8] = include_bytes!("../shaders/cosmos_patch.spv");
 /// reach from a few particles to a few patches.
 pub const UNIT: f32 = 100.0;
 
-/// Pixels along the sun maps and the map from above.
+/// Pixels along the two sun maps and the map from above.
 const MAP: u32 = 2048;
+const NEAR_MAP: u32 = 4096;
 const TOP: u32 = 1024;
 const TOP_LEVELS: u32 = 9;
 /// Most images of the patch, and most spheres sent to the GPU, in one frame.
 const IMAGES: usize = 1024;
 const SPHERES: usize = 5_000_000;
+/// Sizes of the blurred picture, from half the image down, and its strength.
+const BLURS: u32 = 5;
+const GLOW: f32 = 0.06;
 /// Radius in pixels below which spheres give way to the far ring.
-const SMALLEST: f32 = 1.4;
+const SMALLEST: f32 = 1.1;
 /// Up to this many particles, those on the edges of the maps are drawn on both
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
 
-/// Towards the sun. The same side as `render::SUN`, but higher, so that wakes
-/// do not lie in each other's shadow. Decoration.
-const SUN: Vec3 = Vec3::new(0.30, -0.86, 0.42);
+/// Decoration: the sun and the stars are turned this much from where the big
+/// ring has them.
+const TURN: f32 = 0.25;
+/// Towards the sun. The same side as `render::SUN` after that turn, but higher,
+/// so that wakes do not lie in each other's shadow.
+const SUN: Vec3 = Vec3::new(0.52, -0.74, 0.43);
 /// Radius of the planet's disc in the backdrop's units, as in the big ring.
 const PLANET: f32 = 0.30;
 
@@ -57,6 +64,8 @@ struct Targets {
     ids: wgpu::TextureView,
     shade_bind: wgpu::BindGroup,
     final_bind: wgpu::BindGroup,
+    /// Every blurred size, and what it is made from.
+    blurs: Vec<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
 pub struct PatchDraw {
@@ -65,6 +74,7 @@ pub struct PatchDraw {
     data_layout: wgpu::BindGroupLayout,
     shade_layout: wgpu::BindGroupLayout,
     final_layout: wgpu::BindGroupLayout,
+    shrink_layout: wgpu::BindGroupLayout,
     sun_pipe: wgpu::RenderPipeline,
     near_pipe: wgpu::RenderPipeline,
     top_pipe: wgpu::RenderPipeline,
@@ -80,6 +90,7 @@ pub struct PatchDraw {
     sun_bind: wgpu::BindGroup,
     shrink_binds: Vec<wgpu::BindGroup>,
     sampler: wgpu::Sampler,
+    edge_sampler: wgpu::Sampler,
     targets: Option<Targets>,
     /// Images of the patch drawn in the last frame.
     pub drawn: usize,
@@ -325,7 +336,7 @@ impl PatchDraw {
         let sun_layout = layout(&sun);
         let shrink_layout = layout(&top);
         let shade_layout = layout(&[sun[0], sun[1], top[0], top[1], ids]);
-        let final_layout = layout(&[ids, entry(5, texture(RAW))]);
+        let final_layout = layout(&[top[0], top[1], ids, entry(5, texture(RAW))]);
 
         // The sun maps keep the highest point, which takes a blend. Not every
         // card can blend 32 bits; 16 are enough to look right.
@@ -378,10 +389,11 @@ impl PatchDraw {
             anisotropy_clamp: 16,
             ..Default::default()
         });
-        let map = |label| {
-            make_texture(device, label, (MAP, MAP), 1, height).create_view(&Default::default())
+        let map = |label, size| {
+            make_texture(device, label, (size, size), 1, height).create_view(&Default::default())
         };
-        let (sun_map, near_map) = (map("sun map"), map("near sun map"));
+        let sun_map = map("sun map", MAP);
+        let near_map = map("near sun map", NEAR_MAP);
         let top_size = (TOP, TOP);
         let top = make_texture(device, "patch from above", top_size, TOP_LEVELS, HDR_FORMAT);
         let top_levels: Vec<_> = (0..TOP_LEVELS)
@@ -413,6 +425,7 @@ impl PatchDraw {
             data_layout,
             shade_layout,
             final_layout,
+            shrink_layout,
             sun_pipe,
             near_pipe,
             top_pipe,
@@ -428,6 +441,12 @@ impl PatchDraw {
             sun_bind,
             shrink_binds,
             sampler,
+            edge_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
             targets: None,
             drawn: 0,
         }
@@ -456,10 +475,35 @@ impl PatchDraw {
                 (4, view(&ids)),
             ],
         );
+        let half = ((size.0 / 2).max(1), (size.1 / 2).max(1));
+        let levels = BLURS.min(half.0.min(half.1).ilog2() + 1);
+        let blurred = make_texture(device, "patch glow", half, levels, HDR_FORMAT);
+        let level = |k| {
+            blurred.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: k,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let smp = wgpu::BindingResource::Sampler(&self.edge_sampler);
+        let blurs = (0..levels)
+            .map(|k| {
+                let from = if k == 0 { hdr.clone() } else { level(k - 1) };
+                let from = wgpu::BindingResource::TextureView(&from);
+                let from = [(2, from), (3, smp.clone())];
+                (level(k), bind(device, &self.shrink_layout, &from))
+            })
+            .collect();
+        let blurred = blurred.create_view(&Default::default());
         let final_bind = bind(
             device,
             &self.final_layout,
-            &[(4, view(&ids)), (5, view(&hdr))],
+            &[
+                (2, view(&blurred)),
+                (3, smp),
+                (4, view(&ids)),
+                (5, view(&hdr)),
+            ],
         );
         self.targets = Some(Targets {
             size,
@@ -470,6 +514,7 @@ impl PatchDraw {
             ids,
             shade_bind,
             final_bind,
+            blurs,
         });
     }
 
@@ -533,7 +578,7 @@ impl PatchDraw {
                 size.0 as f32,
             ),
             Vec4::new(target.x, target.y, half, size.1 as f32),
-            Vec4::new(1.6 * smallest, smallest, 0.0, 0.0),
+            Vec4::new(2.2 * smallest, smallest, NEAR_MAP as f32, GLOW),
         ]);
         let mut frame = words(&frame);
         for k in [n, scene.shown.m, MAP, TOP] {
@@ -604,16 +649,26 @@ impl PatchDraw {
             p.set_bind_group(0, &data, &[]);
             p.draw(0..3, 0..n * images.len() as u32);
         }
-        for (view, pipe, group, clear) in [
-            (&t.hdr, &self.shade_pipe, &t.shade_bind, None),
-            (surface, &self.final_pipe, &t.final_bind, none),
-        ] {
-            let mut p = pass(encoder, "patch light", view, clear, None);
+        let mut full = |label, view, clear, pipe, data: Option<&_>, group: &_| {
+            let mut p = pass(encoder, label, view, clear, None);
             p.set_pipeline(pipe);
-            p.set_bind_group(0, &data, &[]);
+            p.set_bind_group(0, data, &[]);
             p.set_bind_group(1, group, &[]);
             p.draw(0..3, 0..1);
+        };
+        let (shade, last) = (&self.shade_pipe, &self.final_pipe);
+        full(
+            "patch light",
+            &t.hdr,
+            None,
+            shade,
+            Some(&data),
+            &t.shade_bind,
+        );
+        for (view, from) in &t.blurs {
+            full("patch glow", view, none, &self.shrink_pipe, None, from);
         }
+        full("patch", surface, none, last, Some(&data), &t.final_bind);
     }
 }
 
@@ -651,7 +706,9 @@ fn planet_and_sky(
         light: 0.0,
     };
     let at = [-PLANET * scene.distance, 0.0, 0.0];
-    backdrop.encode_backdrop(&ctx.queue, encoder, &t.hdr, &t.depth, &frame, at, PLANET);
+    backdrop.encode_backdrop(
+        &ctx.queue, encoder, &t.hdr, &t.depth, &frame, at, PLANET, TURN,
+    );
 }
 
 #[cfg(test)]

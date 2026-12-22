@@ -764,7 +764,7 @@ impl Renderer {
     }
 
     /// Only the sky and the planet, without rings, into an HDR image: what lies
-    /// behind the ring patch (`patch_draw`).
+    /// behind the ring patch (`patch_draw`). Sun and stars are turned by `turn`.
     #[allow(clippy::too_many_arguments)]
     pub fn encode_backdrop(
         &mut self,
@@ -775,9 +775,10 @@ impl Renderer {
         frame: &FrameUniform,
         planet: [f32; 3],
         radius: f32,
+        turn: f32,
     ) {
         self.set_discs(queue, &[(planet, radius, [0.50, 0.46, 0.41])]);
-        let bytes = frame.bytes(radius, self.theme, false, 0.0);
+        let bytes = frame.bytes(radius, self.theme, false, turn);
         queue.write_buffer(&self.uniform, 0, &bytes);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("backdrop"),

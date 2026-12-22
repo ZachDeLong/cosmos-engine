@@ -10,7 +10,8 @@
 //! 2. `top_*`: the patch lit and seen from above, for the ring far away.
 //! 3. `ball_*`: which sphere every pixel shows, with exact depth.
 //! 4. `shade_fs`: light on that sphere, once per pixel, or the far ring.
-//! 5. `final_fs`: smooth outlines and the tone curve.
+//! 5. `shrink_fs`: a small, blurred copy, for a glow around what is bright.
+//! 6. `final_fs`: smooth outlines, the glow and the tone curve.
 //!
 //! The patch repeats without end. Its images are `x + L, y - shift` and
 //! `y + L`, so both maps are laid out in the coordinates
@@ -51,7 +52,7 @@ pub struct View {
     /// none. w: pixels down the image.
     pub near: Vec4,
     /// (radius in pixels where spheres start to give way to the far ring, and
-    /// where they are gone, 0, 0)
+    /// where they are gone, texels along the finer sun map, glow)
     pub fade: Vec4,
     /// (particles, cells along one side, pixels along a sun map, along the top
     /// map)
@@ -140,6 +141,8 @@ fn corner(k: u32) -> Vec2 {
     }
 }
 
+/// Share of the light of the planet and the stars that is kept.
+const BACKDROP: f32 = 0.55;
 /// Nothing is drawn from a triangle with all corners here.
 const NOWHERE: Vec4 = vec4(2.0, 2.0, 2.0, 1.0);
 
@@ -272,7 +275,7 @@ fn sunlit(map: &Flat, at: Vec2, t: f32, wrap: i32) -> f32 {
 /// Share of the sunlight that gets past the other particles to `p`, on a
 /// surface facing `n`.
 fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f32 {
-    let texels = view.count.z as f32;
+    let texels = view.fade.z;
     // Moved off the surface by about a texel, so that it does not shade itself.
     let fine = 2.0 * view.near.z / texels;
     let ray = sun_ray(view, p + n * (1.2 * fine + 0.004));
@@ -281,6 +284,7 @@ fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f
         let at = (vec2(q.x, -q.y) * 0.5 + Vec2::splat(0.5)) * texels;
         return sunlit(near_map, at, ray.z + 1.2 * fine / view.sun.z, 0);
     }
+    let texels = view.count.z as f32;
     let coarse = view.lattice.x / texels;
     let ray = sun_ray(view, p + n * (1.2 * coarse + 0.004));
     let c = fract(to_map(view, vec2(ray.x, ray.y)));
@@ -325,7 +329,7 @@ fn light(
     let from_planet = clamp01(0.35 + 0.65 * n.dot(view.planet.truncate()));
     let warm = vec3(1.0, 0.70, 0.42);
     let glow = warm * (0.75 * view.planet.w * from_planet * from_planet);
-    let sky = vec3(0.012, 0.019, 0.034) * (0.75 + 0.5 * n.z);
+    let sky = vec3(0.012, 0.018, 0.030) * (0.55 + 0.55 * n.z);
     // Light seen through thin edges, against the sun and the planet.
     let against = clamp01(-to_eye.dot(sun));
     let through = 0.55 * edge * against * against * lit;
@@ -532,7 +536,9 @@ fn far_ring(view: &View, top_map: &Flat, smp: &Sampler, at: Vec2) -> Vec4 {
     let slant = (dir.z.abs() / dir.length()).max(0.02);
     let cover = clamp01(c.w);
     let hides = 1.0 - (1.0 - cover).max(1e-4).powf(1.0 / slant);
-    let mut rgb = c.truncate() / cover.max(1e-3);
+    // From a low angle it is the particles' sides that show, half in the dark.
+    let low = 0.50 + 0.50 * smoothstep(0.0, 0.7, slant);
+    let mut rgb = c.truncate() * (low / cover.max(1e-3));
     if eye.z < 0.0 {
         // The side away from the sun gets what comes through.
         rgb *= 0.10 + 0.5 * (1.0 - cover);
@@ -620,7 +626,9 @@ pub fn shade_fs(
         lod(0u32),
     );
     if id.x == 0 {
-        *out = far_ring(view, top_map, smp, pixel);
+        // The planet and the stars are dimmed, so that the ice stands out.
+        let far = far_ring(view, top_map, smp, pixel);
+        *out = far.truncate().extend(1.0 - (1.0 - far.w) * BACKDROP);
         return;
     }
     let n = view.count.x;
@@ -709,10 +717,22 @@ pub fn final_fs(
     #[spirv(uniform, descriptor_set = 0, binding = 0)] view: &View,
     #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] shown: &[Vec4],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
+    #[spirv(descriptor_set = 1, binding = 2)] blurred: &Flat,
+    #[spirv(descriptor_set = 1, binding = 3)] smp: &Sampler,
     #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
     #[spirv(descriptor_set = 1, binding = 5)] hdr: &Flat,
     out: &mut Vec4,
 ) {
+    // Decoration: a glow, wider and fainter with every level.
+    let uv = vec2(at.x / view.lattice.w, at.y / view.near.w);
+    let mut glow = Vec3::ZERO;
+    let mut level = 0;
+    while level < 5 {
+        let c: Vec4 = blurred.sample_by_lod(*smp, uv, level as f32);
+        glow += c.truncate() * 0.2;
+        level += 1;
+    }
+    let glow = glow * view.fade.w;
     let (w, h) = (view.lattice.w as i32, view.near.w as i32);
     let (x, y) = (at.x as i32, at.y as i32);
     let id_at = |x: i32, y: i32| {
@@ -724,7 +744,7 @@ pub fn final_fs(
     let color = |x: i32, y: i32| {
         let q = IVec2::new(x.max(0).min(w - 1), y.max(0).min(h - 1));
         let v: Vec4 = hdr.fetch_with(q, lod(0u32));
-        tone(view, v.truncate())
+        tone(view, v.truncate() + glow)
     };
     let dir = ray(view, vec2(at.x, at.y)).normalize();
     let id = id_at(x, y);
