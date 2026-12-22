@@ -49,3 +49,5 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 ## Files
 
 Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
+
+A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons. A damaged file is refused.

@@ -2,6 +2,8 @@
 
 A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million particles**, and watch the wakes wind into spirals, live on one desktop GPU.
 
+**[Download for Windows](https://github.com/ZachDeLong/cosmos-engine/releases)** (v0.1.0, an early test build; [how to play](https://github.com/ZachDeLong/cosmos-engine/blob/v0.1.0/docs/PLAYING.md)), or [build it yourself](#try-it).
+
 ![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
 
 *50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: close to the moon, particles are scattered about a third too weakly, and the shapes of the wakes have not been checked against a finer simulation.*
@@ -13,7 +15,7 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 
 ## Try it
 
-You need Rust and a GPU with Vulkan. It has only been tested on Windows with an RTX 5060 Ti.
+Download it from the [Releases page](https://github.com/ZachDeLong/cosmos-engine/releases), or build it with Rust. Either way you need a GPU with Vulkan. It has only been tested on Windows with an RTX 5060 Ti.
 
 ```sh
 cargo run --release -p cosmos-viewer                          # 1 million particles
@@ -44,7 +46,7 @@ At 5 times normal speed, 50 million averages 12 to 14 ms per frame. One of three
 
 By Zach DeLong. Decisions are written down with the evidence and the alternatives in [`decisions/`](decisions), and studies behind accuracy claims fix their pass marks before they run.
 
-**Next:** several moons and a Windows download. [Roadmap](docs/RING-MILESTONES.md).
+**Next:** several moons, in v0.2.0. [Roadmap](docs/RING-MILESTONES.md).
 
 ---
 
