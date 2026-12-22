@@ -32,13 +32,13 @@ pub struct Opening {
     ask: f64,
 }
 
-/// The one a start without a choice gets, a place in [`OPENINGS`]. None until
-/// Zach has picked one; `--opening` shows both.
-const CHOSEN: Option<usize> = None;
+/// The one a start without a choice gets, a place in [`OPENINGS`]: two moons
+/// meet. Zach picked it on 22 December 2026; `--opening 2` shows the other.
+const CHOSEN: usize = 0;
 
 /// The opening for these command line arguments: only for none at all.
 pub fn unasked(arguments: &[String]) -> Option<usize> {
-    CHOSEN.filter(|_| arguments.is_empty())
+    arguments.is_empty().then_some(CHOSEN)
 }
 
 pub const OPENINGS: [Opening; 2] = [
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn anything_on_the_command_line_starts_as_it_always_did() {
-        assert_eq!(unasked(&[]), CHOSEN);
+        assert_eq!(unasked(&[]), Some(CHOSEN));
         for one in ["--bench", "--tracers", "--frames", "--replay", "--preset"] {
             assert_eq!(unasked(&[one.into()]), None);
         }
