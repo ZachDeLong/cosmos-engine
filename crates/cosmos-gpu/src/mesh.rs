@@ -261,11 +261,11 @@ impl Transform {
         }
     }
 
-    /// [`Self::rows`] on `nodes`, which has two counters per point of `mesh`
-    /// and is zero afterwards.
+    /// [`Self::rows`] on `nodes`, which has two counters per point of `mesh`.
     fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle) {
         let (cubes, dim) = self.shape();
-        // SAFETY: as in `rows`, and `nodes` holds two layers for each of `mesh`.
+        // SAFETY: as in `rows`, and `nodes` holds two sets of words as large as
+        // `mesh`. The word below the second set is not read for layer 0.
         #[allow(unsafe_code)]
         unsafe {
             load_rows::launch_unchecked(
@@ -275,6 +275,7 @@ impl Transform {
                 arg(nodes, self.len() * 2),
                 arg(mesh, self.len()),
                 arg(&self.waves, self.side()),
+                self.layers as u32,
                 self.log2,
             );
         }
@@ -300,6 +301,7 @@ impl Transform {
 }
 
 type V4 = Vector<f32, Const<4>>;
+type V4U = Vector<u32, Const<4>>;
 
 #[cube]
 fn v4(a: f32, b: f32, c: f32, d: f32) -> V4 {
@@ -312,14 +314,17 @@ fn v4(a: f32, b: f32, c: f32, d: f32) -> V4 {
 
 /// Threads per cube of the passes over particles.
 const CUBE: u32 = 256;
-/// Counters hold weights in units of 2^-24. The weights of a particle add up
-/// to 1, so a node overflows only above 255 particles, and about 5 fit.
-const UNIT: f32 = 16_777_216.0;
+/// Counters hold weights in units of 2^-12, two layers to a word, 16 bits each.
+/// The weights of a particle add up to 1, so a node overflows only above 15
+/// particles' worth. At most 6 fit into its share of space, h = 3.5 radii.
+const UNIT: f32 = 4096.0;
 /// The near pull reaches `REACH / a`, and `a` is `SHARP / h`, with `h` the
 /// distance between nodes. Layers are `FLAT * h` apart.
 const REACH: f64 = 2.2;
 const SHARP: f64 = 0.65;
 const FLAT: f64 = 0.8;
+/// Up to this many layers, [`solve`] is written out without loops.
+const WRITTEN_OUT: usize = 24;
 /// Steps of the kernel table, up to wave number 9 a.
 const WAVES: usize = 4096;
 /// Most layers of a mesh.
@@ -397,8 +402,11 @@ fn slopes(t: f32) -> V4 {
     v4(a, b, 0.0f32 - a - b - d, d)
 }
 
-/// Add every particle's weights to its 64 nodes. Whole numbers add up to the
-/// same total in any order, so a run repeats bit for bit.
+/// Add every particle's weights to its 64 nodes, with 32 additions: layers next
+/// to each other share a word. A particle's lowest layer can be even or odd, so
+/// there are two sets of words, one that pairs layers 0 and 1 and one that pairs
+/// 1 and 2. Whole numbers add up to the same total in any order, so a run
+/// repeats bit for bit.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn spread(
@@ -417,17 +425,21 @@ fn spread(
         let wx = weights(at.tx);
         let wy = weights(at.ty);
         let wz = weights(at.tz);
+        let set = (at.z & 1u32) * comptime![layers / 2] + at.z / 2u32;
         #[unroll]
         for a in 0..4usize {
             let x = (at.x + comptime![a as u32]) & (m - 1u32);
+            let w = wx.extract(a) * UNIT;
             #[unroll]
-            for c in 0..4usize {
-                let row = ((at.z + comptime![c as u32]) * m + x) * m;
-                let w = wx.extract(a) * wz.extract(c) * UNIT;
+            for c in 0..2usize {
+                let row = ((set + comptime![c as u32]) * m + x) * m;
+                let low = w * wz.extract(comptime![2 * c]);
+                let high = w * wz.extract(comptime![2 * c + 1]);
                 #[unroll]
                 for b in 0..4usize {
                     let y = (at.y + comptime![b as u32]) & (m - 1u32);
-                    let add = (w * wy.extract(b) + 0.5f32) as u32;
+                    let v = wy.extract(b);
+                    let add = (low * v + 0.5f32) as u32 + (((high * v + 0.5f32) as u32) << 16u32);
                     nodes[(row + y) as usize].fetch_add(add);
                 }
             }
@@ -436,40 +448,67 @@ fn spread(
 }
 
 /// [`rows`] on the counters, two layers to a complex one. Leaves them zero.
+///
+/// It reads all it needs before it writes, or every read would wait for the
+/// one before.
 #[cube(launch_unchecked)]
-fn load_rows(nodes: &mut [u32], mesh: &mut [C], waves: &[C], #[comptime] log2: u32) {
+fn load_rows(nodes: &[u32], mesh: &mut [C], waves: &[C], pairs: u32, #[comptime] log2: u32) {
     let quarter = comptime![1u32 << (log2 - 2)];
     let side = quarter * 4;
     let at = CUBE_POS as u32;
     let layer = at / side;
-    let from = (layer * side + at) * side + UNIT_POS;
-    let mut v = Four {
-        a: C::new(0.0f32),
-        b: C::new(0.0f32),
-        c: C::new(0.0f32),
-        d: C::new(0.0f32),
-    };
-    v.a = take(nodes, from, side * side);
-    v.b = take(nodes, from + quarter, side * side);
-    v.c = take(nodes, from + quarter * 2, side * side);
-    v.d = take(nodes, from + quarter * 3, side * side);
-    let v = line(v, waves, log2, false);
-    let to = at * side + UNIT_POS;
-    mesh[to as usize] = v.a;
-    mesh[(to + quarter) as usize] = v.b;
-    mesh[(to + quarter * 2) as usize] = v.c;
-    mesh[(to + quarter * 3) as usize] = v.d;
+    let plane = side * side;
+    // Layers 2 e and 2 e + 1 are together in the first set. In the second they
+    // are the high half of word e - 1 and the low half of word e.
+    let one = at * side + UNIT_POS;
+    let two = one + pairs * plane;
+    let below = two - plane;
+    let first = layer == 0u32;
+    let a = take(nodes, one, two, below, first);
+    let b = take(nodes, one + quarter, two + quarter, below + quarter, first);
+    let c = take(
+        nodes,
+        one + quarter * 2,
+        two + quarter * 2,
+        below + quarter * 2,
+        first,
+    );
+    let d = take(
+        nodes,
+        one + quarter * 3,
+        two + quarter * 3,
+        below + quarter * 3,
+        first,
+    );
+    let v = line(Four { a, b, c, d }, waves, log2, false);
+    mesh[one as usize] = v.a;
+    mesh[(one + quarter) as usize] = v.b;
+    mesh[(one + quarter * 2) as usize] = v.c;
+    mesh[(one + quarter * 3) as usize] = v.d;
 }
 
-/// The totals of one node in two layers, `apart` words from each other.
+/// The totals of one node in layers 2 e and 2 e + 1, from the three words that
+/// have a part of them.
 #[cube]
-fn take(nodes: &mut [u32], at: u32, apart: u32) -> C {
-    let low = nodes[at as usize];
-    let high = nodes[(at + apart) as usize];
-    nodes[at as usize] = 0u32;
-    nodes[(at + apart) as usize] = 0u32;
+fn take(nodes: &[u32], one: u32, two: u32, below: u32, first: bool) -> C {
+    let p = nodes[one as usize];
+    let q = nodes[two as usize];
+    let mut low = p & 65535u32;
+    if !first {
+        low += nodes[below as usize] >> 16u32;
+    }
+    let high = (p >> 16u32) + (q & 65535u32);
     let unit = 1.0f32 / UNIT;
     complex(f32::cast_from(low) * unit, f32::cast_from(high) * unit)
+}
+
+/// Zero the counters for the next pull.
+#[cube(launch_unchecked)]
+fn clear(nodes: &mut [V4U], len: u32) {
+    let i = ABSOLUTE_POS as u32;
+    if i < len {
+        nodes[i as usize] = V4U::new(0u32);
+    }
 }
 
 /// From density to potential: for every wave, a sum over all pairs of layers.
@@ -527,49 +566,100 @@ fn solve(
         if row < WAVES as u32 {
             next = first + layers as u32;
         }
-        #[unroll]
-        for d in 0..layers {
-            let a = table[(first + comptime![d as u32]) as usize];
-            let b = table[(next + comptime![d as u32]) as usize];
-            kernel[d] = (a + part * (b - a)) * by;
-        }
         let one = i * m + j;
         let two = i2 * m + j2;
         let mut re = Array::<f32>::new(layers);
         let mut im = Array::<f32>::new(layers);
-        #[unroll]
-        for e in 0..pairs {
-            let z = mesh[(e * m * m + one) as usize];
-            let w = mesh[(e * m * m + two) as usize];
-            let (zr, zi) = (z.extract(0usize), z.extract(1usize));
-            let (wr, wi) = (w.extract(0usize), w.extract(1usize));
-            let low = comptime![e as usize * 2];
-            let high = comptime![e as usize * 2 + 1];
-            re[low] = zr + wr;
-            im[low] = zi - wi;
-            re[high] = zi + wi;
-            im[high] = wr - zr;
-        }
-        #[unroll]
-        for e in 0..pairs {
-            let low = comptime![e as usize * 2];
-            let mut ar = 0.0f32;
-            let mut ai = 0.0f32;
-            let mut br = 0.0f32;
-            let mut bi = 0.0f32;
+        // Few layers: every step written out, so that all stays in registers.
+        // Many: that would be a huge program, so loops.
+        if comptime![layers <= WRITTEN_OUT] {
             #[unroll]
             for d in 0..layers {
-                let f = kernel[comptime![low.abs_diff(d)]];
-                let g = kernel[comptime![(low + 1).abs_diff(d)]];
-                ar += f * re[d];
-                ai += f * im[d];
-                br += g * re[d];
-                bi += g * im[d];
+                let a = table[(first + comptime![d as u32]) as usize];
+                let b = table[(next + comptime![d as u32]) as usize];
+                kernel[d] = (a + part * (b - a)) * by;
             }
-            mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
-            mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
+            #[unroll]
+            for e in 0..pairs {
+                let v = apart(
+                    mesh[(e * m * m + one) as usize],
+                    mesh[(e * m * m + two) as usize],
+                );
+                let low = comptime![e as usize * 2];
+                let high = comptime![e as usize * 2 + 1];
+                re[low] = v.extract(0usize);
+                im[low] = v.extract(1usize);
+                re[high] = v.extract(2usize);
+                im[high] = v.extract(3usize);
+            }
+            #[unroll]
+            for e in 0..pairs {
+                let low = comptime![e as usize * 2];
+                let mut ar = 0.0f32;
+                let mut ai = 0.0f32;
+                let mut br = 0.0f32;
+                let mut bi = 0.0f32;
+                #[unroll]
+                for d in 0..layers {
+                    let f = kernel[comptime![low.abs_diff(d)]];
+                    let g = kernel[comptime![(low + 1).abs_diff(d)]];
+                    ar += f * re[d];
+                    ai += f * im[d];
+                    br += g * re[d];
+                    bi += g * im[d];
+                }
+                mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
+                mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
+            }
+        } else {
+            for d in 0..layers {
+                let a = table[first as usize + d];
+                let b = table[next as usize + d];
+                kernel[d] = (a + part * (b - a)) * by;
+            }
+            for e in 0..pairs {
+                let v = apart(
+                    mesh[(e * m * m + one) as usize],
+                    mesh[(e * m * m + two) as usize],
+                );
+                let low = (e * 2u32) as usize;
+                re[low] = v.extract(0usize);
+                im[low] = v.extract(1usize);
+                re[low + 1] = v.extract(2usize);
+                im[low + 1] = v.extract(3usize);
+            }
+            for e in 0..pairs {
+                let low = (e * 2u32) as usize;
+                let mut ar = 0.0f32;
+                let mut ai = 0.0f32;
+                let mut br = 0.0f32;
+                let mut bi = 0.0f32;
+                for d in 0..layers {
+                    let mut p = low - d;
+                    let mut q = low + 1 - d;
+                    if d > low {
+                        p = d - low;
+                        q = d - low - 1;
+                    }
+                    ar += kernel[p] * re[d];
+                    ai += kernel[p] * im[d];
+                    br += kernel[q] * re[d];
+                    bi += kernel[q] * im[d];
+                }
+                mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
+                mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
+            }
         }
     }
+}
+
+/// Twice the waves of the two real layers in a complex one, from its own waves
+/// `z` at (i, j) and `w` at (-i, -j): both parts of the lower, then the upper.
+#[cube]
+fn apart(z: C, w: C) -> V4 {
+    let (zr, zi) = (z.extract(0usize), z.extract(1usize));
+    let (wr, wi) = (w.extract(0usize), w.extract(1usize));
+    v4(zr + wr, zi - wi, zi + wi, wr - zr)
 }
 
 /// Add the mesh's pull to every velocity: `flat` times the slopes of the
@@ -879,7 +969,7 @@ fn kernel_table(layers: usize) -> Vec<f32> {
 /// Names of the parts of one pull, in order.
 pub const PARTS: [&str; 8] = [
     "spread",
-    "rows there",
+    "rows there, clear",
     "columns there",
     "solve",
     "columns back",
@@ -974,6 +1064,17 @@ impl Mesh {
         (crate::compact::groups(n, CUBE), CubeDim::new_1d(CUBE))
     }
 
+    fn clear(&self, client: &Client) {
+        let quads = self.transform.len() / 2;
+        let (cubes, dim) = Self::cubes(quads);
+        // SAFETY: `nodes` holds two words per point of the mesh, so half as
+        // many vectors of four as there are points.
+        #[allow(unsafe_code)]
+        unsafe {
+            clear::launch_unchecked(client, cubes, dim, arg(&self.nodes, quads), quads as u32);
+        }
+    }
+
     /// One of [`PARTS`]. `shift` is how far the next patch outward has slid
     /// back, and `kick` the factor of the pull.
     pub(crate) fn part(&self, client: &Client, s: &Sorted, shift: f64, kick: f64, part: usize) {
@@ -1006,7 +1107,10 @@ impl Mesh {
                     );
                 }
             }
-            1 => self.transform.load(client, &self.nodes, &self.mesh),
+            1 => {
+                self.transform.load(client, &self.nodes, &self.mesh);
+                self.clear(client);
+            }
             2 => self.transform.columns(client, &self.mesh, false),
             3 => {
                 let waves = side * (side / 2 + 1);

@@ -26,6 +26,8 @@ const RATE: f64 = 60.0;
 const PUSH: f64 = 10.0;
 /// The most particles that attract each other, all pairs being added up.
 pub const MOST_WITH_GRAVITY: usize = 60_000;
+/// The same with gravity on a mesh, a trial (docs/RING-PATCH-MESH.md).
+const MOST_WITH_MESH: usize = 1_000_000;
 const COUNTS: [usize; 8] = [
     5_000, 15_000, 30_000, 45_000, 60_000, 250_000, 1_000_000, 3_000_000,
 ];
@@ -50,6 +52,7 @@ const WARN: Color32 = Color32::from_rgb(230, 170, 90);
 const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
+const TRIAL: &str = "Trial: gravity on a mesh";
 
 /// What the player sets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +65,9 @@ pub struct Choice {
     /// the distance from the planet.
     pub hill: f64,
     pub gravity: bool,
+    /// Gravity on a mesh instead of between all pairs: a trial that only
+    /// `--patch-set gravity=mesh` turns on.
+    pub mesh: bool,
     pub speed: f64,
 }
 
@@ -73,6 +79,7 @@ impl Default for Choice {
             bounce: 0.5,
             hill: 0.81,
             gravity: true,
+            mesh: false,
             speed: 1.0,
         }
     }
@@ -80,7 +87,16 @@ impl Default for Choice {
 
 impl Choice {
     pub fn attracts(&self) -> bool {
-        self.gravity && self.particles <= MOST_WITH_GRAVITY
+        self.gravity && self.particles <= self.most()
+    }
+
+    /// The most particles that can attract each other.
+    fn most(&self) -> usize {
+        if self.mesh {
+            MOST_WITH_MESH
+        } else {
+            MOST_WITH_GRAVITY
+        }
     }
 
     fn setup(&self) -> Setup {
@@ -108,6 +124,7 @@ impl Choice {
             "bounce" => self.bounce = within(BOUNCE)?,
             "hill" => self.hill = within(HILL)?,
             "speed" => self.speed = within(SPEED)?,
+            "gravity" if value == "mesh" => (self.gravity, self.mesh) = (true, true),
             "gravity" => self.gravity = matches!(value, "on" | "off").then_some(value == "on")?,
             _ => return None,
         }
@@ -155,7 +172,8 @@ pub struct Plan {
 
 impl Plan {
     pub const USAGE: &str = "--patch-set KEY=VALUE or --patch-at SECOND:KEY=VALUE, with \
-        particles, density, bounce, hill, speed or gravity=on|off; --patch-set also takes \
+        particles, density, bounce, hill, speed or gravity=on|off|mesh (mesh is a trial, for \
+        up to 1,000,000 particles); --patch-set also takes \
         warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close";
 
     pub fn set(&mut self, text: &str) -> Option<()> {
@@ -221,11 +239,13 @@ fn start(ctx: &GpuContext, choice: &Choice, seed: u64) -> Result<Patch, String> 
     let setup = choice.setup();
     // It may be turned on later, so the start does not depend on gravity.
     let hill = match choice.particles {
-        n if n <= MOST_WITH_GRAVITY => choice.hill,
+        n if n <= choice.most() => choice.hill,
         _ => 0.0,
     };
     let (pos, vel) = scatter_start(choice.particles, setup.size, hill, seed);
-    Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
+    let mut patch = Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())?;
+    patch.use_mesh(choice.mesh);
+    Ok(patch)
 }
 
 /// Compile the kernels on a few particles, so that the first steps do not stall
@@ -390,7 +410,12 @@ impl PatchMode {
                     .fill(Color32::from_black_alpha(215))
                     .corner_radius(4)
                     .inner_margin(egui::Margin::symmetric(10, 5))
-                    .show(ui, |ui| ui.label(RichText::new(HONEST).color(WARN)));
+                    .show(ui, |ui| {
+                        if self.choice.mesh {
+                            ui.label(RichText::new(TRIAL).color(WARN).strong());
+                        }
+                        ui.label(RichText::new(HONEST).color(WARN));
+                    });
             });
         if self.restart || self.outdated() {
             egui::Area::new(egui::Id::unique("patch loading"))
@@ -462,7 +487,8 @@ impl PatchMode {
             }
         });
         ui.add_space(6.0);
-        let many = self.choice.particles > MOST_WITH_GRAVITY;
+        let most = self.choice.most();
+        let many = self.choice.particles > most;
         ui.add_enabled_ui(!many, |ui| {
             let mut on = self.choice.attracts();
             let text = RichText::new("Gravity between particles").strong();
@@ -470,10 +496,14 @@ impl PatchMode {
                 self.choice.gravity = on;
             }
         });
+        let limit = format!(
+            "Gravity works up to {} particles here.",
+            crate::hud::count_text(most)
+        );
         note(
             ui,
             match many {
-                true => "Gravity works up to 60,000 particles here.",
+                true => &limit,
                 false => "Turn it off and on while it runs: clumps fall apart and form again.",
             },
         );
@@ -508,7 +538,7 @@ impl PatchMode {
                 .show_ui(ui, |ui| {
                     for n in COUNTS {
                         let mut text = crate::hud::count_text(n);
-                        if n > MOST_WITH_GRAVITY {
+                        if n > most {
                             text.push_str("  (collisions only)");
                         }
                         ui.selectable_value(&mut self.choice.particles, n, text);
