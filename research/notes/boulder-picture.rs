@@ -4,7 +4,7 @@
 //   rustc -O -C target-cpu=native --edition 2024 research/notes/boulder-picture.rs -o DIR/picture
 //   DIR/picture FILE OUT.ppm key=value ...
 // Keys: width, height, yaw, pitch, distance (radii), at=X,Y,Z (what the camera looks at; from the boulder with
-// follow=1), samples (along one side of a pixel), threads, hill, exposure, hide=1 (no boulder), aim=1 (its path).
+// follow=1), samples (along one side of a pixel), threads, hill, exposure, hide=1 (no boulder).
 use std::ops::{Add, Mul, Sub};
 
 #[derive(Clone, Copy, Debug, Default)]

@@ -3,6 +3,7 @@
 #   python boulder.py jobs NAME DIR > jobs.txt    throws for `boulder many jobs.txt THREADS`; DIR holds the patches
 #   python boulder.py table FILE [KEY ...]        means over the places in the patch, with the standard error
 #   python boulder.py rebound PATCH key=value ... the same throw in REBOUND
+#   python boulder.py picture DIR TOOL OUT        the picture in docs/BOULDER.md (needs pillow)
 import re
 import sys
 import numpy as np
@@ -60,6 +61,17 @@ def jobs(name, where):
         for rest in (0, 1):
             for seed in (1, 2, 3):
                 out.append(f"{even} radius=20 speed=300 dive=10 {base} rest={rest} orbits=1.1 energy=1 seed={seed}")
+    if name == "more":
+        # Added after the first results: the step test for the size the design picks, the case REBOUND had and `steps`
+        # did not, and where the energy goes.
+        for move in (5, 2.5, 1.25, 0.6, 0.3):
+            for sweep in (1, 0):
+                for seed in (1, 2, 3):
+                    out.append(f"{even} radius=20 speed=300 steps={round(300 * TAU / move)} sweep={sweep} orbits=1 stop=200 seed={seed}")
+        for seed in (1, 2, 3, 4):
+            out.append(f"{even} radius=10 speed=100 dive=25 steps={round(100 * TAU / 0.3)} orbits=1 stop=200 seed={seed}")
+        for seed in (1, 2, 3):
+            out.append(f"{even} radius=20 speed=250 {base} orbits=0.25 energy=1 seed={seed}")
     print("\n".join(out))
 
 
@@ -164,6 +176,66 @@ def rebound_throw(file, args):
           f" highest={rise.max():.1f} | orbits={(sim.t - t0) / TAU:.3f} path={path:.0f} loop={amp(end) / amp([*u, start[2]]):.3f} at {end[0]:.1f} {end[1]:.1f} {end[2]:.1f}", flush=True)
 
 
+def picture(where, tool, out):
+    """The six pictures in docs/BOULDER.md. `tool` is boulder-picture.rs, compiled. The states come from two throws with
+    radius=20 speed=250 heading=165 reach=0.6: one from the patch with clumps, with hill=0.81 orbits=5
+    shots=0.002,0.08,0.12,1,5 out=DIR/L, and one from the even patch, with orbits=0.1 shots=0.08 out=DIR/s."""
+    import subprocess
+    from PIL import Image, ImageDraw, ImageFont
+    wide, high, fine = 960, 540, 2
+    behind = dict(yaw=-0.6, pitch=0.45, distance=300)
+    far = dict(yaw=-0.6, pitch=0.62, distance=440)
+    panels = [
+        ("L-0.002", dict(behind, pitch=0.40), "1  Grab the boulder. Time stops, and a line shows its way."),
+        ("L-0.08", behind, "2  Two thirds of a second later. In slow motion, 2 to 3 seconds."),
+        ("L-0.12", dict(yaw=0.3, pitch=0.2, distance=260), "3  A little later, from lower down: the spray."),
+        ("s-0.08", behind, "4  Like 2, with gravity off: no clumps, so the lane is clear."),
+        ("L-1", far, "5  After one orbit, 8 seconds: everything is stirred up, the clumps are gone."),
+        ("L-5", far, "6  After five orbits: a small moon that clears a gap of its own."),
+    ]
+    font = ImageFont.truetype("segoeui.ttf", 21 * fine)
+    small = ImageFont.truetype("segoeui.ttf", 18 * fine)
+    sheet = Image.new("RGB", (2 * wide, 3 * high))
+    for k, (name, view, text) in enumerate(panels):
+        ppm = f"{where}/{name}.ppm"
+        keys = [f"{a}={b}" for a, b in view.items()]
+        subprocess.run([tool, f"{where}/{name}.bin", ppm, f"width={wide * fine}", f"height={high * fine}", "samples=2", "threads=5", "follow=1", "exposure=0.8", *keys], check=True, stdout=subprocess.DEVNULL)
+        im = Image.open(ppm)
+        d = ImageDraw.Draw(im, "RGBA")
+        if k == 0:
+            # Its way as the exact orbit has it, seen as boulder-picture.rs sees it.
+            *_, more = patch(f"{where}/{name}.bin")
+            x0, y0, _, u, v, _, r = more[:7]
+            t = np.linspace(0, 0.09 * TAU, 400)
+            way = np.stack([x0 + 2 * v * (1 - np.cos(t)) + u * np.sin(t), y0 - 1.5 * (x0 + 2 * v) * t + 4 * v * np.sin(t) - 2 * u * (1 - np.cos(t)), 0 * t + 12], 1)
+            c, s = np.cos, np.sin
+            back = np.array([c(view["pitch"]) * c(view["yaw"]), c(view["pitch"]) * s(view["yaw"]), s(view["pitch"])])
+            eye = np.array([x0, y0, 0]) + back * view["distance"]
+            right = np.cross(-back, [0, 0, 1])
+            right /= np.linalg.norm(right)
+            up = np.cross(right, -back)
+            pixel = 2 * np.tan(np.radians(19)) / (high * fine)
+            q = way - eye
+            z = q @ -back
+            line = np.stack([0.5 * wide * fine + q @ right / z / pixel, 0.5 * high * fine - q @ up / z / pixel], 1)
+            gone = np.hypot(*(way[:, :2] - [x0, y0]).T)
+            keep = line[gone > r * 1.15]
+            for a in range(0, len(keep) - 6, 12):
+                d.line([tuple(p) for p in keep[a:a + 7]], fill=(255, 214, 120, 255), width=4 * fine)
+            tip, was = keep[-1], keep[-14]
+            e = (tip - was) / np.linalg.norm(tip - was)
+            n = np.array([-e[1], e[0]])
+            d.polygon([tuple(tip + e * 16 * fine), tuple(tip + n * 8 * fine), tuple(tip - n * 8 * fine)], fill=(255, 214, 120, 255))
+            at = tip + np.array([18, -44]) * fine
+            d.rounded_rectangle([*(at - 6 * fine), *(at + np.array([236, 30]) * fine)], 5 * fine, fill=(0, 0, 0, 190))
+            d.text(tuple(at), "Speed 250: 5 cm a second", font=small, fill=(255, 214, 120))
+        box = d.textbbox((14 * fine, (high - 42) * fine), text, font=font)
+        d.rounded_rectangle([box[0] - 8 * fine, box[1] - 5 * fine, box[2] + 8 * fine, box[3] + 7 * fine], 5 * fine, fill=(0, 0, 0, 200))
+        d.text((14 * fine, (high - 42) * fine), text, font=font, fill=(240, 240, 240))
+        sheet.paste(im.resize((wide, high), Image.LANCZOS), (k % 2 * wide, k // 2 * high))
+    sheet.save(out, quality=86)
+
+
 if __name__ == "__main__":
     what, args = sys.argv[1], sys.argv[2:]
     if what == "jobs":
@@ -172,3 +244,5 @@ if __name__ == "__main__":
         table(args[0], args[1:])
     elif what == "rebound":
         rebound_throw(args[0], args[1:])
+    elif what == "picture":
+        picture(*args)

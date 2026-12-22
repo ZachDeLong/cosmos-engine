@@ -81,7 +81,7 @@ mod ring {
             t
         }
 
-        /// `Patch::gravity` with sixteen pairs at a time, on processors that can: fifty times as fast here. The pull of
+        /// `Patch::gravity` with sixteen pairs at a time, on processors that can: about thirty times as fast here. The pull of
         /// particles on each other is the one thing summed in f32. It is right to about one part in a million.
         #[cfg(not(target_feature = "avx512f"))]
         fn pull(p: &mut Patch, gm: f64, dt: f64, threads: usize) { p.gravity(gm, dt, threads) }
