@@ -19,6 +19,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 - Drag a moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
 - Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
+- **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** switches the tint off and on.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
@@ -65,6 +66,8 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - Paths of tinted particles are not reliable one by one.
 
 ## Files
+
+Clips go into your Videos folder as `Cosmos Engine clip.mp4`, `Cosmos Engine clip-2.mp4` and so on, and never replace one another. They are 1080p at 60 pictures a second and stay under 20 MB. The N editions of Windows can save them only with Microsoft's Media Feature Pack.
 
 Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
 

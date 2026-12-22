@@ -407,7 +407,7 @@ mod tests {
         };
         let has = |words: &[String], part: &str| words.iter().any(|w| w.contains(part));
         let quiet = after(&mut c, &mut d, 3);
-        assert!(quiet.len() <= 6 && has(&quiet, "Exploratory"), "{quiet:?}");
+        assert!(quiet.len() <= 7 && has(&quiet, "Exploratory"), "{quiet:?}");
         let asks = after(&mut c, &mut d, 6);
         assert!(asks.len() == quiet.len() + 1 && has(&asks, "Grab this moon"));
         let (id, pos, push) = (0, [0.8, 0.0], [0.0; 2]);

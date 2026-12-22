@@ -171,6 +171,7 @@ pub struct Actions {
     pub export_report: bool,
     pub cancel_seek: bool,
     pub cancel_loading: bool,
+    pub save_clip: bool,
     /// Open the ring patch.
     pub open_patch: bool,
 }
@@ -328,7 +329,12 @@ fn orbit_text(a: f64, e: f64) -> String {
 
 /// The line shown for the rest of a run once the moon has been moved, and
 /// its hover text.
-fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> (String, String) {
+pub fn moved_text(
+    sum: &Summary,
+    rule: CloseRule,
+    tracers: usize,
+    several: bool,
+) -> (String, String) {
     let moon = if several { "a moon" } else { "the moon" };
     let share = |count: u64| 100.0 * count as f64 / tracers.max(1) as f64;
     let hill = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
@@ -385,7 +391,7 @@ const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
 
 /// Draw [`moved_text`] at the top of the screen, between the two top
 /// windows, also with the HUD hidden.
-fn moved_line(
+pub fn moved_line(
     ctx: &egui::Context,
     layout: Layout,
     show_hud: bool,
@@ -865,7 +871,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
 }
 
 /// Say how far a seek is, over everything else.
-fn loading_box(ctx: &egui::Context, text: &str) {
+pub fn loading_box(ctx: &egui::Context, text: &str) {
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("loading"));
     let painter = ctx.layer_painter(layer);
     let font = egui::FontId::proportional(20.0);
@@ -1300,7 +1306,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -1822,6 +1828,8 @@ fn transport(
                 if ui.button("Go").clicked() {
                     act.seek = Some(d.goto_tick);
                 }
+                ui.separator();
+                crate::clip::button(ui, clock, act);
             });
 
             // Track.

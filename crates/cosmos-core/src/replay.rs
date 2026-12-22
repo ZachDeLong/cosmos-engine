@@ -1603,6 +1603,28 @@ impl Player {
         }
     }
 
+    /// Every event that is left before number `end` of the record, with no
+    /// credit. Changes at the boundary where that is may stay behind.
+    pub(crate) fn take_until(&mut self, end: usize) -> Vec<Action> {
+        self.credit = 0;
+        let mut out = Vec::new();
+        while self.next < end.min(self.replay.events.len()) {
+            out.push(match self.replay.events[self.next] {
+                Event::Edit(e) => Action::Edit(e),
+                Event::Move(m) => Action::Move(m),
+                Event::Moons(m) => Action::Moons(m),
+                Event::Advance(steps) => {
+                    let start = self.tick;
+                    // Validated records cannot overflow.
+                    self.tick += steps;
+                    Action::Advance { start, steps }
+                }
+            });
+            self.next += 1;
+        }
+        out
+    }
+
     /// The record being played.
     pub fn replay(&self) -> &Arc<Replay> {
         &self.replay
