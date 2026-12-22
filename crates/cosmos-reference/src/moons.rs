@@ -143,6 +143,10 @@ impl Moons {
             for j in i + 1..n {
                 let d = r[j] - r[i];
                 let d2 = d.norm2();
+                if d2 == 0.0 {
+                    // Massless moons in one place; others have merged.
+                    continue;
+                }
                 let g = d / (d2 * d2.sqrt());
                 out[i] += g * self.list[j].gm;
                 out[j] -= g * self.list[i].gm;
@@ -157,8 +161,8 @@ impl Moons {
         for (i, a) in self.list.iter().enumerate() {
             let cube = |d: Vec3| d.norm2() * d.norm();
             shortest = shortest.min(cube(a.r) / (self.gm_central + a.gm));
-            for b in &self.list[i + 1..] {
-                shortest = shortest.min(cube(a.r - b.r) / (a.gm + b.gm).max(1e-300));
+            for b in self.list[i + 1..].iter().filter(|b| a.gm + b.gm > 0.0) {
+                shortest = shortest.min(cube(a.r - b.r) / (a.gm + b.gm));
             }
         }
         let mut part = 1.0;
@@ -234,6 +238,8 @@ impl Moons {
     /// Complete one tracer step. Returns the moons that ended in it, in order.
     pub fn step(&mut self) -> Vec<Ended> {
         let mut ended = Vec::new();
+        // Moons just placed on top of each other.
+        self.collide(self.list.clone(), 0.0, &mut ended);
         // Parts of the step, always a power of two, so these sums are exact.
         let (mut done, mut part) = (0.0f64, self.first_part());
         while done < 1.0 && !self.list.is_empty() {
@@ -527,6 +533,17 @@ mod tests {
         let mut one = Moons::new(1.0, DT, vec![gone]);
         one.step();
         assert!((one.list[0].r - m.list[0].r).norm() < 1e-4);
+    }
+
+    /// Placed on exactly the same point they would pull with infinite force.
+    #[test]
+    fn moons_in_one_place_merge_at_once() {
+        for (a, b, left) in [(1e-5, 2e-5, 1), (1e-5, 0.0, 1), (0.0, 0.0, 2)] {
+            let mut m = Moons::new(1.0, DT, vec![at(0, a, 0.7, 0.1), at(1, b, 0.7, 0.1)]);
+            assert_eq!(m.step().len(), 2 - left);
+            assert_eq!(m.list.len(), left);
+            assert!(m.list.iter().all(|x| x.r.is_finite() && x.v.is_finite()));
+        }
     }
 
     #[test]

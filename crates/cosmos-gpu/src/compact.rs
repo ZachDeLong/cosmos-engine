@@ -51,7 +51,7 @@ const WORD_CUBE: u32 = 256;
 /// Most words one copy or fill dispatch covers.
 const MOST_WORDS: usize = 65_535 * WORD_CUBE as usize;
 /// Floats in the camera buffer; see [`add_light`].
-const CAM: usize = 32;
+pub(crate) const CAM: usize = 32;
 const _: () = assert!(MAX_NEWTON < 32, "the worst iteration count has 5 bits");
 const _: () = assert!(CHUNK as u64 <= 65_535 * CUBE as u64);
 
@@ -83,7 +83,7 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
 /// velocity's place on the colour scale, 0 to 32.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn add_light(
+pub(crate) fn add_light(
     cam: &[f32],
     image: &[Atomic<u32>],
     rr: f32,
@@ -498,13 +498,13 @@ struct Image {
     drawn: Option<(View, u64, usize)>,
 }
 
-struct Chunk {
-    n: usize,
-    state: Handle,
-    params: Handle,
-    clock: Handle,
-    emin: Handle,
-    flags: Handle,
+pub(crate) struct Chunk {
+    pub n: usize,
+    pub state: Handle,
+    pub params: Handle,
+    pub clock: Handle,
+    pub emin: Handle,
+    pub flags: Handle,
 }
 
 impl Chunk {
@@ -543,11 +543,11 @@ pub(crate) struct Pass {
 
 /// Device state of a large ring.
 pub(crate) struct Compact {
-    chunks: Vec<Chunk>,
+    pub chunks: Vec<Chunk>,
     image: Mutex<Image>,
     /// Stand-ins for the camera and image of a pass that does not draw.
-    no_camera: Handle,
-    no_image: Handle,
+    pub no_camera: Handle,
+    pub no_image: Handle,
 }
 
 /// Bytes a new ring of `n` tracers uploads: state, parameters and clock.
@@ -564,7 +564,7 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
     }
 }
 
-fn groups(n: usize, cube: u32) -> CubeCount {
+pub(crate) fn groups(n: usize, cube: u32) -> CubeCount {
     CubeCount::Static((n as u32).div_ceil(cube), 1, 1)
 }
 
@@ -951,7 +951,7 @@ pub(crate) fn copy(client: &Client, src: &Handle, dst: &Handle, words: usize) {
 }
 
 /// Write `value` into the `len` words of `dst` from word `from`.
-fn fill(client: &Client, dst: &Handle, from: usize, len: usize, value: u32) {
+pub(crate) fn fill(client: &Client, dst: &Handle, from: usize, len: usize, value: u32) {
     for at in (from..from + len).step_by(MOST_WORDS) {
         let now = (from + len - at).min(MOST_WORDS);
         fill_words::launch(

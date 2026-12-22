@@ -215,7 +215,7 @@ impl Run {
             match *e {
                 Event::Advance { steps: 0 } => return Err(ReplayError::ZeroAdvance { seq }),
                 Event::Advance { steps } => {
-                    last_end = Some(tick + 1);
+                    last_end = Some(tick.saturating_add(1));
                     tick = tick
                         .checked_add(steps)
                         .ok_or(ReplayError::Overflow { seq })?;
@@ -268,7 +268,9 @@ impl Run {
                     check_place(seq, alive[at(id, &alive)?].1, pos, vel)?;
                 }
                 Event::HandOver { first, .. } => {
-                    let same = first.id == 0 && first.mass.to_bits() == alive[0].1.to_bits();
+                    // A start with several moons may have none left, or none at all.
+                    let own = alive.first().map(|m| (m.0, m.1.to_bits()));
+                    let same = own == Some((first.id, first.mass.to_bits()));
                     let state = [first.pos, first.vel].concat();
                     if several || !same || !state.iter().all(|x| x.is_finite()) {
                         return bad("the hand-over does not fit");
@@ -718,5 +720,15 @@ mod tests {
             r.events.extend(more);
         });
         refuse(&|r| r.start = Start::Moons(vec![put(1, 1e-5, [0.7, 0.0])]));
+        refuse(&|r| r.start = Start::Moons(Vec::new()));
+        refuse(&|r| {
+            let steps = u64::MAX;
+            r.events.push(Event::Advance { steps });
+        });
+        refuse(&|r| {
+            let steps = u64::MAX - 58;
+            r.events.push(Event::Advance { steps });
+            r.events.push(Event::Advance { steps: 1 });
+        });
     }
 }

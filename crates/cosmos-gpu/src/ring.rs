@@ -467,7 +467,7 @@ pub struct RingSim {
     trig: Option<Handle>,
     /// The device state of a large ring (ADR-039). The buffers above are then
     /// one-word stand-ins.
-    compact: Option<Compact>,
+    pub(crate) compact: Option<Compact>,
 }
 
 impl RingSim {
