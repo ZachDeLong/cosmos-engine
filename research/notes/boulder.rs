@@ -668,6 +668,98 @@ mod ring {
             }
         }
 
+        // For the version on the graphics card (crates/cosmos-gpu/src/boulder.rs): its tests include this file.
+
+        /// Places and speeds of particles.
+        pub type All = (Vec<[f64; 3]>, Vec<[f64; 3]>);
+        /// The boulder's place, speed and radius.
+        pub type Ball = (P3, P3, f64);
+
+        fn read(p: &Patch) -> All {
+            let f = |a: F| a as f64;
+            ((0..p.len()).map(|i| [f(p.x[i]), f(p.y[i]), f(p.z[i])]).collect(), (0..p.len()).map(|i| [f(p.u[i]), f(p.v[i]), f(p.w[i])]).collect())
+        }
+        fn fill(p: &mut Patch, pos: &[[f32; 3]], vel: &[[f32; 3]]) {
+            let f = |all: &[[f32; 3]], k: usize| all.iter().map(|a| a[k] as F).collect::<Vec<F>>();
+            (p.x, p.y, p.z) = (f(pos, 0), f(pos, 1), f(pos, 2));
+            (p.u, p.v, p.w) = (f(vel, 0), f(vel, 1), f(vel, 2));
+        }
+
+        /// One move of `dt` without contacts between particles: half of the boulder's pull, the motion with its hits, the
+        /// other half. Also returns who was hit, and the momentum they got.
+        pub fn one_move(pos: &[[f32; 3]], vel: &[[f32; 3]], size: f64, slid: f64, b: Ball, rule: [f64; 3], dt: f64) -> (All, Ball, Vec<bool>, P3) {
+            let [eps, push, hill] = rule;
+            let mut p = Patch { size: size as F, ..Default::default() };
+            fill(&mut p, pos, vel);
+            let state = State { p, slid, tau: 0.0 };
+            // Without a boulder at first, so that no hole is cut for it.
+            let mut a = Sim::new(&state, &Throw { eps, push, hill, none: true, ..Default::default() });
+            a.none = false;
+            a.b = Boulder { x: b.0, u: b.1, r: b.2, m: b.2.powi(3) };
+            a.tug(0.5 * dt);
+            a.travel(dt);
+            a.tug(0.5 * dt);
+            (read(&a.p), (a.b.x, a.b.u, a.b.r), a.hit, a.given)
+        }
+
+        /// A throw whose steps are done elsewhere, measured as `run` does.
+        pub struct Judge { a: Sim, first: f64, tau: f64, radius: f64 }
+
+        impl Judge {
+            /// The patch in `file` and the throw in `args`, as `boulder throw` takes them.
+            pub fn new(file: &str, args: &str) -> Judge {
+                let known = |a: &&str| !["mesh=", "made=", "more="].iter().any(|k| a.starts_with(k));
+                let (s, t) = (load(file), parse(&args.split_whitespace().filter(known).collect::<Vec<_>>()));
+                let a = Sim::new(&s, &t);
+                let first = Self::size(&a.b);
+                Judge { a, first, tau: s.tau, radius: t.radius }
+            }
+            fn size(b: &Boulder) -> f64 { (b.u[0].powi(2) + 4.0 * b.u[1].powi(2) + b.u[2].powi(2) + b.x[2].powi(2)).sqrt() }
+            pub fn particles(&self) -> All { read(&self.a.p) }
+            pub fn ball(&self) -> Ball { (self.a.b.x, self.a.b.u, self.a.b.r) }
+            pub fn side(&self) -> f64 { self.a.p.size as f64 }
+            pub fn path(&self) -> f64 { self.a.path }
+
+            /// The particles in the order of `particles`, and the boulder, `dt` later. `slid` is the slide of the edges then.
+            pub fn stepped(&mut self, pos: &[[f32; 3]], vel: &[[f32; 3]], ball: Ball, slid: f64, dt: f64) {
+                let a = &mut self.a;
+                let l = a.p.size as f64;
+                fill(&mut a.p, pos, vel);
+                a.p.shift = slid as F;
+                // The way it went, edges taken out.
+                let k = ((ball.0[0] - a.b.x[0]) / l).round();
+                let x = ball.0[0] - k * l;
+                let y = ball.0[1] + k * slid;
+                let guess = a.b.x[1] + dt * (0.5 * (a.b.u[1] + ball.1[1]) - 0.75 * (a.b.x[0] + x));
+                let y = y - l * ((y - guess) / l).round();
+                let (dx, dy) = (x - a.b.x[0], y - a.b.x[1]);
+                a.path += dx.hypot(dy);
+                a.way += a.rel() * dt;
+                // `free` slides with the first patch, so a step across an edge must not add the slide of the new one.
+                let across = ((a.free[0] - a.b.x[0]) / l).round() * l;
+                a.free[0] += dx;
+                a.free[1] += dy - 1.5 * across * dt;
+                (a.b.x, a.b.u) = (ball.0, ball.1);
+                a.t += dt;
+                for i in 0..a.p.len() { a.top[i] = a.top[i].max(a.p.z[i].abs() as f32); }
+                if a.path - a.marks.last().unwrap()[3] >= 1.0 { a.marks.push([a.t, a.free[0], a.free[1], a.path]); }
+                a.measure();
+            }
+
+            /// Names and numbers: what is left of the loop, how many rise above 20 and 50 radii from where they are, how many
+            /// were ever above 20, and the lane's width after 0.03, 0.1, 0.25 and 0.5 orbits.
+            pub fn results(&self) -> Vec<(&'static str, f64)> {
+                let a = &self.a;
+                let rise = |h: f64| (0..a.p.len()).filter(|&i| (a.p.z[i] as f64).hypot(a.p.w[i] as f64) > h).count() as f64;
+                let mut all = vec![("loop", Self::size(&a.b) / self.first), ("rise20", rise(20.0)), ("rise50", rise(50.0)), ("above20", a.above(20.0) as f64), ("way", a.way)];
+                for (name, k) in [("lane0.03", 1), ("lane0.1", 2), ("lane0.25", 3), ("lane0.5", 4)] {
+                    let width = furrow(&a.cuts[k], self.tau / PI, self.radius).0;
+                    if !width.is_nan() { all.push((name, width)); }
+                }
+                all
+            }
+        }
+
         pub fn main() {
             let args: Vec<String> = std::env::args().skip(1).collect();
             match args.first().map(String::as_str) {

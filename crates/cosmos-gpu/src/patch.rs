@@ -27,6 +27,8 @@
 //!
 //! A step that takes longer than a frame can be done piece by piece
 //! ([`Patch::begin`], [`Patch::go_on`]). The result is the same.
+//!
+//! One large ball may be among the particles: [`boulder`].
 
 use crate::context::Client;
 use crate::loading::{Progress, Stopped};
@@ -37,6 +39,10 @@ use cubecl::bytes::Bytes;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use std::f64::consts::{PI, TAU};
+
+#[path = "boulder.rs"]
+pub mod boulder;
+use boulder::{Body, Moves, PARTS_OF_STEP, ShownBoulder};
 
 /// Threads per cube in every kernel here.
 const CUBE: u32 = 256;
@@ -616,6 +622,7 @@ pub struct Shown {
     /// First particle of each cell, and the end of the last: `m`² + 1 u32.
     pub start: Handle,
     pub cover: Cover,
+    pub boulder: Option<ShownBoulder>,
     /// Cells along one side.
     pub m: u32,
     /// How far the next patch outward has slid back, at the moment shown and
@@ -824,6 +831,16 @@ enum Pass {
     /// The rest of the motion, or all of it without gravity.
     Move,
     Contacts,
+    /// Motion with a boulder, from one part of the step to another, in parts
+    /// `of` which there are, and whether particles are sorted after it.
+    Travel {
+        from: u32,
+        to: u32,
+        of: u32,
+        sort: bool,
+    },
+    /// Hand the particles as the contacts left them to the mesh.
+    Settled,
 }
 
 impl Pass {
@@ -837,6 +854,8 @@ impl Pass {
             Pass::Place => 4,
             Pass::Reorder => 5,
             Pass::Contacts => 6,
+            Pass::Travel { sort: true, .. } => 2,
+            Pass::Travel { .. } | Pass::Settled => 0,
         }
     }
 
@@ -861,6 +880,49 @@ impl Pass {
         all
     }
 
+    /// The passes of a step with a boulder: `each` moves, each with contacts, and
+    /// the pull in the middle. That is between two moves, or in the middle of
+    /// one, as without a boulder.
+    fn with_boulder(gravity: Gravity, each: u32) -> Vec<Pass> {
+        let sort = [Pass::Sums, Pass::Place, Pass::Reorder];
+        let travel = |from: u32, to: u32, sort: bool| Pass::Travel {
+            from,
+            to,
+            of: 2 * each,
+            sort,
+        };
+        let mut all = Vec::new();
+        let go = |all: &mut Vec<Pass>, from: u32, to: u32| {
+            all.push(travel(from, to, true));
+            all.extend(sort);
+            all.push(Pass::Contacts);
+        };
+        let half = each / 2;
+        let odd = each % 2 == 1;
+        if gravity == Gravity::Off {
+            (0..each).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
+            return all;
+        }
+        (0..half).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
+        let meshed = matches!(gravity, Gravity::Mesh(_));
+        if odd {
+            all.push(travel(2 * half, each, meshed));
+        }
+        match gravity {
+            Gravity::Mesh(_) if odd => all.extend(sort),
+            Gravity::Mesh(_) => all.push(Pass::Settled),
+            _ => all.push(Pass::Pairs),
+        }
+        if meshed {
+            all.extend((0..PARTS.len()).map(Pass::Mesh));
+        }
+        if odd {
+            go(&mut all, each, 2 * half + 2);
+        }
+        (each - half..each).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
+        all
+    }
+
     /// Milliseconds on an RTX 5060 Ti, about, for `n` particles in a patch
     /// `size` wide.
     fn cost(self, n: usize, size: f64, gravity: Gravity) -> f64 {
@@ -876,6 +938,8 @@ impl Pass {
             Pass::Place => 0.1 * millions,
             Pass::Reorder => 0.17 * millions,
             Pass::Contacts => 0.22 * millions,
+            Pass::Travel { .. } => 0.2 * millions,
+            Pass::Settled => 0.0,
         };
         // A pass over almost nothing still takes a few microseconds.
         cost + 0.005
@@ -900,8 +964,11 @@ struct UnderWay {
     /// particle of each cell, and the shift.
     before: [Handle; 3],
     shift: f64,
+    /// The boulder before the step.
+    boulder: Option<Handle>,
     /// Settings for the next step.
     then: Setup,
+    then_moves: Moves,
 }
 
 pub struct Patch {
@@ -910,6 +977,8 @@ pub struct Patch {
     /// Cells along one side.
     m: u32,
     step: u64,
+    /// Parts of a step done since, [`PARTS_OF_STEP`] to one. Only with a boulder.
+    parts: u32,
     shift: f64,
     pos: Handle,
     pos_other: Handle,
@@ -932,6 +1001,10 @@ pub struct Patch {
     most_pieces: u32,
     /// Room for [`UnderWay::before`], once it was needed.
     spare: Option<[Handle; 3]>,
+    boulder: Option<Body>,
+    moves: Moves,
+    /// Where the boulder is drawn, once there was one.
+    ball: Option<Handle>,
 }
 
 impl Patch {
@@ -979,6 +1052,7 @@ impl Patch {
             n,
             m,
             step: 0,
+            parts: 0,
             shift: 0.0,
             pos: send(client, &packed),
             pos_other: words(n * 4),
@@ -999,6 +1073,9 @@ impl Patch {
             under_way: None,
             most_pieces: u32::MAX,
             spare: None,
+            boulder: None,
+            moves: Moves::default(),
+            ball: None,
         })
     }
 
@@ -1058,6 +1135,23 @@ impl Patch {
 
     pub fn steps_done(&self) -> u64 {
         self.step
+    }
+
+    /// The time of the last step, in steps of the usual length.
+    pub fn now(&self) -> f64 {
+        self.step as f64 + f64::from(self.parts) / f64::from(PARTS_OF_STEP)
+    }
+
+    /// Length of the next step, in steps of the usual length.
+    pub fn stride(&self) -> f64 {
+        1.0 / f64::from(self.moves.shorter)
+    }
+
+    /// A step has been done.
+    fn count_step(&mut self) {
+        let parts = self.parts + PARTS_OF_STEP / self.moves.shorter;
+        self.step += u64::from(parts / PARTS_OF_STEP);
+        self.parts = parts % PARTS_OF_STEP;
     }
 
     /// How far the next patch outward has slid back, in [0, size).
@@ -1241,10 +1335,14 @@ impl Patch {
         );
     }
 
-    /// Slide the edges to where they are `steps` steps after the start.
+    /// How far the edges have slid `steps` usual steps from now.
+    fn slid(&self, steps: f64) -> f64 {
+        let slid = 1.5 * self.setup.size * ((self.now() + steps) * self.dt());
+        slid.rem_euclid(self.setup.size)
+    }
+
     fn slide(&mut self, steps: f64) {
-        let slid = 1.5 * self.setup.size * (steps * self.dt());
-        self.shift = slid.rem_euclid(self.setup.size);
+        self.shift = self.slid(steps);
     }
 
     /// The sorted copy becomes the state. `vel` was written by the contacts.
@@ -1271,7 +1369,10 @@ impl Patch {
 
     /// What a step does with the present settings.
     fn passes(&self) -> Vec<Pass> {
-        Pass::all(self.gravity(), self.setup.contacts)
+        match self.boulder {
+            Some(_) => Pass::with_boulder(self.gravity(), self.moves.each),
+            None => Pass::all(self.gravity(), self.setup.contacts),
+        }
     }
 
     /// How particles pull on each other at present.
@@ -1292,7 +1393,7 @@ impl Patch {
     }
 
     fn dispatch(&self, client: &Client, pass: Pass, piece: Piece) {
-        let dt = self.dt();
+        let dt = self.dt() * self.stride();
         // G times one particle's mass is 12 times the Hill ratio cubed.
         let kick = 12.0 * self.setup.hill.powi(3) * dt;
         match pass {
@@ -1311,6 +1412,11 @@ impl Patch {
                 self.pass_drift(client, left, self.setup.contacts);
             }
             Pass::Contacts => self.pass_contacts(client, None),
+            Pass::Travel { from, to, of, sort } => {
+                let at = |k: u32| f64::from(k) / f64::from(of) * self.stride();
+                self.pass_travel(client, at(from), at(to), sort);
+            }
+            Pass::Settled => {}
         }
     }
 
@@ -1318,8 +1424,11 @@ impl Patch {
     fn before(&mut self, pass: Pass) {
         match pass {
             // The pull is that in the middle of the step.
-            Pass::Half(_) => self.slide(self.step as f64 + 0.5),
-            Pass::Move => self.slide(self.step as f64 + 1.0),
+            Pass::Half(_) => self.slide(0.5 * self.stride()),
+            Pass::Move => self.slide(self.stride()),
+            Pass::Travel { to, of, .. } => {
+                self.slide(f64::from(to) / f64::from(of) * self.stride());
+            }
             _ => {}
         }
     }
@@ -1328,6 +1437,7 @@ impl Patch {
     fn after(&mut self, pass: Pass) {
         match pass {
             Pass::Mesh(k) if k + 1 == PARTS.len() => self.keep_sorted(),
+            Pass::Settled => self.keep_sorted(),
             Pass::Contacts => self.finish(),
             _ => {}
         }
@@ -1345,7 +1455,7 @@ impl Patch {
             self.dispatch(client, pass, Piece::ALL);
             self.after(pass);
         }
-        self.step += 1;
+        self.count_step();
     }
 
     /// One step with the device time of each of [`PASSES`], in milliseconds.
@@ -1362,7 +1472,7 @@ impl Patch {
             times[k] += t.duration().as_secs_f64() * 1e3;
             self.after(pass);
         }
-        self.step += 1;
+        self.count_step();
         times
     }
 
@@ -1416,7 +1526,13 @@ impl Patch {
             piece: 0,
             before: [pos, vel, start],
             shift: self.shift,
+            boulder: self.boulder.as_ref().map(|b| {
+                let to = Body::room(client);
+                b.copy(client, &to);
+                to
+            }),
             then: self.setup,
+            then_moves: self.moves,
         });
     }
 
@@ -1445,11 +1561,19 @@ impl Patch {
         self.after(pass);
         if last {
             let u = self.under_way.take().expect("as before");
+            self.count_step();
             self.setup = u.then;
+            self.moves = u.then_moves;
             self.spare = Some(u.before);
-            self.step += 1;
         }
         last
+    }
+
+    /// Do what is left of a step under way.
+    pub fn finish_step(&mut self, client: &Client) {
+        while self.under_way.is_some() {
+            self.go_on(client);
+        }
     }
 
     /// The sum of r/|r|³ on every particle, in memory order, with the next
@@ -1561,23 +1685,38 @@ impl Patch {
             Some(u) => ([&u.before[0], &u.before[1]], &u.before[2], u.shift),
             None => ([&self.pos, &self.vel], &self.start, self.shift),
         };
-        between::launch(
-            client,
-            Self::cubes(n),
-            CubeDim::new_1d(CUBE),
-            arg(now[0], n),
-            arg(now[1], n),
-            arg(&pos, n),
-            arg(&cells, n),
-            arg(&slots, n),
-            n as u32,
-            self.m,
-            ahead as f32,
-            ahead.sin() as f32,
-            (2.0 * (0.5 * ahead).sin().powi(2)) as f32,
-            (1.0 / self.setup.size) as f32,
-        );
-        let slid = 1.5 * (self.step as f64 * self.dt() + ahead);
+        let (start, before) = (start.clone(), self.under_way.as_ref());
+        let boulder = self.boulder.as_ref().map(|b| {
+            let ball = self.ball.get_or_insert_with(|| client.empty(32)).clone();
+            let state = before.and_then(|u| u.boulder.as_ref()).unwrap_or(&b.state);
+            ShownBoulder {
+                ball,
+                state: state.clone(),
+            }
+        });
+        match &boulder {
+            Some(b) => {
+                let to = [&pos, &cells, &slots];
+                self.pass_between(client, now, to, &b.state, &b.ball, step_shift, ahead);
+            }
+            None => between::launch(
+                client,
+                Self::cubes(n),
+                CubeDim::new_1d(CUBE),
+                arg(now[0], n),
+                arg(now[1], n),
+                arg(&pos, n),
+                arg(&cells, n),
+                arg(&slots, n),
+                n as u32,
+                self.m,
+                ahead as f32,
+                ahead.sin() as f32,
+                (2.0 * (0.5 * ahead).sin().powi(2)) as f32,
+                (1.0 / self.setup.size) as f32,
+            ),
+        }
+        let slid = 1.5 * (self.now() * self.dt() + ahead);
         let size = self.setup.size;
         cover::launch(
             client,
@@ -1620,8 +1759,9 @@ impl Patch {
             pos,
             cells,
             slots,
-            start: start.clone(),
+            start,
             cover: Cover { map, side },
+            boulder,
             m: self.m,
             shift: slid.rem_euclid(1.0) * size,
             step_shift,
