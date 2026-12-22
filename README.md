@@ -2,7 +2,7 @@
 
 A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million particles**, and watch the wakes wind into spirals, live on one desktop GPU.
 
-**[Download for Windows](https://github.com/ZachDeLong/cosmos-engine/releases)** (v0.1.0, an early test build; [how to play](https://github.com/ZachDeLong/cosmos-engine/blob/v0.1.0/docs/PLAYING.md)), or [build it yourself](#try-it). The download is older than this page: slower, with one moon and no ring patch. Until v0.2.0, build it yourself for the rest.
+**[Download for Windows](https://github.com/ZachDeLong/cosmos-engine/releases)** (v0.2.0, a test build; [how to play](https://github.com/ZachDeLong/cosmos-engine/blob/v0.2.0/docs/PLAYING.md)), or [build it yourself](#try-it).
 
 ![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
 
