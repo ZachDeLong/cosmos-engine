@@ -487,7 +487,11 @@ impl Clock {
     /// it, then renamed). Returns a confirmation for the HUD.
     pub fn save(&self, path: &Path) -> Result<String, String> {
         let shown = path.display();
-        let replay = self.run.replay().map_err(|e| e.to_string())?;
+        let mut replay = self.run.replay().map_err(|e| e.to_string())?;
+        if !self.is_playback() {
+            // A replayed file is written back as it was.
+            replay.add_checksum();
+        }
         let bytes = replay.encode();
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)
