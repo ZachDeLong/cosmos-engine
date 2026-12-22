@@ -2,6 +2,7 @@
 //! find them. The protocol is docs/validation/near-moon-protocol.md.
 //!
 //! ```text
+//! exp055 names            the cases, ten to a line
 //! exp055 moons            what the moons of each case do (no ring)
 //! exp055 card OUT         the ring on the card, by the new and the old method
 //! exp055 fine OUT SHARE   the reference, with steps of SHARE % of the time scale
@@ -889,10 +890,16 @@ fn main() {
         .collect();
     let out = PathBuf::from(words.get(1).unwrap_or(&"target/exp055"));
     let cards = given("folder=").map_or(out.clone(), |f| out.join(f));
-    if !["moons", "long"].contains(&words[0]) {
+    if !["names", "moons", "long"].contains(&words[0]) {
         std::fs::create_dir_all(&cards).expect("a folder");
     }
     match words[..] {
+        ["names"] => {
+            for some in cases.chunks(10) {
+                let names: Vec<&str> = some.iter().map(|c| c.name.as_str()).collect();
+                println!("{}", names.join(","));
+            }
+        }
         ["moons"] => moons(&cases),
         ["card", _] => card(&cards, &cases, n),
         ["fine", _, share] => reference(&out, &cases, n, share.parse().expect("a share")),

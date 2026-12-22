@@ -1,6 +1,6 @@
 # EXP-055 · Steps about the moons as the method for moved moons
 
-22 December 2026 · Claude · **a draft, not registered**: Zach decides first whether this study may be made (below). None of the cases has been run
+22 December 2026 · Claude · **registered on 22 December 2026 with the commit that adds this line.** None of the cases had been run then. The second reader, the lead session "Physics engine review", asked for five changes, and all are in
 
 ## Question and prediction
 
@@ -12,7 +12,7 @@
 
 **Prediction**, from the trial: every case passes. Falsely lost: under 0.1 points up to 4×10⁻⁵, under 0.3 at 2×10⁻⁴, up to 0.7 for the steep orbit at 3×10⁻⁴. The old method fails most cases from 4×10⁻⁵ up. The heavier long throw would fail if it were judged.
 
-**How many studies.** The first on this question. EXP-037, 039, 040, 042 and 043 asked a related one, whether single close passes can be followed exactly and reversibly, and none was adopted. `research/README.md` says that a narrowed study still counts, and that Zach decides past three. Asked on 22 December 2026; the answer goes here before this is registered.
+**How many studies.** The first on this question. EXP-037, 039, 040, 042 and 043 asked a related one, whether single close passes can be followed exactly and reversibly, and none was adopted. `research/README.md` says that a narrowed study still counts, and that Zach decides past three. The lead session put it to Zach on 22 December 2026, with the limit, the five older studies, and that both sessions see this as a new question: "Can the strict test of the moon fix go ahead?" The answer, at about 11:55, was "Go ahead".
 
 ## Earlier work
 

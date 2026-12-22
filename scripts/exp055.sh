@@ -141,13 +141,19 @@ for part in "$@"; do
         case $part in
         fine) "$E" fine "$OUT" 25; "$E" fine "$OUT" 12 cases=$HALVED ;;
         outside) "$E" export "$OUT"; "$PY" research/notes/exp055-rebound.py "$OUT" ;;
-        card) turn "$E" card "$OUT" ;;
-        amd) VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" card "$OUT" folder=amd ;;
+        # Ten cases at a time, so that others get the card in between.
+        card) for some in $("$E" names); do turn "$E" card "$OUT" cases=$some; done ;;
+        amd)
+            for some in $("$E" names); do
+                VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" card "$OUT" folder=amd cases=$some
+            done ;;
         exact) exact ;;
         large) large ;;
         long)
-            turn "$E" long 1000000,50000000,100000000
-            VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" long 1000000,5000000 ;;
+            for n in 1000000 50000000 100000000; do turn "$E" long $n; done
+            for n in 1000000 5000000; do
+                VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" long $n
+            done ;;
         time) times ;;
         top) top ;;
         check)
