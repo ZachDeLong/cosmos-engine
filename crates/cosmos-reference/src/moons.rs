@@ -28,7 +28,7 @@ use crate::splash::leave;
 use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
-use cosmos_core::scenario::RING_MOON_MASS;
+use cosmos_core::scenario::{RING_MOON_MASS, RING_R_MAX};
 use cosmos_core::state::Tracers;
 use cosmos_core::{Vec3, detmath};
 
@@ -66,6 +66,14 @@ pub fn disc_scale(gm: f64) -> f64 {
 /// The radius a moon is drawn with and touches other things at.
 pub fn disc_radius(gm: f64) -> f64 {
     MOON_DISC * disc_scale(gm)
+}
+
+/// Whether a moon's Hill radius is wider than its disc somewhere in the ring.
+/// What comes that near a solid one has then not always hit it, and the kick it
+/// gets is wrong. The disc stops growing with the mass, so this is so for three
+/// or more of the heaviest moons merged (research/notes/solid-moons-far.md).
+pub fn outgrows_its_disc(gm: f64) -> bool {
+    detmath::cbrt(gm / 3.0) * RING_R_MAX > disc_radius(gm)
 }
 
 /// One moon, relative to the planet.
@@ -994,6 +1002,20 @@ mod tests {
         let fates: Vec<_> = ended.iter().map(|e| (e.id, e.fate)).collect();
         assert_eq!(fates, [(0, Fate::HitPlanet), (1, Fate::Escaped)]);
         assert!(m.list.is_empty() && m.step().is_empty());
+    }
+
+    /// Across the ring a disc covers the moon's Hill radius for every mass that a
+    /// player can set, and for two of the heaviest merged. With a smaller
+    /// disc a kick that is far too large could reach particles that do not touch
+    /// the moon (research/notes/heavy-moon.md).
+    #[test]
+    fn a_disc_is_wider_than_the_hill_radius_across_the_ring() {
+        let heaviest = 3e-4;
+        for k in 0..=1000 {
+            let gm = 1e-7 * (2.0 * heaviest / 1e-7f64).powf(k as f64 / 1000.0);
+            assert!(!outgrows_its_disc(gm), "{gm:e}");
+        }
+        assert!(outgrows_its_disc(3.0 * heaviest));
     }
 
     /// Two moons on course for each other, `aside` radii off centre.

@@ -1,12 +1,12 @@
 # Saving a clip
 
-**Save clip** on the timeline, or **V**, writes the last 15 seconds of a run to the player's Videos folder as an MP4: H.264, 1920 x 1080, 60 pictures a second, about 10 Mbit/s. After going back on the timeline it takes the 15 seconds from there on, at the present speed. No ffmpeg is needed. The code is in `clip.rs` (what to draw, and the button) and `mp4.rs` (the video).
+**Save clip** on the timeline, or **V**, writes the last 15 seconds of a run to the player's Videos folder as an MP4: H.264, 1920 x 1080, 60 pictures a second, about 10 Mbit/s. After going back on the timeline it takes the 15 seconds from there on, at the present speed, with slow motion where playing on would have it. No ffmpeg is needed. The code is in `clip.rs` (what to draw, and the button) and `mp4.rs` (the video).
 
 ## How it works
 
 1. **Nothing is captured while playing.** After every frame the viewer notes which of the run's events had happened, the time past the last step, and the camera: about 100 bytes, kept for 15 seconds of play. Pauses are left out.
 2. **The run goes back** in its own record, as the timeline does (ADR-041), to before the first picture.
-3. **Every sixtieth of a second is drawn again** into a picture of the clip's own size, with the same code that draws the window. Particles and moons are where they were on screen, and a throw comes at the same moment. If the screen was slow or uneven, the clip is not. The line that says "Exploratory" is in the picture; panels, orbit numbers and hints are not.
+3. **Every sixtieth of a second is drawn again** into a picture of the clip's own size, with the same code that draws the window. Particles and moons are where they were on screen, and a throw comes at the same moment. If the screen was slow or uneven, the clip is not. The line that says "Exploratory", and with solid moons that the splash is a simple rule, is in the picture; panels, orbit numbers and hints are not.
 4. **The run returns** to where it was, and goes on or stays paused as before.
 5. **Windows' own encoder** makes the video on another thread, in memory. The file is written when it is whole, under a name that is still free.
 
@@ -37,6 +37,7 @@ The run keeps its bits. In every trial, live runs with a clip in the middle ende
 
 ## Limits
 
+- With solid moons a picture shows at most one step past what it is drawn from, because a splash is worked out for the coming step only. Above about one and a half moon periods a second several steps fall into one picture, and the clip then moves less evenly. In slow motion a step lasts many pictures.
 - The ring patch has no record, so it has no clips.
 - Going back takes longer the older the run is: see ADR-041.
 - No sound; there is none.

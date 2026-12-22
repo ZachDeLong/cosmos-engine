@@ -947,14 +947,17 @@ impl Gfx {
         }
         let rehearsed = sim.is_compact() && self.loader.rehearses();
         if sim.is_solid() {
-            // One kernel a frame, first those for one moon. When they are known
-            // from the rehearsal, those for one moon more than there are will do.
+            // One kernel a frame for one moon, before the first throw. Then as
+            // far as one moon more than there are, now and then, but not in slow
+            // motion. After a rehearsal another moon costs only two slower frames
+            // when it is added, and this would cost more of them.
             let (done, form) = &mut self.prepared_solid[sim.is_compact() as usize];
             let most = match rehearsed {
-                true => self.clock.moon_count() + 1,
-                false => MAX_MOONS + 1,
+                true => 1,
+                false => (self.clock.moon_count() + 1).min(MAX_MOONS + 1),
             };
-            if *done < most.min(MAX_MOONS + 1) {
+            let calm = self.clock.slow.active().is_none() && self.frames.is_multiple_of(20);
+            if *done == 0 || *done < most && calm {
                 let moons = (*done + 1) % (MAX_MOONS + 1);
                 match sim.prepare_solid(&self.ctx.client, moons, *form) {
                     true => *form += 1,

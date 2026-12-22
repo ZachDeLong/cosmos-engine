@@ -2109,13 +2109,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** A bounce like a billiard ball: keeps too much speed and leaves in one direction. Removing what is hit: a lane without an explosion. Full 3D positions for every particle: twice the memory for the one percent that is hit. Contacts between particles across the big ring: about 40 ms a step at 50 million particles. The splash as decoration only: the particles would then go on through the moon.
 
-**Limits** No accuracy claim. The splash rule is invented and decides what the explosion looks like. Every particle stays one particle; real ice breaks and turns to vapour. Splashed particles fly through the ring and each other, where in a dense ring they would soon hit something. The step near a moon can throw out tracers that really stay (research/notes/heavy-moon.md); a solid moon's disc hides that, as long as it is about twice as wide as its Hill radius. The moon is not slowed down, moons are drawn and touched at about four times their natural size, and throws stay in the ring's plane. A moon's pull out of the plane of a splashed particle's orbit is left out. The brightness is chosen by eye.
+**Limits** No accuracy claim. The splash rule is invented and decides what the explosion looks like. Every particle stays one particle; real ice breaks and turns to vapour. Splashed particles fly through the ring and each other, where in a dense ring they would soon hit something. The step near a moon can throw out tracers that really stay (research/notes/heavy-moon.md); a solid moon's disc hides that where it is wider than its Hill radius. It is so across the ring for every mass a player can set; for one moon thrown farther out no error was measured. Three or more of the heaviest moons merged outgrow their disc and spray far too much or too little, and the screen says so (research/notes/solid-moons-far.md). The moon is not slowed down, moons are drawn and touched at about four times their natural size, and throws stay in the ring's plane. A moon's pull out of the plane of a splashed particle's orbit is left out. The brightness is chosen by eye.
 
 **Revisit** When Zach has tried it: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, or throws leave the plane.
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
-**Evidence** [solid-moons.md](../research/notes/solid-moons.md) · [solid-moons-packed.md](../research/notes/solid-moons-packed.md) · [solid-moons-fault.md](../research/notes/solid-moons-fault.md) · [solid-moons-draw.md](../research/notes/solid-moons-draw.md)
+**Evidence** [solid-moons.md](../research/notes/solid-moons.md) · [solid-moons-packed.md](../research/notes/solid-moons-packed.md) · [solid-moons-fault.md](../research/notes/solid-moons-fault.md) · [solid-moons-draw.md](../research/notes/solid-moons-draw.md) · [solid-moons-far.md](../research/notes/solid-moons-far.md)
 
 ### ADR-044
 

@@ -12,10 +12,11 @@ use cosmos_core::run4::{End, MAX_MOONS, MoonEvent};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
-use cosmos_gpu::ring::Summary;
+use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::{self, GuideSet, MoonOrbit, Validity};
 use cosmos_reference::lanes;
+use cosmos_reference::moons::{Moon, outgrows_its_disc};
 use egui::{Color32, RichText};
 
 pub struct Display {
@@ -394,6 +395,21 @@ const FIRST_MOVE_SECONDS: f64 = 8.0;
 /// Added to either while the moons are solid (ADR-043).
 const SPLASHES: &str =
     " Particles splash off the moon by a simple rule and pass through each other.";
+const TOO_HEAVY: &str = " Off a moon this heavy they spray far too much or too little.";
+
+/// What is added for the moons there are now, in the window and in clips.
+pub fn solid_text(sim: &RingSim) -> String {
+    let heavy = |m: &Moon| outgrows_its_disc(m.gm);
+    let moons = sim.moons().filter(|_| sim.splashes());
+    moons.map_or(String::new(), |all| {
+        let more = if all.list.iter().any(heavy) {
+            TOO_HEAVY
+        } else {
+            ""
+        };
+        format!("{SPLASHES}{more}")
+    })
+}
 
 /// Added to [`moved_text`] while the colours in use cannot show the tint.
 const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
@@ -959,9 +975,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if d.guide.is_none() && now - first < FIRST_MOVE_SECONDS {
             text.0 = FIRST_MOVE.into();
         }
-        if clock.sim().splashes() {
-            text.0.push_str(SPLASHES);
-        }
+        text.0.push_str(&solid_text(clock.sim()));
         if d.guide.is_some() {
             warning = Some(text);
             return None;
@@ -2543,6 +2557,28 @@ mod tests {
             "2 edits, 1 move"
         );
         assert_eq!(changes(std::iter::empty()), "0 edits");
+    }
+
+    /// The splash rule is named wherever it shows, and only there. Three of the
+    /// heaviest moons merged get a warning.
+    #[test]
+    fn solid_moons_say_what_they_are() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 12, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        assert_eq!(solid_text(c.sim()), "", "nothing splashes yet");
+        for (mass, heavy) in [(3e-4, false), (6e-4, false), (9e-4, true)] {
+            let (id, pos, push) = (0, [0.7, 0.0], [0.0; 2]);
+            c.pending_moons.push(MoonChange::Mass { id, mass });
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            c.plan(0.0);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            let text = solid_text(c.sim());
+            assert!(text.contains("simple rule"));
+            assert_eq!(text.contains("this heavy"), heavy, "{mass}: {text}");
+        }
     }
 
     #[test]
