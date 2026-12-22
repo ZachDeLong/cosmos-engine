@@ -544,6 +544,8 @@ fn wakes(
             p.steps_done()
         );
     }
+    // Whoever shares the GPU can have it now.
+    println!("# the rest runs on the CPU");
 
     let rows: Vec<[f64; 6]> = sums
         .iter()

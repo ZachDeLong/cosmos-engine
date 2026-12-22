@@ -21,7 +21,7 @@ mod cpu;
 mod start;
 
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::mesh::{PARTS, Transform};
+use cosmos_gpu::mesh::{Mesh, PARTS, Transform};
 use cosmos_gpu::patch::{Patch, Setup, side};
 use cubecl::prelude::*;
 use std::f64::consts::TAU;
@@ -357,12 +357,27 @@ fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>) {
     }
 }
 
+/// How long the first mesh takes to make, and the next one with another shape.
+fn make(ctx: &GpuContext) {
+    for (what, layers) in [("first", 16), ("second", 48), ("third", 64)] {
+        let clock = Instant::now();
+        let mesh = Mesh::new(&ctx.client, 1000.0, 9, layers);
+        sync(ctx);
+        println!(
+            "the {what} mesh, {} layers: {:.0} ms",
+            mesh.layers(),
+            clock.elapsed().as_secs_f64() * 1e3
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ctx = GpuContext::new().expect("GPU");
     println!("# {}", ctx.adapter_summary());
     match args.first().map(String::as_str) {
         Some("fft") => fft(&ctx),
+        Some("make") => make(&ctx),
         Some(what @ ("pull" | "exact" | "time")) => {
             let (mut tile, mut shape) = (1, None);
             for a in &args[1..] {
@@ -371,7 +386,7 @@ fn main() {
                 } else if let Some(k) = a.strip_prefix("nodes=") {
                     let (m, k) = k.split_once(',').expect("nodes=M,LAYERS");
                     let m: u32 = m.parse().expect("nodes");
-                    shape = Some((m.ilog2(), k.parse().expect("layers"))).filter(|_| m > 0);
+                    shape = Some((m.ilog2(), k.parse().expect("layers")));
                 } else if what == "pull" {
                     pull(&ctx, a, tile, shape);
                 } else if what == "exact" {

@@ -13,6 +13,7 @@ use crate::wh::{arg, upload_f32};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use std::f64::consts::{PI, TAU};
+use std::sync::OnceLock;
 
 /// A complex number: real part, imaginary part.
 type C = Vector<f32, Const<2>>;
@@ -324,8 +325,11 @@ const FLAT: f64 = 0.8;
 const WRITTEN_OUT: usize = 24;
 /// Steps of the kernel table, up to wave number 9 a.
 const WAVES: usize = 4096;
+/// Numbers of layers to choose from. Every one needs kernels of its own, so
+/// there are few, and moving the Hill ratio seldom waits for new ones.
+const STACKS: [usize; 6] = [16, 24, 32, 48, 64, 96];
 /// Most layers of a mesh.
-pub const MOST_LAYERS: usize = 96;
+pub const MOST_LAYERS: usize = STACKS[STACKS.len() - 1];
 
 /// The lowest of the four nodes on each axis that a particle touches, not yet
 /// wrapped in x and y, and how far it is past the second one.
@@ -765,7 +769,7 @@ fn gather(
 fn given(x: f32) -> f32 {
     let mut v = 9.050_075_5e-5f32 - 3.579_217_3e-6f32 * x;
     v = v * x - 1.057_632_5e-3f32;
-    v = v * x + 7.775_679_2e-3f32;
+    v = v * x + 7.775_679e-3f32;
     v = v * x - 4.091_955_3e-2f32;
     v = v * x + 0.160_700_63f32;
     v = v * x - 0.451_242_3f32;
@@ -946,9 +950,17 @@ fn between_means(layers: f64) -> f64 {
     -TAU * (z * (1.0 - erfc(t)) + (-t * t).exp() / (SHARP * PI.sqrt()))
 }
 
-/// The rows of [`solve`]'s table: wave numbers 0 to 9 a, then the mean. The
-/// smoothing by the spline in z is taken out.
+/// The rows of [`solve`]'s table: wave numbers 0 to 9 a, then the mean.
 fn kernel_table(layers: usize) -> Vec<f32> {
+    static WHOLE: OnceLock<Vec<f32>> = OnceLock::new();
+    let whole = WHOLE.get_or_init(whole_table);
+    let rows = whole.chunks(MOST_LAYERS);
+    rows.flat_map(|r| &r[..layers]).copied().collect()
+}
+
+/// [`kernel_table`] for the most layers. The smoothing by the spline in z is
+/// taken out.
+fn whole_table() -> Vec<f32> {
     // Dividing by the spline's transform twice is a sum over nearby layers,
     // whose weights fall by a factor of 3.7 per layer.
     const NEAR: usize = 24;
@@ -964,12 +976,12 @@ fn kernel_table(layers: usize) -> Vec<f32> {
         })
         .collect();
     let row = |f: &dyn Fn(f64) -> f64| -> Vec<f32> {
-        let at: Vec<f64> = (0..layers + NEAR).map(|q| f(q as f64)).collect();
+        let at: Vec<f64> = (0..MOST_LAYERS + NEAR).map(|q| f(q as f64)).collect();
         let sharp = |q: usize| {
             let one = |n: usize| undo[n] * (at[q + n] + at[q.abs_diff(n)]);
             undo[0] * at[q] + (1..=NEAR).map(one).sum::<f64>()
         };
-        (0..layers).map(|q| sharp(q) as f32).collect()
+        (0..MOST_LAYERS).map(|q| sharp(q) as f32).collect()
     };
     let step = 9.0 * SHARP / WAVES as f64;
     let mut table: Vec<f32> = (0..=WAVES)
@@ -1026,17 +1038,14 @@ impl Mesh {
         let wavelength = 48.0 * PI * hill.powi(3) * depth;
         let fit = |k: usize| {
             let apart = size / f64::from(32u32 << k);
-            let pairs = ((0.6 * wavelength / (FLAT * apart) + 4.0) / 2.0).round();
-            let layers = (2.0 * pairs).clamp(16.0, MOST_LAYERS as f64);
+            let needed = 0.6 * wavelength / (FLAT * apart) + 4.0;
+            let enough = STACKS.iter().find(|s| **s as f64 + 0.5 > needed);
+            let layers = *enough.unwrap_or(&MOST_LAYERS);
             let reach = REACH / SHARP * apart;
             let near = n as f64 * 1e-6 * (0.46 + 0.0084 * depth * reach * reach);
             let fits = size > 2.0 * reach + 8.0;
-            let cost = PASSES[k] * layers / 16.0 + near;
-            (
-                if fits { cost } else { f64::MAX },
-                k as u32 + 5,
-                layers as usize,
-            )
+            let cost = PASSES[k] * layers as f64 / 16.0 + near;
+            (if fits { cost } else { f64::MAX }, k as u32 + 5, layers)
         };
         let best = (0..PASSES.len())
             .map(fit)
@@ -1240,5 +1249,49 @@ impl Mesh {
     /// Add `kick` times the pull on every particle to its velocity.
     pub(crate) fn pull(&self, client: &Client, s: &Sorted, shift: f64, kick: f64) {
         (0..PARTS.len()).for_each(|k| self.part(client, s, shift, kick, k));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shapes behind the measured speeds, and more layers where wakes are
+    /// thicker.
+    #[test]
+    fn shapes_follow_the_patch() {
+        let shape = |n: usize, depth: f64, hill: f64| {
+            let size = (n as f64 * PI / depth).sqrt();
+            let (log2, layers) = Mesh::shape(size, n, hill);
+            (1u32 << log2, layers)
+        };
+        assert_eq!(shape(60_000, 0.5, 0.81), (128, 16));
+        assert_eq!(shape(100_000, 0.5, 0.81), (256, 16));
+        assert_eq!(shape(300_000, 0.5, 0.81), (512, 16));
+        assert_eq!(shape(1_000_000, 0.5, 0.81), (512, 16));
+        assert_eq!(shape(2_000_000, 0.5, 0.81), (1024, 16));
+        assert!(shape(1_000_000, 2.0, 0.9).1 >= 48);
+        // The smallest patches the viewer offers.
+        for depth in [0.1, 0.5, 2.0] {
+            shape(1_000, depth, 0.9);
+        }
+    }
+
+    /// Two layers close together attract as a sheet would from far away: the
+    /// kernel times k goes to 2 pi at small k.
+    #[test]
+    fn the_kernel_has_its_limits() {
+        assert!((between(0.0, 3.0) - TAU).abs() < 1e-12);
+        assert!(between(9.0 * SHARP, 0.0) < 1e-7);
+        // On both sides of 2, where erfc changes its formula.
+        for (x, known) in [
+            (0.1, 0.887_537_084),
+            (1.0, 0.157_299_207),
+            (1.99, 0.004_889),
+            (2.01, 0.004_478),
+            (4.0, 1.541_726e-8),
+        ] {
+            assert!((erfc(x) / known - 1.0).abs() < 1e-3, "{x}: {}", erfc(x));
+        }
     }
 }
