@@ -38,12 +38,35 @@ The ring fills up before the GPU does: four moons at today's mass pass close to 
 ## 3. Moons that meet
 
 - **A close pass** is solved, not approximated. Moons can fling each other onto new orbits.
-- **Touching moons merge.** The heavier one survives, and mass and momentum are kept. Real moons might break up instead. A moon is as dense as the planet, so today's mass has radius 0.0056. REBOUND's own collision code merged both test pairs in the same step as ours.
+- **Moons merge when the discs you see touch.** The heavier one survives, and mass and momentum are kept. Real moons might break up instead. See [What you see is what touches](#what-you-see-is-what-touches).
+- **A moon ends when its disc touches the planet's.**
 - **Dropping or throwing one moon onto another** follows the same rule. Dropped on top, they merge at once.
-- **A moon that reaches the planet or escapes** is removed, with a line on screen.
+- **A moon that hits the planet or escapes** is removed, with a line on screen.
 - **Limits.** Placing and throwing keep today's limits (radius 0.45 to 1.0, eccentricity up to 0.3). Moons can push each other past them. The run then continues with: **"A moon has left the tested range of orbits."**
 
-The viewer draws today's moon at 0.022, four times its real size, and others by the cube root of their mass within limits. Two moons still overlap on screen before they merge.
+### What you see is what touches
+
+Changed on 21 December 2026, after Zach played with it. Collisions did not look like collisions, above all in slow motion.
+
+**The old rule.** Moons merged at the size they would have if they were as dense as the planet: radius 0.0056 for the ring's own moon. That was the physical choice, and REBOUND's collision code merged both test pairs in the same step. But the viewer draws that moon at 0.022, or it could not be seen. So moons slid through each other for most of their width before anything happened. The planet had the same fault: drawn at 0.30, touched at 0.26.
+
+**The new rule.** One function gives the drawn and the touching radius: 0.022 for the ring's own moon, others by the cube root of their mass, from 0.4 to 2.5 times that. The planet is 0.30.
+
+**What it costs.**
+
+- Two moons like the ring's own touch at 0.044, over three times their joint Hill radius (0.013 at an orbit of 0.7). They can no longer swing each other round closely. Such passes now end in mergers.
+- The size jumps when moons merge. Two equal moons become one 1.26 times as wide, at their common centre. Below 6.4×10⁻⁷ and above 1.6×10⁻⁴ of the planet's mass the size does not change. It never shrinks. If the larger disc already touches a third moon, that one merges at the same moment.
+- Massless moons have a disc too, so they also merge.
+
+**The presets are unaffected.** None has a contact in 300 periods. The two moons sharing an orbit swap five times in that time and never come closer than 0.18 between their discs in 3,000 periods.
+
+**Within a step.** The moment of contact is found inside the step, and several contacts are taken in the order they happen. For the particles a merger still counts from the end of the step. For drawing, the viewer computes the coming step early and shows it up to the present moment, so the touch, the flash and the merger fall in the same frame. At the slowest speed one step takes 2.5 seconds. Replays are drawn between steps the same way.
+
+### The impact is decoration
+
+A flash, a shock ring in the plane of the particles, and glowing debris that flies on and fades within 2.5 periods. Its size follows the cube root of the energy, ½μv². A head-on hit throws debris out sideways. A graze sends it on in both directions, with a weaker flash and ring.
+
+It is worked out from the impact and the simulated time since, and from nothing else. So pausing, slow motion, a replay and seeking back show the same thing. The particles do not feel it. The code is in `crates/cosmos-viewer/src/impact.rs` and `shaders/cosmos-draw/src/impact.rs`.
 
 ## 4. Marking and the warning
 
@@ -63,7 +86,7 @@ A run that only ever has the ring's own moon is still written as format 1 or 3, 
 - **Events with moon numbers**: advance, mass, move, add, remove. Numbers are never reused.
 - **A hand-over event** where moons start to pull on each other. It stores the first moon's exact position, since today's orbit code uses the platform's `sin`.
 - **Moons that ended**, as a check. Playback works out each merger itself and stops if the file disagrees.
-- **A method number and a hash of the final moons**, so a later change to the mover cannot silently alter old runs.
+- **A method number and a hash of the final moons**, so a later change to the mover cannot silently alter old runs. Number 2 is the rule that moons merge when their drawn discs touch. Files with number 1, from before the first release, are refused.
 
 The reader and writer are in `crates/cosmos-core/src/run4.rs`.
 
@@ -89,13 +112,16 @@ The four approved presets are in `crates/cosmos-viewer/src/presets.rs`. The view
 4. p95 frame time is under 16.7 ms at 1M with eight moons at 20 periods/s. I report what 50M reaches.
 5. Zach plays with it and says it is fun.
 
-**Checks 1 to 4 pass** ([results](../research/notes/several-moons-checks.md)). Check 5 is open. At 50M, eight moons hold 60 fps at 1 period/s but not at 5.
+**Checks 1 to 4 pass** ([results](../research/notes/several-moons-checks.md)). Check 5 was Zach's. At 50M, eight moons hold 60 fps at 1 period/s but not at 5.
 
 Repeated after merging the ring patch, checks 1 to 3 gave the same results. In check 4, p95 at 1M was 4.7 ms. At 50M and 5 periods/s, four moons kept up this time, at a median of 20 ms; the first run had 33 ms and fell behind. Eight moons fell behind both times, at 3.2 and 3.3 periods/s.
 
+Repeated with new seeds after moons began to merge at their drawn size, checks 1 to 3 pass and frame times are the same as before ([results](../research/notes/several-moons-contact.md)). Zach played with it and called it good, but wanted collisions that look like collisions.
+
 ## Decisions
 
-Zach approved both on 21 December 2026.
+Zach approved all three on 21 December 2026.
 
 1. **Moons that pull on each other, up to eight, and merge on contact.**
 2. **No Cassini Division or shepherd presets until tracers can collide.** The alternative was to show them labelled "this is what is missing without collisions".
+3. **Moons merge when their drawn discs touch, with an impact to see.** Added after playing with it.
