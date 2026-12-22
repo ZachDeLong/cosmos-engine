@@ -5,6 +5,7 @@
 //   DIR/mesh test                        self-checks
 //   DIR/mesh state FILE key=value ...    run a patch and write its last state
 //   DIR/mesh force FILE key=value ...    every particle's force: mesh, direct sum and exact periodic sum
+//                                        (tile=8 lays the patch out 8 x 8 times: a test at a million particles)
 //   DIR/mesh wakes PREFIX key=value ...  one run with self-gravity, pair counts in the format of ring-patch.py
 //
 // Units: particle radius 1, orbital frequency 1, particle mass 1. x points away from the planet, y along the

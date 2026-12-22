@@ -4,6 +4,7 @@
 #                                                      (ring-patch-gravity-results.txt and -wakes.txt)
 #   python ring-patch-mesh.py design STATE M           the pull as docs/RING-PATCH-MESH.md states it, M nodes a side, against
 #                                                      STATE.exact64 (made by `ring-patch-mesh force STATE`)
+#   python ring-patch-mesh.py images STATE             STATE.exact64 against adding up many copies of the patch
 # The angle measures are copied from ring-patch.py in commit 087a514, except that the fit reaches 1.5 wavelengths
 # instead of 2.5, because these patches are only 4 to 6 wavelengths wide.
 import glob
@@ -74,7 +75,7 @@ def one(file):
 def design(p, size, shift, m, layers=16):
     """Written from the text of the design, not from the Rust code. In units of G. p: positions, one row each."""
     h = size / m
-    a = 0.65 / h
+    H, a = 0.8 * h, 0.65 / h
     cut, s, end = 2.2 / a, shift / size - np.round(shift / size), layers / 2 - 2
 
     def points(g):
@@ -86,36 +87,36 @@ def design(p, size, shift, m, layers=16):
     x, y, z = p.T
     lean = y + s * x
     (ix, wx, dx), (iy, wy, dy), (iz, wz, dz) = (points(g) for g in (
-        (x / size + 0.5) * m, (lean / size - np.round(lean / size) + 0.5) * m, np.clip(z / h, -end, end) + (layers - 1) / 2))
+        (x / size + 0.5) * m, (lean / size - np.round(lean / size) + 0.5) * m, np.clip(z / H, -end, end) + (layers - 1) / 2))
     at = np.broadcast_arrays(ix[:, :, None, None] % m, iy[:, None, :, None] % m, np.minimum(iz, layers - 1)[:, None, None, :])
     mix = lambda u, v, w: u[:, :, None, None] * v[:, None, :, None] * w[:, None, None, :]
     rho = np.zeros((m, m, layers))
     np.add.at(rho, tuple(at), np.round(2**24 * mix(wx, wy, wz)))
-    rho = np.fft.fft2(rho / 2**24, axes=(0, 1))
+    rho = np.fft.fft(np.fft.rfft(rho / 2**24, axis=1), axis=0)  # real along y, complex along x: half the modes in y
 
     # T and Z, with the spline in z divided out on a ring of 128 layers.
     ring = np.arange(128)
-    far = np.minimum(ring, 128 - ring)[:, None] * h
+    far = np.minimum(ring, 128 - ring)[:, None] * H
     k = np.maximum(np.arange(4097) * 9 * a / 4096, 1e-6 * a)
     T = np.pi * (np.exp(np.minimum(k * far, 700)) * erfc(k / (2 * a) + a * far) + np.exp(-k * far) * erfc(k / (2 * a) - a * far))
     Z = -2 * np.pi * (far * erf(a * far) + np.exp(-(a * far)**2) / (a * np.pi**0.5))
     T, Z = (np.fft.ifft(np.fft.fft(q, axis=0) / ((4 + 2 * np.cos(2 * np.pi * ring / 128)) / 6)[:, None]**2, axis=0).real for q in (T, Z))
 
-    i = np.fft.fftfreq(m, 1 / m)
-    b = (6 / (4 + 2 * np.cos(2 * np.pi * i / m)))**2
-    k = np.hypot(2 * np.pi * (i[:, None] + s * i) / size, 2 * np.pi * i / size)
+    i, j = np.fft.fftfreq(m, 1 / m), np.arange(m // 2 + 1)
+    b = lambda q: (6 / (4 + 2 * np.cos(2 * np.pi * q / m)))**2
+    k = np.hypot(2 * np.pi * (i[:, None] + s * j) / size, 2 * np.pi * j / size)
     q = k / (9 * a / 4096)
     low = np.minimum(q.astype(int), 4095)
-    scale = np.where((k > 0) & (k < 9 * a), b[:, None] * b / (size**2 * np.where(k > 0, k, 1)), 0)
+    scale = np.where((k > 0) & (k < 9 * a), b(i)[:, None] * b(j) / (size**2 * np.where(k > 0, k, 1)), 0)
     phi = np.zeros_like(rho)
     for c in range(layers):
         for d in range(layers):
             row = T[abs(c - d)]
             phi[:, :, c] += scale * (row[low] + (q - low) * (row[low + 1] - row[low])) * rho[:, :, d]
             phi[0, 0, c] += Z[abs(c - d), 0] / size**2 * rho[0, 0, d]
-    phi = np.fft.ifft2(phi, axes=(0, 1)).real[tuple(at)] * m**2  # the design's way back is not scaled
+    phi = np.fft.irfft(np.fft.ifft(phi, axis=0), axis=1)[tuple(at)] * m**2  # the design's way back is not scaled
     ay = (mix(wx, dy, wz) * phi).sum((1, 2, 3)) / h
-    pull = np.stack([(mix(dx, wy, wz) * phi).sum((1, 2, 3)) / h + s * ay, ay, (mix(wx, wy, dz) * phi).sum((1, 2, 3)) / h], 1)
+    pull = np.stack([(mix(dx, wy, wz) * phi).sum((1, 2, 3)) / h + s * ay, ay, (mix(wx, wy, dz) * phi).sum((1, 2, 3)) / H], 1)
     for n in range(len(p)):
         dx, dy, dz = (p[n] - p).T
         turn = np.round(dx / size)
@@ -128,6 +129,33 @@ def design(p, size, shift, m, layers=16):
         pull[n] -= S @ d[near]
     return pull
 
+
+def images(p, size, shift, i, reach):
+    """Pull on particle i from every copy in a square (2 reach + 1) patches wide around it, and an even sheet beyond it."""
+    dx, dy, dz = (p[i] - p).T
+    turn = np.round(dx / size)
+    dx, dy = dx - turn * size, dy + turn * shift
+    dy = dy - size * np.round(dy / size)
+    pull = np.zeros(3)
+    for a in range(-reach, reach + 1):
+        y = dy - a * shift
+        y = y - size * np.round(y / size)
+        for b in range(-reach, reach + 1):
+            d = np.stack([dx + a * size, y + b * size, dz])
+            r2 = (d**2).sum(0)
+            pull -= (d / np.maximum(r2, 4)**1.5).sum(1)
+    pull[2] -= 8 * 2**0.5 * dz.sum() / (size**2 * (2 * reach + 1) * size)
+    return pull
+
+
+if sys.argv[1] == "images":
+    size, shift = map(float, open(sys.argv[2]).readlines()[1].split())
+    p, exact = np.loadtxt(sys.argv[2], skiprows=2), np.loadtxt(sys.argv[2] + ".exact64")
+    for reach in (0, 1, 3, 10, 30):
+        some = np.arange(0, len(exact), len(exact) // 20)[:20]
+        gap = np.array([images(p, size, shift, i, reach) for i in some]) - exact[some]
+        print(f"{(2 * reach + 1)**2:5} copies: root mean square difference {100 * ((gap**2).sum(1).mean() / (exact**2).sum(1).mean())**0.5:.5f}% of the pull, 20 particles")
+    sys.exit()
 
 if sys.argv[1] == "design":
     size, shift = map(float, open(sys.argv[2]).readlines()[1].split())
