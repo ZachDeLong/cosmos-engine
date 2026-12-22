@@ -36,10 +36,59 @@ Speeds assume the middle of our ring is 100,000 km from Saturn, where orbits run
 - In a dense ring, sideways debris would hit another particle within a few particle radii (my estimate). Here it flies through. That is the biggest lie in this version.
 - Throws are flat today. Steep ones need a height in the kernel's moon rows and the run file: second session.
 
-## 3. Next: debris that hits the ring
+## 3. Next: splashed ice that hits the ring, near the impact
 
-1. **By chance, no neighbour search.** Each time a splashed particle crosses the ring plane, it hits with the chance the ring's density gives, and joins the ring there. Moon crashes and break-ups add 10,000 to 20,000 such particles in place of today's drawn sparks.
-2. **Real contacts near the impact.** Copy the particles around it into the ring patch's sorted grid and take about 22 short steps per ring step. At up to 5 ms a frame that allows about **400,000 particles at 1 period/s** (a zone 2 moon widths across at 50M) and **1.5M at 0.1 periods/s** (4 widths). Basis: the patch's measured 0.14 ms a step at 300,000 and 0.8 at 1M. Open: the big ring is perfectly flat, so particles with a size would start inside each other and must first be spread in height. Fast debris still needs the swept test.
+*Design only, 22 December 2026. Nothing of this is built. Zach decides.*
+
+**In short.** In slow motion it fits in 5 ms a frame at 50M. At normal speed only a thin ring does. And it makes the explosion **smaller**. In a scratch trial most of the spray ran into the ring right in front of the moon. It piled up in a thin bright bow and two glowing rims along the lane.
+
+![Today and with contacts](images/splash-contacts-trial.png)
+
+*Scratch trial: ring flowing past the moon from the left, optical depth 0.7. White has touched the moon, orange was knocked on by others.*
+
+| Ring's optical depth | Spray that hits the ring | Height of what moves: half are below, 90% are below | Knocked on, per splashed particle |
+|---|---:|---:|---:|
+| Today: no contacts | 0% | 0.36 and 1.11 moon radii | 0 |
+| 0.1, thin | 53% | 0.21 and 0.79 | 0.1 |
+| 0.5, as in parts of [Saturn's A ring](https://arxiv.org/pdf/1203.6230) (0.4 to 1.0) | 86% | 0.03 and 0.31 | 0.35 |
+| 1.5, as in parts of its B ring (0.4 to over 2.5) | 89% | 0.01 and 0.20 | 0.45 |
+
+**How.**
+
+1. **Zone.** A square around each moon that is over the ring, and moves with it. The stepping kernel already looks at every particle, so it also notes who is inside. Everyone else goes on as today.
+2. **Contacts by chance.** Sort the zone into cells, as the ring patch does. In each short step, pair the particles of a cell at random. A pair meets with the chance that its speed and the ring's density give. This is the usual method for thin gases ([DSMC](https://en.wikipedia.org/wiki/Direct_simulation_Monte_Carlo)). It needs no touching spheres, which at 50M would be over 300 times smaller than the moon and would jump over each other.
+3. **What a contact does.** The two keep their common motion and fly apart in a random direction with 30% of their relative speed. The chance comes from their numbers and the step, so runs repeat.
+4. **Short steps.** In one step of the ring a hit particle moves two moon radii. With cells of 1/20 moon radius, a thin ring (0.1) needs about 22 short steps for that, two cells each. A dense one needs about 73: with 22, only 78% of the spray hits instead of 86%, and it rises twice as high.
+
+**Will it fit in 5 ms?** Estimates at 60 frames a second, from the ring patch's measured 0.10 ms a step for 100,000 particles, 0.14 for 300,000 and 0.8 for 1M.
+
+| Speed, periods/s | Zone | Particles in it at 50M | Thin ring, ms a frame | Dense ring, ms a frame |
+|---:|---|---:|---:|---:|
+| 0.1, slow motion | 4 moon widths | 1.2M | 1.4 | 4.6 |
+| 1 | 2 moon widths | 290,000 | 2 | 7, too much |
+| 5 | 1 moon width | 73,000 | 6, too much | 21, too much |
+
+In slow motion the short steps must be spread over the 15 frames of a ring step. Done in one frame they would take 21 to 71 ms. All this comes on top of today's 7 to 9 ms, for one moon at a time. So: the full zone in slow motion, a smaller one at normal speed, and none from about 3 periods/s up or with more than one moon. The first throw is in slow motion anyway.
+
+**What is invented.**
+
+- The contact rule: 30% kept, any direction. At 4 km/s real ice would break up and partly turn to vapour, which could blow more of it out of the plane than this does.
+- The density. Our particles have no size, so optical depth would be a slider. The result depends on it more than on anything else.
+- The ring's thickness. The trial used 1/25 of the moon's radius. The real rings are [about 10 m thick](https://arxiv.org/pdf/1805.08963), about 1/300,000 of our moon's radius. How *often* the spray hits hardly depends on it (86 or 90% with twice the thickness), but how *far* it gets does: the real bow would be too thin to see.
+- One particle stands for all the ice in its place.
+
+**What stays wrong.** Spray that comes down half an orbit later still passes through the ring. The moon is not slowed down.
+
+**What could go wrong.** Particles must enter and leave the zone without a visible edge. The cells matter: cells twice as large also gave 78% instead of 86%. And a replay needs the zone in the same order every time, which the patch's sort gives.
+
+**Tests, if it is built.** Momentum kept to rounding. No contact adds energy. The share that hits the ring within 5% of an f64 version, at three densities. The same words on replay. No change with the switch off. Frame times as in the table.
+
+**For Zach to choose:**
+
+1. **Leave it as it is** (my pick for the main switch). The biggest explosion, though the spray passes through the ring.
+2. **Add contacts as a second switch,** "the ring stops the spray", with a density slider that starts thin at 0.1. Then half the spray hits and the explosion keeps most of its height, and the bow and the rims show up. Denser is more like Saturn, and duller.
+
+I would build 2 only if the picture above looks like something to play with. The trial is [a script](../research/notes/splash-contacts.py): CPU, straight flow instead of orbits, no gravity, about a third of the 50M ring's particles per area, not reviewed. A second seed changed the shares by less than one point.
 
 ## 4. Honest and repeatable
 
@@ -63,9 +112,9 @@ Speeds assume the middle of our ring is 100,000 km from Saturn, where orbits run
 ## 6. Order
 
 1. **Solid moon with today's flat throw, one session:** contact, tilt, slow motion, run file, tests. Also shrink the crash flash, which hides the touch from its first frame.
-2. **Steep throws, and debris that hits the ring by chance.**
+2. **Steep throws.** Spray that comes down half an orbit later could join the ring there by chance, without a zone.
 3. **Boulder, then friction, in the patch.** They are the test bed for step 4.
-4. **Contacts near the impact,** first without a window. Sizes wait for the mesh. Sticking comes last.
+4. **Contacts near the impact** (section 3, if Zach wants them), first without a window. Sizes wait for the mesh. Sticking comes last.
 
 **Not to do:** contacts across all 50M (about 40 ms a step, 500 steps an orbit); moons made of particles with today's contact rule (my ball blew up at its settings); splitting a push between contacts (up to 81% too cold in our own test); more bounce (heats without limit at 0.75).
 
