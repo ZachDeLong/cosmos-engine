@@ -721,13 +721,15 @@ impl RingSim {
     /// The moons at `tau` past the present step, for drawing. In a run with
     /// one moon it is number 0.
     pub fn shown_moons(&self, tau: f64) -> Vec<Moon> {
+        let one = &self.two_body;
+        let ahead = self.time() + tau;
         match self.moons() {
             Some(m) => m.ahead(tau),
             None => vec![Moon {
                 id: 0,
                 gm: self.moon_gm(),
-                r: self.moon_relative(self.time() + tau),
-                v: Vec3::ZERO,
+                r: self.moon_relative(ahead),
+                v: one.orbit.state(ahead - one.epoch).expect("bound orbit").1,
             }],
         }
     }

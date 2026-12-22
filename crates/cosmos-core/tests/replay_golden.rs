@@ -62,6 +62,29 @@ fn golden_seed12_edit150_decodes_and_regenerates() {
     assert_eq!(sc.state.tracers.len(), 512);
 }
 
+/// Every run file kept as evidence, all from before checksums, is read and
+/// written back byte for byte.
+#[test]
+fn archived_files_are_read_and_written_back_unchanged() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../research/archive");
+    let mut folders = vec![root];
+    let mut files = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "cosmosrp") {
+                let bytes = std::fs::read(&path).unwrap();
+                let run = Replay::decode(&bytes).unwrap();
+                assert!(run.encode() == bytes, "{}", path.display());
+                files += 1;
+            }
+        }
+    }
+    assert!(files >= 20, "{files} files");
+}
+
 #[test]
 fn listing_shows_exact_bits_and_ticks() {
     let text = seed12_edit150().to_string();

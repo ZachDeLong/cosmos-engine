@@ -64,6 +64,7 @@ A run that only ever has the ring's own moon is still written as format 1 or 3, 
 - **A hand-over event** where moons start to pull on each other. It stores the first moon's exact position, since today's orbit code uses the platform's `sin`.
 - **Moons that ended**, as a check. Playback works out each merger itself and stops if the file disagrees.
 - **A method number and a hash of the final moons**, so a later change to the mover cannot silently alter old runs.
+- **A checksum of the whole file**, tested first ([details](REPLAY-VERIFY.md#limits)).
 
 The reader and writer are in `crates/cosmos-core/src/run4.rs`.
 
