@@ -18,6 +18,7 @@ use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan};
 use crate::context::Client;
 use crate::ring::Snapshot;
 use crate::ring_session::{GpuRing, GpuRingError};
+use crate::solid::Solid;
 use crate::wh::{CUBE, DIAG_U, MAX_NEWTON, arg, closest2, turn_angle, upload_f32, upload_u32};
 use cosmos_core::Vec3;
 use cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
@@ -374,6 +375,8 @@ pub(crate) struct Several {
     pub plain: Option<Arc<Compact>>,
     /// Moons that ended and were not reported yet.
     pub ended: Vec<MoonEvent>,
+    /// Particles splash off the moons ([`crate::solid`]).
+    pub solid: Option<Arc<Solid>>,
 }
 
 /// Where a pass starts.
@@ -424,6 +427,7 @@ impl Several {
             marking,
             plain,
             ended: Vec::new(),
+            solid: None,
         }
     }
 
@@ -494,6 +498,10 @@ impl Several {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
+        if let (Some(solid), Mover::Moons(moons)) = (&self.solid, &mut self.mover) {
+            let ended = &mut self.ended;
+            return solid.run(client, store, moons, ended, from, batches, may_draw);
+        }
         let (plan, ends, end) = plan(from.step, batches);
         if plan.is_empty() {
             return (0, 0, from.step);

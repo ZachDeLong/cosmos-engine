@@ -771,6 +771,11 @@ impl Compact {
         self.image().wanted.take()
     }
 
+    /// Whether the image shows `v` at step `step` after `edits` edits.
+    pub fn shows(&self, v: &View, step: u64, edits: usize) -> bool {
+        self.image().drawn == Some((*v, step, edits))
+    }
+
     /// The image shows `v` at step `step` after `edits` edits.
     pub fn now_shows(&self, v: View, step: u64, edits: usize) {
         self.image().drawn = Some((v, step, edits));

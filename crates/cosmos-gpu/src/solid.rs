@@ -1,0 +1,1301 @@
+//! Moons that ring particles splash off (ADR-043, docs/COLLISIONS.md).
+//!
+//! **Exploratory and off by default.** [`wh_solid`] is [`crate::moons`]'s kernel
+//! with two additions. A particle whose way through a step meets a moon's drawn
+//! disc leaves from that point by the rule in [`cosmos_reference::splash`], and
+//! flies on for the rest of the step. And because a splash goes up as well as
+//! sideways, one more word per particle holds the tilt of its orbit.
+//!
+//! **The tilt.** A particle's state still says where it is along its orbit, how
+//! far out and how fast. The word says how the orbit lies: the lower half where
+//! it rises through the ring's plane, in 1/65,536 turn, the upper half how steep,
+//! in 1/65,535 of half a turn. 0 is flat, and a splash is never exactly flat, so
+//! the word also says which particles have been hit. Between hits it does not
+//! change: the pull of a moon out of the orbit's plane is left out.
+//!
+//! **Between steps.** In slow motion a step lasts many frames, and a particle
+//! must not jump when it ends. So drawing works out the coming step with the
+//! same code and stops it on the way: a particle meets the moon, and leaves it,
+//! at the right moment. Nothing of that is written back.
+//!
+//! Runs without solid moons do not come here.
+
+// `x == x` is the kernels' NaN test (as in `wh`), and kernels clamp by hand.
+#![allow(clippy::eq_op, clippy::manual_clamp)]
+
+use crate::compact::{CAM, Chunk, Compact, View, fill, groups, plan};
+use crate::context::Client;
+use crate::lab::drift32;
+use crate::moons::Start;
+use crate::wh::{CUBE, arg, closest2, read_f32, read_u32, turn_angle, upload_f32, upload_u32};
+use cosmos_core::run4::MoonEvent;
+use cosmos_reference::moons::{MAX_MOONS, Moons, disc_radius};
+use cosmos_reference::splash::{FASTEST, SCATTER, SLOWEST};
+use cubecl::prelude::*;
+use cubecl::server::Handle;
+
+/// Floats per moon and step: x, y, G m, G m / |r|³, 1 / (marking distance)²,
+/// the velocity, and the radius of its disc. A slot with radius 0 has no moon.
+const ROW: usize = 8;
+/// Floats for the moons at a step and at the next, for drawing in between.
+const COMING: usize = 2 * MAX_MOONS * ROW;
+/// Drawing between steps looks for moons this far away for each unit of time:
+/// as fast as a particle and a moon approach each other at the very most.
+const APPROACH: f32 = 1.0;
+const TURN: f32 = std::f32::consts::TAU;
+const HALF_TURN: f32 = std::f32::consts::PI;
+
+/// `lowbias32` from skeeto/hash-prospector (Chris Wellons, Unlicense).
+#[cube]
+fn mix(x: u32) -> u32 {
+    let mut v = x;
+    v ^= v >> 16u32;
+    v *= 0x7feb352du32;
+    v ^= v >> 15u32;
+    v *= 0x846ca68bu32;
+    v ^= v >> 16u32;
+    v
+}
+
+/// The upper 24 bits as a number in [0, 1), exactly.
+#[cube]
+fn chance(h: u32) -> f32 {
+    f32::cast_from(h >> 8u32) * 5.960_464_5e-8f32
+}
+
+/// Unit vectors outwards and forwards at the angle `th` of an orbit.
+#[cube]
+fn frame(th: f32, tilt: u32) -> (f32, f32, f32, f32, f32, f32) {
+    let c = f32::cos(th);
+    let s = f32::sin(th);
+    let mut rx = c;
+    let mut ry = s;
+    let mut rz = 0.0f32;
+    let mut tx = 0.0f32 - s;
+    let mut ty = c;
+    let mut tz = 0.0f32;
+    if tilt > 0u32 {
+        let node = f32::cast_from(tilt & 65535u32) * (TURN / 65536.0f32);
+        let steep = f32::cast_from(tilt >> 16u32) * (HALF_TURN / 65535.0f32);
+        let cn = f32::cos(node);
+        let sn = f32::sin(node);
+        let ci = f32::cos(steep);
+        let si = f32::sin(steep);
+        let a = c * cn + s * sn;
+        let b = s * cn - c * sn;
+        rx = a * cn - b * ci * sn;
+        ry = a * sn + b * ci * cn;
+        rz = b * si;
+        tx = 0.0f32 - b * cn - a * ci * sn;
+        ty = a * ci * cn - b * sn;
+        tz = a * si;
+    }
+    (rx, ry, rz, tx, ty, tz)
+}
+
+/// The pull of the moons at `row` on a particle, as they pull on the ring.
+#[cube]
+fn pull(moons: &[f32], row: u32, x: f32, y: f32, z: f32, #[comptime] nm: u32) -> (f32, f32, f32) {
+    let mut ax = 0.0f32;
+    let mut ay = 0.0f32;
+    let mut az = 0.0f32;
+    #[unroll]
+    for j in 0..nm {
+        let m = (row + j * 8u32) as usize;
+        if moons[m + 2] > 0.0f32 {
+            let dx = moons[m] - x;
+            let dy = moons[m + 1] - y;
+            let dz = 0.0f32 - z;
+            let d2 = dx * dx + dy * dy + dz * dz;
+            let g = moons[m + 2] / (d2 * f32::sqrt(d2));
+            ax += dx * g - moons[m] * moons[m + 3];
+            ay += dy * g - moons[m + 1] * moons[m + 3];
+            az += dz * g;
+        }
+    }
+    (ax, ay, az)
+}
+
+/// When the straight way from `o` to `d` (moon minus particle) enters the
+/// sphere of radius `rad`, as a share of it: 0 if it starts inside, 2 if never.
+#[cube]
+fn enters(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, rad: f32) -> f32 {
+    let ex = dx - ox;
+    let ey = dy - oy;
+    let ez = dz - oz;
+    let a = ex * ex + ey * ey + ez * ez;
+    let b = ox * ex + oy * ey + oz * ez;
+    let c = ox * ox + oy * oy + oz * oz - rad * rad;
+    let root = b * b - a * c;
+    let mut at = 2.0f32;
+    if c <= 0.0f32 {
+        at = 0.0f32;
+    } else if b < 0.0f32 && root > 0.0f32 {
+        let t = (0.0f32 - b - f32::sqrt(root)) / a;
+        if t <= 1.0f32 {
+            at = t;
+        }
+    }
+    at
+}
+
+/// A particle that meets the moon of row `m0` at the share `at` of the step it
+/// is about to fly, at whose end that moon is at row `m1`: its state after the
+/// share `part` of the step.
+///
+/// `start` is the angle of its clock when the step starts. Returns δr, u, w, the
+/// angle along its orbit, the tilt, and whether it was hit: not if it is on its
+/// way out, and then the rest means nothing. A failed solve gives NaN.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn splash(
+    moons: &[f32],
+    m0: u32,
+    m1: u32,
+    at: f32,
+    part: f32,
+    dr: f32,
+    u: f32,
+    w: f32,
+    ph: f32,
+    tilt: u32,
+    start: f32,
+    r0: f32,
+    vc: f32,
+    h: f32,
+    dt: f32,
+    number: u32,
+    step: u32,
+    nan: f32,
+) -> (f32, f32, f32, f32, u32, bool) {
+    // Where the particle is then, and how it moves.
+    let (dra, ua, wa, dza, corra, _ia, oka) = drift32(dr, u, w, at * h);
+    let (rx, ry, rz, tx, ty, tz) = frame(start + at * h + ph + dza + corra, tilt);
+    let r = r0 * (1.0f32 + dra);
+    let out = vc * ua;
+    let along = vc * (1.0f32 + wa);
+    let vx = out * rx + along * tx;
+    let vy = out * ry + along * ty;
+    let vz = out * rz + along * tz;
+
+    // The moon then, on the cubic between its two rows.
+    let a = m0 as usize;
+    let b = m1 as usize;
+    let t = 1.0f32 - at;
+    let k0 = t * t * (1.0f32 + 2.0f32 * at);
+    let k1 = dt * at * t * t;
+    let k2 = at * at * (1.0f32 + 2.0f32 * t);
+    let k3 = dt * at * at * t;
+    let mx = moons[a] * k0 + moons[a + 5] * k1 + moons[b] * k2 - moons[b + 5] * k3;
+    let my = moons[a + 1] * k0 + moons[a + 6] * k1 + moons[b + 1] * k2 - moons[b + 6] * k3;
+    let slope = 6.0f32 * at * t / dt;
+    let from = t * (1.0f32 - 3.0f32 * at);
+    let to = at * (3.0f32 * at - 2.0f32);
+    let mvx = (moons[b] - moons[a]) * slope + moons[a + 5] * from + moons[b + 5] * to;
+    let mvy = (moons[b + 1] - moons[a + 1]) * slope + moons[a + 6] * from + moons[b + 6] * to;
+
+    let qx = r * rx - mx;
+    let qy = r * ry - my;
+    let qz = r * rz;
+    let q = f32::sqrt(qx * qx + qy * qy + qz * qz);
+    let nx = qx / q;
+    let ny = qy / q;
+    let nz = qz / q;
+    let gx = vx - mvx;
+    let gy = vy - mvy;
+    let hit = oka && gx * nx + gy * ny + vz * nz < 0.0f32;
+
+    let mut dr2 = nan;
+    let mut u2 = nan;
+    let mut w2 = nan;
+    let mut th2 = nan;
+    let mut tilt2 = tilt;
+    if hit {
+        // The rule of `cosmos_reference::splash::leave`.
+        let h1 = mix(number ^ mix(step));
+        let h2 = mix(h1 + 0x9e3779b9u32);
+        let h3 = mix(h2 + 0x9e3779b9u32);
+        let up = 2.0f32 * chance(h1) - 1.0f32;
+        let mut flat = 1.0f32 - up * up;
+        if flat < 0.0f32 {
+            flat = 0.0f32;
+        }
+        flat = f32::sqrt(flat);
+        let turn = TURN * chance(h2);
+        let mut ox = nx + SCATTER * flat * f32::cos(turn);
+        let mut oy = ny + SCATTER * flat * f32::sin(turn);
+        let mut oz = nz + SCATTER * up;
+        let mut long = f32::sqrt(ox * ox + oy * oy + oz * oz);
+        if long <= 1.0e-3f32 {
+            ox = nx;
+            oy = ny;
+            oz = nz;
+            long = 1.0f32;
+        }
+        let keep = SLOWEST + (FASTEST - SLOWEST) * chance(h3);
+        let fast = keep * f32::sqrt(gx * gx + gy * gy + vz * vz) / long;
+        let sx = mvx + ox * fast;
+        let sy = mvy + oy * fast;
+        let sz = oz * fast;
+        let px = mx + nx * moons[a + 7];
+        let py = my + ny * moons[a + 7];
+        let pz = nz * moons[a + 7];
+
+        // The orbit it is on now: its plane, then its place in it.
+        let lx = py * sz - pz * sy;
+        let ly = pz * sx - px * sz;
+        let lz = px * sy - py * sx;
+        let lie = f32::sqrt(lx * lx + ly * ly);
+        let far = f32::sqrt(px * px + py * py + pz * pz);
+        let mut steep = (f32::atan2(lie, lz) * (65535.0f32 / HALF_TURN) + 0.5f32) as u32;
+        if steep < 1u32 {
+            steep = 1u32;
+        }
+        if steep > 65535u32 {
+            steep = 65535u32;
+        }
+        let mut node = f32::atan2(lx, 0.0f32 - ly);
+        if node < 0.0f32 {
+            node += TURN;
+        }
+        let rises = ((node * (65536.0f32 / TURN) + 0.5f32) as u32) & 65535u32;
+        tilt2 = steep * 65536u32 + rises;
+        // Measured from the node as stored, so that rounding it moves nothing.
+        node = f32::cast_from(rises) * (TURN / 65536.0f32);
+        let lean = f32::cast_from(steep) * (HALF_TURN / 65535.0f32);
+        let cn = f32::cos(node);
+        let sn = f32::sin(node);
+        let on = px * cn + py * sn;
+        let off = (py * cn - px * sn) * f32::cos(lean) + pz * f32::sin(lean);
+        let here = node + f32::atan2(off, on);
+
+        let speed = f32::sqrt(lie * lie + lz * lz) / far;
+        let rest = (part - at) * h;
+        let (drb, ub, wb, dzb, corrb, _ib, okb) = drift32(
+            far / r0 - 1.0f32,
+            (px * sx + py * sy + pz * sz) / (far * vc),
+            speed / vc - 1.0f32,
+            rest,
+        );
+        if okb {
+            dr2 = drb;
+            u2 = ub;
+            w2 = wb;
+            th2 = here + rest + dzb + corrb;
+        }
+    }
+    (dr2, u2, w2, th2, tilt2, hit)
+}
+
+/// Where to draw a particle `tau` after step `k`, and the radial and forward
+/// velocity it has there: (x, y, z, u, w). `x`, `y`, `z` are its place at step
+/// `k`, and `start` the angle of its clock.
+///
+/// Far from every moon and never disturbed it goes round in a circle, as in
+/// [`crate::compact`]. Otherwise this is the coming step, stopped at `tau`.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn shown(
+    coming: &[f32],
+    dr: f32,
+    u: f32,
+    w: f32,
+    ph: f32,
+    tilt: u32,
+    mark: u32,
+    start: f32,
+    x: f32,
+    y: f32,
+    z: f32,
+    r0: f32,
+    vc: f32,
+    h: f32,
+    dt: f32,
+    tau: f32,
+    number: u32,
+    k: u32,
+    nan: f32,
+    #[comptime] nm: u32,
+) -> (f32, f32, f32, f32, f32) {
+    let next = nm * 8u32;
+    let mut px = x;
+    let mut py = y;
+    let mut pz = z;
+    let mut pu = u;
+    let mut pw = w;
+    if tau > 0.0f32 {
+        let mut near = false;
+        #[unroll]
+        for j in 0..nm {
+            let m = (j * 8u32) as usize;
+            if coming[m + 7] > 0.0f32 {
+                let dx = coming[m] - x;
+                let dy = coming[m + 1] - y;
+                let reach = coming[m + 7] + APPROACH * tau;
+                if dx * dx + dy * dy + z * z < reach * reach {
+                    near = true;
+                }
+            }
+        }
+        if near || tilt > 0u32 || mark > 0u32 {
+            // The half kick that opens the step.
+            let (rx, ry, rz, tx, ty, tz) = frame(start + ph, tilt);
+            let (ax, ay, az) = pull(coming, 0u32, x, y, z, nm);
+            let hk = 0.5f32 * dt / vc;
+            let u1 = u + (ax * rx + ay * ry + az * rz) * hk;
+            let w1 = w + (ax * tx + ay * ty + az * tz) * hk;
+            let part = tau / dt;
+            let mut dr2 = nan;
+            let mut th2 = start + ph;
+            let mut tilt2 = tilt;
+            let mut hit = false;
+            if near {
+                let (dre, _ue, _we, dze, corre, _ie, _oke) = drift32(dr, u1, w1, h);
+                let (ex, ey, ez, _fx, _fy, _fz) = frame(start + h + ph + dze + corre, tilt);
+                let far = r0 * (1.0f32 + dre);
+                let mut first = 2.0f32;
+                let mut which = 0u32;
+                #[unroll]
+                for j in 0..nm {
+                    let m = (j * 8u32) as usize;
+                    let e = (j * 8u32 + next) as usize;
+                    if coming[m + 7] > 0.0f32 && coming[e + 7] > 0.0f32 {
+                        let at = enters(
+                            coming[m] - x,
+                            coming[m + 1] - y,
+                            0.0f32 - z,
+                            coming[e] - far * ex,
+                            coming[e + 1] - far * ey,
+                            0.0f32 - far * ez,
+                            coming[m + 7],
+                        );
+                        if at < first {
+                            first = at;
+                            which = j * 8u32;
+                        }
+                    }
+                }
+                if first <= part {
+                    let (drs, us, ws, ths, tilts, hits) = splash(
+                        coming,
+                        which,
+                        which + next,
+                        first,
+                        part,
+                        dr,
+                        u1,
+                        w1,
+                        ph,
+                        tilt,
+                        start,
+                        r0,
+                        vc,
+                        h,
+                        dt,
+                        number,
+                        k,
+                        nan,
+                    );
+                    if hits {
+                        hit = true;
+                        dr2 = drs;
+                        pu = us;
+                        pw = ws;
+                        th2 = ths;
+                        tilt2 = tilts;
+                    }
+                }
+            }
+            if !hit {
+                let (drp, up, wp, dzp, corrp, _ip, okp) = drift32(dr, u1, w1, part * h);
+                if okp {
+                    dr2 = drp;
+                }
+                pu = up;
+                pw = wp;
+                th2 = start + part * h + ph + dzp + corrp;
+            }
+            let (sx, sy, sz, _tx, _ty, _tz) = frame(th2, tilt2);
+            let far = r0 * (1.0f32 + dr2);
+            px = far * sx;
+            py = far * sy;
+            pz = far * sz;
+        } else {
+            let rr = r0 * (1.0f32 + dr);
+            let a = start + ph + vc * (1.0f32 + w) / rr * tau;
+            px = rr * f32::cos(a);
+            py = rr * f32::sin(a);
+        }
+    }
+    (px, py, pz, pu, pw)
+}
+
+/// Whether the segment from the eye to the point `d` away first meets the
+/// sphere of radius `r` that has the eye at offset `o` from its centre.
+#[cube]
+fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool {
+    let a = dx * dx + dy * dy + dz * dz;
+    let b = ox * dx + oy * dy + oz * dz;
+    let c = ox * ox + oy * oy + oz * oz - r * r;
+    let disc = b * b - a * c;
+    let mut inside = false;
+    if disc > 0.0f32 {
+        let t = (0.0f32 - b - f32::sqrt(disc)) / a;
+        inside = t > 0.0f32 && t < 1.0f32;
+    }
+    inside
+}
+
+/// [`crate::compact`]'s `add_light` for a particle at any height, already moved
+/// to where it is drawn.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn add_light(
+    cam: &[f32],
+    image: &[Atomic<u32>],
+    x: f32,
+    y: f32,
+    z: f32,
+    u: f32,
+    w: f32,
+    mark: u32,
+) {
+    let wide = cam[21];
+    let high = cam[22];
+    let cw = cam[3] * x + cam[7] * y + cam[11] * z + cam[15];
+    // Pixel coordinates measured from the first pixel's centre.
+    let sx = cam[0] * x + cam[4] * y + cam[8] * z + cam[12];
+    let sy = cam[1] * x + cam[5] * y + cam[9] * z + cam[13];
+    let fx = (sx / cw * 0.5f32 + 0.5f32) * wide - 0.5f32;
+    let fy = (0.5f32 - sy / cw * 0.5f32) * high - 0.5f32;
+    // All false for the NaN state of a lost particle.
+    let across = fx >= 0.0f32 && fx < wide - 1.0f32;
+    let down = fy >= 0.0f32 && fy < high - 1.0f32;
+    if cw > 0.0f32 && across && down {
+        let dx = x - cam[16];
+        let dy = y - cam[17];
+        let dz = z - cam[18];
+        let mut covered = hidden(dx, dy, dz, cam[16], cam[17], cam[18], cam[19]);
+        let moons = cam[25] as u32;
+        for j in 0..moons {
+            let c = (26u32 + j * 4u32) as usize;
+            let mx = cam[16] - cam[c];
+            let my = cam[17] - cam[c + 1];
+            let mz = cam[18] - cam[c + 2];
+            if hidden(dx, dy, dz, mx, my, mz, cam[c + 3]) {
+                covered = true;
+            }
+        }
+        if !covered {
+            let ix = f32::floor(fx);
+            let iy = f32::floor(fy);
+            let px = ((fx - ix) * 4.0f32 + 0.5f32) as u32;
+            let py = ((fy - iy) * 4.0f32 + 0.5f32) as u32;
+            let row = wide as u32;
+            let plane = row * high as u32;
+            let at = iy as u32 * row + ix as u32;
+            let l0 = (4u32 - px) * (4u32 - py);
+            let l1 = px * (4u32 - py);
+            let l2 = (4u32 - px) * py;
+            let l3 = px * py;
+            let mut first = at;
+            if cam[23] < 0.5f32 && mark > 0u32 {
+                first = at + plane;
+            }
+            image[first as usize].fetch_add(l0);
+            image[(first + 1) as usize].fetch_add(l1);
+            image[(first + row) as usize].fetch_add(l2);
+            image[(first + row + 1) as usize].fetch_add(l3);
+            if cam[23] > 0.5f32 {
+                let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
+                let mut t = u / speed * cam[24];
+                if t > 1.0f32 {
+                    t = 1.0f32;
+                }
+                if t < -1.0f32 {
+                    t = -1.0f32;
+                }
+                let q = ((t + 1.0f32) * 16.0f32 + 0.5f32) as u32;
+                let second = at + plane;
+                image[second as usize].fetch_add(l0 * q);
+                image[(second + 1) as usize].fetch_add(l1 * q);
+                image[(second + row) as usize].fetch_add(l2 * q);
+                image[(second + row + 1) as usize].fetch_add(l3 * q);
+            }
+        }
+    }
+}
+
+/// `wh_moons` with solid moons. A particle that is not hit goes the same way, up
+/// to rounding. `first` is the number of the chunk's first particle, and
+/// `coming` holds the moons at the last step and at the one after it.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+fn wh_solid(
+    state: &mut [f32],
+    params: &[f32],
+    clock: &[u32],
+    moons: &[f32],
+    flags: &mut [u32],
+    near: &mut [f32],
+    tilts: &mut [u32],
+    ends: &[u32],
+    cam: &[f32],
+    image: &[Atomic<u32>],
+    coming: &[f32],
+    n: u32,
+    first: u32,
+    k0: u32,
+    eoff: u32,
+    nb: u32,
+    mbase: u32,
+    dt: f32,
+    nan: f32,
+    #[comptime] nm: u32,
+    #[comptime] draw: bool,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let b = (i * 4) as usize;
+        let mut dr = state[b];
+        let mut u = state[b + 1];
+        let mut w = state[b + 2];
+        let mut ph = state[b + 3];
+        let r0 = params[b];
+        let vc = params[b + 1];
+        let h = params[b + 2];
+        let cb = (i * 2) as usize;
+        let turn0 = clock[cb];
+        let rate = clock[cb + 1];
+        let packed = flags[i as usize];
+        let mut it_max = packed & 31u32;
+        let mut failed = (packed >> 5u32) & 1u32;
+        let mut nonfinite = (packed >> 6u32) & 1u32;
+        let mut mark = (packed >> 7u32) & 3u32;
+        let mut met = packed >> 9u32;
+        let mut nmin = near[i as usize];
+        let mut tilt = tilts[i as usize];
+        let stride = nm * 8u32;
+
+        let mut x = 0.0f32;
+        let mut y = 0.0f32;
+        let mut z = 0.0f32;
+        let mut kb0 = k0;
+        for bi in 0..nb {
+            let kb1 = ends[(eoff + bi) as usize];
+
+            // Position at kb0 and opening half kick.
+            let mut th = turn_angle(turn0 + kb0 * rate) + ph;
+            let mut c = f32::cos(th);
+            let mut s = f32::sin(th);
+            let mut rr = r0 * (1.0f32 + dr);
+            x = rr * c;
+            y = rr * s;
+            z = 0.0f32;
+            if tilt > 0u32 {
+                let (rx, ry, rz, _tx, _ty, _tz) = frame(th, tilt);
+                x = rr * rx;
+                y = rr * ry;
+                z = rr * rz;
+            }
+            let mut ax = 0.0f32;
+            let mut ay = 0.0f32;
+            let mut az = 0.0f32;
+            let row = (kb0 - mbase) * stride;
+            #[unroll]
+            for j in 0..nm {
+                let m = (row + j * 8u32) as usize;
+                if moons[m + 2] > 0.0f32 {
+                    let dx = moons[m] - x;
+                    let dy = moons[m + 1] - y;
+                    let d2 = dx * dx + dy * dy + z * z;
+                    let g = moons[m + 2] / (d2 * f32::sqrt(d2));
+                    ax += dx * g - moons[m] * moons[m + 3];
+                    ay += dy * g - moons[m + 1] * moons[m + 3];
+                    az += (0.0f32 - z) * g;
+                    let q = d2 * moons[m + 4];
+                    if q < nmin {
+                        nmin = q;
+                    }
+                }
+            }
+            let mut hk = 0.5f32 * dt / vc;
+            if kb1 == kb0 {
+                hk = 0.0f32;
+            }
+            if tilt > 0u32 {
+                let (rx, ry, rz, tx, ty, tz) = frame(th, tilt);
+                u += (ax * rx + ay * ry + az * rz) * hk;
+                w += (ax * tx + ay * ty + az * tz) * hk;
+            } else {
+                u += (ax * c + ay * s) * hk;
+                w += (ay * c - ax * s) * hk;
+            }
+
+            for k in kb0..kb1 {
+                // Drift: residual Kepler advance by h (units r₀, v_c).
+                let (drd, ud, wd, dz, corr, iters, ok) = drift32(dr, u, w, h);
+                if iters > it_max {
+                    it_max = iters;
+                }
+                let mut dr1 = nan;
+                let mut u1 = nan;
+                let mut w1 = nan;
+                let mut ph1 = nan;
+                if ok {
+                    dr1 = drd;
+                    u1 = ud;
+                    w1 = wd;
+                    ph1 = ph + dz + corr;
+                } else {
+                    failed = 1u32;
+                }
+                th = turn_angle(turn0 + (k + 1) * rate) + ph1;
+                c = f32::cos(th);
+                s = f32::sin(th);
+                rr = r0 * (1.0f32 + dr1);
+                let mut x1 = rr * c;
+                let mut y1 = rr * s;
+                let mut z1 = 0.0f32;
+                if tilt > 0u32 {
+                    let (rx, ry, rz, _tx, _ty, _tz) = frame(th, tilt);
+                    x1 = rr * rx;
+                    y1 = rr * ry;
+                    z1 = rr * rz;
+                }
+
+                // The moons at k+1: how near they came, the first one met, and
+                // their pull.
+                ax = 0.0f32;
+                ay = 0.0f32;
+                az = 0.0f32;
+                let mut q = 1.0e30f32;
+                let mut meets = 2.0f32;
+                let mut which = 0u32;
+                let row = (k + 1 - mbase) * stride;
+                #[unroll]
+                for j in 0..nm {
+                    let m = (row + j * 8u32) as usize;
+                    if moons[m + 7] > 0.0f32 {
+                        let was = (row + j * 8u32 - stride) as usize;
+                        let ox = moons[was] - x;
+                        let oy = moons[was + 1] - y;
+                        let oz = 0.0f32 - z;
+                        let dx = moons[m] - x1;
+                        let dy = moons[m + 1] - y1;
+                        let dz1 = 0.0f32 - z1;
+                        let c2 = closest2(ox, oy, oz, dx, dy, dz1);
+                        let rad = moons[was + 7];
+                        if c2 < rad * rad {
+                            let at = enters(ox, oy, oz, dx, dy, dz1, rad);
+                            if at < meets {
+                                meets = at;
+                                which = j * 8u32;
+                            }
+                        }
+                        if moons[m + 2] > 0.0f32 {
+                            let near2 = c2 * moons[m + 4];
+                            if near2 < q {
+                                q = near2;
+                            }
+                            let d2 = dx * dx + dy * dy + dz1 * dz1;
+                            let g = moons[m + 2] / (d2 * f32::sqrt(d2));
+                            ax += dx * g - moons[m] * moons[m + 3];
+                            ay += dy * g - moons[m + 1] * moons[m + 3];
+                            az += dz1 * g;
+                        }
+                    }
+                }
+                if meets <= 1.0f32 {
+                    let (drs, us, ws, ths, tilt2, hit) = splash(
+                        moons,
+                        row - stride + which,
+                        row + which,
+                        meets,
+                        1.0f32,
+                        dr,
+                        u,
+                        w,
+                        ph,
+                        tilt,
+                        turn_angle(turn0 + k * rate),
+                        r0,
+                        vc,
+                        h,
+                        dt,
+                        first + i,
+                        k,
+                        nan,
+                    );
+                    if hit {
+                        dr1 = drs;
+                        u1 = us;
+                        w1 = ws;
+                        tilt = tilt2;
+                        // From here on the angle counts along the new orbit.
+                        let clock1 = turn_angle(turn0 + (k + 1) * rate);
+                        ph1 = ths - clock1;
+                        ph1 -= TURN * f32::round(ph1 / TURN);
+                        th = clock1 + ph1;
+                        let (rx, ry, rz, _tx, _ty, _tz) = frame(th, tilt);
+                        rr = r0 * (1.0f32 + dr1);
+                        x1 = rr * rx;
+                        y1 = rr * ry;
+                        z1 = rr * rz;
+                        let (px, py, pz) = pull(moons, row, x1, y1, z1, nm);
+                        ax = px;
+                        ay = py;
+                        az = pz;
+                        // Marked even where the disc is wider than that zone.
+                        q = 0.0f32;
+                    }
+                }
+                if q < 1.0f32 && met < 8388607u32 {
+                    met += 1u32;
+                }
+                if q < nmin {
+                    nmin = q;
+                }
+                dr = dr1;
+                u = u1;
+                w = w1;
+                ph = ph1;
+                x = x1;
+                y = y1;
+                z = z1;
+                hk = dt / vc;
+                if k + 1 == kb1 {
+                    hk = 0.5f32 * dt / vc;
+                }
+                if tilt > 0u32 {
+                    let (rx, ry, rz, tx, ty, tz) = frame(th, tilt);
+                    u += (ax * rx + ay * ry + az * rz) * hk;
+                    w += (ax * tx + ay * ty + az * tz) * hk;
+                } else {
+                    u += (ax * c + ay * s) * hk;
+                    w += (ay * c - ax * s) * hk;
+                }
+            }
+            if !(dr == dr && u == u && w == w && ph == ph) {
+                nonfinite = 1;
+            }
+            kb0 = kb1;
+        }
+        if mark == 0u32 && nmin < 1.0f32 {
+            mark = 1u32;
+        }
+        let finite = f32::abs(dr) < f32::MAX
+            && f32::abs(u) < f32::MAX
+            && f32::abs(w) < f32::MAX
+            && f32::abs(ph) < f32::MAX;
+        if mark > 0u32 && !finite {
+            mark = 2u32;
+            dr = nan;
+            u = nan;
+            w = nan;
+            ph = nan;
+            it_max = 0u32;
+            failed = 0u32;
+            nonfinite = 0u32;
+            met = 0u32;
+            nmin = f32::MAX;
+        }
+        state[b] = dr;
+        state[b + 1] = u;
+        state[b + 2] = w;
+        state[b + 3] = ph;
+        flags[i as usize] =
+            it_max + (failed << 5u32) + (nonfinite << 6u32) + (mark << 7u32) + (met << 9u32);
+        near[i as usize] = nmin;
+        tilts[i as usize] = tilt;
+        if comptime![draw] {
+            let (px, py, pz, pu, pw) = shown(
+                coming,
+                dr,
+                u,
+                w,
+                ph,
+                tilt,
+                mark,
+                turn_angle(turn0 + kb0 * rate),
+                x,
+                y,
+                z,
+                r0,
+                vc,
+                h,
+                dt,
+                cam[20],
+                first + i,
+                kb0,
+                nan,
+                nm,
+            );
+            add_light(cam, image, px, py, pz, pu, pw, mark);
+        }
+    }
+}
+
+/// Every particle `tau` after step `k`, without stepping: into the image, or as
+/// what a plain ring's sprites are drawn from (`out_pos`, `out_vel`, as
+/// `wh_polar` writes them; velocity w = 1 marks, and a lost particle is parked
+/// far away).
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+fn show_solid(
+    state: &[f32],
+    params: &[f32],
+    clock: &[u32],
+    flags: &[u32],
+    tilts: &[u32],
+    cam: &[f32],
+    image: &[Atomic<u32>],
+    coming: &[f32],
+    out_pos: &mut [f32],
+    out_vel: &mut [f32],
+    n: u32,
+    first: u32,
+    k: u32,
+    dt: f32,
+    tau: f32,
+    nan: f32,
+    #[comptime] nm: u32,
+    #[comptime] light: bool,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let b = (i * 4) as usize;
+        let cb = (i * 2) as usize;
+        let ph = state[b + 3];
+        let vc = params[b + 1];
+        let tilt = tilts[i as usize];
+        let mark = (flags[i as usize] >> 7u32) & 3u32;
+        let start = turn_angle(clock[cb] + k * clock[cb + 1]);
+        let (rx, ry, rz, _tx, _ty, _tz) = frame(start + ph, tilt);
+        let rr = params[b] * (1.0f32 + state[b]);
+        let (px, py, pz, pu, pw) = shown(
+            coming,
+            state[b],
+            state[b + 1],
+            state[b + 2],
+            ph,
+            tilt,
+            mark,
+            start,
+            rr * rx,
+            rr * ry,
+            rr * rz,
+            params[b],
+            vc,
+            params[b + 2],
+            dt,
+            tau,
+            first + i,
+            k,
+            nan,
+            nm,
+        );
+        if comptime![light] {
+            add_light(cam, image, px, py, pz, pu, pw, mark);
+        } else {
+            // Sprites are coloured by the share of the speed that is radial. It
+            // is kept if the forward speed is written as if the orbit were flat.
+            let far = f32::sqrt(px * px + py * py);
+            let c = px / far;
+            let s = py / far;
+            let mut x = px;
+            let mut y = py;
+            let mut z = pz;
+            let mut vx = vc * (pu * c - (1.0f32 + pw) * s);
+            let mut vy = vc * (pu * s + (1.0f32 + pw) * c);
+            let mut hue = 0.0f32;
+            if mark > 0u32 {
+                hue = 1.0f32;
+            }
+            let finite =
+                f32::abs(x) < f32::MAX && f32::abs(vx) < f32::MAX && f32::abs(vy) < f32::MAX;
+            if !finite {
+                x = 1.0e6f32; // PARKED_X
+                y = 0.0f32;
+                z = 0.0f32;
+                vx = 0.0f32;
+                vy = 1.0f32;
+                hue = 0.0f32;
+            }
+            out_pos[b] = x;
+            out_pos[b + 1] = y;
+            out_pos[b + 2] = z;
+            out_pos[b + 3] = 1.0f32;
+            out_vel[b] = vx;
+            out_vel[b + 1] = vy;
+            out_vel[b + 2] = 0.0f32;
+            out_vel[b + 3] = hue;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ host
+
+/// What a ring with solid moons keeps beside the rest.
+pub(crate) struct Solid {
+    /// The tilts, chunk by chunk.
+    tilts: Vec<Handle>,
+    /// A plain ring's sprites between steps: positions and velocities.
+    between: Option<(Handle, Handle)>,
+    /// A stand-in for sprites that are not written.
+    none: Handle,
+}
+
+/// The moons as [`wh_solid`] reads them, one [`ROW`] for each of `slots`. A moon
+/// that has ended leaves an empty one.
+fn rows(moons: &Moons, slots: &[u32], out: &mut Vec<f32>) {
+    for id in slots {
+        let mut row = [0.0; ROW];
+        if let Some(x) = moons.get(*id) {
+            let limit = x.mark_radius(moons.gm_central);
+            let ind = x.gm / (x.r.norm2() * x.r.norm());
+            let near = if x.gm > 0.0 {
+                1.0 / (limit * limit)
+            } else {
+                0.0
+            };
+            row = [
+                x.r.x,
+                x.r.y,
+                x.gm,
+                ind,
+                near,
+                x.v.x,
+                x.v.y,
+                disc_radius(x.gm),
+            ];
+        }
+        out.extend(row.map(|x| x as f32));
+    }
+}
+
+/// The moons now and one step on, for drawing in between.
+fn coming(moons: &Moons, slots: &[u32]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(COMING);
+    rows(moons, slots, &mut out);
+    rows(&moons.at(moons.dt), slots, &mut out);
+    out.resize(COMING, 0.0);
+    out
+}
+
+fn numbers(moons: &Moons) -> Vec<u32> {
+    moons.list.iter().map(|m| m.id).collect()
+}
+
+/// Bytes uploaded to step `batches` with `moons` solid moons. What is only for
+/// drawing is not counted.
+pub fn expected_upload_bytes(moons: usize, batches: &[u64]) -> u64 {
+    match batches.iter().sum::<u64>() {
+        0 => 0,
+        steps => {
+            let floats = (moons * ROW) as u64 * (steps + 1);
+            4 * (floats.max(1) + batches.iter().filter(|&&b| b > 0).count() as u64)
+        }
+    }
+}
+
+impl Solid {
+    pub fn new(client: &Client, store: &Compact, plain: bool) -> Self {
+        let mut tilts = Vec::new();
+        for c in &store.chunks {
+            let h = client.empty(c.n * 4);
+            fill(client, &h, 0, c.n, 0);
+            tilts.push(h);
+        }
+        let n = store.chunks[0].n;
+        Self {
+            tilts,
+            between: plain.then(|| (client.empty(n * 16), client.empty(n * 16))),
+            none: client.empty(16),
+        }
+    }
+
+    /// What a step changes beside the ring's own buffers, with word counts.
+    pub fn changing(&self, store: &Compact) -> Vec<(Handle, usize)> {
+        let each = self.tilts.iter().zip(&store.chunks);
+        each.map(|(h, c)| (h.clone(), c.n)).collect()
+    }
+
+    pub fn read_tilts(&self, client: &Client, store: &Compact) -> Vec<u32> {
+        let each = self.tilts.iter().zip(&store.chunks);
+        each.flat_map(|(h, c)| read_u32(client, h, c.n)).collect()
+    }
+
+    /// `Several::run` with solid moons: steps through `batches` and, if a view
+    /// is waiting and `may_draw`, draws it in the last pass.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &mut Moons,
+        ended: &mut Vec<MoonEvent>,
+        from: &Start,
+        batches: &[u64],
+        may_draw: bool,
+    ) -> (u64, u64, u64) {
+        let (plan, ends, end) = plan(from.step, batches);
+        if plan.is_empty() {
+            return (0, 0, from.step);
+        }
+        let slots = numbers(moons);
+        let mut path = Vec::new();
+        rows(moons, &slots, &mut path);
+        for k in from.step + 1..=end {
+            ended.extend(moons.step().iter().map(|e| e.event(k)));
+            rows(moons, &slots, &mut path);
+        }
+        if path.is_empty() {
+            path.push(0.0);
+        }
+        let view = may_draw.then(|| store.take_wanted()).flatten();
+        let canvas = view.map(|v| store.canvas(client, &v, &moons.ahead(v.tau)));
+        let next = match view {
+            Some(_) => coming(moons, &slots),
+            None => vec![0.0; COMING],
+        };
+        let path_h = upload_f32(client, &path);
+        let ends_h = upload_u32(client, &ends);
+        let next = upload_f32(client, &next);
+        let none = (store.no_camera.clone(), store.no_image.clone(), 1);
+        let mut dispatches = 0;
+        let mut first = 0;
+        for (c, tilts) in store.chunks.iter().zip(&self.tilts) {
+            let mut k0 = from.step;
+            for (d, &(b, nb, steps)) in plan.iter().enumerate() {
+                let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
+                let (cam, image, words) = onto.unwrap_or(&none);
+                wh_solid::launch(
+                    client,
+                    groups(c.n, CUBE),
+                    CubeDim::new_1d(CUBE),
+                    arg(&c.state, c.n * 4),
+                    arg(&c.params, c.n * 4),
+                    arg(&c.clock, c.n * 2),
+                    arg(&path_h, path.len()),
+                    arg(&c.flags, c.n),
+                    arg(&c.emin, c.n),
+                    arg(tilts, c.n),
+                    arg(&ends_h, ends.len()),
+                    arg(cam, CAM),
+                    arg(image, *words),
+                    arg(&next, COMING),
+                    c.n as u32,
+                    first,
+                    k0 as u32,
+                    b as u32,
+                    nb as u32,
+                    from.step as u32,
+                    from.dt as f32,
+                    f32::NAN,
+                    slots.len() as u32,
+                    onto.is_some(),
+                );
+                k0 += steps;
+                dispatches += 1;
+            }
+            first += c.n as u32;
+        }
+        if let Some(v) = view {
+            store.now_shows(v, end, from.edits);
+        }
+        ((path.len() + ends.len()) as u64 * 4, dispatches, end)
+    }
+
+    /// Draw `v` after step `from.step`, unless the image shows it already.
+    pub fn draw(&self, client: &Client, store: &Compact, moons: &Moons, from: &Start, v: View) {
+        store.take_wanted();
+        if store.shows(&v, from.step, from.edits) {
+            return;
+        }
+        let canvas = store.canvas(client, &v, &moons.ahead(v.tau));
+        self.show(client, store, moons, from, v.tau, Some(&canvas), None);
+        store.now_shows(v, from.step, from.edits);
+    }
+
+    /// What a plain ring's sprites are drawn from `tau` after step `from.step`.
+    pub fn sprites(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &Moons,
+        from: &Start,
+        tau: f64,
+    ) -> Option<(Handle, Handle)> {
+        let to = self.between.as_ref()?;
+        let one = std::slice::from_ref(to);
+        self.show(client, store, moons, from, tau, None, Some(one));
+        Some(to.clone())
+    }
+
+    /// Write a plain ring's drawable outputs at step `from.step`.
+    pub fn outputs(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &Moons,
+        from: &Start,
+        to: (Handle, Handle),
+    ) {
+        self.show(client, store, moons, from, 0.0, None, Some(&[to]));
+    }
+
+    /// `light`: into this camera and image. `sprites`: into these, by chunk.
+    #[allow(clippy::too_many_arguments)]
+    fn show(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &Moons,
+        from: &Start,
+        tau: f64,
+        light: Option<&(Handle, Handle, usize)>,
+        sprites: Option<&[(Handle, Handle)]>,
+    ) {
+        let slots = numbers(moons);
+        let next = upload_f32(client, &coming(moons, &slots));
+        let none = (store.no_camera.clone(), store.no_image.clone(), 1);
+        let (cam, image, words) = light.unwrap_or(&none);
+        let mut first = 0;
+        for (k, (c, tilts)) in store.chunks.iter().zip(&self.tilts).enumerate() {
+            let (pos, vel, len) = match sprites {
+                Some(to) => (&to[k].0, &to[k].1, c.n * 4),
+                None => (&self.none, &self.none, 4),
+            };
+            show_solid::launch(
+                client,
+                groups(c.n, CUBE),
+                CubeDim::new_1d(CUBE),
+                arg(&c.state, c.n * 4),
+                arg(&c.params, c.n * 4),
+                arg(&c.clock, c.n * 2),
+                arg(&c.flags, c.n),
+                arg(tilts, c.n),
+                arg(cam, CAM),
+                arg(image, *words),
+                arg(&next, COMING),
+                arg(pos, len),
+                arg(vel, len),
+                c.n as u32,
+                first,
+                from.step as u32,
+                from.dt as f32,
+                tau as f32,
+                f32::NAN,
+                slots.len() as u32,
+                light.is_some(),
+            );
+            first += c.n as u32;
+        }
+    }
+
+    /// Every particle as a sprite `tau` after step `from.step` (validation
+    /// only).
+    pub fn read_outputs(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &Moons,
+        from: &Start,
+        tau: f64,
+    ) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
+        let sizes = store.chunks.iter().map(|c| c.n * 16);
+        let to: Vec<_> = sizes.map(|b| (client.empty(b), client.empty(b))).collect();
+        self.show(client, store, moons, from, tau, None, Some(&to));
+        let (mut pos, mut vel) = (Vec::new(), Vec::new());
+        for ((p, v), c) in to.iter().zip(&store.chunks) {
+            pos.extend_from_slice(read_f32(client, p, c.n * 4).as_chunks::<4>().0);
+            vel.extend_from_slice(read_f32(client, v, c.n * 4).as_chunks::<4>().0);
+        }
+        (pos, vel)
+    }
+}
+
+/// Compile [`wh_solid`] and [`show_solid`] for `moons` moons. Launched over no
+/// particles: nothing is written.
+pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool) {
+    assert!(moons <= MAX_MOONS);
+    let word = || client.empty(16);
+    let (rows, cam) = (client.empty(COMING * 4), client.empty(CAM * 4));
+    let (tilts, one) = (word(), word());
+    let small = || (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
+    let (cubes, dim) = small();
+    wh_solid::launch(
+        client,
+        cubes,
+        dim,
+        arg(&c.state, c.n * 4),
+        arg(&c.params, c.n * 4),
+        arg(&c.clock, c.n * 2),
+        arg(&rows, COMING),
+        arg(&c.flags, c.n),
+        arg(&c.emin, c.n),
+        arg(&tilts, 4),
+        arg(&one, 4),
+        arg(&cam, CAM),
+        arg(&one, 4),
+        arg(&rows, COMING),
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.0,
+        f32::NAN,
+        moons as u32,
+        draw,
+    );
+    let (cubes, dim) = small();
+    let (pos, vel) = (word(), word());
+    show_solid::launch(
+        client,
+        cubes,
+        dim,
+        arg(&c.state, c.n * 4),
+        arg(&c.params, c.n * 4),
+        arg(&c.clock, c.n * 2),
+        arg(&c.flags, c.n),
+        arg(&tilts, 4),
+        arg(&cam, CAM),
+        arg(&one, 4),
+        arg(&rows, COMING),
+        arg(&pos, 4),
+        arg(&vel, 4),
+        0,
+        0,
+        0,
+        0.0,
+        0.0,
+        f32::NAN,
+        moons as u32,
+        draw,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compact;
+    use cosmos_core::Vec3;
+    use cosmos_reference::moons::{MOON_DISC, Moon};
+
+    /// A particle meets a moon at the size the moon is drawn with, and an empty
+    /// row stands for a moon that has ended.
+    #[test]
+    fn moons_are_as_solid_as_they_look() {
+        for gm in [0.0, 1e-7, 1e-5, 1e-4, 3e-4] {
+            let one = Moon::circular(4, gm, Vec3::new(0.7, 0.0, 0.0), 1.0);
+            let rows = coming(&Moons::new(1.0, 0.16, vec![one]), &[2, 4]);
+            assert_eq!(rows.len(), COMING);
+            let drawn = compact::disc_radius(MOON_DISC as f32, gm);
+            assert_eq!([rows[ROW + 7], rows[3 * ROW + 7]], [drawn; 2]);
+            assert_eq!([rows[7], rows[2 * ROW + 7]], [0.0; 2]);
+        }
+    }
+}

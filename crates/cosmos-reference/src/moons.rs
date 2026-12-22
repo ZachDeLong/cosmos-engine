@@ -24,6 +24,7 @@
 
 use crate::comparison::closest_approach;
 use crate::kepler::{KeplerError, kepler_drift};
+use crate::splash::leave;
 use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
@@ -710,6 +711,14 @@ pub struct MoonTracers {
     pub near: Vec<f64>,
     /// A failed solve sets the tracer to NaN, as in the shipped kernels.
     pub failures: u64,
+    /// Tracers splash off the moons ([`crate::splash`]).
+    pub solid: bool,
+    /// The step they are at, which decides how they splash.
+    pub step: u32,
+    /// How often each tracer has hit a moon, and the velocity all hits together
+    /// gave them.
+    pub hits: Vec<u32>,
+    pub push: Vec3,
 }
 
 impl MoonTracers {
@@ -722,7 +731,12 @@ impl MoonTracers {
             v,
             near,
             failures: 0,
+            solid: false,
+            step: 0,
+            hits: Vec::new(),
+            push: Vec3::ZERO,
         };
+        s.hits = vec![0; s.r.len()];
         s.measure_now();
         s
     }
@@ -757,10 +771,57 @@ impl MoonTracers {
         }
     }
 
+    /// If tracer `i` met a moon's disc on its way from `from` in this step, let
+    /// it splash off there and fly on for the rest of the step. The moons were
+    /// at `old`. One that ended in this step is not there to be hit.
+    fn splash(&mut self, i: usize, from: (Vec3, Vec3), old: &[Moon]) {
+        let (dt, gm) = (self.moons.dt, self.moons.gm_central);
+        if !self.r[i].is_finite() {
+            return;
+        }
+        let mut first: Option<(f64, &Moon, &Moon)> = None;
+        for new in &self.moons.list {
+            let was = old.iter().find(|o| o.id == new.id).expect("same moons");
+            let ends = [
+                (from.0 - was.r, from.1 - was.v),
+                (self.r[i] - new.r, self.v[i] - new.v),
+            ];
+            let at = contact(ends, dt, disc_radius(was.gm), 0.0);
+            if let Some(at) = at
+                && first.is_none_or(|f| at < f.0)
+            {
+                first = Some((at, was, new));
+            }
+        }
+        let Some((at, was, new)) = first else { return };
+        let Ok((r, v, _)) = kepler_drift(gm, from.0, from.1, at * dt) else {
+            return;
+        };
+        let moon = on_path(was, new, dt, at);
+        let normal = (r - moon.r) / (r - moon.r).norm();
+        let come = v - moon.v;
+        // It may start inside, where a moon was just placed or has grown. Then
+        // it goes to the surface, unless it is on its way out.
+        if come.dot(normal) >= 0.0 {
+            return;
+        }
+        let r = moon.r + normal * disc_radius(was.gm);
+        let out = moon.v + leave(normal, come, i as u32, self.step);
+        self.hits[i] += 1;
+        self.push += out - v;
+        (self.r[i], self.v[i]) = match kepler_drift(gm, r, out, (1.0 - at) * dt) {
+            Ok((r, v, _)) => (r, v),
+            Err(_) => {
+                self.failures += 1;
+                (Vec3::new(f64::NAN, f64::NAN, f64::NAN), out * f64::NAN)
+            }
+        };
+    }
+
     pub fn step(&mut self) -> Vec<Ended> {
         let dt = self.moons.dt;
         self.kick(0.5 * dt);
-        let before = self.r.clone();
+        let (before, speeds) = (self.r.clone(), self.v.clone());
         for (r, v) in self.r.iter_mut().zip(&mut self.v) {
             match kepler_drift(self.moons.gm_central, *r, *v, dt) {
                 Ok((r1, v1, _)) => (*r, *v) = (r1, v1),
@@ -773,6 +834,12 @@ impl MoonTracers {
         }
         let old = self.moons.list.clone();
         let ended = self.moons.step();
+        if self.solid {
+            for i in 0..self.r.len() {
+                self.splash(i, (before[i], speeds[i]), &old);
+            }
+        }
+        self.step = self.step.wrapping_add(1);
         // A moon that ended is not measured in its last step.
         for m in self.moons.list.iter().filter(|m| m.gm > 0.0) {
             let from = old.iter().find(|o| o.id == m.id).expect("same moons").r;
@@ -1080,6 +1147,41 @@ mod tests {
         }
         assert_eq!(a, b);
         assert_eq!(a.list.len(), 8);
+    }
+
+    /// A ring with a moon thrown through it. No tracer goes through the moon,
+    /// no hit gives energy seen from it, and steps of a quarter the length hit
+    /// as many tracers and push them as hard.
+    #[test]
+    fn a_thrown_solid_moon_sweeps_a_lane() {
+        let run = |finer: u32| {
+            let (h, sc) = Header::ring_scenario(12, 20_000).unwrap();
+            let mut moon = at(0, 1e-5, 0.95, 0.0);
+            moon.v += moon.r * -0.3;
+            let moons = Moons::new(1.0, h.dt / finer as f64, vec![moon]);
+            let m = &sc.state.massive;
+            let planet = (m.pos[0], m.vel[0]);
+            let mut t = MoonTracers::from_tracers(moons, &sc.state.tracers, planet);
+            t.solid = true;
+            for _ in 0..12 * finer {
+                let hits = t.hits.clone();
+                assert!(t.step().is_empty());
+                let m = t.moons.list[0];
+                for (i, r) in t.r.iter().enumerate() {
+                    let d = (*r - m.r).norm();
+                    // A step ends just outside or, pulled back, very near it.
+                    assert!(d > 0.9 * MOON_DISC || t.hits[i] > hits[i], "{i} at {d}");
+                }
+            }
+            let some = t.hits.iter().filter(|&&n| n > 0).count();
+            let up = t.r.iter().map(|r| r.z.abs()).fold(0.0, f64::max);
+            (some as f64, t.push, up)
+        };
+        let ((a, push, up), (b, finer, _)) = (run(1), run(4));
+        println!("{a} and {b} tracers hit, pushes {push:?} and {finer:?}, highest {up}");
+        assert!(a > 150.0 && (a / b - 1.0).abs() < 0.03, "{a} {b}");
+        assert!((push - finer).norm() < 0.05 * push.norm());
+        assert!((0.02..0.3).contains(&up), "{up}");
     }
 
     #[test]

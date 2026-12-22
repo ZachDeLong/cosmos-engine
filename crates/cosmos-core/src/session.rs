@@ -90,6 +90,12 @@ pub trait RingBackend {
         Err(ONE_MOON.into())
     }
 
+    /// Let ring particles splash off the moons, or not, from the hand-over on
+    /// (ADR-043). Only called before it, or at tick 0.
+    fn set_solid(&mut self, on: bool) -> Result<(), Self::Error> {
+        if on { Err(NOT_SOLID.into()) } else { Ok(()) }
+    }
+
     /// Change the moons at the current step boundary. Never called with
     /// [`MoonEvent::Ended`]. On error the backend must be unchanged.
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), Self::Error> {
@@ -104,6 +110,7 @@ pub trait RingBackend {
 }
 
 const ONE_MOON: &str = "this simulation takes one moon only";
+const NOT_SOLID: &str = "this simulation has no solid moons";
 
 /// Why a session call was refused.
 #[derive(Debug, PartialEq)]
@@ -255,6 +262,9 @@ impl<B: RingBackend> Session<B> {
         check_limit(0, replay.final_tick())?;
         let (player, scenario) = Player::shared(replay)?;
         let mut backend = build(player.replay(), scenario).map_err(SessionError::Backend)?;
+        if player.replay().several().is_some_and(|s| s.solid) {
+            backend.set_solid(true).map_err(SessionError::Backend)?;
+        }
         if let Some(Start::Moons(list)) = player.replay().several().map(|s| &s.start) {
             backend.start_moons(list).map_err(SessionError::Backend)?;
         }
@@ -426,6 +436,12 @@ impl<B: RingBackend> Session<B> {
     ) -> Result<MoonMove, SessionError<B::Error>> {
         self.check_running()?;
         match &mut self.state {
+            State::Recording(rec) if rec.is_solid() => {
+                Err(SessionError::Replay(ReplayError::InvalidMove {
+                    seq: rec.tick(),
+                    why: "a solid moon is thrown by its number",
+                }))
+            }
             State::Recording(rec) => {
                 let m = rec.check_place(pos, vel)?;
                 self.backend.move_moon(&m).map_err(SessionError::Backend)?;
@@ -449,6 +465,48 @@ impl<B: RingBackend> Session<B> {
         push: [f64; 2],
     ) -> Result<MoonMove, SessionError<B::Error>> {
         self.place_moon(pos, MoonMove::thrown(0, pos, push, self.moon_mass()).vel)
+    }
+
+    /// Whether ring particles splash off the moons once they pull on each other.
+    pub fn is_solid(&self) -> bool {
+        match &self.state {
+            State::Recording(rec) => rec.is_solid(),
+            State::Playback { player, .. } => player.replay().several().is_some_and(|s| s.solid),
+            State::Unrecorded { .. } => false,
+        }
+    }
+
+    /// Whether [`Session::set_solid`] is possible now: in a recorded live run
+    /// until the moons pull on each other, or before the first step.
+    pub fn can_set_solid(&self) -> bool {
+        match &self.state {
+            State::Recording(rec) => rec.tick() == 0 || !rec.has_several(),
+            _ => false,
+        }
+    }
+
+    /// Let ring particles splash off the moons, or not (ADR-043). With it on the
+    /// first throw is a hand-over, so the run is saved in format 4.
+    pub fn set_solid(&mut self, on: bool) -> Result<(), SessionError<B::Error>> {
+        self.check_running()?;
+        if on == self.is_solid() {
+            return Ok(());
+        }
+        let allowed = self.can_set_solid();
+        let rec = match &mut self.state {
+            State::Recording(rec) => rec,
+            State::Unrecorded { reason, .. } => return Err(SessionError::NotRecorded(reason)),
+            State::Playback { .. } => return Err(SessionError::Playback),
+        };
+        if !allowed {
+            return Err(SessionError::Replay(ReplayError::InvalidMove {
+                seq: rec.tick(),
+                why: "moons can be made solid only before they pull on each other",
+            }));
+        }
+        self.backend.set_solid(on).map_err(SessionError::Backend)?;
+        rec.set_solid(on);
+        Ok(())
     }
 
     /// Change the moons at the current step boundary, in a recorded live run.
@@ -533,7 +591,9 @@ impl<B: RingBackend> Session<B> {
         push: [f64; 2],
     ) -> Result<(), SessionError<B::Error>> {
         let mass = match &self.state {
-            State::Recording(rec) if rec.has_several() => rec.mass_of(id).unwrap_or(0.0),
+            State::Recording(rec) if rec.has_several() || rec.is_solid() => {
+                rec.mass_of(id).unwrap_or(0.0)
+            }
             _ if id == 0 => return self.throw_moon(pos, push).map(|_| ()),
             _ => 0.0,
         };

@@ -16,6 +16,7 @@ use crate::compact::{self, Compact, Pass, View};
 use crate::context::{Client, GpuContext};
 use crate::moons::{self, Mover, Plain, Several};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
+use crate::solid::Solid;
 use crate::wh::{
     CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, turn_angle,
     upload_f32, upload_u32, wh_polar,
@@ -30,6 +31,7 @@ use cosmos_reference::moons::{Moon, Moons};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use std::sync::Arc;
 
 /// Threads per cube in the diagnostics reduction.
 pub const REDUCE: u32 = 256;
@@ -477,6 +479,8 @@ pub struct RingSim {
     /// Set by a hand-over (ADR-040): the moons pull on each other and are kept
     /// here. `two_body` then says where the first moon was.
     several: Option<Several>,
+    /// From the hand-over on, particles splash off the moons (ADR-043).
+    solid: bool,
 }
 
 impl RingSim {
@@ -529,6 +533,7 @@ impl RingSim {
             trig: None,
             compact: Some(store),
             several: None,
+            solid: false,
         })
     }
 
@@ -561,6 +566,10 @@ impl RingSim {
     /// of u32; see `compact`). `None` for a plain ring.
     pub fn image(&self, client: &Client, v: View) -> Option<Handle> {
         let c = self.compact.as_ref()?;
+        if let Some((solid, store, moons, from)) = self.solid() {
+            solid.draw(client, store, moons, &from, v);
+            return Some(store.last_image()?.0);
+        }
         Some(c.draw(client, &self.pass(), v))
     }
     /// Upload `sc` (planet, one moon, planar tracers) and write the initial
@@ -607,6 +616,7 @@ impl RingSim {
             trig: None,
             compact: None,
             several: None,
+            solid: false,
         };
         // A zero-step dispatch writes the drawable outputs for step 0.
         sim.dispatch(client, 0);
@@ -663,6 +673,7 @@ impl RingSim {
             trig: Some(upload_f32(client, &init.trig)),
             compact: None,
             several: None,
+            solid: false,
         };
         sim.dispatch(client, 0);
         Ok(sim)
@@ -779,11 +790,86 @@ impl RingSim {
             emin: &self.emin,
         });
         self.several = Some(Several::new(client, mover, marking, plain));
+        self.fit_solid(client);
         // From here on closest approaches are counted in another unit.
         for c in &self.store().expect("chunks").chunks {
             compact::fill(client, &c.emin, 0, c.n, f32::MAX.to_bits());
         }
         Ok(())
+    }
+
+    /// Let particles splash off the moons, or not, from the hand-over on. Only
+    /// before it, or at the start of a run that starts with several moons.
+    pub fn set_solid(&mut self, client: &Client, on: bool) -> Result<(), GpuWhError> {
+        if on == self.solid {
+            return Ok(());
+        }
+        if self.kernel.is_some() || (self.several.is_some() && self.step > 0) {
+            return Err(GpuWhError::Setup(
+                "moons can be made solid only before they pull on each other".into(),
+            ));
+        }
+        self.solid = on;
+        self.fit_solid(client);
+        Ok(())
+    }
+
+    /// Whether particles splash off the moons, once these pull on each other.
+    pub fn is_solid(&self) -> bool {
+        self.solid
+    }
+
+    /// Whether they do so now.
+    pub fn splashes(&self) -> bool {
+        self.solid().is_some()
+    }
+
+    fn fit_solid(&mut self, client: &Client) {
+        let new = self.solid.then(|| {
+            let store = self.store()?;
+            Some(Arc::new(Solid::new(client, store, !self.is_compact())))
+        });
+        if let Some(s) = &mut self.several {
+            s.solid = new.flatten();
+        }
+    }
+
+    /// What drawing a ring with solid moons needs. `None` without them.
+    fn solid(&self) -> Option<(&Solid, &Compact, &Moons, moons::Start)> {
+        let s = self.several.as_ref()?;
+        Some((s.solid.as_ref()?, self.store()?, s.moons()?, self.start()))
+    }
+
+    /// A plain ring with solid moons: the position and velocity buffers to draw
+    /// its sprites from, with every particle where it is `tau` after the present
+    /// step. Otherwise `None`: draw from `out_pos` and `out_vel`.
+    pub fn sprites(&self, client: &Client, tau: f64) -> Option<(Handle, Handle)> {
+        let (solid, store, moons, from) = self.solid()?;
+        solid.sprites(client, store, moons, &from, tau)
+    }
+
+    /// Every particle as it is drawn `tau` after the present step, in a ring with
+    /// solid moons (validation only).
+    #[allow(clippy::type_complexity)]
+    pub fn read_shown(&self, client: &Client, tau: f64) -> Option<(Vec<[f32; 4]>, Vec<[f32; 4]>)> {
+        let (solid, store, moons, from) = self.solid()?;
+        Some(solid.read_outputs(client, store, moons, &from, tau))
+    }
+
+    /// How each particle's orbit lies, in a ring with solid moons: 0 for one that
+    /// has not hit any (validation only).
+    pub fn read_tilts(&self, client: &Client) -> Option<Vec<u32>> {
+        let (solid, store, ..) = self.solid()?;
+        Some(solid.read_tilts(client, store))
+    }
+
+    fn start(&self) -> moons::Start {
+        moons::Start {
+            step: self.step,
+            dt: self.dt,
+            encounter_radius: self.encounter_radius,
+            edits: self.edits.len(),
+        }
     }
 
     /// The chunks of a large ring, or of a plain one with several moons.
@@ -828,18 +914,20 @@ impl RingSim {
     /// Step with several moons. `outputs`: also write what a plain ring's
     /// sprites are drawn from.
     fn run_moons(&mut self, client: &Client, batches: &[u64], may_draw: bool, outputs: bool) {
-        let from = moons::Start {
-            step: self.step,
-            dt: self.dt,
-            encounter_radius: self.encounter_radius,
-            edits: self.edits.len(),
-        };
+        let from = self.start();
         let mut several = self.several.take().expect("several moons");
         let plain = several.plain.clone();
         let store = self.compact.as_ref().or(plain.as_deref()).expect("chunks");
         let (bytes, dispatches, end) = several.run(client, store, &from, batches, may_draw);
         if plain.is_some() && outputs && dispatches > 0 {
-            moons::outputs(client, store, &self.out_pos, &self.out_vel, end);
+            match (&several.solid, several.moons()) {
+                (Some(solid), Some(moons)) => {
+                    let to = (self.out_pos.clone(), self.out_vel.clone());
+                    let from = moons::Start { step: end, ..from };
+                    solid.outputs(client, store, moons, &from, to);
+                }
+                _ => moons::outputs(client, store, &self.out_pos, &self.out_vel, end),
+            }
             self.dispatches += 1;
         }
         self.several = Some(several);
@@ -857,7 +945,11 @@ impl RingSim {
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
         if let Some(c) = &self.compact {
             for draw in [false, true] {
-                moons::prepare(client, &c.chunks[0], moons, draw);
+                if self.solid {
+                    crate::solid::prepare(client, &c.chunks[0], moons, draw);
+                } else {
+                    moons::prepare(client, &c.chunks[0], moons, draw);
+                }
             }
             return;
         }
@@ -869,7 +961,11 @@ impl RingSim {
             emin: self.emin.clone(),
             flags: client.empty(self.n * 4),
         };
-        moons::prepare(client, &chunk, moons, false);
+        if self.solid {
+            crate::solid::prepare(client, &chunk, moons, false);
+        } else {
+            moons::prepare(client, &chunk, moons, false);
+        }
     }
 
     /// Whether the moon has been moved in this run, or others have joined it.
@@ -1404,6 +1500,9 @@ impl RingSim {
                 all.push((self.out_pos.clone(), self.n * 4));
                 all.push((self.out_vel.clone(), self.n * 4));
             }
+            if let Some((solid, store, ..)) = self.solid() {
+                all.extend(solid.changing(store));
+            }
             return all;
         }
         vec![
@@ -1733,6 +1832,9 @@ impl RingSim {
 
     /// Full drawable state (validation only — never on the render path).
     pub fn read_outputs(&self, client: &Client) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
+        if let Some(all) = self.read_shown(client, 0.0) {
+            return all;
+        }
         if let Some(c) = &self.compact {
             return c.read_outputs(client, &self.pass());
         }

@@ -255,6 +255,19 @@ pub fn memory_held(n: u64) -> u64 {
     n * LARGE_RING_EACH
 }
 
+/// Refuse solid moons for a large ring of `n` tracers if the device has no room
+/// for the word each tracer then needs, twice with a saved starting point.
+pub fn check_solid_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
+    let need = 8 * n;
+    if n <= LARGE_RING as u64 || ctx.free_memory(need).is_none_or(|free| free >= need) {
+        return Ok(());
+    }
+    Err(GpuRingError(format!(
+        "not enough graphics memory for solid moons: {:.1} GB more is needed",
+        need as f64 / 1e9
+    )))
+}
+
 /// Free device bytes for a ring of `n` tracers beside what is in use, counted
 /// up to what it needs. `None` if it needs no check or none is possible. This
 /// allocates that much for a moment, so it is not for every frame.
@@ -774,7 +787,7 @@ impl RingBackend for GpuRing {
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, &[steps]),
+            Some(m) => self.moon_uploads(m, &[steps]),
             None => self.uploads(start, &[steps], ReplayMode::default()),
         };
         Ok(())
@@ -788,7 +801,7 @@ impl RingBackend for GpuRing {
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, batches),
+            Some(m) => self.moon_uploads(m, batches),
             None => self.uploads(start, batches, self.mode),
         };
         Ok(())
@@ -853,6 +866,17 @@ impl RingBackend for GpuRing {
         Ok(())
     }
 
+    fn set_solid(&mut self, on: bool) -> Result<(), GpuRingError> {
+        self.sim
+            .set_solid(&self.client, on)
+            .map_err(|e| GpuRingError(format!("solid moons: {e:?}")))?;
+        // The copy of a run that starts with several moons has their buffers.
+        if self.tick0.is_some() && self.sim.moons().is_some() {
+            self.tick0 = self.sim.snapshot(&self.client);
+        }
+        Ok(())
+    }
+
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), GpuRingError> {
         if let MoonEvent::HandOver { first, .. } = e {
             return self.hand_over(vec![first.into()]);
@@ -868,6 +892,14 @@ impl RingBackend for GpuRing {
 }
 
 impl GpuRing {
+    /// Bytes to step `batches` with `moons` moons that pull on each other.
+    fn moon_uploads(&self, moons: usize, batches: &[u64]) -> u64 {
+        if self.sim.is_solid() {
+            return crate::solid::expected_upload_bytes(moons, batches);
+        }
+        crate::moons::expected_upload_bytes(moons, batches)
+    }
+
     fn hand_over(&mut self, moons: Vec<Moon>) -> Result<(), GpuRingError> {
         self.sim
             .hand_over(&self.client, moons)

@@ -27,6 +27,7 @@ pub mod replay_kernel;
 pub mod report;
 pub mod ring;
 pub mod ring_session;
+pub mod solid;
 pub mod wh;
 pub mod wh_x;
 

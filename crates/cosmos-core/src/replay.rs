@@ -1263,6 +1263,7 @@ pub struct Recorder {
     moons: Living,
     preset: String,
     start: Start,
+    solid: bool,
     /// Tests only: events counted as already recorded, so the
     /// [`MAX_EVENTS`] refusal can be reached without 2²⁴ allocations.
     #[cfg(test)]
@@ -1278,6 +1279,7 @@ impl Recorder {
             moons: Living::new(&header, &Start::Ring)?,
             preset: String::new(),
             start: Start::Ring,
+            solid: false,
             header,
             receipt,
             events: Vec::new(),
@@ -1312,6 +1314,16 @@ impl Recorder {
         self.moons.several
     }
 
+    /// Whether tracers splash off the moons once they pull on each other.
+    pub fn is_solid(&self) -> bool {
+        self.solid
+    }
+
+    /// See [`crate::session::Session::set_solid`], which checks that it may.
+    pub(crate) fn set_solid(&mut self, on: bool) {
+        self.solid = on;
+    }
+
     /// How many moons there are.
     pub fn moon_count(&self) -> usize {
         self.moons.alive.len()
@@ -1333,6 +1345,7 @@ impl Recorder {
             preset: self.preset.clone(),
             start: self.start.clone(),
             moons_hash: 0,
+            solid: self.solid,
         })
     }
 

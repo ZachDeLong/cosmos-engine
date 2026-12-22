@@ -19,6 +19,8 @@
 //! moon mass        f64 │
 //! initial hash     u64 ┘
 //! tracer method    u32      1 = wh_polar until the hand-over, then wh_moons
+//!                           2 = then wh_solid: tracers splash off the moons by
+//!                               the rule in cosmos_reference::splash
 //! moon method      u32      2 = cosmos_reference::moons: moons merge when the
 //!                               discs that are drawn touch. 1, never
 //!                               released, let them merge at a quarter of that
@@ -67,6 +69,7 @@ pub const FORMAT_VERSION_MOONS: u32 = 4;
 pub const MAX_MOONS: usize = 8;
 const STANDARD_RING: u32 = 1;
 const TRACER_METHOD: u32 = 1;
+const SOLID_METHOD: u32 = 2;
 const MOON_METHOD: u32 = 2;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
@@ -148,6 +151,8 @@ pub struct Several {
     pub start: Start,
     /// [`hash_moons`] at the final tick.
     pub moons_hash: u64,
+    /// Tracers splash off the moons from the hand-over on (ADR-043).
+    pub solid: bool,
 }
 
 /// Hash of every moon's number, mass, position and velocity, in order.
@@ -389,7 +394,11 @@ pub(crate) fn encode(r: &Replay, part: &Several) -> Vec<u8> {
     out.u64(h.tracers);
     out.f64s(&[h.encounter_hill_factor, h.dt, h.moon_mass]);
     out.u64(h.initial_hash);
-    out.u32(TRACER_METHOD);
+    out.u32(if part.solid {
+        SOLID_METHOD
+    } else {
+        TRACER_METHOD
+    });
     out.u32(MOON_METHOD);
     match &part.start {
         Start::Ring => out.0.push(0),
@@ -450,9 +459,11 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         moon_mass: r.f64()?,
         initial_hash: r.u64()?,
     };
-    if (r.u32()?, r.u32()?) != (TRACER_METHOD, MOON_METHOD) {
-        return Err(ReplayError::HeaderMismatch("method"));
-    }
+    let solid = match (r.u32()?, r.u32()?) {
+        (TRACER_METHOD, MOON_METHOD) => false,
+        (SOLID_METHOD, MOON_METHOD) => true,
+        _ => return Err(ReplayError::HeaderMismatch("method")),
+    };
     let start = match r.u8()? {
         0 => Start::Ring,
         1 => {
@@ -502,6 +513,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         preset,
         start,
         moons_hash,
+        solid,
     };
     let replay = Replay::with_moons(header, part, events, receipt)?;
     if replay.final_tick() != final_tick {
@@ -740,6 +752,7 @@ mod tests {
             preset: "Mond über Ring".into(),
             start: Start::Ring,
             moons_hash: 9,
+            solid: false,
         };
         (part, events)
     }
@@ -768,7 +781,13 @@ mod tests {
         bad.push(0);
         assert_eq!(Replay::decode(&bad), Err(ReplayError::Damaged));
         let start = Start::Moons(vec![put(0, 1e-5, [0.7, 0.0]), put(1, 1e-6, [0.0, 0.8])]);
-        let run = build(Several { start, ..part }, vec![Event::Advance(3)]).unwrap();
+        let solid = true;
+        let part = Several {
+            start,
+            solid,
+            ..part
+        };
+        let run = build(part, vec![Event::Advance(3)]).unwrap();
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
     }
 

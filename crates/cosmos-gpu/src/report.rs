@@ -520,6 +520,12 @@ pub const SEVERAL_LIMITS: &[&str] = &[
     "Where close moons go is chaotic: a run repeats exactly from its file, but a tiny change of the start gives another history.",
 ];
 
+/// The further limits of a run with solid moons (ADR-043).
+pub const SOLID_LIMITS: &[&str] = &[
+    "Solid moons (exploratory, ADR-043): a tracer that meets a moon's disc splashes off it by a simple rule, with 20 to 60% of the speed it came with, scattered around the surface's normal. The rule is invented. Real ice would break and partly turn to vapour.",
+    "Splashed tracers fly through the ring and through each other. In a dense ring they would soon hit another particle. The moon is not slowed down.",
+];
+
 /// The further limits that go with a run's [`CloseRule`].
 pub fn move_limits(rule: Option<CloseRule>) -> &'static [&'static str] {
     match rule {
