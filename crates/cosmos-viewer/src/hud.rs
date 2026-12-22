@@ -46,6 +46,8 @@ pub struct Display {
     pub tint: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
+    /// When this run's first move was seen, in egui's seconds.
+    pub first_move: Option<f64>,
     /// Run file path for Save and Open.
     pub run_path: String,
     /// Result of the last file action: (ok, message).
@@ -116,6 +118,7 @@ impl Default for Display {
             ratio_of: None,
             tint: true,
             follow: false,
+            first_move: None,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
             goto_tick: 0,
@@ -363,6 +366,11 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
         }
     }
 }
+
+/// Shown in place of [`moved_text`] for a moment after the first move.
+const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
+     beyond what was tested.";
+const FIRST_MOVE_SECONDS: f64 = 8.0;
 
 /// Added to [`moved_text`] while the colours in use cannot show the tint.
 const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
@@ -873,7 +881,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
+    let now = ctx.input(|i| i.time);
     d.layout.moved = clock.sim().close_rule().map(|rule| {
+        let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let mut text = moved_text(&clock.summary, rule, clock.sim().n, several);
         if clock.moon_out_of_range() {
@@ -883,8 +893,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
         }
+        if now - first < FIRST_MOVE_SECONDS {
+            text.0 = FIRST_MOVE.into();
+        }
         moved_line(ctx, d.layout, d.show_hud, text)
     });
+    if d.layout.moved.is_none() {
+        d.first_move = None;
+    }
     if !d.show_hud {
         return act;
     }
@@ -2128,13 +2144,16 @@ mod tests {
             for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
-                for (show_hud, details, color_mode) in [
-                    (true, true, 0),
-                    (true, false, 1),
-                    (false, true, 0),
-                    (false, true, 1),
+                for (show_hud, details, color_mode, first) in [
+                    (true, true, 0, false),
+                    (true, false, 1, false),
+                    (false, true, 0, false),
+                    (false, true, 1, false),
+                    (true, false, 0, true),
+                    (false, false, 1, true),
                 ] {
                     let mut d = Display {
+                        first_move: (!first).then_some(-FIRST_MOVE_SECONDS),
                         show_hud,
                         details,
                         color_mode,
@@ -2145,10 +2164,14 @@ mod tests {
                     });
                     assert_eq!(d.layout.moved.is_some(), moved);
                     let Some(rect) = d.layout.moved else {
+                        assert_eq!(d.first_move, None, "the next run starts anew");
                         continue;
                     };
                     let mut want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
                     want.push_str(["", TINT_HIDDEN][color_mode as usize]);
+                    if first {
+                        want = FIRST_MOVE.into();
+                    }
                     assert!(
                         readable(&out, rect).iter().any(|(t, _)| *t == want),
                         "hud {show_hud} at {size:?}: {rect:?}"
@@ -2277,7 +2300,10 @@ mod tests {
         assert!(!clock.can_add_moon());
         clock.run.frame(50).unwrap();
         clock.summary = clock.sim().summary(&gpu.client);
-        let mut d = Display::default();
+        let mut d = Display {
+            first_move: Some(-FIRST_MOVE_SECONDS),
+            ..Default::default()
+        };
         for size in [(1600.0, 1200.0), (1280.0, 720.0), (1024.0, 576.0)] {
             let ctx = egui::Context::default();
             style(&ctx);
