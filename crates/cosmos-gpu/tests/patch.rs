@@ -270,7 +270,7 @@ fn gravity_matches_the_cpu_model() {
             let mut worst = 0.0f64;
             for i in 0..pos.len() {
                 let off: f64 = (0..3).map(|k| (gpu[i][k] as f64 - cpu[i][k]).powi(2)).sum();
-                worst = worst.max(off.sqrt() / limit[i]);
+                worst = worst.max(off.sqrt() / (limit[i][0] + limit[i][1]));
             }
             eprintln!("{what} {shift}: {worst:.3} of the limit");
             assert!(worst < 1.0, "{what} {shift}: {worst} times the limit");

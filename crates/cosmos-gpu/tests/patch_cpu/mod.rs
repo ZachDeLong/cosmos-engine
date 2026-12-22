@@ -126,17 +126,20 @@ mod model {
     }
 
     /// What rounding to f32 may do to [`pull`], from the size of every single
-    /// pull (research/notes/ring-patch-gravity.md).
-    pub fn rounding_limit(pos: &[[f32; 3]], size: f64, shift: f32) -> Vec<f64> {
+    /// pull (research/notes/ring-patch-gravity.md), and what more it may do
+    /// through pairs half a patch apart. Two images of such a pair are equally
+    /// near, and rounding decides which one pulls.
+    pub fn rounding_limit(pos: &[[f32; 3]], size: f64, shift: f32) -> Vec<[f64; 2]> {
         let n = pos.len();
-        let mut out = vec![0.0; n];
+        let mut out = vec![[0.0; 2]; n];
         let row = n.div_ceil(THREADS);
+        let unit = 2f64.powi(-24);
         std::thread::scope(|sc| {
             for (t, part) in out.chunks_mut(row).enumerate() {
                 sc.spawn(move || {
                     for (k, out) in part.iter_mut().enumerate() {
                         let a = pos[t * row + k];
-                        let (mut all, mut edge) = (0.0, 0.0);
+                        let (mut all, mut edge, mut ties) = (0.0, 0.0, 0.0);
                         for b in pos {
                             let d = |k: usize| a[k] as f64 - b[k] as f64;
                             let (dx, dy) = image(d(0) as F, d(1) as F, size as F, shift as F);
@@ -148,9 +151,13 @@ mod model {
                             if dx != d(0) || dy != d(1) {
                                 edge += f / far.sqrt();
                             }
+                            let tie = |q: f64| (q.abs() - 0.5 * size).abs() < 3.0 * unit * size;
+                            if tie(dx) || tie(dy) {
+                                ties += 8.0 / (size * size);
+                            }
                         }
-                        *out =
-                            2f64.powi(-24) * ((16.0 + (n as f64).sqrt()) * all + 9.0 * size * edge);
+                        let rounding = (16.0 + (n as f64).sqrt()) * all + 9.0 * size * edge;
+                        *out = [unit * rounding, ties];
                     }
                 });
             }

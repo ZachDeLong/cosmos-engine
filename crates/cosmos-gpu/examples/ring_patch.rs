@@ -265,20 +265,33 @@ fn compare_pull(ctx: &GpuContext, p: &mut Patch, size: f64, shift: f64, what: &s
     let pos = places(&p.bodies(&ctx.client));
     let cpu = cpu::pull(&pos, size, shift as f32);
     let limit = cpu::rounding_limit(&pos, size, shift as f32);
-    let mut rows: Vec<[f64; 2]> = (0..pos.len())
+    let rows: Vec<[f64; 4]> = (0..pos.len())
         .map(|i| {
             let off = length(std::array::from_fn(|k| gpu[i][k] as f64 - cpu[i][k]));
-            [off / limit[i], off / length(cpu[i])]
+            let [rounding, ties] = limit[i];
+            let tied = f64::from(ties > 0.0);
+            [
+                off / rounding,
+                off / (rounding + ties),
+                off / length(cpu[i]),
+                tied,
+            ]
         })
         .collect();
-    rows.sort_by(|a, b| a[1].total_cmp(&b[1]));
-    let relative = [rows[rows.len() / 2][1], rows[rows.len() - 1][1]];
-    let worst = rows.iter().map(|r| r[0]).fold(0.0, f64::max);
+    let over: Vec<_> = rows.iter().filter(|r| r[0] > 1.0).collect();
+    let worst = |k: usize| rows.iter().map(|r| r[k]).fold(0.0, f64::max);
+    let untied = rows.iter().filter(|r| r[3] == 0.0).map(|r| r[0]);
+    let mut relative: Vec<f64> = rows.iter().map(|r| r[2]).collect();
     println!(
-        "pull {what} shift={shift:.3} n={}: worst error {worst:.3} of its limit, relative error median {:.2e} worst {:.2e}",
+        "pull {what} shift={shift:.3} n={}: worst {:.3} of the rounding limit, {} over it, {} of those with a pair half a patch away; worst without such a pair {:.3}, worst with them allowed for {:.3}; relative error median {:.2e} worst {:.2e}",
         pos.len(),
-        relative[0],
-        relative[1]
+        worst(0),
+        over.len(),
+        over.iter().filter(|r| r[3] == 1.0).count(),
+        untied.fold(0.0, f64::max),
+        worst(1),
+        median(&mut relative, 0.5),
+        worst(2),
     );
 }
 
