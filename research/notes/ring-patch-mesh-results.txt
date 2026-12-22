@@ -1,0 +1,827 @@
+Raw output for ring-patch-mesh.md. CPU only (Ryzen 7 9700X), 21 and 22 December 2026. f64 unless it says real=32.
+
+== Self-checks, f64 then f32 ==
+kernel against a numerical transform: 6.1e-8
+transform: 1.4e-14
+splines and layers: fine
+periodic sum, two splits: all  0.0000 plane  0.0000 z  0.0000 median  0.0000 worst1%  0.0001 max   0.0001
+pair search equals the full check in 100 cases
+kernel against a numerical transform: 6.1e-8
+transform: 6.0e-7
+splines and layers: fine
+periodic sum, two splits: all  0.0000 plane  0.0000 z  0.0000 median  0.0000 worst1%  0.0001 max   0.0001
+pair search equals the full check in 100 cases
+
+######## The pull ########
+all, plane, z: root mean square difference in % of the root mean square pull. Then the median particle, the worst 1% and the worst.
+== Direct sum against the exact endless patch, plain and with the even sheet beyond its square ==
+[even, depth 0.5] 
+n=4074 shift=0.372
+  direct against periodic: all  3.2972 plane  0.5230 z  3.2555 median  2.3608 worst1%  7.8509 max  10.3757
+  direct with the sheet:   all  0.5231 plane  0.5230 z  0.0100 median  0.4204 worst1%  1.1317 max   1.3595
+[even, depth 0.6] 
+n=4889 shift=0.372
+  direct against periodic: all  3.3042 plane  0.5298 z  3.2615 median  2.4037 worst1%  7.8791 max  11.1989
+  direct with the sheet:   all  0.5298 plane  0.5298 z  0.0070 median  0.4309 worst1%  1.1090 max   1.3348
+[wakes, depth 0.5] 
+n=4074 shift=0.496
+  direct against periodic: all  2.1390 plane  1.3817 z  1.6328 median  1.7575 worst1%  5.2134 max  11.8862
+  direct with the sheet:   all  1.3819 plane  1.3817 z  0.0224 median  1.2364 worst1%  2.7382 max   2.9909
+[wakes, depth 0.6, seed 1] 
+n=4889 shift=0.496
+  direct against periodic: all  2.1474 plane  1.2985 z  1.7103 median  1.8517 worst1%  4.5250 max   6.7402
+  direct with the sheet:   all  1.2986 plane  1.2985 z  0.0096 median  1.0657 worst1%  2.7689 max   3.1578
+[wakes, depth 0.6, seed 2] 
+n=4889 shift=0.496
+  direct against periodic: all  1.9825 plane  0.8830 z  1.7750 median  1.5985 worst1%  4.4959 max   7.3890
+  direct with the sheet:   all  0.8831 plane  0.8830 z  0.0095 median  0.7691 worst1%  1.7382 max   1.9399
+[wakes, twice as wide] 
+n=16297 shift=0.398
+  direct against periodic: all  1.0626 plane  0.7545 z  0.7483 median  0.9113 worst1%  2.2542 max   4.3008
+  direct with the sheet:   all  0.7545 plane  0.7545 z  0.0041 median  0.6517 worst1%  1.4911 max   1.7722
+
+== M1: 3D mesh, 2.5 radii, cutoff 10 (2.6/a) ==
+[even, depth 0.5] mesh=64
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.5558 plane  0.2637 z  0.4892 median  0.4439 worst1%  1.0841 max   1.3232
+  mesh against direct:     all  3.2406 plane  0.6019 z  3.1842 median  1.9691 worst1%  7.8056 max  10.9737
+  mesh without the sheet:  all  0.7857 plane  0.6019 z  0.5050 median  0.7152 worst1%  1.4237 max   1.7484 (against direct)
+[even, depth 0.6] mesh=64
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=56.3 seen=108.2 net=3.2e-6,9.3e-7,4.2e-5
+  mesh against periodic:   all  0.5328 plane  0.2255 z  0.4827 median  0.4110 worst1%  1.0579 max   1.2192
+  mesh against direct:     all  3.2481 plane  0.5949 z  3.1931 median  1.9695 worst1%  7.7680 max  11.8639
+  mesh without the sheet:  all  0.7762 plane  0.5949 z  0.4985 median  0.7163 worst1%  1.4151 max   1.7258 (against direct)
+[wakes, depth 0.5] mesh=64
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.3523 plane  0.1550 z  0.3164 median  0.2171 worst1%  0.8375 max   4.5203
+  mesh against direct:     all  2.1210 plane  1.4009 z  1.5925 median  1.7594 worst1%  5.1817 max  15.3062
+  mesh without the sheet:  all  1.4368 plane  1.4009 z  0.3190 median  1.2802 worst1%  2.7762 max   4.1353 (against direct)
+[wakes, depth 0.6, seed 1] mesh=64
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=64.5 seen=114.9 net=1.4e-5,8.8e-6,-9.7e-5
+  mesh against periodic:   all  0.7068 plane  0.2178 z  0.6724 median  0.5832 worst1%  1.3865 max   1.5753
+  mesh against direct:     all  1.9740 plane  1.3323 z  1.4566 median  1.5146 worst1%  4.4087 max   6.6564
+  mesh without the sheet:  all  1.4965 plane  1.3323 z  0.6816 median  1.3175 worst1%  2.9507 max   3.3550 (against direct)
+[wakes, depth 0.6, seed 2] mesh=64
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=62.1 seen=111.5 net=-2.8e-5,-1.1e-5,5.7e-5
+  mesh against periodic:   all  0.7258 plane  0.2290 z  0.6887 median  0.6148 worst1%  1.4292 max   1.7394
+  mesh against direct:     all  1.7677 plane  0.9237 z  1.5071 median  1.1475 worst1%  4.3621 max   7.5747
+  mesh without the sheet:  all  1.1581 plane  0.9237 z  0.6986 median  1.0839 worst1%  2.0248 max   2.5339 (against direct)
+[wakes, twice as wide] mesh=128
+n=16297 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=78.4 seen=128.0 net=-1.3e-5,-3.3e-6,-2.1e-5
+  mesh against periodic:   all  0.3746 plane  0.1412 z  0.3470 median  0.2428 worst1%  0.9249 max   1.2409
+  mesh against direct:     all  1.0815 plane  0.7874 z  0.7414 median  0.9440 worst1%  2.5170 max   5.4710
+  mesh without the sheet:  all  0.8632 plane  0.7874 z  0.3536 median  0.7727 worst1%  1.6578 max   1.9504 (against direct)
+
+== The settings of the wake runs: cutoff 8.46 (2.2/a), whole-number spreading ==
+[even, depth 0.5] mesh=64 acut=2.2 fixed=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=32.4 seen=63.2 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.5833 plane  0.2739 z  0.5150 median  0.4772 worst1%  1.1291 max   1.3557
+  mesh against direct:     all  3.1857 plane  0.6079 z  3.1272 median  1.9262 worst1%  7.6714 max  10.8226
+  mesh without the sheet:  all  0.8077 plane  0.6079 z  0.5318 median  0.7457 worst1%  1.4444 max   1.7498 (against direct)
+[even, depth 0.6] mesh=64 acut=2.2 fixed=1
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=39.2 seen=76.2 net=3.2e-6,9.3e-7,4.2e-5
+  mesh against periodic:   all  0.5610 plane  0.2363 z  0.5088 median  0.4532 worst1%  1.0858 max   1.2661
+  mesh against direct:     all  3.1908 plane  0.5960 z  3.1347 median  1.9302 worst1%  7.6366 max  11.5554
+  mesh without the sheet:  all  0.7948 plane  0.5960 z  0.5258 median  0.7354 worst1%  1.4383 max   1.8211 (against direct)
+[wakes, depth 0.5] mesh=64 acut=2.2 fixed=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=63.9 seen=109.1 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.3854 plane  0.1884 z  0.3363 median  0.2578 worst1%  0.8824 max   4.5203
+  mesh against direct:     all  2.0977 plane  1.4080 z  1.5550 median  1.7336 worst1%  5.1224 max  15.3062
+  mesh without the sheet:  all  1.4486 plane  1.4080 z  0.3402 median  1.2893 worst1%  2.7781 max   4.1353 (against direct)
+[wakes, depth 0.6, seed 1] mesh=64 acut=2.2 fixed=1
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=46.9 seen=82.7 net=1.4e-5,8.8e-6,-9.7e-5
+  mesh against periodic:   all  0.7307 plane  0.2376 z  0.6910 median  0.6088 worst1%  1.4183 max   1.6270
+  mesh against direct:     all  1.9542 plane  1.3345 z  1.4276 median  1.5109 worst1%  4.3555 max   6.5338
+  mesh without the sheet:  all  1.5072 plane  1.3345 z  0.7004 median  1.3291 worst1%  2.9699 max   3.4333 (against direct)
+[wakes, depth 0.6, seed 2] mesh=64 acut=2.2 fixed=1
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=45.0 seen=79.7 net=-2.8e-5,-1.1e-5,5.7e-5
+  mesh against periodic:   all  0.7492 plane  0.2462 z  0.7076 median  0.6388 worst1%  1.4576 max   1.7840
+  mesh against direct:     all  1.7444 plane  0.9261 z  1.4782 median  1.1445 worst1%  4.2982 max   7.4618
+  mesh without the sheet:  all  1.1717 plane  0.9261 z  0.7179 median  1.0979 worst1%  2.0442 max   2.5944 (against direct)
+[wakes, twice as wide] mesh=128 acut=2.2 fixed=1
+n=16297 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=59.0 seen=99.0 net=-1.3e-5,-3.3e-6,-2.1e-5
+  mesh against periodic:   all  0.4074 plane  0.1782 z  0.3664 median  0.2817 worst1%  0.9547 max   1.2707
+  mesh against direct:     all  1.0676 plane  0.7991 z  0.7080 median  0.9280 worst1%  2.4316 max   5.4710
+  mesh without the sheet:  all  0.8816 plane  0.7991 z  0.3724 median  0.7898 worst1%  1.6767 max   1.9915 (against direct)
+
+== The finer mesh of the wake runs: 6-point splines, cutoff 10, 20 layers ==
+[even, depth 0.6] mesh=64 order=6 acut=2.6 layers=20
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=56.3 seen=108.2 net=4.5e-6,9.1e-7,6.3e-6
+  mesh against periodic:   all  0.0975 plane  0.0684 z  0.0695 median  0.0842 worst1%  0.1956 max   0.2435
+  mesh against direct:     all  3.3720 plane  0.5506 z  3.3268 median  2.3888 worst1%  8.0787 max  11.5728
+  mesh without the sheet:  all  0.5555 plane  0.5506 z  0.0732 median  0.4573 worst1%  1.1584 max   1.4010 (against direct)
+[wakes, depth 0.5] mesh=64 order=6 acut=2.6 layers=20
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=9.7e-7,1.6e-6,3.5e-6
+  mesh against periodic:   all  0.0558 plane  0.0350 z  0.0435 median  0.0416 worst1%  0.1344 max   0.1817
+  mesh against direct:     all  2.1464 plane  1.3943 z  1.6318 median  1.7607 worst1%  5.2325 max  12.1104
+  mesh without the sheet:  all  1.3952 plane  1.3943 z  0.0503 median  1.2530 worst1%  2.7546 max   3.0164 (against direct)
+[wakes, depth 0.6, seed 1] mesh=64 order=6 acut=2.6 layers=20
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=64.5 seen=114.9 net=1.2e-6,1.2e-6,-2.0e-5
+  mesh against periodic:   all  0.1434 plane  0.0639 z  0.1284 median  0.1312 worst1%  0.2556 max   0.3132
+  mesh against direct:     all  2.1075 plane  1.3164 z  1.6458 median  1.7724 worst1%  4.5895 max   6.8273
+  mesh without the sheet:  all  1.3229 plane  1.3164 z  0.1309 median  1.0859 worst1%  2.7999 max   3.2394 (against direct)
+
+== M2: flat mesh, with the vertical pull of an even sheet ==
+[even, depth 0.5] mesh=64 layers=1 top=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=1 kind=Few(1.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-5.8e-6,-2.2e-6,1.2e-2
+  mesh against periodic:   all 13.1002 plane  4.2032 z 12.4076 median 10.0985 worst1% 29.5160 max  41.3543
+  mesh against direct:     all 15.9775 plane  4.3520 z 15.3734 median 12.5102 worst1% 35.0012 max  48.0146
+  mesh without the sheet:  all 13.4950 plane  4.3520 z 12.7740 median 10.3869 worst1% 30.4068 max  42.4270 (against direct)
+[wakes, depth 0.5] mesh=64 layers=1 top=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=1 kind=Few(1.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=3.6e-5,9.3e-6,1.6e-2
+  mesh against periodic:   all 24.2224 plane 10.9929 z 21.5843 median 12.6965 worst1% 75.9305 max  95.8195
+  mesh against direct:     all 23.7769 plane 11.0731 z 21.0411 median 12.8259 worst1% 74.1915 max  93.7393
+  mesh without the sheet:  all 24.4268 plane 11.0731 z 21.7728 median 12.7952 worst1% 76.3502 max  96.6616 (against direct)
+[wakes, depth 0.6, seed 1] mesh=64 layers=1 top=1
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=1 kind=Few(1.0) a=0.2600 cut=10.00 fixed=0 near=64.5 seen=114.9 net=1.5e-5,1.2e-5,8.9e-3
+  mesh against periodic:   all  9.8150 plane  3.3092 z  9.2403 median  5.7013 worst1% 31.7528 max  59.0879
+  mesh against direct:     all  9.8092 plane  3.6245 z  9.1150 median  6.0708 worst1% 30.3458 max  54.5349
+  mesh without the sheet:  all 10.0399 plane  3.6245 z  9.3629 median  5.9888 worst1% 32.0550 max  59.9085 (against direct)
+[wakes, depth 0.5] mesh=64 layers=1 top=1 ah=0.3
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=1 kind=Few(1.0) a=0.1200 cut=21.67 fixed=0 near=265.5 seen=426.2 net=-4.8e-7,-3.9e-7,8.4e-3
+  mesh against periodic:   all  7.1946 plane  2.2067 z  6.8478 median  2.9443 worst1% 24.0559 max  33.4453
+  mesh against direct:     all  6.7468 plane  2.4578 z  6.2832 median  3.1932 worst1% 22.0385 max  30.2576
+  mesh without the sheet:  all  7.3369 plane  2.4578 z  6.9130 median  3.1928 worst1% 24.2453 max  34.0744 (against direct)
+-- without that vertical pull (first commit, 2f2a81b)
+[even, depth 0.5] mesh=64 layers=1 top=1
+n=4074 real=64 gravity=mesh mesh=64 order=4 layers=1 kind=Few(1.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-5.8e-6,-2.2e-6,-5.6e-18
+  mesh against periodic:   all 64.5626 plane  4.2032 z 64.4257 median 49.9311 worst1% 141.4493 max 163.6585
+  mesh against direct:     all 63.1644 plane  4.3520 z 63.0143 median 48.8982 worst1% 137.9263 max 157.8352
+
+== M2: a few layers at Chebyshev heights up to 'top' ==
+[even, depth 0.5] mesh=64 layers=3 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=3 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-3.4e-6,-5.8e-7,3.3e-3
+  mesh against periodic:   all 10.8531 plane  2.1628 z 10.6354 median  9.7633 worst1% 21.3956 max  26.4248
+  mesh against direct:     all  8.8519 plane  2.2823 z  8.5526 median  7.3894 worst1% 19.3192 max  32.6317
+  mesh without the sheet:  all 11.1882 plane  2.2823 z 10.9530 median 10.0560 worst1% 22.0071 max  27.2306 (against direct)
+[even, depth 0.5] mesh=64 layers=5 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=5 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-1.6e-6,1.4e-6,1.0e-3
+  mesh against periodic:   all  2.1459 plane  0.7439 z  2.0129 median  1.4539 worst1%  5.8336 max  11.4268
+  mesh against direct:     all  4.2950 plane  0.9289 z  4.1933 median  2.6642 worst1% 13.2002 max  20.6778
+  mesh without the sheet:  all  2.2712 plane  0.9289 z  2.0726 median  1.6044 worst1%  6.0410 max  11.7491 (against direct)
+[even, depth 0.5] mesh=64 layers=6 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=6 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=2.3e-6,2.7e-6,-4.0e-4
+  mesh against periodic:   all  4.1344 plane  0.4230 z  4.1127 median  3.8560 worst1%  7.2881 max   8.3299
+  mesh against direct:     all  2.5103 plane  0.7001 z  2.4107 median  1.7691 worst1%  8.4676 max  15.3492
+  mesh without the sheet:  all  4.2939 plane  0.7001 z  4.2364 median  4.0049 worst1%  7.5204 max   8.5795 (against direct)
+[even, depth 0.5] mesh=64 layers=7 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=7 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=2.7e-8,2.8e-6,8.8e-5
+  mesh against periodic:   all  0.5863 plane  0.3075 z  0.4991 median  0.4514 worst1%  1.4846 max   2.4737
+  mesh against direct:     all  3.6303 plane  0.6213 z  3.5768 median  2.6364 worst1%  8.7899 max  10.3574
+  mesh without the sheet:  all  0.8061 plane  0.6213 z  0.5135 median  0.6940 worst1%  1.6765 max   2.7005 (against direct)
+[even, depth 0.5] mesh=64 layers=8 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=8 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=1.3e-6,3.1e-6,2.0e-6
+  mesh against periodic:   all  0.7158 plane  0.2664 z  0.6644 median  0.6303 worst1%  1.3804 max   1.7661
+  mesh against direct:     all  3.0663 plane  0.6044 z  3.0061 median  1.6265 worst1%  8.7856 max  11.1684
+  mesh without the sheet:  all  0.9138 plane  0.6044 z  0.6853 median  0.8518 worst1%  1.5575 max   1.9963 (against direct)
+[even, depth 0.5] mesh=64 layers=9 top=8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=7.7e-7,3.2e-6,-1.1e-5
+  mesh against periodic:   all  0.2800 plane  0.2585 z  0.1076 median  0.2324 worst1%  0.6073 max   0.8008
+  mesh against direct:     all  3.4199 plane  0.5990 z  3.3670 median  2.4825 worst1%  8.1030 max  10.5096
+  mesh without the sheet:  all  0.6092 plane  0.5990 z  0.1114 median  0.5080 worst1%  1.3029 max   1.6796 (against direct)
+[wakes, depth 0.5] mesh=64 layers=3 top=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=3 kind=Few(12.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.5e-5,7.1e-6,6.4e-3
+  mesh against periodic:   all 17.5573 plane  5.7427 z 16.5916 median 10.5943 worst1% 43.4978 max 173.1097
+  mesh against direct:     all 16.9697 plane  5.8918 z 15.9141 median 10.1350 worst1% 41.8871 max 185.4570
+  mesh without the sheet:  all 17.7396 plane  5.8918 z 16.7326 median 10.7974 worst1% 43.8389 max 174.3144 (against direct)
+[wakes, depth 0.5] mesh=64 layers=5 top=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=5 kind=Few(12.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.2e-5,5.9e-6,6.5e-3
+  mesh against periodic:   all  5.1962 plane  2.0102 z  4.7916 median  3.0958 worst1% 11.5483 max 103.8955
+  mesh against direct:     all  5.2884 plane  2.4242 z  4.7000 median  3.3695 worst1% 14.3535 max  93.8980
+  mesh without the sheet:  all  5.4083 plane  2.4242 z  4.8346 median  3.4614 worst1% 11.8038 max 105.0330 (against direct)
+[wakes, depth 0.5] mesh=64 layers=7 top=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=7 kind=Few(12.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.3e-5,5.2e-6,1.2e-3
+  mesh against periodic:   all  2.0281 plane  0.5652 z  1.9477 median  0.8640 worst1%  4.9061 max  72.2838
+  mesh against direct:     all  3.3321 plane  1.4950 z  2.9779 median  2.0586 worst1%  8.1638 max  83.7327
+  mesh without the sheet:  all  2.4613 plane  1.4950 z  1.9553 median  1.6630 worst1%  5.0330 max  72.5952 (against direct)
+[wakes, depth 0.5] mesh=64 layers=9 top=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(12.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.4e-5,5.1e-6,4.3e-4
+  mesh against periodic:   all  0.5552 plane  0.2823 z  0.4780 median  0.3074 worst1%  1.5013 max  10.1180
+  mesh against direct:     all  2.3500 plane  1.4143 z  1.8768 median  1.9035 worst1%  4.9006 max  17.1771
+  mesh without the sheet:  all  1.4936 plane  1.4143 z  0.4801 median  1.3542 worst1%  2.7921 max   9.5782 (against direct)
+[wakes, depth 0.5] mesh=64 layers=11 top=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=11 kind=Few(12.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.5e-5,5.2e-6,4.2e-5
+  mesh against periodic:   all  0.4949 plane  0.2516 z  0.4262 median  0.1533 worst1%  0.5661 max  20.7616
+  mesh against direct:     all  2.2869 plane  1.4081 z  1.8020 median  1.8107 worst1%  5.1270 max  31.6342
+  mesh without the sheet:  all  1.4700 plane  1.4081 z  0.4220 median  1.2380 worst1%  2.7651 max  20.5668 (against direct)
+[wakes, depth 0.5] mesh=64 layers=9 top=10
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(10.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.4e-5,5.0e-6,1.4e-4
+  mesh against periodic:   all  0.6864 plane  0.4333 z  0.5323 median  0.1871 worst1%  0.9326 max  24.1773
+  mesh against direct:     all  2.3524 plane  1.4449 z  1.8564 median  1.8251 worst1%  5.1226 max  34.8727
+  mesh without the sheet:  all  1.5388 plane  1.4449 z  0.5293 median  1.2550 worst1%  2.7775 max  23.9542 (against direct)
+[wakes, depth 0.5] mesh=64 layers=9 top=16
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(16.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.4e-5,5.5e-6,1.8e-3
+  mesh against periodic:   all  1.7455 plane  0.5487 z  1.6570 median  0.8619 worst1%  4.3776 max  63.5428
+  mesh against direct:     all  2.9176 plane  1.4942 z  2.5060 median  2.0279 worst1%  7.6554 max  53.2193
+  mesh without the sheet:  all  2.2421 plane  1.4942 z  1.6716 median  1.6469 worst1%  4.5157 max  64.3636 (against direct)
+[wakes, depth 0.5] mesh=64 layers=9 top=20
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(20.0) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.4e-5,6.0e-6,2.5e-3
+  mesh against periodic:   all  2.8051 plane  1.3402 z  2.4642 median  1.9761 worst1%  6.8504 max  16.9976
+  mesh against direct:     all  3.4851 plane  1.9188 z  2.9093 median  2.4994 worst1% 10.3959 max  29.0641
+  mesh without the sheet:  all  3.1360 plane  1.9188 z  2.4805 median  2.4938 worst1%  7.1130 max  16.8791 (against direct)
+[wakes, depth 0.6, seed 1] mesh=64 layers=9 top=8
+n=4889 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=9 kind=Few(8.0) a=0.2600 cut=10.00 fixed=0 near=64.5 seen=114.9 net=1.4e-5,8.8e-6,6.9e-5
+  mesh against periodic:   all  0.2206 plane  0.2055 z  0.0803 median  0.1791 worst1%  0.4958 max   0.7506
+  mesh against direct:     all  2.1964 plane  1.3309 z  1.7473 median  1.8869 worst1%  4.7065 max   6.6916
+  mesh without the sheet:  all  1.3334 plane  1.3309 z  0.0819 median  1.1036 worst1%  2.8231 max   3.2213 (against direct)
+
+== Evenly spaced layers: spacing, then number ==
+[even, depth 0.5] mesh=64 hz=1.5
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(1.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=9.3e-7,3.2e-6,9.8e-6
+  mesh against periodic:   all  0.2713 plane  0.2565 z  0.0883 median  0.2209 worst1%  0.5922 max   0.8591
+  mesh against direct:     all  3.3810 plane  0.5983 z  3.3277 median  2.5208 worst1%  8.0553 max  10.6710
+  mesh without the sheet:  all  0.6054 plane  0.5983 z  0.0922 median  0.5018 worst1%  1.2943 max   1.6851 (against direct)
+[even, depth 0.5] mesh=64 hz=2
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=8.7e-7,3.2e-6,9.2e-6
+  mesh against periodic:   all  0.3357 plane  0.2581 z  0.2147 median  0.2970 worst1%  0.6530 max   0.8704
+  mesh against direct:     all  3.3390 plane  0.5992 z  3.2848 median  2.5238 worst1%  8.1093 max  10.6119
+  mesh without the sheet:  all  0.6390 plane  0.5992 z  0.2221 median  0.5457 worst1%  1.3106 max   1.6894 (against direct)
+[even, depth 0.5] mesh=64 hz=3
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(3.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=1.1e-6,2.9e-6,6.7e-5
+  mesh against periodic:   all  1.0976 plane  0.2810 z  1.0610 median  0.8514 worst1%  2.1955 max   2.5188
+  mesh against direct:     all  3.0209 plane  0.6114 z  2.9584 median  1.1210 worst1%  7.6514 max  10.5758
+  mesh without the sheet:  all  1.2531 plane  0.6114 z  1.0939 median  1.0826 worst1%  2.3109 max   2.6805 (against direct)
+[even, depth 0.5] mesh=64 hz=4
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(4.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=2.1e-6,2.7e-6,-8.1e-7
+  mesh against periodic:   all  3.6013 plane  0.4011 z  3.5789 median  3.3055 worst1%  6.4818 max   7.1626
+  mesh against direct:     all  2.6963 plane  0.6849 z  2.6079 median  1.9640 worst1%  8.0226 max  11.9141
+  mesh without the sheet:  all  3.7497 plane  0.6849 z  3.6867 median  3.4576 worst1%  6.6837 max   7.3868 (against direct)
+[even, depth 0.5] mesh=64 hz=5
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(5.0) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=2.7e-6,2.5e-6,-5.4e-4
+  mesh against periodic:   all  7.5707 plane  0.6539 z  7.5424 median  7.1961 worst1% 12.9302 max  14.2426
+  mesh against direct:     all  5.2687 plane  0.8751 z  5.1956 median  4.7375 worst1%  9.8648 max  12.5946
+  mesh without the sheet:  all  7.8170 plane  0.8751 z  7.7679 median  7.4269 worst1% 13.3193 max  14.6613 (against direct)
+[wakes, depth 0.5] mesh=64 layers=12
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=12 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.4e-5,5.0e-6,6.1e-5
+  mesh against periodic:   all  0.8011 plane  0.4331 z  0.6739 median  0.2399 worst1%  1.0618 max  29.7725
+  mesh against direct:     all  2.3055 plane  1.4447 z  1.7967 median  1.7426 worst1%  5.2596 max  40.6129
+  mesh without the sheet:  all  1.5937 plane  1.4447 z  0.6728 median  1.2778 worst1%  2.8027 max  29.6244 (against direct)
+[wakes, depth 0.5] mesh=64 layers=20
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.5e-5,5.5e-6,5.9e-5
+  mesh against periodic:   all  0.3397 plane  0.1458 z  0.3068 median  0.2162 worst1%  0.8339 max   1.0644
+  mesh against direct:     all  2.1092 plane  1.4012 z  1.5765 median  1.7621 worst1%  5.1998 max  11.9373
+  mesh without the sheet:  all  1.4354 plane  1.4012 z  0.3114 median  1.2808 worst1%  2.7747 max   3.0345 (against direct)
+
+== Split: ah = a x spacing at cutoff 2.6/a, then the cutoff ==
+[even, depth 0.5] mesh=64 ah=0.5
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2000 cut=13.00 fixed=0 near=81.1 seen=153.5 net=5.5e-7,5.7e-7,5.4e-7
+  mesh against periodic:   all  0.2380 plane  0.0721 z  0.2268 median  0.1805 worst1%  0.4478 max   0.4948
+  mesh against direct:     all  3.3224 plane  0.5433 z  3.2777 median  2.2473 worst1%  7.9248 max  10.7781
+  mesh without the sheet:  all  0.5919 plane  0.5433 z  0.2348 median  0.5065 worst1%  1.2077 max   1.3902 (against direct)
+[even, depth 0.5] mesh=64 ah=0.6
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2400 cut=10.83 fixed=0 near=55.3 seen=102.7 net=9.5e-7,1.7e-6,1.0e-5
+  mesh against periodic:   all  0.4248 plane  0.1766 z  0.3864 median  0.3302 worst1%  0.8261 max   0.9706
+  mesh against direct:     all  3.2671 plane  0.5675 z  3.2174 median  2.0729 worst1%  7.8227 max  10.9014
+  mesh without the sheet:  all  0.6938 plane  0.5675 z  0.3991 median  0.6337 worst1%  1.3090 max   1.5428 (against direct)
+[even, depth 0.5] mesh=64 ah=0.7
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2800 cut=9.29 fixed=0 near=39.7 seen=76.3 net=3.2e-7,5.2e-6,3.3e-5
+  mesh against periodic:   all  0.7185 plane  0.3821 z  0.6085 median  0.5878 worst1%  1.4278 max   1.7499
+  mesh against direct:     all  3.2227 plane  0.6652 z  3.1533 median  1.8476 worst1%  7.8139 max  11.0440
+  mesh without the sheet:  all  0.9147 plane  0.6652 z  0.6278 median  0.8242 worst1%  1.6695 max   2.0252 (against direct)
+[even, depth 0.5] mesh=64 ah=0.8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.3200 cut=8.12 fixed=0 near=29.7 seen=56.9 net=-3.0e-6,1.3e-5,6.9e-5
+  mesh against periodic:   all  1.1556 plane  0.7280 z  0.8974 median  0.9884 worst1%  2.3164 max   2.9292
+  mesh against direct:     all  3.2473 plane  0.9211 z  3.1139 median  1.8426 worst1%  7.8436 max  11.1082
+  mesh without the sheet:  all  1.3054 plane  0.9211 z  0.9250 median  1.1428 worst1%  2.4775 max   3.1178 (against direct)
+[even, depth 0.5] mesh=64 acut=1.8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=6.92 fixed=0 near=20.6 seen=41.5 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.9622 plane  0.5241 z  0.8069 median  0.8799 worst1%  1.7663 max   2.2685
+  mesh against direct:     all  2.8411 plane  0.7700 z  2.7348 median  1.7556 worst1%  6.8688 max  10.1308
+  mesh without the sheet:  all  1.1348 plane  0.7700 z  0.8336 median  1.0586 worst1%  2.0229 max   2.4743 (against direct)
+[wakes, depth 0.5] mesh=64 acut=1.8
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=6.92 fixed=0 near=43.9 seen=81.2 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.8753 plane  0.6211 z  0.6168 median  0.6776 worst1%  2.0044 max   4.5203
+  mesh against direct:     all  2.0291 plane  1.5404 z  1.3208 median  1.6700 worst1%  4.8817 max  15.3062
+  mesh without the sheet:  all  1.6630 plane  1.5404 z  0.6266 median  1.5053 worst1%  3.0815 max   4.1353 (against direct)
+[even, depth 0.5] mesh=64 acut=2.0
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=7.69 fixed=0 near=26.3 seen=51.5 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.6639 plane  0.3226 z  0.5803 median  0.5757 worst1%  1.2177 max   1.4577
+  mesh against direct:     all  3.0810 plane  0.6355 z  3.0147 median  1.8628 worst1%  7.3833 max  10.5279
+  mesh without the sheet:  all  0.8737 plane  0.6355 z  0.5996 median  0.8170 worst1%  1.5367 max   1.8589 (against direct)
+[wakes, depth 0.5] mesh=64 acut=2.0
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=7.69 fixed=0 near=53.8 seen=94.6 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.4950 plane  0.2952 z  0.3974 median  0.3784 worst1%  1.0956 max   4.5203
+  mesh against direct:     all  2.0601 plane  1.4314 z  1.4816 median  1.6940 worst1%  5.0308 max  15.3062
+  mesh without the sheet:  all  1.4871 plane  1.4314 z  0.4035 median  1.3261 worst1%  2.8115 max   4.1353 (against direct)
+[even, depth 0.5] mesh=64 acut=3.0
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=11.54 fixed=0 near=63.1 seen=118.3 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.5536 plane  0.2637 z  0.4867 median  0.4414 worst1%  1.0833 max   1.3171
+  mesh against direct:     all  3.2469 plane  0.6016 z  3.1906 median  1.9719 worst1%  7.8225 max  10.9972
+  mesh without the sheet:  all  0.7838 plane  0.6016 z  0.5023 median  0.7146 worst1%  1.4246 max   1.7464 (against direct)
+[wakes, depth 0.5] mesh=64 acut=3.0
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=11.54 fixed=0 near=105.6 seen=168.1 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.3503 plane  0.1535 z  0.3149 median  0.2146 worst1%  0.8364 max   4.5203
+  mesh against direct:     all  2.1235 plane  1.4003 z  1.5964 median  1.7611 worst1%  5.2022 max  15.3062
+  mesh without the sheet:  all  1.4358 plane  1.4003 z  0.3173 median  1.2800 worst1%  2.7794 max   4.1353 (against direct)
+
+== Splines: 3, 5 and 6 points; 5 points with a smaller cutoff; slopes in Fourier space ==
+[even, depth 0.5] mesh=64 order=3
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=3 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=3.8e-5,-1.3e-5,1.5e-5
+  mesh against periodic:   all  1.6419 plane  0.6612 z  1.5029 median  1.4384 worst1%  3.4211 max   4.0089
+  mesh against direct:     all  3.4402 plane  0.8643 z  3.3298 median  1.4039 worst1%  8.5640 max  12.9837
+  mesh without the sheet:  all  1.7731 plane  0.8643 z  1.5481 median  1.5915 worst1%  3.5757 max   4.1355 (against direct)
+[wakes, depth 0.5] mesh=64 order=3
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=3 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=6.1e-5,-2.9e-6,2.5e-4
+  mesh against periodic:   all  1.2182 plane  0.5439 z  1.0900 median  0.8779 worst1%  3.3029 max   4.6475
+  mesh against direct:     all  2.3582 plane  1.4866 z  1.8307 median  1.7824 worst1%  5.8793 max  13.5534
+  mesh without the sheet:  all  1.8493 plane  1.4866 z  1.1001 median  1.6353 worst1%  3.6074 max   4.8791 (against direct)
+[even, depth 0.5] mesh=64 order=5
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=5 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=2.5e-6,1.6e-6,1.2e-5
+  mesh against periodic:   all  0.1922 plane  0.1240 z  0.1468 median  0.1669 worst1%  0.3724 max   0.4490
+  mesh against direct:     all  3.3371 plane  0.5531 z  3.2909 median  2.2428 worst1%  8.0187 max  10.7357
+  mesh without the sheet:  all  0.5738 plane  0.5531 z  0.1527 median  0.4768 worst1%  1.2064 max   1.5230 (against direct)
+[wakes, depth 0.5] mesh=64 order=5
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=5 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=7.2e-6,3.7e-6,1.4e-5
+  mesh against periodic:   all  0.2251 plane  0.1169 z  0.1923 median  0.0825 worst1%  0.2794 max   8.2835
+  mesh against direct:     all  2.1696 plane  1.3947 z  1.6619 median  1.7511 worst1%  5.2219 max  19.0761
+  mesh without the sheet:  all  1.4073 plane  1.3947 z  0.1877 median  1.2504 worst1%  2.7625 max   7.9820 (against direct)
+[even, depth 0.5] mesh=64 order=6
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=6 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-2.4e-7,1.2e-6,7.6e-6
+  mesh against periodic:   all  0.1072 plane  0.0795 z  0.0718 median  0.0935 worst1%  0.2109 max   0.2875
+  mesh against direct:     all  3.3624 plane  0.5448 z  3.3180 median  2.3477 worst1%  8.0655 max  10.6754
+  mesh without the sheet:  all  0.5501 plane  0.5448 z  0.0760 median  0.4471 worst1%  1.1805 max   1.4592 (against direct)
+[wakes, depth 0.5] mesh=64 order=6
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=6 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=8.6e-7,1.5e-6,3.4e-6
+  mesh against periodic:   all  0.3451 plane  0.1802 z  0.2944 median  0.0475 worst1%  0.3286 max  14.1438
+  mesh against direct:     all  2.2112 plane  1.3987 z  1.7126 median  1.7577 worst1%  5.2321 max  24.9278
+  mesh without the sheet:  all  1.4282 plane  1.3987 z  0.2888 median  1.2497 worst1%  2.7612 max  13.8751 (against direct)
+[even, depth 0.5] mesh=64 order=5 ah=0.8 acut=2.2
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=5 layers=16 kind=Even(2.5) a=0.3200 cut=6.88 fixed=0 near=20.3 seen=41.5 net=-4.9e-7,6.7e-6,4.3e-5
+  mesh against periodic:   all  0.6163 plane  0.4717 z  0.3966 median  0.5366 worst1%  1.2150 max   1.6737
+  mesh against direct:     all  3.2542 plane  0.7263 z  3.1722 median  2.0478 worst1%  8.0203 max  10.5967
+  mesh without the sheet:  all  0.8340 plane  0.7263 z  0.4099 median  0.7499 worst1%  1.6238 max   2.1357 (against direct)
+[wakes, depth 0.5] mesh=64 order=5 ah=0.8 acut=2.2
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=5 layers=16 kind=Even(2.5) a=0.3200 cut=6.88 fixed=0 near=43.3 seen=81.2 net=1.9e-6,8.6e-6,1.0e-5
+  mesh against periodic:   all  0.3846 plane  0.2331 z  0.3060 median  0.2551 worst1%  0.7874 max   8.3787
+  mesh against direct:     all  2.1313 plane  1.4108 z  1.5975 median  1.7248 worst1%  5.1142 max  19.1691
+  mesh without the sheet:  all  1.4437 plane  1.4108 z  0.3062 median  1.2679 worst1%  2.8243 max   8.0783 (against direct)
+[even, depth 0.5] mesh=64 ik=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 ik=1 fixed=0 near=46.6 seen=90.0 net=6.8e-19,-5.5e-18,2.0e-5
+  mesh against periodic:   all  0.5274 plane  0.1969 z  0.4892 median  0.3966 worst1%  1.0613 max   1.3109
+  mesh against direct:     all  3.2356 plane  0.5743 z  3.1842 median  1.9493 worst1%  7.7896 max  10.9691
+  mesh without the sheet:  all  0.7647 plane  0.5743 z  0.5050 median  0.6952 worst1%  1.3709 max   1.6543 (against direct)
+[wakes, depth 0.5] mesh=64 ik=1
+n=4074 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 ik=1 fixed=0 near=84.6 seen=139.5 net=6.2e-17,1.4e-17,5.9e-5
+  mesh against periodic:   all  0.3365 plane  0.1146 z  0.3164 median  0.1895 worst1%  0.8316 max   4.4735
+  mesh against direct:     all  2.1183 plane  1.3969 z  1.5925 median  1.7492 worst1%  5.1902 max  15.3033
+  mesh without the sheet:  all  1.4329 plane  1.3969 z  0.3190 median  1.2815 worst1%  2.7841 max   4.1246 (against direct)
+
+== M4: f32, then with whole-number spreading, then with sines wrong by up to 2^-11 ==
+[even, depth 0.5] mesh=64
+n=4074 real=32 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.5558 plane  0.2637 z  0.4892 median  0.4440 worst1%  1.0841 max   1.3232
+  mesh against direct:     all  3.2406 plane  0.6019 z  3.1842 median  1.9691 worst1%  7.8056 max  10.9737
+  mesh without the sheet:  all  0.7857 plane  0.6019 z  0.5050 median  0.7152 worst1%  1.4238 max   1.7484 (against direct)
+[even, depth 0.5] mesh=64 fixed=1
+n=4074 real=32 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=1 near=46.6 seen=90.0 net=8.7e-7,3.1e-6,2.0e-5
+  mesh against periodic:   all  0.5558 plane  0.2637 z  0.4892 median  0.4440 worst1%  1.0841 max   1.3232
+  mesh against direct:     all  3.2406 plane  0.6019 z  3.1842 median  1.9691 worst1%  7.8056 max  10.9737
+  mesh without the sheet:  all  0.7857 plane  0.6019 z  0.5050 median  0.7151 worst1%  1.4238 max   1.7484 (against direct)
+[wakes, depth 0.5] mesh=64
+n=4074 real=32 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=84.6 seen=139.5 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.3523 plane  0.1551 z  0.3164 median  0.2171 worst1%  0.8375 max   4.5203
+  mesh against direct:     all  2.1210 plane  1.4010 z  1.5925 median  1.7594 worst1%  5.1817 max  15.3061
+  mesh without the sheet:  all  1.4368 plane  1.4010 z  0.3190 median  1.2801 worst1%  2.7762 max   4.1353 (against direct)
+[wakes, depth 0.5] mesh=64 fixed=1
+n=4074 real=32 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=1 near=84.6 seen=139.5 net=2.5e-5,5.4e-6,5.9e-5
+  mesh against periodic:   all  0.3523 plane  0.1551 z  0.3164 median  0.2172 worst1%  0.8375 max   4.5203
+  mesh against direct:     all  2.1210 plane  1.4009 z  1.5925 median  1.7594 worst1%  5.1817 max  15.3062
+  mesh without the sheet:  all  1.4368 plane  1.4009 z  0.3190 median  1.2801 worst1%  2.7762 max   4.1353 (against direct)
+[even, depth 0.5] mesh=64 noise=0.00048828125
+n=4074 real=32 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 near=46.6 seen=90.0 net=-4.8e-7,9.3e-7,2.0e-5
+  mesh against periodic:   all  0.5352 plane  0.2656 z  0.4647 median  0.4275 worst1%  1.0544 max   1.2734
+  mesh against direct:     all  3.3082 plane  0.5989 z  3.2535 median  2.0208 worst1%  7.9602 max  11.1650
+  mesh without the sheet:  all  0.7670 plane  0.5989 z  0.4793 median  0.7000 worst1%  1.3961 max   1.7249 (against direct)
+
+== One million particles: the twice as wide patch laid out 8 x 8, f64 and f32 ==
+[wakes, twice as wide] mesh=1024 tile=8 acut=2.2 fixed=1
+n=1043008 real=64 gravity=mesh sheet=0 mesh=1024 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=59.0 seen=98.5 net=-1.3e-5,-3.3e-6,-2.1e-5
+  mesh against periodic:   all  0.4074 plane  0.1782 z  0.3664 median  0.2817 worst1%  0.9547 max   1.2707
+  mesh against direct:     all  1.0676 plane  0.7991 z  0.7080 median  0.9280 worst1%  2.4316 max   5.4710
+  mesh without the sheet:  all  0.8816 plane  0.7991 z  0.3724 median  0.7898 worst1%  1.6767 max   1.9915 (against direct)
+  last copy against first: all  0.0000 plane  0.0000 z  0.0000 median  0.0000 worst1%  0.0000 max   0.0000
+[wakes, twice as wide] mesh=1024 tile=8 acut=2.2 fixed=1
+n=1043008 real=32 gravity=mesh sheet=0 mesh=1024 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=59.0 seen=98.5 net=-1.3e-5,-3.3e-6,-2.1e-5
+  mesh against periodic:   all  0.4074 plane  0.1782 z  0.3664 median  0.2820 worst1%  0.9549 max   1.2699
+  mesh against direct:     all  1.0676 plane  0.7991 z  0.7080 median  0.9280 worst1%  2.4317 max   5.4711
+  mesh without the sheet:  all  0.8816 plane  0.7991 z  0.3724 median  0.7897 worst1%  1.6769 max   1.9919 (against direct)
+  last copy against first: all  0.0014 plane  0.0013 z  0.0005 median  0.0009 worst1%  0.0041 max   0.0094
+
+== Recommended after all this: layers closer together than h ==
+Layers spaced hz, K of them, at the recommended split and cutoff
+even-0.5.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.5833 plane  0.2739 z  0.5150 median  0.4772 worst1%  1.1291 max   1.3557
+   hz=0.8h K=16 reach 12.0:   all  0.3603 plane  0.2685 z  0.2403 median  0.3252 worst1%  0.6811 max   0.8475
+   hz=0.8h K=20 reach 16.0:   all  0.3603 plane  0.2685 z  0.2403 median  0.3252 worst1%  0.6811 max   0.8475
+   hz=0.7h K=20 reach 14.0:   all  0.3140 plane  0.2675 z  0.1644 median  0.2755 worst1%  0.6443 max   0.8683
+even-0.6.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.5610 plane  0.2363 z  0.5088 median  0.4532 worst1%  1.0858 max   1.2661
+   hz=0.8h K=16 reach 12.0:   all  0.3331 plane  0.2318 z  0.2392 median  0.3007 worst1%  0.6386 max   0.8253
+   hz=0.8h K=20 reach 16.0:   all  0.3331 plane  0.2318 z  0.2392 median  0.3007 worst1%  0.6386 max   0.8253
+   hz=0.7h K=20 reach 14.0:   all  0.2851 plane  0.2309 z  0.1672 median  0.2521 worst1%  0.5796 max   0.7677
+direct-0.5-1-state.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.3854 plane  0.1884 z  0.3363 median  0.2578 worst1%  0.8824 max   4.5203
+   hz=0.8h K=16 reach 12.0:   all  0.4661 plane  0.2692 z  0.3806 median  0.1907 worst1%  0.5965 max  16.7894
+   hz=0.8h K=20 reach 16.0:   all  0.2356 plane  0.1719 z  0.1612 median  0.1874 worst1%  0.4940 max   2.6678
+   hz=0.7h K=20 reach 14.0:   all  0.2643 plane  0.1885 z  0.1852 median  0.1645 worst1%  0.4638 max   7.2177
+direct-0.6-1-state.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.7307 plane  0.2376 z  0.6910 median  0.6088 worst1%  1.4183 max   1.6270
+   hz=0.8h K=16 reach 12.0:   all  0.3546 plane  0.2246 z  0.2744 median  0.3082 worst1%  0.6822 max   0.8527
+   hz=0.8h K=20 reach 16.0:   all  0.3546 plane  0.2246 z  0.2744 median  0.3082 worst1%  0.6822 max   0.8527
+   hz=0.7h K=20 reach 14.0:   all  0.2822 plane  0.2222 z  0.1739 median  0.2468 worst1%  0.5637 max   0.7929
+direct-0.6-2-state.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.7492 plane  0.2462 z  0.7076 median  0.6388 worst1%  1.4576 max   1.7840
+   hz=0.8h K=16 reach 12.0:   all  0.3651 plane  0.2338 z  0.2804 median  0.3247 worst1%  0.6970 max   0.8832
+   hz=0.8h K=20 reach 16.0:   all  0.3651 plane  0.2338 z  0.2804 median  0.3247 worst1%  0.6970 max   0.8832
+   hz=0.7h K=20 reach 14.0:   all  0.2914 plane  0.2315 z  0.1770 median  0.2572 worst1%  0.5804 max   0.8358
+wide-0.5.txt, h=2.5
+   hz=1.0h K=16 reach 15.0:   all  0.4074 plane  0.1782 z  0.3664 median  0.2817 worst1%  0.9547 max   1.2707
+   hz=0.8h K=16 reach 12.0:   all  0.2362 plane  0.1661 z  0.1679 median  0.1895 worst1%  0.4959 max   0.7316
+   hz=0.8h K=20 reach 16.0:   all  0.2361 plane  0.1661 z  0.1678 median  0.1890 worst1%  0.4961 max   0.7317
+   hz=0.7h K=20 reach 14.0:   all  0.2020 plane  0.1635 z  0.1187 median  0.1646 worst1%  0.4506 max   0.6965
+a10-0.5-1-state.txt, h=3.1305
+   hz=1.0h K=16 reach 18.8:   all  0.4489 plane  0.1810 z  0.4108 median  0.3077 worst1%  1.1042 max   1.3190
+   hz=0.8h K=16 reach 15.0:   all  0.2509 plane  0.1683 z  0.1861 median  0.1909 worst1%  0.5779 max   2.7617
+   hz=0.8h K=20 reach 20.0:   all  0.2432 plane  0.1680 z  0.1758 median  0.1907 worst1%  0.5751 max   0.8439
+   hz=0.7h K=20 reach 17.5:   all  0.2038 plane  0.1653 z  0.1191 median  0.1609 worst1%  0.4817 max   0.7582
+s10-0.6-1-state.txt, h=2.1742
+   hz=1.0h K=16 reach 13.0:   all  0.6610 plane  0.2360 z  0.6174 median  0.5344 worst1%  1.3231 max   1.5144
+   hz=0.8h K=16 reach 10.4:   all  0.3361 plane  0.2222 z  0.2521 median  0.2936 worst1%  0.6111 max   0.7810
+   hz=0.8h K=20 reach 13.9:   all  0.3361 plane  0.2222 z  0.2521 median  0.2936 worst1%  0.6111 max   0.7810
+   hz=0.7h K=20 reach 12.2:   all  0.2739 plane  0.2195 z  0.1637 median  0.2408 worst1%  0.5331 max   0.7609
+
+Thick patches, layers spaced 0.8h = 2 radii
+thick-1 (critical wavelength 80), K=20:   all  0.5657 plane  0.4865 z  0.2888 median  0.1569 worst1%  0.6800 max  15.8487
+thick-1 (critical wavelength 80), K=24:   all  0.2235 plane  0.1839 z  0.1271 median  0.1485 worst1%  0.3391 max   5.3372
+thick-1 (critical wavelength 80), K=28:   all  0.1613 plane  0.1213 z  0.1063 median  0.1450 worst1%  0.3202 max   0.4220
+thick-1 (critical wavelength 80), K=32:   all  0.1609 plane  0.1214 z  0.1056 median  0.1438 worst1%  0.3244 max   0.4201
+thick-2 (critical wavelength 160), K=44:   all  0.6311 plane  0.4015 z  0.4869 median  0.0932 worst1%  0.2809 max  15.1782
+thick-2 (critical wavelength 160), K=52:   all  0.2971 plane  0.1797 z  0.2366 median  0.0901 worst1%  0.1972 max   8.9949
+thick-2 (critical wavelength 160), K=60:   all  0.1535 plane  0.0903 z  0.1241 median  0.0881 worst1%  0.1915 max   3.6450
+One million particles (wide-0.5 laid out 8 x 8), layers spaced 0.8h
+f64:   all  0.2362 plane  0.1661 z  0.1679 median  0.1895 worst1%  0.4959 max   0.7316
+   copies among themselves: all  0.0000 plane  0.0000 z  0.0000 median  0.0000 worst1%  0.0000 max   0.0000
+f32:   all  0.2362 plane  0.1661 z  0.1679 median  0.1895 worst1%  0.4967 max   0.7333
+   copies among themselves: all  0.0014 plane  0.0013 z  0.0005 median  0.0009 worst1%  0.0041 max   0.0094
+
+== Is the vertical error of the mesh with layers h apart one-sided? ==
+even-0.5: vertical error 0.515%, linear part: -7.7% of the pull that direct sum leaves out, left after it 0.449%
+   mean error by |z| in units of h: 0.0:+0.43 0.2:+0.77 0.5:+0.13 0.8:-0.01 1.0:+0.27 1.2:+0.52 1.5:+0.51 1.8:+0.30
+even-0.6: vertical error 0.509%, linear part: -7.7% of the pull that direct sum leaves out, left after it 0.442%
+   mean error by |z| in units of h: 0.0:+0.44 0.2:+0.77 0.5:+0.16 0.8:-0.00 1.0:+0.26 1.2:+0.51 1.5:+0.51 1.8:+0.31
+direct-0.5-1-state: vertical error 0.336%, linear part: -7.4% of the pull that direct sum leaves out, left after it 0.313%
+   mean error by |z| in units of h: 0.0:+0.25 0.2:+0.46 0.5:+0.11 0.8:-0.00 1.0:+0.18 1.2:+0.34 1.5:+0.31 1.8:+0.15
+direct-0.6-1-state: vertical error 0.691%, linear part: -24.2% of the pull that direct sum leaves out, left after it 0.553%
+   mean error by |z| in units of h: 0.0:+0.49 0.2:+0.95 0.5:+0.37 0.8:+0.07 1.0:+0.22 1.2:+0.46 1.5:+0.56 1.8:+0.30
+direct-0.6-2-state: vertical error 0.708%, linear part: -24.2% of the pull that direct sum leaves out, left after it 0.562%
+   mean error by |z| in units of h: 0.0:+0.51 0.2:+0.96 0.5:+0.36 0.8:+0.06 1.0:+0.22 1.2:+0.44 1.5:+0.59 1.8:+0.22
+
+== The exact sum against adding up copies of the patch one by one ==
+direct-0.5-1-state
+    1 copies: root mean square difference 1.28180% of the pull, 20 particles
+    9 copies: root mean square difference 0.31438% of the pull, 20 particles
+   49 copies: root mean square difference 0.13210% of the pull, 20 particles
+  441 copies: root mean square difference 0.04262% of the pull, 20 particles
+ 3721 copies: root mean square difference 0.01402% of the pull, 20 particles
+even-0.5
+    1 copies: root mean square difference 0.45954% of the pull, 20 particles
+    9 copies: root mean square difference 0.11865% of the pull, 20 particles
+   49 copies: root mean square difference 0.04107% of the pull, 20 particles
+  441 copies: root mean square difference 0.01299% of the pull, 20 particles
+ 3721 copies: root mean square difference 0.00445% of the pull, 20 particles
+
+== Thicker patches, Hill ratio 0.81, layers h apart, by number of layers. Depth 1, critical wavelength 80 ==
+n=8149 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=144.8 seen=350.9 net=-1.3e-5,-6.7e-7,3.6e-6
+  mesh against periodic:   all  0.7839 plane  0.6391 z  0.4540 median  0.1912 worst1%  1.0082 max  18.8895
+n=8149 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=20 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=144.8 seen=350.9 net=-1.3e-5,-1.2e-6,3.9e-6
+  mesh against periodic:   all  0.2485 plane  0.1858 z  0.1651 median  0.1727 worst1%  0.4047 max   5.3376
+n=8149 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=24 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=144.8 seen=350.9 net=-1.3e-5,-1.3e-6,3.5e-6
+  mesh against periodic:   all  0.1941 plane  0.1242 z  0.1492 median  0.1685 worst1%  0.3926 max   0.4500
+n=8149 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=32 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=144.8 seen=350.9 net=-1.3e-5,-1.3e-6,3.5e-6
+  mesh against periodic:   all  0.1938 plane  0.1240 z  0.1490 median  0.1681 worst1%  0.3940 max   0.4524
+n=8149 real=64 gravity=mesh sheet=0 mesh=64 order=4 layers=40 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=144.8 seen=350.9 net=-1.3e-5,-1.3e-6,3.5e-6
+  mesh against periodic:   all  0.1938 plane  0.1240 z  0.1490 median  0.1681 worst1%  0.3940 max   0.4524
+n=8149 shift=0.248
+  direct against periodic: all  4.2715 plane  3.1456 z  2.8898 median  3.5468 worst1%  9.5090 max  13.7290
+  direct with the sheet:   all  3.1475 plane  3.1456 z  0.1073 median  2.2188 worst1%  6.4085 max   6.4998
+
+-- Depth 2, critical wavelength 160
+n=65190 shift=0.124
+  direct against periodic: all  3.3885 plane  2.4193 z  2.3725 median  2.7528 worst1%  9.9447 max  19.6349
+  direct with the sheet:   all  2.4224 plane  2.4193 z  0.1219 median  2.0631 worst1%  4.9774 max   5.2888
+n=65190 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=228.3 seen=801.7 net=1.2e-6,4.7e-6,7.0e-6
+  mesh against periodic:   all  6.8580 plane  5.3814 z  4.2512 median  0.3790 worst1% 31.3142 max  92.0530
+n=65190 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=32 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=228.3 seen=801.7 net=2.3e-6,4.5e-6,1.9e-7
+  mesh against periodic:   all  1.0635 plane  0.6964 z  0.8039 median  0.1131 worst1%  0.5829 max  21.5768
+n=65190 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=44 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=228.3 seen=801.7 net=2.3e-6,4.6e-6,4.3e-7
+  mesh against periodic:   all  0.2609 plane  0.1517 z  0.2123 median  0.0989 worst1%  0.2663 max   7.4977
+n=65190 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=56 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=228.3 seen=801.7 net=2.2e-6,4.6e-6,5.5e-7
+  mesh against periodic:   all  0.1200 plane  0.0689 z  0.0983 median  0.0977 worst1%  0.2531 max   1.0885
+n=65190 real=64 gravity=mesh sheet=0 mesh=128 order=4 layers=64 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 near=228.3 seen=801.7 net=2.2e-6,4.6e-6,5.3e-7
+  mesh against periodic:   all  0.1175 plane  0.0680 z  0.0958 median  0.0977 worst1%  0.2490 max   0.2950
+
+== The design's formulas in numpy, against the exact endless patch ==
+even-0.5: against periodic: all 0.3603 plane 0.2685 z 0.2403 median 0.3253 worst1% 0.6778 max 0.8482
+even-0.6: against periodic: all 0.3331 plane 0.2318 z 0.2392 median 0.3008 worst1% 0.6385 max 0.8258
+direct-0.5-1-state: against periodic: all 0.4661 plane 0.2692 z 0.3806 median 0.1907 worst1% 0.5967 max 16.7895
+direct-0.6-1-state: against periodic: all 0.3546 plane 0.2246 z 0.2744 median 0.3080 worst1% 0.6822 max 0.8538
+
+== Heights at the end of a run ==
+mesh-0.6-1-state.txt             lambda   27.8 n   4889 rms  1.17 99%   2.8 99.9%   3.7 max now   4.5 max in run 6.5 | above 15: 0.000%
+a10-0.5-1-state.txt         lambda   40.1 n  25554 rms  2.29 99%   7.0 99.9%  10.7 max now  17.5 max in run 25.8 | above 15: 0.012%
+a10-0.5-2-state.txt         lambda   40.1 n  25554 rms  2.33 99%   7.6 99.9%  10.9 max now  16.4 max in run 27.1 | above 15: 0.012%
+a10-0.5-3-state.txt         lambda   40.1 n  25554 rms  2.27 99%   7.1 99.9%  11.3 max now  22.3 max in run 25.1 | above 15: 0.008%
+a10-0.5-4-state.txt         lambda   40.1 n  25554 rms  2.05 99%   6.1 99.9%   9.7 max now  22.0 max in run 24.0 | above 15: 0.008%
+mesh-0.5-1-state.txt        lambda   40.1 n   4074 rms  2.15 99%   6.5 99.9%  11.1 max now  13.5 max in run 17.5 | above 15: 0.000%
+mesh-0.5-2-state.txt        lambda   40.1 n   4074 rms  1.93 99%   6.9 99.9%  10.1 max now  12.0 max in run 17.9 | above 15: 0.000%
+s10-0.6-1-state.txt         lambda   27.8 n  14792 rms  1.13 99%   2.9 99.9%   3.8 max now   5.5 max in run 7.6 | above 15: 0.000%
+s10-0.6-2-state.txt         lambda   27.8 n  14792 rms  1.11 99%   2.9 99.9%   4.1 max now   4.8 max in run 7.2 | above 15: 0.000%
+s10-0.6-3-state.txt         lambda   27.8 n  14792 rms  1.13 99%   3.0 99.9%   3.9 max now   5.3 max in run 6.9 | above 15: 0.000%
+s10-0.6-4-state.txt         lambda   27.8 n  14792 rms  1.09 99%   2.8 99.9%   3.9 max now   5.4 max in run 7.4 | above 15: 0.000%
+thick-1.txt                 lambda   80.1 n   8149 rms  5.00 99%  15.8 99.9%  24.3 max now  35.3 max in run 47.7 | above 15: 1.276%
+thick-2.txt                 lambda  160.3 n  65190 rms  8.61 99%  31.3 99.9%  68.7 max now 175.4 max in run 308.4 | above 15: 5.906%
+
+== Pairs and candidates per particle, in the GPU's cells of 2.002 radii ==
+even-0.5.txt n=4074 | R=8.29: pairs 31, cells in reach 46, whole square 78 | R=8.46: pairs 32, cells in reach 48, whole square 78 | R=9.08: pairs 38, cells in reach 54, whole square 78 | R=10.48: pairs 52, cells in reach 69, whole square 108
+direct-0.5-1-state.txt n=4074 | R=8.29: pairs 62, cells in reach 87, whole square 126 | R=8.46: pairs 64, cells in reach 89, whole square 126 | R=9.08: pairs 72, cells in reach 98, whole square 126 | R=10.48: pairs 91, cells in reach 116, whole square 159
+wide-0.5.txt n=16297 | R=8.29: pairs 57, cells in reach 80, whole square 117 | R=8.46: pairs 59, cells in reach 82, whole square 117 | R=9.08: pairs 67, cells in reach 89, whole square 117 | R=10.48: pairs 85, cells in reach 108, whole square 149
+a10-0.5-1-state.txt n=25554 | R=8.29: pairs 64, cells in reach 92, whole square 137 | R=8.46: pairs 66, cells in reach 94, whole square 137 | R=9.08: pairs 76, cells in reach 104, whole square 137 | R=10.48: pairs 97, cells in reach 125, whole square 176
+a10-0.5-2-state.txt n=25554 | R=8.29: pairs 58, cells in reach 84, whole square 124 | R=8.46: pairs 61, cells in reach 87, whole square 124 | R=9.08: pairs 69, cells in reach 95, whole square 124 | R=10.48: pairs 88, cells in reach 114, whole square 159
+s10-0.6-1-state.txt n=14792 | R=8.29: pairs 48, cells in reach 65, whole square 102 | R=8.46: pairs 50, cells in reach 67, whole square 102 | R=9.08: pairs 57, cells in reach 75, whole square 102 | R=10.48: pairs 74, cells in reach 93, whole square 138
+
+######## Wakes ########
+== The patches used for the pull ==
+even-0.5 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=11 hill=0 push=10 gravity=direct c2=2.7757~0.0067 Wxx=4.7469~0.0178 Wyy=1.4752~0.0052 Wzz=2.1049~0.0046 Wxy=0.6789~0.0068 nu=0.8112~0.0075 net=0.0e0 top=7.4 near=0.0 rate=4.83 deepest=0.170
+even-0.6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=11 hill=0 push=10 gravity=direct c2=2.4442~0.0048 Wxx=4.0805~0.0126 Wyy=1.3622~0.0044 Wzz=1.8900~0.0044 Wxy=0.6733~0.0039 nu=0.8869~0.0061 net=0.0e0 top=8.3 near=0.0 rate=5.95 deepest=0.148
+wide-0.5 tau=0.5 size=320 n=16297 steps=500 eps=0.5 seed=21 hill=0.81 push=10 gravity=mesh mesh=128 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=25.6866~0.1864 Wxx=53.6603~0.8339 Wyy=16.6959~0.2850 Wzz=6.7035~0.0548 Wxy=6.5710~0.5954 nu=6.6110~0.3899 net=3.2e-4 top=16.6 near=72.0 rate=77.16 deepest=0.556
+thick-1 tau=1 size=160 n=8149 steps=500 eps=0.5 seed=1 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=40 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=109.7643~10.9462 Wxx=235.4731~29.6979 Wyy=70.5446~5.6783 Wzz=23.2753~2.5091 Wxy=42.1912~10.1523 nu=36.0969~7.0831 net=4.7e-4 top=47.7 near=142.9 rate=295.12 deepest=1.910
+thick-2 tau=2 size=320 n=65190 steps=500 eps=0.5 seed=1 hill=0.81 push=10 gravity=mesh mesh=128 order=4 layers=64 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=286.3534~9.3312 Wxx=555.9016~33.6674 Wyy=180.9404~10.6121 Wzz=122.2181~12.6013 Wxy=73.7592~16.6591 nu=60.2406~11.3766 net=1.2e-4 top=308.4 near=210.1 rate=394.95 deepest=1.981
+
+== Planned runs, depth 0.5 ==
+direct-0.5-1 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=1 hill=0.81 push=10 gravity=direct c2=26.7097~0.7760 Wxx=55.4828~1.7834 Wyy=17.6071~0.4822 Wzz=7.0392~0.1480 Wxy=6.5644~0.3213 nu=6.3809~0.2463 net=7.0e-16 top=20.7 near=0.0 rate=72.54 deepest=0.541
+direct-0.5-2 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=2 hill=0.81 push=10 gravity=direct c2=21.4189~0.4292 Wxx=43.7083~0.9633 Wyy=14.0859~0.2875 Wzz=6.4626~0.1237 Wxy=5.6557~0.2414 nu=5.6909~0.1906 net=5.2e-16 top=22.2 near=0.0 rate=69.22 deepest=0.477
+direct-0.5-3 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=3 hill=0.81 push=10 gravity=direct c2=24.1735~0.5998 Wxx=49.7437~1.3879 Wyy=15.8499~0.3713 Wzz=6.9269~0.1532 Wxy=6.2249~0.2674 nu=6.1248~0.2132 net=9.2e-16 top=20.2 near=0.0 rate=70.97 deepest=0.593
+direct-0.5-4 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=4 hill=0.81 push=10 gravity=direct c2=29.1778~1.3295 Wxx=61.1356~3.0235 Wyy=19.3191~0.8444 Wzz=7.0788~0.2028 Wxy=6.5284~0.4468 nu=6.4210~0.3286 net=9.7e-16 top=27.7 near=0.0 rate=75.83 deepest=0.591
+direct-0.5-5 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=5 hill=0.81 push=10 gravity=direct c2=22.0375~0.8178 Wxx=45.1929~1.9041 Wyy=14.5273~0.4849 Wzz=6.3923~0.1519 Wxy=5.7808~0.2718 nu=5.7783~0.2141 net=6.8e-16 top=21.0 near=0.0 rate=69.30 deepest=0.556
+direct-0.5-6 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=6 hill=0.81 push=10 gravity=direct c2=25.8154~0.8843 Wxx=53.3700~1.9941 Wyy=17.0533~0.5892 Wzz=7.0229~0.1809 Wxy=6.4742~0.2869 nu=6.3227~0.2184 net=1.3e-15 top=17.1 near=0.0 rate=73.10 deepest=0.644
+direct-0.5-7 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=7 hill=0.81 push=10 gravity=direct c2=20.7132~0.4525 Wxx=42.3052~0.9955 Wyy=13.6287~0.3148 Wzz=6.2056~0.1246 Wxy=5.5908~0.2131 nu=5.6023~0.1688 net=9.3e-16 top=19.4 near=0.0 rate=67.39 deepest=0.513
+direct-0.5-8 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=8 hill=0.81 push=10 gravity=direct c2=20.7700~0.3501 Wxx=42.2216~0.8194 Wyy=13.7868~0.2268 Wzz=6.3017~0.1057 Wxy=5.5492~0.1329 nu=5.6177~0.1083 net=6.8e-16 top=18.5 near=0.0 rate=66.70 deepest=0.489
+mesh-0.5-1 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=1 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=23.2381~0.9375 Wxx=47.7859~2.1448 Wyy=15.1645~0.5320 Wzz=6.7639~0.2224 Wxy=6.2775~0.2893 nu=6.1897~0.2317 net=5.8e-4 top=17.5 near=56.9 rate=73.71 deepest=0.680
+mesh-0.5-2 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=2 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=22.7237~1.1887 Wxx=46.8676~2.7121 Wyy=15.0345~0.7295 Wzz=6.2689~0.2029 Wxy=5.7051~0.2980 nu=5.7503~0.2325 net=8.8e-4 top=17.9 near=55.4 rate=70.44 deepest=0.674
+mesh-0.5-3 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=3 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=25.3843~0.7038 Wxx=52.6868~1.7210 Wyy=16.7604~0.4241 Wzz=6.7055~0.1182 Wxy=6.1379~0.2488 nu=6.1090~0.1833 net=7.2e-4 top=20.6 near=57.3 rate=72.24 deepest=0.508
+mesh-0.5-4 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=4 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=22.9174~0.8924 Wxx=47.0825~1.9913 Wyy=15.0404~0.5467 Wzz=6.6293~0.1895 Wxy=6.1961~0.3020 nu=6.1183~0.2465 net=8.3e-4 top=19.4 near=56.0 rate=71.39 deepest=0.614
+mesh-0.5-5 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=5 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=24.2570~0.6037 Wxx=49.9870~1.3484 Wyy=15.8519~0.3739 Wzz=6.9321~0.1678 Wxy=6.2891~0.2659 nu=6.2367~0.2126 net=6.8e-4 top=17.5 near=58.3 rate=73.99 deepest=0.544
+mesh-0.5-6 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=6 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=24.0909~1.1532 Wxx=49.8435~2.6468 Wyy=15.9001~0.6967 Wzz=6.5292~0.1797 Wxy=6.1636~0.2944 nu=6.0946~0.2332 net=8.3e-4 top=18.2 near=57.0 rate=72.87 deepest=0.522
+mesh-0.5-7 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=7 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=20.5405~0.4674 Wxx=41.9350~1.1244 Wyy=13.6068~0.3055 Wzz=6.0795~0.0790 Wxy=5.5862~0.1300 nu=5.6609~0.0949 net=6.5e-4 top=16.1 near=55.5 rate=69.95 deepest=0.500
+mesh-0.5-8 tau=0.5 size=160 n=4074 steps=500 eps=0.5 seed=8 hill=0.81 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=21.7094~0.6669 Wxx=44.4293~1.5239 Wyy=14.3613~0.4040 Wzz=6.3375~0.1424 Wxy=5.6636~0.2605 nu=5.7245~0.2071 net=7.0e-4 top=18.7 near=55.9 rate=70.03 deepest=0.498
+
+direct-0.5-1.txt c2=26.710 Wxx=55.483 Wyy=17.607 Wzz=7.039 viscosity=6.381 lean_half=22.489 lean_one=19.265 inner=26.867 outer=12.625 peak=1.605 ridge=0.651
+direct-0.5-2.txt c2=21.419 Wxx=43.708 Wyy=14.086 Wzz=6.463 viscosity=5.691 lean_half=22.053 lean_one=19.011 inner=26.289 outer=11.637 peak=1.504 ridge=0.629
+direct-0.5-3.txt c2=24.174 Wxx=49.744 Wyy=15.850 Wzz=6.927 viscosity=6.125 lean_half=22.344 lean_one=19.394 inner=26.560 outer=15.012 peak=1.560 ridge=0.655
+direct-0.5-4.txt c2=29.178 Wxx=61.136 Wyy=19.319 Wzz=7.079 viscosity=6.421 lean_half=22.589 lean_one=19.671 inner=26.865 outer=14.004 peak=1.672 ridge=0.708
+direct-0.5-5.txt c2=22.038 Wxx=45.193 Wyy=14.527 Wzz=6.392 viscosity=5.778 lean_half=22.781 lean_one=19.980 inner=26.431 outer=13.325 peak=1.501 ridge=0.614
+direct-0.5-6.txt c2=25.815 Wxx=53.370 Wyy=17.053 Wzz=7.023 viscosity=6.323 lean_half=22.736 lean_one=19.599 inner=26.843 outer=11.060 peak=1.603 ridge=0.654
+direct-0.5-7.txt c2=20.713 Wxx=42.305 Wyy=13.629 Wzz=6.206 viscosity=5.602 lean_half=22.000 lean_one=18.031 inner=26.723 outer=2.000 peak=1.432 ridge=0.554
+direct-0.5-8.txt c2=20.770 Wxx=42.222 Wyy=13.787 Wzz=6.302 viscosity=5.618 lean_half=22.293 lean_one=18.598 inner=26.570 outer=6.417 peak=1.453 ridge=0.583
+mesh-0.5-1.txt c2=23.238 Wxx=47.786 Wyy=15.165 Wzz=6.764 viscosity=6.190 lean_half=22.978 lean_one=19.574 inner=26.957 outer=2.000 peak=1.572 ridge=0.621
+mesh-0.5-2.txt c2=22.724 Wxx=46.868 Wyy=15.034 Wzz=6.269 viscosity=5.750 lean_half=22.095 lean_one=19.139 inner=26.605 outer=13.591 peak=1.482 ridge=0.591
+mesh-0.5-3.txt c2=25.384 Wxx=52.687 Wyy=16.760 Wzz=6.705 viscosity=6.109 lean_half=22.976 lean_one=19.219 inner=26.982 outer=2.000 peak=1.565 ridge=0.626
+mesh-0.5-4.txt c2=22.917 Wxx=47.083 Wyy=15.040 Wzz=6.629 viscosity=6.118 lean_half=22.929 lean_one=20.357 inner=26.540 outer=13.993 peak=1.535 ridge=0.642
+mesh-0.5-5.txt c2=24.257 Wxx=49.987 Wyy=15.852 Wzz=6.932 viscosity=6.237 lean_half=22.639 lean_one=19.473 inner=27.124 outer=14.372 peak=1.608 ridge=0.662
+mesh-0.5-6.txt c2=24.091 Wxx=49.843 Wyy=15.900 Wzz=6.529 viscosity=6.095 lean_half=22.927 lean_one=19.773 inner=26.422 outer=8.485 peak=1.560 ridge=0.637
+mesh-0.5-7.txt c2=20.541 Wxx=41.935 Wyy=13.607 Wzz=6.080 viscosity=5.661 lean_half=22.341 lean_one=18.341 inner=26.819 outer=4.722 peak=1.474 ridge=0.582
+mesh-0.5-8.txt c2=21.709 Wxx=44.429 Wyy=14.361 Wzz=6.338 viscosity=5.724 lean_half=22.246 lean_one=19.215 inner=26.392 outer=10.130 peak=1.484 ridge=0.593
+                     direct             mesh   difference, its standard error, in standard errors
+c2           23.852~3.141    23.108~1.522    -3.12% ± 5.17  -0.6
+Wxx          49.145~6.990    47.577~3.372    -3.19% ± 5.58  -0.6
+Wyy          15.732~2.088    15.215~0.974    -3.29% ± 5.18  -0.6
+Wzz           6.679~0.371     6.531~0.284    -2.22% ± 2.47  -0.9
+viscosity     5.992~0.357     5.986~0.233    -0.11% ± 2.51  -0.0
+lean_half    22.411~0.292    22.641~0.366    +0.23 deg ± 0.17  +1.4
+lean_one     19.194~0.632    19.386~0.579    +0.19 deg ± 0.30  +0.6
+inner        26.644~0.217    26.730~0.278    +0.09 deg ± 0.12  +0.7
+outer        10.760~4.393     8.662~5.234    -2.10 deg ± 2.42  -0.9
+peak          1.541~0.083     1.535~0.050    -0.41% ± 2.22  -0.2
+ridge         0.631~0.048     0.619~0.028    -1.89% ± 3.12  -0.6
+
+== Planned runs, depth 0.6 ==
+direct-0.6-1 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=1 hill=0.675 push=10 gravity=direct c2=3.7511~0.0673 Wxx=6.7305~0.1462 Wyy=2.6488~0.0482 Wzz=1.8740~0.0135 Wxy=1.0252~0.0202 nu=1.7305~0.0170 net=1.9e-16 top=8.0 near=0.0 rate=25.07 deepest=0.197
+direct-0.6-2 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=2 hill=0.675 push=10 gravity=direct c2=3.8819~0.0543 Wxx=7.0087~0.1217 Wyy=2.7447~0.0352 Wzz=1.8924~0.0112 Wxy=1.0250~0.0150 nu=1.7275~0.0121 net=2.1e-16 top=7.3 near=0.0 rate=25.14 deepest=0.211
+direct-0.6-3 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=3 hill=0.675 push=10 gravity=direct c2=3.7082~0.0367 Wxx=6.6288~0.0776 Wyy=2.6250~0.0271 Wzz=1.8707~0.0110 Wxy=1.0186~0.0166 nu=1.7250~0.0154 net=2.2e-16 top=7.0 near=0.0 rate=24.79 deepest=0.234
+direct-0.6-4 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=4 hill=0.675 push=10 gravity=direct c2=3.7709~0.0725 Wxx=6.7466~0.1592 Wyy=2.6662~0.0534 Wzz=1.9000~0.0131 Wxy=1.0472~0.0143 nu=1.7483~0.0144 net=2.1e-16 top=6.7 near=0.0 rate=25.00 deepest=0.248
+mesh-0.6-1 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=1 hill=0.675 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.5059~0.0491 Wxx=6.1861~0.1066 Wyy=2.4870~0.0361 Wzz=1.8445~0.0093 Wxy=1.0099~0.0151 nu=1.7238~0.0117 net=3.1e-4 top=6.5 near=45.0 rate=24.61 deepest=0.196
+mesh-0.6-2 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=2 hill=0.675 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.6252~0.0719 Wxx=6.4346~0.1505 Wyy=2.5703~0.0531 Wzz=1.8706~0.0178 Wxy=1.0251~0.0205 nu=1.7370~0.0168 net=2.8e-4 top=7.1 near=45.3 rate=25.32 deepest=0.204
+mesh-0.6-3 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=3 hill=0.675 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.5833~0.0452 Wxx=6.3626~0.0999 Wyy=2.5395~0.0335 Wzz=1.8478~0.0101 Wxy=0.9938~0.0130 nu=1.7089~0.0118 net=2.8e-4 top=7.3 near=45.4 rate=24.86 deepest=0.184
+mesh-0.6-4 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=4 hill=0.675 push=10 gravity=mesh mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.5327~0.0421 Wxx=6.2420~0.0883 Wyy=2.5061~0.0348 Wzz=1.8501~0.0100 Wxy=1.0047~0.0162 nu=1.7162~0.0141 net=3.2e-4 top=6.7 near=45.1 rate=24.74 deepest=0.195
+
+direct-0.6-1.txt c2=3.751 Wxx=6.731 Wyy=2.649 Wzz=1.874 viscosity=1.730 lean_half=18.882 lean_one=16.857 inner=21.580 outer=12.743 peak=0.303 ridge=0.191
+direct-0.6-2.txt c2=3.882 Wxx=7.009 Wyy=2.745 Wzz=1.892 viscosity=1.728 lean_half=18.982 lean_one=16.808 inner=21.947 outer=11.781 peak=0.301 ridge=0.187
+direct-0.6-3.txt c2=3.708 Wxx=6.629 Wyy=2.625 Wzz=1.871 viscosity=1.725 lean_half=19.188 lean_one=16.910 inner=22.179 outer=12.466 peak=0.295 ridge=0.179
+direct-0.6-4.txt c2=3.771 Wxx=6.747 Wyy=2.666 Wzz=1.900 viscosity=1.748 lean_half=19.035 lean_one=16.989 inner=21.810 outer=12.713 peak=0.305 ridge=0.189
+mesh-0.6-1.txt c2=3.506 Wxx=6.186 Wyy=2.487 Wzz=1.845 viscosity=1.724 lean_half=19.088 lean_one=17.069 inner=21.882 outer=12.899 peak=0.284 ridge=0.173
+mesh-0.6-2.txt c2=3.625 Wxx=6.435 Wyy=2.570 Wzz=1.871 viscosity=1.737 lean_half=18.984 lean_one=16.990 inner=21.937 outer=12.714 peak=0.298 ridge=0.184
+mesh-0.6-3.txt c2=3.583 Wxx=6.363 Wyy=2.539 Wzz=1.848 viscosity=1.709 lean_half=18.932 lean_one=16.830 inner=22.023 outer=12.473 peak=0.286 ridge=0.176
+mesh-0.6-4.txt c2=3.533 Wxx=6.242 Wyy=2.506 Wzz=1.850 viscosity=1.716 lean_half=18.988 lean_one=17.093 inner=21.796 outer=13.058 peak=0.286 ridge=0.176
+                     direct             mesh   difference, its standard error, in standard errors
+c2            3.778~0.074     3.562~0.053    -5.72% ± 1.21  -4.7
+Wxx           6.779~0.162     6.306~0.113    -6.97% ± 1.46  -4.8
+Wyy           2.671~0.052     2.526~0.037    -5.45% ± 1.19  -4.6
+Wzz           1.884~0.014     1.853~0.012    -1.65% ± 0.49  -3.4
+viscosity     1.733~0.011     1.721~0.012    -0.65% ± 0.46  -1.4
+lean_half    19.022~0.127    18.998~0.065    -0.02 deg ± 0.07  -0.3
+lean_one     16.891~0.077    16.995~0.119    +0.10 deg ± 0.07  +1.5
+inner        21.879~0.251    21.909~0.095    +0.03 deg ± 0.13  +0.2
+outer        12.426~0.447    12.786~0.252    +0.36 deg ± 0.26  +1.4
+peak          0.301~0.004     0.289~0.007    -4.16% ± 1.30  -3.2
+ridge         0.187~0.005     0.177~0.005    -4.86% ± 1.89  -2.6
+
+== Added: patches 10 wavelengths wide, against the direct sums of ring-patch-gravity.md ==
+a10-0.5-1 tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 hill=0.81 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(3.13046875) a=0.2076 cut=10.60 fixed=1 c2=29.7012~0.4639 Wxx=62.3459~1.0698 Wyy=19.0968~0.2874 Wzz=7.6608~0.0730 Wxy=6.8990~0.1524 nu=6.7222~0.1165 net=3.1e-4 top=25.8 near=89.2 rate=88.17 deepest=1.828
+a10-0.5-2 tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=2 hill=0.81 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(3.13046875) a=0.2076 cut=10.60 fixed=1 c2=31.4146~0.5472 Wxx=66.1165~1.2371 Wyy=20.1386~0.3443 Wzz=7.9888~0.1273 Wxy=7.0275~0.1798 nu=6.8064~0.1313 net=4.3e-4 top=27.1 near=90.4 rate=89.58 deepest=1.994
+a10-0.5-3 tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=3 hill=0.81 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(3.13046875) a=0.2076 cut=10.60 fixed=1 c2=29.2516~0.4002 Wxx=61.4227~0.9118 Wyy=18.8550~0.2449 Wzz=7.4772~0.0761 Wxy=6.7884~0.1173 nu=6.6141~0.0882 net=3.4e-4 top=25.1 near=88.1 rate=87.00 deepest=1.986
+a10-0.5-4 tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=4 hill=0.81 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(3.13046875) a=0.2076 cut=10.60 fixed=1 c2=30.4366~0.5680 Wxx=64.0842~1.2974 Wyy=19.4494~0.3425 Wzz=7.7762~0.1297 Wxy=6.9769~0.1785 nu=6.7661~0.1382 net=3.2e-4 top=24.0 near=89.4 rate=87.65 deepest=1.974
+s10-0.6-1 tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=1 hill=0.675 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(2.17421875) a=0.2990 cut=7.36 fixed=1 c2=4.4439~0.0418 Wxx=8.5533~0.0920 Wyy=3.2303~0.0313 Wzz=1.5482~0.0071 Wxy=1.0528~0.0212 nu=1.8682~0.0167 net=1.8e-4 top=7.6 near=37.5 rate=57.81 deepest=0.340
+s10-0.6-2 tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 hill=0.675 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(2.17421875) a=0.2990 cut=7.36 fixed=1 c2=4.6915~0.0570 Wxx=9.0960~0.1312 Wyy=3.3981~0.0395 Wzz=1.5804~0.0074 Wxy=1.0908~0.0166 nu=1.9073~0.0139 net=1.8e-4 top=7.2 near=37.8 rate=59.01 deepest=0.332
+s10-0.6-3 tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=3 hill=0.675 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(2.17421875) a=0.2990 cut=7.36 fixed=1 c2=4.4673~0.0818 Wxx=8.5963~0.1797 Wyy=3.2477~0.0592 Wzz=1.5579~0.0110 Wxy=1.0674~0.0159 nu=1.8844~0.0139 net=2.5e-4 top=6.9 near=37.5 rate=58.67 deepest=0.388
+s10-0.6-4 tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=4 hill=0.675 push=0 gravity=mesh mesh=128 order=4 layers=16 kind=Even(2.17421875) a=0.2990 cut=7.36 fixed=1 c2=4.5100~0.0660 Wxx=8.7045~0.1470 Wyy=3.2738~0.0475 Wzz=1.5517~0.0081 Wxy=1.0487~0.0120 nu=1.8684~0.0101 net=2.2e-4 top=7.4 near=37.5 rate=58.17 deepest=0.282
+
+a10: 8 direct, 4 mesh   difference, its standard error, in standard errors
+   mesh c2=29.701 viscosity=6.722 lean_half=22.783 lean_one=19.087 inner=26.942 outer=10.666
+   mesh c2=31.415 viscosity=6.806 lean_half=22.441 lean_one=18.652 inner=26.858 outer=12.282
+   mesh c2=29.252 viscosity=6.614 lean_half=22.686 lean_one=18.807 inner=26.840 outer=7.183
+   mesh c2=30.437 viscosity=6.766 lean_half=22.735 lean_one=19.014 inner=26.735 outer=5.964
+c2           30.856~1.071    30.201~0.945    -2.12% ± 1.96  -1.1
+viscosity     6.801~0.118     6.727~0.083    -1.08% ± 0.86  -1.3
+lean_half    22.837~0.151    22.661~0.152    -0.18 deg ± 0.09  -1.9
+lean_one     19.075~0.167    18.890~0.198    -0.19 deg ± 0.12  -1.6
+inner        26.925~0.149    26.844~0.085    -0.08 deg ± 0.07  -1.2
+outer         9.300~1.790     9.024~2.947    -0.28 deg ± 1.60  -0.2
+s10: 8 direct, 4 mesh   difference, its standard error, in standard errors
+   mesh c2=4.444 viscosity=1.868 lean_half=18.421 lean_one=16.308 inner=20.533 outer=11.891
+   mesh c2=4.691 viscosity=1.907 lean_half=18.364 lean_one=16.225 inner=20.643 outer=12.799
+   mesh c2=4.467 viscosity=1.884 lean_half=18.417 lean_one=16.149 inner=20.887 outer=12.384
+   mesh c2=4.510 viscosity=1.868 lean_half=18.364 lean_one=16.283 inner=21.039 outer=12.532
+c2            4.565~0.077     4.528~0.112    -0.81% ± 1.37  -0.6
+viscosity     1.888~0.013     1.882~0.018    -0.30% ± 0.55  -0.6
+lean_half    18.438~0.074    18.391~0.032    -0.05 deg ± 0.03  -1.5
+lean_one     16.288~0.113    16.241~0.071    -0.05 deg ± 0.05  -0.9
+inner        20.675~0.212    20.775~0.229    +0.10 deg ± 0.14  +0.7
+outer        11.912~0.506    12.401~0.381    +0.49 deg ± 0.26  +1.9
+
+== Added: why c2 differs at depth 0.6 ==
+tight: finer mesh. bare: mesh without the pull of the sheet outside. full: direct sum with it.
+direct-0.6-5 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=5 hill=0.675 push=10 gravity=direct sheet=0 c2=3.8510~0.0671 Wxx=6.9101~0.1372 Wyy=2.7273~0.0487 Wzz=1.9157~0.0212 Wxy=1.0656~0.0182 nu=1.7643~0.0162 net=2.3e-16 top=7.2 near=0.0 rate=25.30 deepest=0.198
+direct-0.6-6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=6 hill=0.675 push=10 gravity=direct sheet=0 c2=3.7439~0.0364 Wxx=6.6905~0.0860 Wyy=2.6480~0.0254 Wzz=1.8931~0.0074 Wxy=1.0380~0.0139 nu=1.7431~0.0088 net=1.7e-16 top=7.2 near=0.0 rate=25.10 deepest=0.211
+direct-0.6-7 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=7 hill=0.675 push=10 gravity=direct sheet=0 c2=3.9094~0.0605 Wxx=7.0554~0.1385 Wyy=2.7521~0.0412 Wzz=1.9205~0.0096 Wxy=1.0529~0.0142 nu=1.7531~0.0116 net=2.0e-16 top=6.8 near=0.0 rate=25.33 deepest=0.212
+direct-0.6-8 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=8 hill=0.675 push=10 gravity=direct sheet=0 c2=3.8714~0.0729 Wxx=6.9744~0.1560 Wyy=2.7410~0.0534 Wzz=1.8988~0.0155 Wxy=1.0411~0.0202 nu=1.7497~0.0170 net=2.1e-16 top=6.7 near=0.0 rate=25.38 deepest=0.227
+mesh-0.6-5 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=5 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.4877~0.0571 Wxx=6.1584~0.1246 Wyy=2.4700~0.0404 Wzz=1.8346~0.0122 Wxy=0.9928~0.0147 nu=1.7034~0.0135 net=2.8e-4 top=6.6 near=45.0 rate=24.56 deepest=0.202
+mesh-0.6-6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=6 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.7965~0.0676 Wxx=6.8056~0.1474 Wyy=2.6861~0.0492 Wzz=1.8978~0.0116 Wxy=1.0419~0.0128 nu=1.7553~0.0127 net=2.4e-4 top=6.8 near=45.7 rate=25.60 deepest=0.192
+mesh-0.6-7 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=7 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.8486~0.0447 Wxx=6.9176~0.1011 Wyy=2.7315~0.0282 Wzz=1.8965~0.0103 Wxy=1.0477~0.0127 nu=1.7612~0.0087 net=2.7e-4 top=7.8 near=45.8 rate=25.58 deepest=0.198
+mesh-0.6-8 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=8 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.5851~0.0586 Wxx=6.3476~0.1269 Wyy=2.5391~0.0431 Wzz=1.8686~0.0127 Wxy=1.0074~0.0141 nu=1.7194~0.0142 net=2.7e-4 top=7.4 near=45.3 rate=25.00 deepest=0.191
+tight-0.6-1 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=1 hill=0.675 push=10 gravity=mesh mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.5405~0.0480 Wxx=6.2667~0.1062 Wyy=2.5118~0.0338 Wzz=1.8431~0.0094 Wxy=0.9971~0.0134 nu=1.7170~0.0120 net=6.4e-5 top=7.1 near=62.4 rate=24.94 deepest=0.194
+tight-0.6-2 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=2 hill=0.675 push=10 gravity=mesh mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.6605~0.0553 Wxx=6.5082~0.1211 Wyy=2.5930~0.0408 Wzz=1.8805~0.0115 Wxy=1.0265~0.0158 nu=1.7383~0.0156 net=5.8e-5 top=7.4 near=62.7 rate=25.17 deepest=0.200
+tight-0.6-3 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=3 hill=0.675 push=10 gravity=mesh mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.7908~0.0580 Wxx=6.7935~0.1240 Wyy=2.6854~0.0430 Wzz=1.8935~0.0140 Wxy=1.0509~0.0164 nu=1.7680~0.0132 net=5.6e-5 top=6.9 near=63.3 rate=25.90 deepest=0.191
+tight-0.6-4 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=4 hill=0.675 push=10 gravity=mesh mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.6690~0.0397 Wxx=6.5348~0.0849 Wyy=2.6014~0.0314 Wzz=1.8708~0.0107 Wxy=1.0170~0.0146 nu=1.7238~0.0135 net=5.6e-5 top=6.8 near=62.8 rate=25.19 deepest=0.203
+tight-0.6-5 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=5 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.6038~0.0481 Wxx=6.4078~0.1018 Wyy=2.5578~0.0388 Wzz=1.8458~0.0088 Wxy=1.0028~0.0125 nu=1.7227~0.0110 net=5.1e-5 top=7.1 near=62.5 rate=25.27 deepest=0.234
+tight-0.6-6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=6 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.7636~0.0659 Wxx=6.7586~0.1417 Wyy=2.6598~0.0490 Wzz=1.8726~0.0124 Wxy=1.0229~0.0177 nu=1.7449~0.0155 net=5.5e-5 top=6.8 near=62.7 rate=25.60 deepest=0.223
+tight-0.6-7 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=7 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.6742~0.0647 Wxx=6.5356~0.1370 Wyy=2.6028~0.0496 Wzz=1.8843~0.0150 Wxy=1.0383~0.0168 nu=1.7581~0.0139 net=5.3e-5 top=7.4 near=62.9 rate=25.27 deepest=0.210
+tight-0.6-8 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=8 hill=0.675 push=10 gravity=mesh sheet=0 mesh=64 order=6 layers=20 kind=Even(2.5) a=0.2600 cut=10.00 fixed=0 c2=3.6976~0.0398 Wxx=6.5926~0.0850 Wyy=2.6170~0.0287 Wzz=1.8831~0.0124 Wxy=1.0370~0.0178 nu=1.7498~0.0149 net=5.2e-5 top=6.7 near=63.0 rate=25.20 deepest=0.203
+bare-0.6-1 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=1 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.8512~0.0573 Wxx=6.9287~0.1220 Wyy=2.7202~0.0431 Wzz=1.9047~0.0132 Wxy=1.0445~0.0137 nu=1.7480~0.0117 net=2.9e-4 top=6.7 near=45.5 rate=24.97 deepest=0.224
+bare-0.6-2 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=2 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.7594~0.0608 Wxx=6.7207~0.1359 Wyy=2.6582~0.0428 Wzz=1.8992~0.0135 Wxy=1.0281~0.0161 nu=1.7303~0.0142 net=2.8e-4 top=7.3 near=45.8 rate=25.08 deepest=0.200
+bare-0.6-3 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=3 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.8260~0.0666 Wxx=6.8648~0.1478 Wyy=2.6972~0.0460 Wzz=1.9159~0.0146 Wxy=1.0508~0.0171 nu=1.7563~0.0151 net=2.9e-4 top=7.6 near=45.8 rate=25.12 deepest=0.197
+bare-0.6-4 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=4 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.6960~0.0495 Wxx=6.5898~0.1070 Wyy=2.6149~0.0379 Wzz=1.8832~0.0082 Wxy=1.0238~0.0124 nu=1.7221~0.0115 net=3.0e-4 top=6.5 near=45.6 rate=24.84 deepest=0.200
+bare-0.6-5 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=5 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.8015~0.0583 Wxx=6.8246~0.1294 Wyy=2.6814~0.0388 Wzz=1.8986~0.0125 Wxy=1.0421~0.0129 nu=1.7472~0.0127 net=3.2e-4 top=6.9 near=45.7 rate=25.14 deepest=0.210
+bare-0.6-6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=6 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.6408~0.0562 Wxx=6.4712~0.1211 Wyy=2.5766~0.0407 Wzz=1.8746~0.0130 Wxy=1.0195~0.0144 nu=1.7233~0.0138 net=3.4e-4 top=7.2 near=45.4 rate=24.71 deepest=0.207
+bare-0.6-7 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=7 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.6611~0.0667 Wxx=6.5419~0.1425 Wyy=2.5893~0.0482 Wzz=1.8520~0.0144 Wxy=0.9946~0.0101 nu=1.7005~0.0112 net=3.0e-4 top=6.1 near=45.5 rate=24.80 deepest=0.202
+bare-0.6-8 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=8 hill=0.675 push=10 gravity=mesh sheet=-1 mesh=64 order=4 layers=16 kind=Even(2.5) a=0.2600 cut=8.46 fixed=1 c2=3.7554~0.0601 Wxx=6.7132~0.1283 Wyy=2.6564~0.0444 Wzz=1.8967~0.0130 Wxy=1.0350~0.0174 nu=1.7357~0.0158 net=2.7e-4 top=7.4 near=45.8 rate=24.97 deepest=0.215
+full-0.6-1 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=1 hill=0.675 push=10 gravity=direct sheet=1 c2=3.7184~0.0563 Wxx=6.6439~0.1198 Wyy=2.6356~0.0428 Wzz=1.8757~0.0132 Wxy=1.0103~0.0143 nu=1.7318~0.0113 net=2.5e-16 top=7.3 near=0.0 rate=25.42 deepest=0.192
+full-0.6-2 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=2 hill=0.675 push=10 gravity=direct sheet=1 c2=3.8513~0.0580 Wxx=6.9081~0.1254 Wyy=2.7305~0.0434 Wzz=1.9155~0.0130 Wxy=1.0554~0.0162 nu=1.7749~0.0150 net=2.0e-16 top=7.5 near=0.0 rate=25.77 deepest=0.213
+full-0.6-3 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=3 hill=0.675 push=10 gravity=direct sheet=1 c2=3.9148~0.0496 Wxx=7.0499~0.1067 Wyy=2.7751~0.0385 Wzz=1.9193~0.0082 Wxy=1.0674~0.0141 nu=1.7876~0.0102 net=2.3e-16 top=6.6 near=0.0 rate=26.15 deepest=0.208
+full-0.6-4 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=4 hill=0.675 push=10 gravity=direct sheet=1 c2=3.8145~0.0755 Wxx=6.8444~0.1642 Wyy=2.7044~0.0542 Wzz=1.8948~0.0151 Wxy=1.0495~0.0190 nu=1.7632~0.0157 net=2.5e-16 top=6.6 near=0.0 rate=25.54 deepest=0.223
+full-0.6-5 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=5 hill=0.675 push=10 gravity=direct sheet=1 c2=3.6092~0.0619 Wxx=6.4187~0.1303 Wyy=2.5655~0.0498 Wzz=1.8434~0.0138 Wxy=1.0085~0.0116 nu=1.7228~0.0115 net=2.1e-16 top=6.5 near=0.0 rate=25.17 deepest=0.220
+full-0.6-6 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=6 hill=0.675 push=10 gravity=direct sheet=1 c2=3.7835~0.0529 Wxx=6.7688~0.1164 Wyy=2.6834~0.0406 Wzz=1.8983~0.0107 Wxy=1.0461~0.0166 nu=1.7597~0.0142 net=2.0e-16 top=6.7 near=0.0 rate=25.54 deepest=0.236
+full-0.6-7 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=7 hill=0.675 push=10 gravity=direct sheet=1 c2=3.7868~0.0511 Wxx=6.7883~0.1138 Wyy=2.6807~0.0394 Wzz=1.8915~0.0115 Wxy=1.0402~0.0153 nu=1.7597~0.0134 net=2.5e-16 top=7.4 near=0.0 rate=25.62 deepest=0.205
+full-0.6-8 tau=0.6 size=160 n=4889 steps=500 eps=0.5 seed=8 hill=0.675 push=10 gravity=direct sheet=1 c2=3.7366~0.0690 Wxx=6.6646~0.1458 Wyy=2.6519~0.0500 Wzz=1.8932~0.0151 Wxy=1.0403~0.0177 nu=1.7534~0.0160 net=2.1e-16 top=7.0 near=0.0 rate=25.45 deepest=0.199
+
+-- direct mesh
+                     direct             mesh   difference, its standard error, in standard errors
+c2            3.811~0.076     3.621~0.133    -4.99% ± 1.42  -3.5
+Wxx           6.843~0.163     6.432~0.283    -6.01% ± 1.68  -3.6
+Wyy           2.694~0.052     2.566~0.094    -4.75% ± 1.41  -3.4
+Wzz           1.896~0.018     1.864~0.024    -1.68% ± 0.55  -3.0
+viscosity     1.743~0.014     1.728~0.021    -0.83% ± 0.51  -1.6
+lean_half    18.991~0.113    18.991~0.089    +0.00 deg ± 0.05  +0.0
+lean_one     16.891~0.131    16.985~0.109    +0.09 deg ± 0.06  +1.6
+inner        21.791~0.193    21.856~0.109    +0.06 deg ± 0.08  +0.8
+outer        12.183~0.637    12.831~0.299    +0.65 deg ± 0.25  +2.6
+peak          0.307~0.007     0.293~0.013    -4.26% ± 1.72  -2.5
+ridge         0.191~0.006     0.182~0.010    -4.84% ± 2.22  -2.2
+
+-- direct bare
+                     direct             bare   difference, its standard error, in standard errors
+c2            3.811~0.076     3.749~0.077    -1.63% ± 1.00  -1.6
+Wxx           6.843~0.163     6.707~0.162    -1.99% ± 1.19  -1.7
+Wyy           2.694~0.052     2.649~0.051    -1.67% ± 0.96  -1.7
+Wzz           1.896~0.018     1.891~0.020    -0.27% ± 0.50  -0.5
+viscosity     1.743~0.014     1.733~0.018    -0.56% ± 0.46  -1.2
+lean_half    18.991~0.113    18.965~0.112    -0.03 deg ± 0.06  -0.4
+lean_one     16.891~0.131    16.848~0.195    -0.04 deg ± 0.08  -0.5
+inner        21.791~0.193    21.770~0.181    -0.02 deg ± 0.09  -0.2
+outer        12.183~0.637    12.189~0.578    +0.01 deg ± 0.30  +0.0
+peak          0.307~0.007     0.304~0.008    -0.95% ± 1.18  -0.8
+ridge         0.191~0.006     0.190~0.006    -0.43% ± 1.63  -0.3
+
+-- mesh bare
+                       mesh             bare   difference, its standard error, in standard errors
+c2            3.621~0.133     3.749~0.077    +3.54% ± 1.50  +2.4
+Wxx           6.432~0.283     6.707~0.162    +4.28% ± 1.79  +2.4
+Wyy           2.566~0.094     2.649~0.051    +3.24% ± 1.48  +2.2
+Wzz           1.864~0.024     1.891~0.020    +1.44% ± 0.59  +2.4
+viscosity     1.728~0.021     1.733~0.018    +0.28% ± 0.57  +0.5
+lean_half    18.991~0.089    18.965~0.112    -0.03 deg ± 0.05  -0.5
+lean_one     16.985~0.109    16.848~0.195    -0.14 deg ± 0.08  -1.7
+inner        21.856~0.109    21.770~0.181    -0.09 deg ± 0.07  -1.1
+outer        12.831~0.299    12.189~0.578    -0.64 deg ± 0.23  -2.8
+peak          0.293~0.013     0.304~0.008    +3.46% ± 1.84  +1.9
+ridge         0.182~0.010     0.190~0.006    +4.63% ± 2.37  +2.0
+
+-- mesh tight
+                       mesh            tight   difference, its standard error, in standard errors
+c2            3.621~0.133     3.675~0.080    +1.50% ± 1.52  +1.0
+Wxx           6.432~0.283     6.550~0.172    +1.83% ± 1.82  +1.0
+Wyy           2.566~0.094     2.604~0.054    +1.46% ± 1.50  +1.0
+Wzz           1.864~0.024     1.872~0.018    +0.42% ± 0.57  +0.7
+viscosity     1.728~0.021     1.740~0.018    +0.70% ± 0.57  +1.2
+lean_half    18.991~0.089    18.940~0.064    -0.05 deg ± 0.04  -1.3
+lean_one     16.985~0.109    16.933~0.151    -0.05 deg ± 0.07  -0.8
+inner        21.856~0.109    21.800~0.185    -0.06 deg ± 0.08  -0.7
+outer        12.831~0.299    12.793~0.498    -0.04 deg ± 0.21  -0.2
+peak          0.293~0.013     0.299~0.009    +2.03% ± 1.91  +1.1
+ridge         0.182~0.010     0.186~0.006    +2.64% ± 2.35  +1.1
+
+-- direct tight
+                     direct            tight   difference, its standard error, in standard errors
+c2            3.811~0.076     3.675~0.080    -3.57% ± 1.02  -3.5
+Wxx           6.843~0.163     6.550~0.172    -4.29% ± 1.22  -3.5
+Wyy           2.694~0.052     2.604~0.054    -3.36% ± 0.99  -3.4
+Wzz           1.896~0.018     1.872~0.018    -1.26% ± 0.47  -2.7
+viscosity     1.743~0.014     1.740~0.018    -0.14% ± 0.46  -0.3
+lean_half    18.991~0.113    18.940~0.064    -0.05 deg ± 0.05  -1.1
+lean_one     16.891~0.131    16.933~0.151    +0.04 deg ± 0.07  +0.6
+inner        21.791~0.193    21.800~0.185    +0.01 deg ± 0.09  +0.1
+outer        12.183~0.637    12.793~0.498    +0.61 deg ± 0.29  +2.1
+peak          0.307~0.007     0.299~0.009    -2.32% ± 1.29  -1.8
+ridge         0.191~0.006     0.186~0.006    -2.32% ± 1.60  -1.5
+
+-- direct full
+                     direct             full   difference, its standard error, in standard errors
+c2            3.811~0.076     3.777~0.092    -0.89% ± 1.11  -0.8
+Wxx           6.843~0.163     6.761~0.190    -1.20% ± 1.29  -0.9
+Wyy           2.694~0.052     2.678~0.063    -0.58% ± 1.08  -0.5
+Wzz           1.896~0.018     1.891~0.024    -0.22% ± 0.55  -0.4
+viscosity     1.743~0.014     1.757~0.021    +0.80% ± 0.51  +1.6
+lean_half    18.991~0.113    18.805~0.102    -0.19 deg ± 0.05  -3.4
+lean_one     16.891~0.131    16.789~0.108    -0.10 deg ± 0.06  -1.7
+inner        21.791~0.193    21.721~0.187    -0.07 deg ± 0.09  -0.7
+outer        12.183~0.637    12.696~0.707    +0.51 deg ± 0.34  +1.5
+peak          0.307~0.007     0.309~0.011    +0.78% ± 1.46  +0.5
+ridge         0.191~0.006     0.195~0.008    +2.19% ± 1.81  +1.2
+
+-- mesh full
+                       mesh             full   difference, its standard error, in standard errors
+c2            3.621~0.133     3.777~0.092    +4.32% ± 1.58  +2.7
+Wxx           6.432~0.283     6.761~0.190    +5.12% ± 1.87  +2.7
+Wyy           2.566~0.094     2.678~0.063    +4.37% ± 1.57  +2.8
+Wzz           1.864~0.024     1.891~0.024    +1.48% ± 0.64  +2.3
+viscosity     1.728~0.021     1.757~0.021    +1.65% ± 0.61  +2.7
+lean_half    18.991~0.089    18.805~0.102    -0.19 deg ± 0.05  -3.9
+lean_one     16.985~0.109    16.789~0.108    -0.20 deg ± 0.05  -3.6
+inner        21.856~0.109    21.721~0.187    -0.14 deg ± 0.08  -1.8
+outer        12.831~0.299    12.696~0.707    -0.14 deg ± 0.27  -0.5
+peak          0.293~0.013     0.309~0.011    +5.26% ± 2.04  +2.6
+ridge         0.182~0.010     0.195~0.008    +7.38% ± 2.51  +2.9
+
+######## The transform ########
+cubek-fft 0.3.1 against our pins, checked with cargo check and never run. Without cubecl's feature stdlib it does not compile.
+
+cubecl = { version = "=0.11.4", default-features = false, features = ["std", "stdlib", "wgpu"] }
+cubecl-wgpu = "=0.11.4"
+cubecl-runtime = "=0.11.4"
+wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
+cubek-fft = { version = "=0.3.1", default-features = false, features = ["std"] }
+
+use cubecl::prelude::*;
+use cubecl::std::tensor::TensorHandle;
+use cubek_fft::{CfftBindings, FftMode, cfft_launch_any_size, irfft_launch, rfft_launch};
+
+/// mesh: [16, m, m] = layer, x, y. re and im: [16, m, m / 2 + 1].
+pub fn there_and_back(client: &Client, mesh: TensorHandle, re: TensorHandle, im: TensorHandle, f32s: ElemType) -> Result<(), LaunchError> {
+    rfft_launch(client, mesh.clone().binding(), re.clone().binding(), im.clone().binding(), 2, f32s)?;
+    for mode in [FftMode::Forward, FftMode::Inverse] {
+        let b = CfftBindings { input_re: re.clone().binding(), input_im: im.clone().binding(), output_re: re.clone().binding(), output_im: im.clone().binding() };
+        cfft_launch_any_size(client, b, 1, f32s, mode)?;
+    }
+    irfft_launch(client, re.binding(), im.binding(), mesh.binding(), 2, f32s)
+}
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s)

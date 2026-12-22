@@ -11,7 +11,7 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 - **Fast.** 50 million particles at about 170 fps, 100 million at about 85 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p. The v0.2.0 download is a little slower, at about 140 and 80.
 - **Up to eight moons.** They pull on each other, and merge when they touch.
 - **A close-up where particles interact.** In the ring patch, up to 60,000 particles collide and pull on each other, and gather into the slanted clumps that Saturn's rings have.
-- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can go back past a throw, also in a live run, and throw the moon another way.
+- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can go back past a throw and, newer than the v0.2.0 download, do so in a live run and throw the moon another way.
 - **Checked, within limits.** With the moon left alone, up to 1 million particles were tested against a much finer reference run, and 10,000 were compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, in an exploratory study. The screen tells you when a run leaves the range that was tested.
 - **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
 
