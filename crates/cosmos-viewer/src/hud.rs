@@ -364,6 +364,9 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
     }
 }
 
+/// Added to [`moved_text`] while the colours in use cannot show the tint.
+const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
+
 /// Draw [`moved_text`] at the top of the screen, between the two top
 /// windows, also with the HUD hidden.
 fn moved_line(
@@ -876,6 +879,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if clock.moon_out_of_range() {
             text.0
                 .push_str(" A moon has left the tested range of orbits.");
+        }
+        if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
+            text.0.push_str(TINT_HIDDEN);
         }
         moved_line(ctx, d.layout, d.show_hud, text)
     });
@@ -2122,10 +2128,16 @@ mod tests {
             for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
-                for (show_hud, details) in [(true, true), (true, false), (false, true)] {
+                for (show_hud, details, color_mode) in [
+                    (true, true, 0),
+                    (true, false, 1),
+                    (false, true, 0),
+                    (false, true, 1),
+                ] {
                     let mut d = Display {
                         show_hud,
                         details,
+                        color_mode,
                         ..Default::default()
                     };
                     let out = frames(&ctx, size, |c| {
@@ -2135,7 +2147,8 @@ mod tests {
                     let Some(rect) = d.layout.moved else {
                         continue;
                     };
-                    let want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
+                    let mut want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
+                    want.push_str(["", TINT_HIDDEN][color_mode as usize]);
                     assert!(
                         readable(&out, rect).iter().any(|(t, _)| *t == want),
                         "hud {show_hud} at {size:?}: {rect:?}"
