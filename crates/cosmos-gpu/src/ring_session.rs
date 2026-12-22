@@ -234,24 +234,48 @@ pub const LARGE_RING: usize = 1_000_000;
 /// chunk, the image and the scene.
 const LARGE_RING_SPARE: u64 = 640 << 20;
 
+/// Device bytes a large ring keeps per tracer, its starting point included.
+const LARGE_RING_EACH: u64 =
+    (compact::BYTES_PER_TRACER + compact::SNAPSHOT_BYTES_PER_TRACER) as u64;
+
+/// Device bytes that dropping a ring of `n` tracers gives back. Only a large
+/// ring counts.
+pub fn memory_held(n: u64) -> u64 {
+    if n <= LARGE_RING as u64 {
+        return 0;
+    }
+    n * LARGE_RING_EACH
+}
+
+/// Free device bytes for a ring of `n` tracers beside what is in use, counted
+/// up to what it needs. `None` if it needs no check or none is possible. This
+/// allocates that much for a moment, so it is not for every frame.
+pub fn memory_for(ctx: &GpuContext, n: u64) -> Option<u64> {
+    if n <= LARGE_RING as u64 {
+        return None;
+    }
+    // Buffers of rings already dropped may still be held for reuse.
+    let _ = ctx.client.memory_cleanup();
+    ctx.free_memory(memory_held(n) + LARGE_RING_SPARE)
+}
+
 /// Refuse a large ring of `n` tracers, with its saved starting point, if the
 /// device has no room for it, and say how many would fit.
 pub fn check_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
-    if n <= LARGE_RING as u64 {
-        return Ok(());
-    }
-    let each = (compact::BYTES_PER_TRACER + compact::SNAPSHOT_BYTES_PER_TRACER) as u64;
-    let need = n * each + LARGE_RING_SPARE;
-    // Buffers of rings already dropped may still be held for reuse.
-    let _ = ctx.client.memory_cleanup();
-    let Some(free) = ctx.free_memory(need) else {
-        return Ok(());
-    };
-    if free >= need {
+    memory_for(ctx, n).map_or(Ok(()), |free| fits_memory(n, free))
+}
+
+/// [`check_memory`] with `free` device bytes.
+pub fn fits_memory(n: u64, free: u64) -> Result<(), GpuRingError> {
+    let need = memory_held(n) + LARGE_RING_SPARE;
+    if n <= LARGE_RING as u64 || free >= need {
         return Ok(());
     }
     let gb = |b: u64| b as f64 / 1e9;
-    let fits = free.saturating_sub(LARGE_RING_SPARE) / each / 1_000_000;
+    // Never more than a run may have.
+    let fits = (free.saturating_sub(LARGE_RING_SPARE) / LARGE_RING_EACH)
+        .min(cosmos_core::replay::MAX_TRACERS)
+        / 1_000_000;
     let advice = if fits > 1 {
         format!("Try {fits} million or fewer.")
     } else {

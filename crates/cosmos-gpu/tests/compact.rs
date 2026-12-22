@@ -15,7 +15,7 @@ use cosmos_core::session::{RingBackend, Session};
 use cosmos_core::state::{State, Tracers};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::{CHUNK, UNITS, View};
-use cosmos_gpu::ring_session::{GpuRing, LARGE_RING, SeekCandidates, check_memory};
+use cosmos_gpu::ring_session::{GpuRing, LARGE_RING, SeekCandidates, check_memory, fits_memory};
 use cubecl::prelude::*;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -431,4 +431,16 @@ fn a_ring_the_device_cannot_hold_is_refused_from_its_size_alone() {
     let refused = check_memory(ctx, 1 << 40).unwrap_err().to_string();
     assert!(refused.contains("not enough graphics memory"), "{refused}");
     check_memory(ctx, LARGE_RING as u64).unwrap();
+}
+
+#[test]
+fn the_suggested_count_fits_and_is_one_a_run_may_have() {
+    let refused = |n, free| fits_memory(n, free).unwrap_err().to_string();
+    let text = refused(200_000_000, 15_000_000_000);
+    assert!(text.ends_with("Try 134 million or fewer."), "{text}");
+    let text = refused(50_000_000, 2_000_000_000);
+    assert!(text.ends_with("Try 18 million or fewer."), "{text}");
+    fits_memory(18_000_000, 2_000_000_000).unwrap();
+    assert!(refused(5_000_000, 0).ends_with("Try 1 million."));
+    fits_memory(LARGE_RING as u64, 0).unwrap();
 }
