@@ -16,6 +16,10 @@ use glam::{Mat4, Vec3};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+// Here and not in `main.rs`: `examples/scale_ceiling.rs` includes this file.
+#[path = "stars.rs"]
+mod stars;
+
 pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const ORBIT_POINTS: usize = 512;
@@ -185,6 +189,9 @@ pub struct Renderer {
     light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
     sky_pipe: wgpu::RenderPipeline,
+    star_bind: wgpu::BindGroup,
+    star_pipe: wgpu::RenderPipeline,
+    star_count: u32,
     disc_pipe: wgpu::RenderPipeline,
     halo_pipe: wgpu::RenderPipeline,
     line_bind: wgpu::BindGroup,
@@ -391,6 +398,17 @@ impl Renderer {
             tri,
             Some((false, wgpu::CompareFunction::Always)),
         );
+        let star_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "star_vs",
+            "star_fs",
+            HDR_FORMAT,
+            Some(additive),
+            tri,
+            Some((false, wgpu::CompareFunction::Always)),
+        );
         let disc_pipe = pipeline(
             device,
             &module,
@@ -453,6 +471,12 @@ impl Renderer {
         };
         let disc_bind = bind(&discs);
         let line_bind = bind(&orbit);
+        let sky = stars::instances();
+        let words = sky.as_flattened().iter();
+        let star_data: Vec<u8> = words.flat_map(|x| x.to_le_bytes()).collect();
+        let star_buf = buf("stars", star_data.len() as u64, sto);
+        queue.write_buffer(&star_buf, 0, &star_data);
+        let star_bind = bind(&star_buf);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -502,6 +526,9 @@ impl Renderer {
             light_pipe,
             disc_bind,
             sky_pipe,
+            star_bind,
+            star_pipe,
+            star_count: sky.len() as u32,
             disc_pipe,
             halo_pipe,
             line_bind,
@@ -678,6 +705,10 @@ impl Renderer {
             pass.set_bind_group(0, &self.disc_bind, &[]);
             pass.set_pipeline(&self.sky_pipe);
             pass.draw(0..3, 0..1);
+            pass.set_pipeline(&self.star_pipe);
+            pass.set_bind_group(0, &self.star_bind, &[]);
+            pass.draw(0..6, 0..self.star_count);
+            pass.set_bind_group(0, &self.disc_bind, &[]);
             pass.set_pipeline(&self.disc_pipe);
             pass.draw(0..6, 0..self.disc_count);
             // The planet's atmosphere; it hides nothing.
