@@ -184,6 +184,9 @@ mod tests {
             }
         }
         assert!(degrees(to_world(equatorial(40.589, 83.537)), Vec3::Z) < 0.001);
+        // The Milky Way's north pole, as `sky_fs` has it.
+        let galaxy = Vec3::new(0.680, -0.637, 0.364);
+        assert!(degrees(to_world(equatorial(192.859, 27.128)), galaxy) < 0.05);
         // `render::SUN`.
         let sun = Vec3::new(0.03, -0.95, 0.21);
         assert!(degrees(to_world(equatorial(147.64, 14.44)), sun) < 0.02);

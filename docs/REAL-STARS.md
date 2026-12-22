@@ -1,6 +1,6 @@
 # A real night sky
 
-**Zach approved the download on 21 December 2026, knowing that the catalogue states no licence. The star table and its tests are built; the stars are not drawn yet.** The plan replaces the viewer's invented stars with the 9,096 stars of the Yale Bright Star Catalogue, turned so that the ring lies in Saturn's true ring plane. It changes the picture only, never the physics.
+**The viewer draws these stars since 21 December 2026.** Zach approved the download that day, knowing that the catalogue states no licence. Constellation lines (section 5) are not built. The viewer's invented stars gave way to the 9,096 stars of the Yale Bright Star Catalogue, turned so that the ring lies in Saturn's true ring plane. It changes the picture only, never the physics.
 
 **Downloaded:** `catalog.gz` (573,921 bytes) from [Harvard's VizieR mirror](https://vizier.cfa.harvard.edu/ftp/cats/V/50/catalog.gz) and `ybsc5.gz` from [Harvard's telescope data centre](http://tdc-www.harvard.edu/catalogs/bsc5.html). They are identical, byte for byte. The hashes are in [STARS.md](../crates/cosmos-viewer/assets/STARS.md).
 
@@ -10,7 +10,7 @@
 
 - **Licence: none is stated.** The ReadMe has no copyright notice or terms. [NASA's HEASARC](https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html) offers its copy for scientific research and warns that Yale or the authors may still hold rights. [NASA's data portal](https://data.nasa.gov/dataset/bright-star-catalog) labels that same copy a US government work, which HEASARC's own note does not support.
 - **Why use it anyway.** We publish only measured facts (position, brightness, colour) in our own format, without the notes or the original file. My reading is that US copyright does not cover such facts, and that the EU's 15-year database right would have run out. This is not legal advice.
-- **Credit to show:** "Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg." STARS.md, beside the table, carries this and says that our MIT licence does not cover it. The app and its download should show the credit too.
+- **Credit to show:** "Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg." STARS.md, beside the table, carries this and says that our MIT licence does not cover it. So do the README and the Windows download's notices. The app shows the credit at the end of the Controls panel.
 - **Why Harvard's mirror:** the main CDS site is partly offline after a [security incident](https://cds.unistra.fr/). Two matching copies from separate Harvard servers, one dated 2012, make a changed file unlikely.
 
 | Alternative | Licence at the source | Why not |
@@ -43,28 +43,35 @@ Ignored: star motion since 2000 (under two pixels for the fastest star, HR 4550)
 
 ## 3. Light and colour
 
-**Brightness.** True light is 10^(−0.4 V), a range of 1,500 to 1 from Sirius to magnitude 6.5. I would compress it: peak light = 0.9 × 10^(−0.28 V). At the default exposure of 1.3 and the current tone curve, the display values out of 255 are:
+**Brightness.** True light is 10^(−0.4 V), a range of 1,500 to 1 from Sirius to magnitude 6.5. The viewer compresses it: peak light = 0.9 × 10^(−0.28 V). At the default exposure of 1.3 and the current tone curve, the display values out of 255 are:
 
 | Magnitude | −1.46 (Sirius) | 0 | 2 | 4 | 6 | 6.5 |
 |---|---|---|---|---|---|---|
 | True ratio | 244 | 204 | 112 | 47 | 15 | 10 |
 | **Compressed** | **236** | **204** | **139** | **81** | **43** | **36** |
 
-Today's invented stars run from 24 to 205, so the tone curve can stay as it is. Sirius stays just below clipping. The factor 0.28 is a first guess to tune by eye.
+The invented stars ran from 24 to 205, so the tone curve stayed as it was. Sirius stays just below clipping. A star's image is also wider by a factor √(1 + peak light), 1.8 for Sirius and 1.01 at magnitude 6: with one size for all, constellations were hard to make out.
 
 **Colour.** B−V gives a temperature ([Ballesteros 2012](https://arxiv.org/abs/1201.1809)), then a black-body colour in linear sRGB, scaled to equal luminance so that colour does not change brightness. For example, B−V 0 gives (0.87, 0.99, 1.44) and 1.5 gives (1.46, 0.92, 0.48). The 310 stars without B−V get the median of their spectral class. A few carbon stars go up to 5.74, beyond what the formula was made for, so B−V stops at 3.
 
-**On screen:** "Star positions and colours are from a catalogue; faint stars are brightened." The haze band stays decoration, but would move to the Milky Way's true plane: its normal becomes (0.680, −0.637, 0.364).
+**On screen:** "Star positions and colours are from a catalogue; faint stars are brightened." This is in the Controls panel under Display. The haze band stays decoration, but now lies in the Milky Way's true plane, with the normal (0.680, −0.637, 0.364).
 
 ## 4. What the repo holds, and the cost
 
 - `crates/cosmos-viewer/assets/stars.bin`: 8 bytes a star (direction in 4, V in 2, B−V in 2), **72,768 bytes**, in J2000 so that the turn stays in code. Directions are within 0.0035°, a tenth of a pixel.
 - `crates/cosmos-viewer/examples/star_table.rs`: reads the unzipped catalogue, checks its SHA-256 and writes the table. It adds `sha2` to the viewer for development only, a crate the workspace already used. The catalogue itself stays out of the repo.
-- `crates/cosmos-viewer/src/stars.rs`: reads the table, turns the stars and gives each its light and colour, 291,072 bytes for the GPU, once at startup. The viewer does not use it yet.
-- Tests, in the same file: the two checks in section 2, the turn against the pole and the viewer's sun, the star count, the table's hash and the colours above. `tests/stars.rs` runs them until `main.rs` has `mod stars;`.
-- **Still to do:** two shaders and one pipeline. Each star is a small quad about 7 pixels wide, drawn right after the sky, and `sky_fs` loses its two invented star layers.
+- `crates/cosmos-viewer/src/stars.rs`: reads the table, turns the stars and gives each its light and colour, 291,072 bytes for the GPU, once at startup. `render.rs` declares the module, because the sealed example `scale_ceiling.rs` includes that file without `main.rs`.
+- Tests, in the same file: the two checks in section 2, the turn against the pole and the viewer's sun, the star count, the table's hash, the haze's plane and the colours above.
+- `star_vs` and `star_fs` in `shaders/cosmos-draw`: each star is a small quad, 7 to 13 pixels wide, drawn right after the sky. When the view turns with a moon, the stars turn along, as the sunlight does.
 
-**Expected cost: under 0.02 ms at 1080p, an estimate.** About 500 stars are in view, covering some 24,000 pixels, about 1% of the frame. For scale, the whole scene with a million ring sprites takes 0.89 ms. Dropping the invented stars saves some work on every pixel. Measure before and after.
+**Cost: 0.016 ms a frame with 1 million particles and 0.019 ms with 50 million**, at 1080p on an RTX 5060 Ti. This is GPU time for the scene and tone mapping, the median of four 12-second runs before and four after, in alternating order:
+
+| Particles | Before | After |
+|---|---|---|
+| 1 million | 0.8916 ms | 0.9074 ms |
+| 50 million | 0.1272 ms | 0.1459 ms |
+
+**Checked on screen:** in screenshots from three angles, 12 bright stars were within 0.2 pixels of where the table puts them. Five more shine through the ring, whose grain makes them harder to measure: they were within 2.4 pixels. The sky stood still while the view turned with a moon. A recorded throw, with 1 million and with 50 million particles, replays to the same final state in the viewer before and after this change.
 
 ## 5. Constellation lines and names
 
