@@ -463,7 +463,7 @@ pub fn tone_vs(
     *out_uv = vec2((x + 1.0) * 0.5, (1.0 - y) * 0.5);
 }
 
-/// Half the width of a star's quad, in the pixels that `star_fs` works in.
+/// Half the width of a faint star's quad in pixels of a 1080-line image.
 const STAR_REACH: f32 = 3.5;
 
 /// The catalogue's stars, infinitely far away: `stars[2i]` = (direction before
@@ -481,8 +481,11 @@ pub fn star_vs(
     let dir = turned(frame, stars[(instance_index * 2) as usize].truncate());
     let mut clip = frame.view_proj * dir.extend(0.0);
     let off = quad_corner(vertex_index) * STAR_REACH;
+    let light = stars[(instance_index * 2 + 1) as usize].truncate();
+    // Bright stars are a little larger, so that constellations stand out.
+    let size = (1.0 + light.dot(Vec3::new(0.2126, 0.7152, 0.0722))).sqrt();
     // At least a 1080-line image's pixel, so stars do not vanish above that.
-    let px = (frame.p0.y / 1080.0).max(1.0) * 2.0;
+    let px = (frame.p0.y / 1080.0).max(1.0) * size * 2.0;
     clip.x += off.x * px / frame.p0.x * clip.w;
     clip.y += off.y * px / frame.p0.y * clip.w;
     // Any depth will do, as nothing is tested against it.
@@ -493,7 +496,7 @@ pub fn star_vs(
     }
     *out_pos = clip;
     *out_off = off;
-    *out_light = stars[(instance_index * 2 + 1) as usize].truncate();
+    *out_light = light;
 }
 
 #[spirv(fragment)]
