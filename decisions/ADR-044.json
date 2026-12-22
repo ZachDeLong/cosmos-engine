@@ -13,7 +13,7 @@
     "ADR-040"
   ],
   "evidence": [
-    "docs/OPTIMIZATION.md",
+    "research/notes/large-ring-speed-results.txt",
     "crates/cosmos-gpu/examples/speed.rs"
   ],
   "commits": []

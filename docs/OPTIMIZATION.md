@@ -26,7 +26,7 @@ In the viewer at 1920×1080, with the panels and recording on and a moon that no
 | 100M | 1 | 12.6–13.1 | 14.1–14.7 | 14.4–16.6 | 23.0–25.3 |
 | 100M | 5 | 14.0–14.1 | 14.5 | 16.7–16.8 | 38.3–39.1 (3.9–4.0 reached) |
 
-So 100M now stays under the 16.7 ms of 60 fps in p95, at both speeds. The times before are those of [the scale push](SCALE-PUSH.md), measured on another day; other changes since then are in this comparison too. A build was running at the start of the first 50M trial.
+So 100M now stays under the 16.7 ms of 60 fps in p95, at both speeds. The times before are those of [the scale push](SCALE-PUSH.md), measured on another day; other changes since then are in this comparison too. A build was running at the start of the first 50M trial. [All trials](../research/notes/large-ring-speed-results.txt).
 
 To repeat the first table, build this in two versions of the code and compare the sums it prints:
 
