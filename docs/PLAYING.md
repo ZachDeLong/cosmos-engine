@@ -44,7 +44,7 @@ Press **Ring patch** in the Controls panel. You see a small square of ring, repe
 
 Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
 
-It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with, but all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Far away, where they would be smaller than a pixel, a few larger ones stand for all of them. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
 
 ## More particles
 

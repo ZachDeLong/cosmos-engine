@@ -94,27 +94,28 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 
 Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0.5 to 0.9, as in section 5. Changing the density or the number starts a new patch. Everything else changes while it runs. Light, colours, surfaces and the planet are decoration. The planet has the size Saturn would have from the distance where solid ice has the chosen Hill ratio.
 
-**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit c1ef900. The first 300 frames are left out. Other programs were using about one processor core, and at times up to five while rows 3 and 4 were measured.
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit ffc8f6a. The first 300 frames are left out. Before and after, no other program used more than 0.2 processor cores.
 
 | Particles | Gravity | Median frame | p95 |
 |---|---|---:|---:|
 | 60,000, wakes formed | On | 16.60 ms | 16.60 ms |
-| The same, not held to 60 a second | On | 3.1 ms | 14.1 ms |
+| The same, not held to 60 a second | On | 3.0 ms | 14.2 ms |
 | 60,000 at density 2 | On | 16.60 ms | 16.60 ms |
-| 60,000 at density 2, Hill ratio 0.9 and bounciness 0.1 | On | 16.60 ms | 16.9 and 17.8 ms (two runs) |
+| 60,000 at density 2, Hill ratio 0.9 and bounciness 0.1 | On | 16.60 ms | 16.63 ms |
+| The same, not held to 60 a second | On | 14.3 ms | 16.3 ms |
 | 250,000 | Off | 3.3 ms | 3.6 ms |
-| 1 million | Off | 5.4 ms | 5.9 ms |
-| 3 million | Off | 9.4 ms | 9.7 ms |
+| 1 million | Off | 4.0 ms | 4.5 ms |
+| 3 million | Off | 7.0 ms | 8.8 ms |
 
-The fourth row is the most crowded setting there is, and the only one here that does not quite hold 60: it averages 60 frames a second, but one in twenty takes about 17 to 18 ms. Where the time of a frame goes:
+Density 2 with Hill ratio 0.9 and bounciness 0.1 is the most crowded setting there is. It holds 60 with almost nothing to spare: one frame in a hundred takes 17 ms, and an earlier build had a p95 of up to 17.8 ms while other programs were busy. Where the time of a frame goes:
 
 | Median | Default | Most crowded |
 |---|---:|---:|
-| The step, about 99% of it gravity | 10 to 11 ms | 11 ms |
-| Drawing | 1.6 ms | 3.7 ms |
-| Panels and commands, on the processor | 0.7 ms | 0.8 ms |
+| The step, about 99% of it gravity | 11 ms | 10 to 11 ms |
+| Drawing | 1.5 ms | 3.3 ms |
+| Panels and commands, on the processor | 0.9 ms | 1.0 ms |
 
-There is little room for a slower card. Fewer particles are the way out: gravity's share falls with the square of their number.
+There is little room for a slower card. Fewer particles are the way out: gravity's share falls with the square of their number. Nothing here comes near the two seconds after which Windows resets a graphics driver: the longest frame was 17 ms, and a frame takes one step, or as many as fit into 10 ms.
 
 **Still to come:** a moonlet, a way in from the big ring, the mesh, and saving and replaying.
 
