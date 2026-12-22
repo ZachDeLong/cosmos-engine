@@ -19,7 +19,7 @@ use crate::packing::{Orbit, orbit_at};
 use crate::wh::{CUBE, MAX_NEWTON, arg, closest2, turn_angle, upload_f32, upload_u32};
 use cosmos_core::run4::MoonEvent;
 use cosmos_reference::moons::Moon;
-use cosmos_reference::near::{self, REACH, Rows};
+use cosmos_reference::near::{self, GONE, REACH, Rows};
 use cubecl::prelude::*;
 use std::sync::OnceLock;
 
@@ -87,7 +87,7 @@ fn stumpff(alpha: f32, x: f32) -> Stumpff {
     Stumpff { g0, g1, g3 }
 }
 
-/// Where a tracer is relative to a moon, and its closest distance on the way.
+/// Position, velocity, and the closest distance on the way there.
 #[derive(CubeType, Clone, Copy)]
 struct Place {
     x: f32,
@@ -265,19 +265,36 @@ fn tide(moons: &[f32], row: u32, j: u32, x: f32, y: f32, #[comptime] nm: u32) ->
     Pull { x: gx, y: gy }
 }
 
-/// A tracer's changing part, and its closest approach.
+/// A tracer's changing part.
 #[derive(CubeType, Clone, Copy)]
 struct Now {
     dr: f32,
     u: f32,
     w: f32,
     ph: f32,
-    near: f32,
 }
 
-/// One whole step about moon `j`, in `parts` equal parts. `row`: the moons at
-/// its start, with those of the later parts behind them. `angle`: the clock at
-/// its end. (`c`, `s`, `rr`): where the tracer is.
+/// Position and velocity relative to the planet in the compact layout, when
+/// the tracer's clock shows `angle`.
+#[cube]
+fn compact(x: f32, y: f32, vx: f32, vy: f32, r0: f32, vc: f32, angle: f32) -> Now {
+    let d = f32::sqrt(x * x + y * y);
+    let ux = x / d;
+    let uy = y / d;
+    let ca = f32::cos(angle);
+    let sa = f32::sin(angle);
+    Now {
+        dr: d / r0 - 1.0f32,
+        u: (vx * ux + vy * uy) / vc,
+        w: (vy * ux - vx * uy) / vc - 1.0f32,
+        ph: f32::atan2(uy * ca - ux * sa, ux * ca + uy * sa),
+    }
+}
+
+/// One whole step about moon `j`, in `parts` equal parts: where it ends
+/// relative to the planet, and (its closest distance / the marking distance)².
+/// `row`: the moons at its start, with those of the later parts behind them.
+/// (`c`, `s`, `rr`): where the tracer is.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn step_about(
@@ -290,12 +307,10 @@ fn step_about(
     rr: f32,
     u: f32,
     w: f32,
-    r0: f32,
     vc: f32,
     dt: f32,
-    angle: f32,
     #[comptime] nm: u32,
-) -> Now {
+) -> Place {
     let stride = nm * 8u32;
     let m = (row + j * 8u32) as usize;
     let root = f32::sqrt(moons[m + 2]);
@@ -326,22 +341,12 @@ fn step_about(
         vx = to.vx * root + gx * half;
         vy = to.vy * root + gy * half;
     }
-    // Back to the planet's frame and the compact layout.
     let e = (row + parts * stride + j * 8u32) as usize;
-    let rx = x + moons[e];
-    let ry = y + moons[e + 1];
-    vx += moons[e + 5];
-    vy += moons[e + 6];
-    let d = f32::sqrt(rx * rx + ry * ry);
-    let ux = rx / d;
-    let uy = ry / d;
-    let ca = f32::cos(angle);
-    let sa = f32::sin(angle);
-    Now {
-        dr: d / r0 - 1.0f32,
-        u: (vx * ux + vy * uy) / vc,
-        w: (vy * ux - vx * uy) / vc - 1.0f32,
-        ph: f32::atan2(uy * ca - ux * sa, ux * ca + uy * sa),
+    Place {
+        x: x + moons[e],
+        y: y + moons[e + 1],
+        vx: vx + moons[e + 5],
+        vy: vy + moons[e + 6],
         near: near * near * moons[m + 4],
     }
 }
@@ -501,15 +506,14 @@ fn wh_near(
                 let next = turn_angle(turn0 + (k + 1) * rate);
                 if about < NONE {
                     let from = (k - mbase) * parts * stride;
-                    let now = step_about(
-                        moons, from, about, parts, c, s, rr, u, w, r0, vc, dt, next, nm,
-                    );
+                    let to = step_about(moons, from, about, parts, c, s, rr, u, w, vc, dt, nm);
+                    let now = compact(to.x, to.y, to.vx, to.vy, r0, vc, next);
                     dr = now.dr;
                     u = now.u;
                     w = now.w;
                     ph = now.ph;
-                    if now.near < nmin {
-                        nmin = now.near;
+                    if to.near < nmin {
+                        nmin = to.near;
                     }
                 } else {
                     // Drift: residual Kepler advance by h (units r₀, v_c).
@@ -561,6 +565,18 @@ fn wh_near(
                         u = up;
                         w = wp;
                         ph = ph + dz + corr;
+                    } else if ia > 0.0f32 || rr < GONE {
+                        // The other solver takes any orbit.
+                        let vr = vc * u;
+                        let vt = vc * (1.0f32 + w);
+                        let vx = vr * c - vt * s;
+                        let vy = vr * s + vt * c;
+                        let to = about_moon(rr * c, rr * s, vx, vy, dt);
+                        let now = compact(to.x, to.y, to.vx, to.vy, r0, vc, next);
+                        dr = now.dr;
+                        u = now.u;
+                        w = now.w;
+                        ph = now.ph;
                     } else {
                         failed = 1u32;
                         dr = nan;

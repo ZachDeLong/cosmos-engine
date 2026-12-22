@@ -20,6 +20,10 @@ use cosmos_core::detmath;
 /// radii of it, going straight on.
 pub const REACH: f64 = 1.0;
 
+/// Farther out than this, a tracer that is unbound from the planet is lost.
+/// Closer in a moon may still bring it back, so it is followed.
+pub const GONE: f32 = 2.0;
+
 /// Equal parts of such a step. One is enough, except for a heavy moon that
 /// comes close to the planet, where the tide changes faster.
 pub fn parts(moons: &[Moon], gm_central: f64) -> usize {
@@ -156,7 +160,8 @@ macro_rules! about {
                     (a, b, g3) = stumpff(alpha, x);
                     let d = (q * x + e * g3 - late) / (q + 2.0 * e * b * b);
                     // Close enough to correct to first order.
-                    if !(d * y > $done || d > $done * x) {
+                    let far = d * y > $done || d > $done * x;
+                    if !far {
                         (a, b) = (a + 0.5 * d * alpha * b, b - 0.5 * d * a);
                         break;
                     }
@@ -489,7 +494,7 @@ impl Tracer {
             let was = at;
             match close {
                 Some(j) => self.about(moons, j, k, at, dt, how),
-                None => self.drift(),
+                None => self.drift(k, at, dt, how),
             }
             if self.fate != Fate::In {
                 self.dr = f32::NAN;
@@ -603,30 +608,39 @@ impl Tracer {
         self.ph = (n[1] * c - n[0] * s).atan2(n[0] * c + n[1] * s);
     }
 
-    /// `wh_polar`'s step about the planet, without the kicks.
-    fn drift(&mut self) {
+    /// `wh_polar`'s step about the planet, without the kicks. Where it gives up,
+    /// the other solver goes on: it takes any orbit.
+    fn drift(&mut self, k: u64, at: (f32, f32, f32), dt: f32, how: About) {
         let (dr, u, w, h) = (self.dr, self.u, self.w, self.h);
         let r1 = 1.0 + dr;
         let dv = 2.0 * w + w * w + u * u;
         let di = -2.0 * dr / r1 - dv;
         let ia = 1.0 + di;
-        if !(ia > 0.0) {
-            self.fate = Fate::Escaped;
-            return;
-        }
         let root = ia.sqrt();
         let (ec, es) = (dr + r1 * dv, r1 * u * root);
         let dm = h * (di * root + di / (root + 1.0));
         let mut dz = dm;
-        self.fate = Fate::Failed;
-        for _ in 0..16 {
+        let mut found = false;
+        for _ in 0..if ia > 0.0 { 16 } else { 0 } {
             let (sn, cs) = (h + dz).sin_cos();
             let delta = (dz - dm - ec * sn + es * (1.0 - cs)) / (1.0 - ec * cs + es * sn);
             dz -= delta;
-            if delta.abs() <= 4.0 * f32::EPSILON * (1.0 + dz.abs()) {
-                self.fate = Fate::In;
+            found = delta.abs() <= 4.0 * f32::EPSILON * (1.0 + dz.abs());
+            if found {
                 break;
             }
+        }
+        if !found {
+            let (c, s, rr) = at;
+            let (u, w) = (self.vc * u, self.vc * (1.0 + w));
+            let v = [u * c - w * s, u * s + w * c];
+            let follow = how != About::Off && (ia > 0.0 || rr < GONE);
+            match single::about_moon([rr * c, rr * s], v, dt).filter(|_| follow) {
+                Some(e) => self.set(k + 1, e.s, e.w),
+                None if ia > 0.0 => self.fate = Fate::Failed,
+                None => self.fate = Fate::Escaped,
+            }
+            return;
         }
         let (sn, cs) = (h + dz).sin_cos();
         let (ec2, es2) = (ec * cs - es * sn, ec * sn + es * cs);
@@ -648,6 +662,7 @@ impl Tracer {
 mod tests {
     use super::*;
     use crate::kepler::kepler_drift;
+    use cosmos_core::Vec3;
     use cosmos_core::rng::Rng;
 
     /// A pass as a tracer near a moon of mass `m` could have it, in units in
