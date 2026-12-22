@@ -20,6 +20,7 @@ pub mod compact;
 pub mod context;
 pub mod kernels;
 pub mod lab;
+mod light;
 pub mod loading;
 pub mod math64;
 pub mod moons;

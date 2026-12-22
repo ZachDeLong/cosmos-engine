@@ -23,7 +23,7 @@ use std::time::Duration;
 const PAUSE: Duration = Duration::from_millis(8);
 /// The parts of [`play`] that every ring needs, the others being for several
 /// moons.
-const FIRST: usize = 8;
+const FIRST: usize = 9;
 const ALL: usize = FIRST + 2 * (MAX_MOONS + 1);
 
 /// It runs on a thread of its own. Dropping it ends it.
@@ -114,15 +114,18 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
         gain: 1.0,
     };
     match part {
-        0 => drop(ring.sim.image(&ctx.client, view(0.0))?),
-        1 | 6 => {
+        0 | 1 => {
+            let (c, pass) = (ring.sim.compact.as_ref()?, ring.sim.pass());
+            c.draw_with(&ctx.client, &pass, view(part as f64), part == 0);
+        }
+        2 | 7 => {
             ring.sim.want_image(view(part as f64));
             ring.advance_batches(&[1], true).ok()?;
         }
-        2 | 7 => ring.advance(1).ok()?,
-        3 => drop(ring.sim.summary(&ctx.client)),
-        4 => drop(ring.sim.snapshot(&ctx.client)?),
-        5 => {
+        3 | 8 => ring.advance(1).ok()?,
+        4 => drop(ring.sim.summary(&ctx.client)),
+        5 => drop(ring.sim.snapshot(&ctx.client)?),
+        6 => {
             let thrown = MoonMove::thrown(ring.sim.step, [0.95, 0.0], [0.0, 0.01], 1e-5);
             ring.move_moon(&thrown).ok()?;
         }

@@ -1,0 +1,459 @@
+//! Going back in a live run without saving it first (ADR-041): the player
+//! drags the timeline back, and the run plays on from there or a moon is thrown
+//! another way. Until then nothing is lost, and going forward again works.
+//!
+//! The run replays its own record for this, so it saves and replays as if what
+//! was dropped had never been ([`cosmos_core::session::Session::look_back`]).
+
+use crate::hud::{ACCENT, Actions, DIM, Display, WARN, marker_text};
+use crate::presets::PRESETS;
+use crate::sim::Clock;
+use cosmos_core::session::{Later, Mode};
+use cosmos_core::timeline::Timeline;
+use cosmos_gpu::ring_session::{SeekCandidates, default_candidates};
+use cosmos_reference::comparison::moon_period;
+use egui::{Color32, RichText};
+
+/// How far one press of an arrow key goes, in seconds at the present speed.
+pub const JUMP_SECONDS: f64 = 5.0;
+
+/// How a live ring seeks: like a replay, and always with a copy of its start.
+/// Keyframes would outlive what they show once the run goes on from before
+/// them.
+pub fn candidates() -> SeekCandidates {
+    SeekCandidates {
+        restore: true,
+        keyframes: false,
+        ..default_candidates()
+    }
+}
+
+impl Clock {
+    pub fn looking_back(&self) -> bool {
+        self.run.mode() == Mode::LookingBack
+    }
+
+    /// Pause or play. During a seek this says what happens once it lands.
+    pub fn toggle_pause(&mut self) {
+        self.paused = !self.paused;
+        if let Some(s) = self.seek.as_mut() {
+            s.resume = !self.paused;
+        }
+    }
+
+    /// Where an arrow key goes: [`JUMP_SECONDS`] back or `ahead`, and at least
+    /// one recorded step. During a seek it starts from where that will land.
+    pub fn jump(&self, ahead: bool) -> Option<u64> {
+        let tl = self.timeline.as_ref()?;
+        let from = self.seek.map_or(self.run.tick(), |s| s.landing.tick);
+        let steps = JUMP_SECONDS * self.speed * moon_period() / self.dt();
+        let steps = steps.max(1.0) as u64;
+        if !ahead {
+            return (from > 0).then(|| from.saturating_sub(steps));
+        }
+        let next = tl.boundaries.partition_point(|&b| b <= from);
+        let next = tl.boundaries.get(next)?;
+        Some((from + steps).max(*next))
+    }
+
+    /// If this live run looks back and the player plays or changes a moon, it
+    /// records again from here. [`Clock::went_on`] must follow.
+    pub(crate) fn go_on(&mut self) -> Option<Later> {
+        let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
+        if !self.looking_back() || self.seek.is_some() || (self.paused && !change) {
+            return None;
+        }
+        let at = self.run.tick();
+        match self.run.go_on() {
+            Ok(later) => {
+                // What the preset does later is still to come, unless the
+                // player has changed something before.
+                let throw = PRESETS[self.preset].throw.filter(|t| t.tick >= at);
+                self.throw = throw.filter(|_| self.sim().edits.is_empty());
+                Some(later)
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+                None
+            }
+        }
+    }
+
+    /// Drop what came after, or keep it if the change was refused and the run
+    /// is still paused.
+    pub(crate) fn went_on(&mut self, later: Option<Later>) {
+        let Some(later) = later else { return };
+        if self.paused && self.run.take_back(later) {
+            return;
+        }
+        self.last_landing = None;
+        self.timeline = self.run.replay().ok().map(|r| Timeline::new(&r));
+    }
+
+    /// Back at the end of its record, a live run is as if it had never looked
+    /// back.
+    pub(crate) fn back_at_the_end(&mut self) {
+        if self.looking_back()
+            && self.run.is_finished()
+            && let Err(e) = self.run.go_on()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+}
+
+/// Ticks as moon periods.
+fn periods(clock: &Clock, tick: u64) -> String {
+    format!("{:.1}", tick as f64 * clock.dt() / moon_period())
+}
+
+/// The timeline of a live run, along the bottom of the screen.
+pub fn bar(
+    ctx: &egui::Context,
+    clock: &mut Clock,
+    d: &mut Display,
+    act: &mut Actions,
+) -> Option<egui::Rect> {
+    let back = clock.jump(false);
+    let tl = clock.timeline.take()?;
+    let width = (ctx.content_rect().width() - 40.0).max(400.0);
+    let shown = egui::Window::new("rewind")
+        .title_bar(false)
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -14.0])
+        .resizable(false)
+        .min_width(width)
+        .max_width(width)
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| buttons_and_track(ui, clock, &tl, back, d, act));
+            if clock.seek.is_some() {
+                ui.horizontal(|ui| {
+                    act.cancel_seek |= ui.button("Stop").clicked();
+                    let text = "Nothing is lost until you play on or change a moon.";
+                    ui.label(RichText::new(text).color(WARN));
+                });
+            } else if clock.looking_back() {
+                ui.horizontal(|ui| {
+                    if ui.button("Back to the end").clicked() {
+                        act.seek = Some(tl.final_tick);
+                    }
+                    let text = "You went back. Press Space to play on from here, or throw the moon \
+                                another way. What came after is then dropped.";
+                    ui.label(RichText::new(text).color(WARN));
+                });
+            }
+        });
+    clock.timeline = Some(tl);
+    shown.map(|r| r.response.rect)
+}
+
+fn buttons_and_track(
+    ui: &mut egui::Ui,
+    clock: &mut Clock,
+    tl: &Timeline,
+    back: Option<u64>,
+    d: &mut Display,
+    act: &mut Actions,
+) {
+    let button = ui.add_enabled(back.is_some(), egui::Button::new("Back 5 s"));
+    if button
+        .on_hover_text("Left arrow. Right arrow goes ahead.")
+        .clicked()
+    {
+        act.seek = back;
+    }
+    let label = match (clock.paused, clock.looking_back()) {
+        (false, _) => "Pause",
+        (true, false) => "Play",
+        (true, true) => "Play from here",
+    };
+    if ui.button(label).clicked() {
+        clock.toggle_pause();
+    }
+    let (tick, end) = (clock.run.tick(), tl.final_tick);
+    let text = match clock.looking_back() {
+        true => format!(
+            "{} of {} periods",
+            periods(clock, tick),
+            periods(clock, end)
+        ),
+        false => format!("{} periods", periods(clock, end)),
+    };
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(RichText::new(text).monospace());
+        let size = egui::vec2(ui.available_width(), 26.0);
+        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        track(ui, rect, resp, clock, tl, d, act);
+    });
+}
+
+fn track(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    resp: egui::Response,
+    clock: &Clock,
+    tl: &Timeline,
+    d: &mut Display,
+    act: &mut Actions,
+) {
+    let (left, width) = (rect.left() + 8.0, rect.width() - 16.0);
+    let end = tl.final_tick.max(1) as f64;
+    let x_of = |tick: u64| left + width * (tick as f64 / end) as f32;
+    let y = rect.center().y + 4.0;
+    let p = ui.painter_at(rect);
+    let line = |from: f32, to: f32, color| {
+        let ends = [egui::pos2(from, y), egui::pos2(to, y)];
+        p.line_segment(ends, egui::Stroke::new(3.0, color));
+    };
+    let now = x_of(clock.run.tick());
+    line(left, left + width, Color32::from_rgb(52, 58, 70));
+    line(left, now, ACCENT);
+    for m in &tl.markers {
+        let x = x_of(m.tick);
+        let corners = [(0.0, -4.0), (-5.0, -13.0), (5.0, -13.0)];
+        let corners = corners.map(|(dx, dy)| egui::pos2(x + dx, y + dy));
+        let shape = egui::Shape::convex_polygon(corners.to_vec(), WARN, egui::Stroke::NONE);
+        p.add(shape);
+    }
+    p.circle_filled(egui::pos2(now, y), 6.0, ACCENT);
+
+    // Where the pointer would go. Near a change that is just before it, so
+    // that it can be made another way.
+    let target = |x: f32| {
+        let away = |m: &&cosmos_core::timeline::Marker| (x_of(m.tick) - x).abs();
+        let near = tl.markers.iter().filter(|m| away(m) < 7.0);
+        if let Some(m) = near.min_by(|a, b| away(a).total_cmp(&away(b))) {
+            return (m.tick.saturating_sub(1), Some(m));
+        }
+        let share = ((x - left) / width).clamp(0.0, 1.0) as f64;
+        ((share * end).round() as u64, None)
+    };
+    if let Some(pos) = resp.interact_pointer_pos() {
+        d.scrub = Some(target(pos.x).0);
+    }
+    if let Some(k) = d.scrub {
+        let ends = [egui::pos2(x_of(k), y - 9.0), egui::pos2(x_of(k), y + 9.0)];
+        p.line_segment(ends, egui::Stroke::new(2.0, Color32::WHITE));
+    }
+    if resp.drag_stopped() || resp.clicked() {
+        act.seek = d.scrub.take();
+    }
+    if let Some(pos) = resp.hover_pos().or(resp.interact_pointer_pos()) {
+        let (tick, change) = target(pos.x);
+        let mut text = format!("{} periods", periods(clock, tick));
+        if let Some(m) = change {
+            text = format!("Just before: {}", marker_text(m));
+        }
+        resp.on_hover_ui(|ui| {
+            ui.label(text);
+            ui.label(RichText::new("Drag to go back.").color(DIM));
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::MoonChange;
+    use cosmos_gpu::GpuContext;
+
+    fn state(c: &Clock) -> (u64, u64, usize) {
+        let ring = c.run.backend();
+        let sum = ring.sim.checksum_live(ring.client());
+        (c.run.tick(), sum, c.sim().edits.len())
+    }
+
+    /// Frames at a fixed rate, as `redraw` runs them.
+    fn play(c: &mut Clock, frames: usize) {
+        for _ in 0..frames {
+            let budget = c.plan(1.0 / 60.0);
+            c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+        }
+    }
+
+    fn go(gpu: &GpuContext, c: &mut Clock, tick: u64) {
+        c.request_seek(gpu, tick).unwrap();
+        while c.seeking() {
+            play(c, 1);
+        }
+        assert!(c.paused, "the player goes on, not the run");
+    }
+
+    fn timeline_fits(c: &Clock) {
+        let whole = Timeline::new(&c.run.replay().unwrap());
+        assert_eq!(c.timeline.as_ref(), Some(&whole));
+    }
+
+    /// The preset's own throw comes again when the run goes on from before it,
+    /// and the run ends as if it had never gone back.
+    #[test]
+    fn going_back_leaves_no_trace_in_a_preset() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let new = || {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 4).unwrap();
+            c.speed = 6.0;
+            c
+        };
+        let mut plain = new();
+        play(&mut plain, 500);
+        assert!(plain.run.tick() > 1700 && plain.sim().edits.len() == 1);
+
+        let mut c = new();
+        play(&mut c, 500);
+        let end = state(&c);
+        assert_eq!(end, state(&plain));
+        timeline_fits(&c);
+        go(gpu, &mut c, 700);
+        assert!(c.looking_back() && c.sim().edits.is_empty());
+        play(&mut c, 3);
+        assert!(c.looking_back(), "it waits");
+        go(gpu, &mut c, u64::MAX);
+        assert_eq!((c.looking_back(), state(&c)), (false, end));
+        // Between two steps the end is not where a frame began, the start is.
+        go(gpu, &mut c, 0);
+        c.toggle_pause();
+        play(&mut c, 500);
+        assert_eq!((c.looking_back(), state(&c)), (false, end));
+        assert_eq!(c.run.encode().unwrap(), plain.run.encode().unwrap());
+        timeline_fits(&c);
+    }
+
+    #[test]
+    fn a_throw_replaces_what_came_after_and_a_refused_change_does_not() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        c.speed = 6.0;
+        play(&mut c, 20);
+        let throw = |x: f64| MoonChange::Throw {
+            id: 0,
+            pos: [x, 0.1],
+            push: [0.1, 0.1],
+        };
+        c.pending_moons.push(throw(0.7));
+        play(&mut c, 100);
+        let end = c.run.tick();
+        go(gpu, &mut c, 50);
+        let at = c.run.tick();
+
+        // The mass it has already, and a moon that is not there.
+        c.pending_gm = Some(c.moon_mass());
+        play(&mut c, 1);
+        assert!(c.looking_back());
+        c.pending_moons.push(MoonChange::Remove { id: 5 });
+        let budget = c.plan(0.02);
+        assert!(budget == 0 && c.looking_back() && c.error.take().is_some());
+        assert_eq!(c.timeline.as_ref().unwrap().final_tick, end);
+
+        c.pending_moons.push(throw(0.6));
+        play(&mut c, 1);
+        assert_eq!((c.looking_back(), c.run.tick()), (false, at));
+        timeline_fits(&c);
+        assert_eq!(c.timeline.as_ref().unwrap().markers.len(), 1);
+        c.paused = false;
+        play(&mut c, 50);
+        let path = std::env::temp_dir().join(format!("back-{}.cosmosrp", std::process::id()));
+        c.save(&path).unwrap();
+        let mut again = Clock::open(gpu, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let last = again.timeline.as_ref().unwrap().final_tick;
+        again.request_seek(gpu, last).unwrap();
+        while again.seeking() {
+            play(&mut again, 1);
+        }
+        assert_eq!(state(&again), state(&c));
+        assert!(again.is_playback());
+    }
+
+    #[test]
+    fn arrow_keys_go_at_least_one_recorded_step() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        assert_eq!((c.jump(false), c.jump(true)), (None, None));
+        for _ in 0..4 {
+            c.step(100);
+        }
+        // 0.5 periods a second, 39.2 steps a period.
+        c.speed = 0.5;
+        assert_eq!((c.jump(false), c.jump(true)), (Some(400 - 98), None));
+        go(gpu, &mut c, 302);
+        assert_eq!(c.run.tick(), 300);
+        // Again and again, faster than it gets there.
+        c.request_seek(gpu, c.jump(false).unwrap()).unwrap();
+        assert_eq!(c.seek.unwrap().landing.tick, 200);
+        c.request_seek(gpu, c.jump(false).unwrap()).unwrap();
+        assert_eq!(c.seek.unwrap().landing.tick, 100);
+        assert_eq!(c.jump(true), Some(200), "98 steps are less than a batch");
+        go(gpu, &mut c, 100);
+        c.speed = 0.01;
+        let next = c.jump(true).unwrap();
+        go(gpu, &mut c, next);
+        assert_eq!(c.run.tick(), 200);
+    }
+
+    /// Drag the bar with a pointer, at both ends and onto a change.
+    #[test]
+    fn the_bar_goes_where_it_is_dragged() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        (0..50).for_each(|_| _ = c.step(10));
+        let push = [0.0; 2];
+        let pos = [0.7, 0.0];
+        c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
+        c.plan(0.0);
+        (0..50).for_each(|_| _ = c.step(10));
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let mut d = Display::default();
+        let mut frame = |c: &mut Clock, events: Vec<egui::Event>| {
+            let size = egui::vec2(1600.0, 960.0);
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            let (mut act, mut rect) = (Actions::default(), None);
+            let mut out = ctx.run_ui(raw, |ui| rect = bar(ui.ctx(), c, &mut d, &mut act));
+            out.textures_delta.clear();
+            (act.seek, rect.expect("a bar"))
+        };
+        let mut rect = egui::Rect::NOTHING;
+        (0..4).for_each(|_| rect = frame(&mut c, vec![]).1);
+        assert!(rect.bottom() <= 960.0 && rect.height() < 60.0, "{rect:?}");
+        let mut drag = |from: f32, to: f32| {
+            let at = |x: f32| egui::pos2(x, rect.center().y);
+            let button = |x, pressed| egui::Event::PointerButton {
+                pos: at(x),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let there = |x| egui::Event::PointerMoved(at(x));
+            frame(&mut c, vec![there(from)]);
+            frame(&mut c, vec![button(from, true)]);
+            for k in 1..=5 {
+                let x = from + (to - from) * k as f32 / 5.0;
+                assert_eq!(frame(&mut c, vec![there(x)]).0, None, "not yet");
+            }
+            frame(&mut c, vec![button(to, false)]).0
+        };
+        let (left, middle) = (rect.left() + 400.0, rect.center().x);
+        assert_eq!(drag(middle, 5.0), Some(0));
+        let end = drag(left, rect.right() - 90.0).unwrap();
+        let some = drag(middle, left).unwrap();
+        assert!((950..=1000).contains(&end) && (100..400).contains(&some));
+        // The button is the first thing on the bar.
+        let button = rect.left() + 40.0;
+        assert_eq!(drag(button, button), Some(1000 - 98));
+        // Somewhere the pointer meets the throw at step 500.
+        let near = (0..60).filter_map(|k| drag(left, middle - 60.0 + 4.0 * k as f32));
+        assert!(near.collect::<Vec<_>>().contains(&499));
+    }
+}

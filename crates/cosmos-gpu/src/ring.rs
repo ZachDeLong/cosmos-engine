@@ -553,7 +553,7 @@ impl RingSim {
         self.compact.is_some()
     }
 
-    fn pass(&self) -> Pass {
+    pub(crate) fn pass(&self) -> Pass {
         Pass {
             two_body: self.two_body,
             dt: self.dt,

@@ -1,0 +1,16 @@
+Going back in a live run (ADR-041), RTX 5060 Ti 16 GB, driver 621.47, 1920x1080, 22 December 2026.
+Before: e3ec72f. After: the same with the live timeline. Two runs each, in turn.
+
+50 million tracers, live, 12 steps a frame (--tracers 50000000 --speed 20 --frames 900)
+  before  median 17.76 and 17.85 ms, p99 20.06 and 20.00, digest 0x8a14df03db1cef6c at tick 10800
+  after   median 18.20 and 17.83 ms, p99 20.44 and 20.08, digest 0x8a14df03db1cef6c at tick 10800
+  graphics memory in use on the card  3.7 GB before, 4.9 GB after
+
+50 million tracers, going back from about tick 12,400 (--script-seek)
+  to tick 9000: 13,353 ms over 750 frames, 9,000 steps
+  to tick 396:     571 ms over  33 frames,   396 steps
+  towards tick 8496, stopped with Esc after 1,075 ms at tick 1116, and played on from there
+  With 32 steps a frame instead of 12: 4,992 steps in 6,737 ms, a tenth faster at half the frame rate. Not kept.
+
+cosmos-gpu tests/rewind.rs: 20,001 tracers plain and in chunks of 6,000, 1,000,000 and 2,500,000 tracers,
+each with one moon and with two that merge: same tracer words, moons and file bytes as without going back.

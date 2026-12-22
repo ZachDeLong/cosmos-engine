@@ -2,6 +2,7 @@
 //! numbers in monospace; colour only where something needs attention.
 
 use crate::loading;
+use crate::opening::Guide;
 use crate::presets::PRESETS;
 use crate::render::Theme;
 use crate::sim::MoonChange;
@@ -30,6 +31,8 @@ pub struct Display {
     pub show_guides: bool,
     pub show_aliases: bool,
     pub show_hud: bool,
+    /// In place of the panels when the program was started without a choice.
+    pub guide: Option<Guide>,
     /// Every telemetry row, not just the few a player needs.
     pub details: bool,
     /// Device bytes free for a new ring, found out when the list of counts
@@ -92,9 +95,9 @@ const CHROME: f32 = 62.0;
 impl Layout {
     /// Top of the space reserved at the bottom of the screen.
     fn floor(&self, screen: egui::Rect) -> f32 {
-        self.timeline
-            .or(self.notice)
-            .map_or(screen.bottom(), |r| r.top())
+        let both = [self.timeline, self.notice];
+        let tops = both.iter().flatten().map(|r| r.top());
+        tops.fold(screen.bottom(), f32::min)
     }
 }
 
@@ -111,6 +114,7 @@ impl Default for Display {
             show_guides: true,
             show_aliases: false,
             show_hud: true,
+            guide: None,
             details: true,
             room: None,
             start_error: None,
@@ -258,7 +262,7 @@ fn ended_text(id: u32, how: End) -> String {
 }
 
 /// What a timeline marker did.
-fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
+pub fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
     let at = |p: [f64; 2]| p[0].hypot(p[1]);
     let ratio = |mass: f64| mass / RING_PLANET_MASS;
     if let Some(e) = &m.moons {
@@ -481,6 +485,11 @@ fn run_line(clock: &Clock) -> (String, Color32) {
             ACCENT,
         ),
         Mode::Unrecorded(why) => (format!("not recorded: {why}"), DIM),
+        Mode::LookingBack => {
+            let end = run.player().map_or(0, |p| p.replay().final_tick());
+            let (tick, end) = (grouped(run.tick()), grouped(end));
+            (format!("looking back  ·  tick {tick} of {end}"), WARN)
+        }
         Mode::Playback => {
             let p = run.player().expect("playback");
             let end = p.replay().final_tick();
@@ -520,7 +529,7 @@ fn run_line(clock: &Clock) -> (String, Color32) {
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
-const DIM: Color32 = Color32::from_rgb(120, 126, 138);
+pub const DIM: Color32 = Color32::from_rgb(120, 126, 138);
 pub const WARN: Color32 = Color32::from_rgb(230, 170, 90);
 const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 
@@ -568,7 +577,8 @@ pub fn viewer_numbers(clock: &Clock, st: &Stats) -> Vec<Number> {
     // Every ring number describes the tick the diagnostics were reduced at;
     // a replay's epoch and mass come from its timeline at that tick.
     let t = clock.summary_tick;
-    let (epoch, mass) = match &clock.timeline {
+    let replayed = clock.timeline.as_ref();
+    let (epoch, mass) = match replayed.filter(|_| clock.run.player().is_some()) {
         Some(tl) => (tl.epoch_at(t), tl.mass_at(t)),
         None => (sim.edits.len() as u32, sim.moon_gm() / RING_PLANET_MASS),
     };
@@ -837,7 +847,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
             }
         });
     });
-    if !live {
+    if clock.is_playback() {
         ui.label(
             RichText::new("Edits come from the run file during a replay.")
                 .color(DIM)
@@ -873,6 +883,10 @@ fn loading_box(ctx: &egui::Context, text: &str) {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
+    if d.show_hud && d.guide.take().is_some() {
+        // The panels take over from here.
+        (d.follow, d.show_guides) = (false, true);
+    }
     let tick = clock.run.tick();
     let seek = clock.seek.as_ref();
     let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
@@ -894,9 +908,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let shown = at_limit.as_ref();
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
-    d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
+    if !d.show_hud && d.guide.is_none() {
+        d.layout.timeline = None;
+    }
+    let above = d.layout.timeline.map_or(0.0, |r| r.height() + MARGIN);
+    d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body, above));
     let now = ctx.input(|i| i.time);
-    d.layout.moved = clock.sim().close_rule().map(|rule| {
+    let mut warning = None;
+    let moved = clock.sim().close_rule().map(|rule| {
         let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let mut text = moved_text(&clock.summary, rule, clock.sim().n, several);
@@ -907,15 +926,23 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
         }
+        if d.guide.is_some() {
+            warning = Some(text);
+            return None;
+        }
         if now - first < FIRST_MOVE_SECONDS {
             text.0 = FIRST_MOVE.into();
         }
-        moved_line(ctx, d.layout, d.show_hud, text)
+        Some(moved_line(ctx, d.layout, d.show_hud, text))
     });
+    d.layout.moved = moved.flatten();
     if d.layout.moved.is_none() {
         d.first_move = None;
     }
     if !d.show_hud {
+        if d.guide.is_some() {
+            crate::opening::show(ctx, clock, d, &mut act, warning);
+        }
         return act;
     }
     let numbers = viewer_numbers(clock, st);
@@ -1147,7 +1174,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.horizontal(|ui| {
                 let label = if clock.paused { "Resume" } else { "Pause" };
                 if ui.button(label).clicked() {
-                    clock.paused = !clock.paused;
+                    clock.toggle_pause();
                 }
                 if ui.button("Reset simulation").clicked() {
                     act.start = Some(clock.n);
@@ -1273,7 +1300,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -1282,7 +1309,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         });
         })
         .map(|r| r.response.rect);
-    d.layout.timeline = transport(ctx, clock, d, &mut act);
+    d.layout.timeline = match clock.is_playback() {
+        true => transport(ctx, clock, d, &mut act),
+        false => crate::rewind::bar(ctx, clock, d, &mut act),
+    };
     d.layout.comparison = comparison(ctx, clock, d.layout, &mut act);
     d.layout.inspection = inspection(ctx, clock, d, &numbers, &mut act);
     act
@@ -1296,13 +1326,14 @@ const NOTICE_WIDTH: f32 = 620.0;
 
 /// The simulation-limit notification (EXP-050 addendum 1): its own
 /// foreground layer at the bottom centre, wrapped, never scrolled and never
-/// under a panel. Returns where it is, so the bottom panels stay above it.
-fn limit_window(ctx: &egui::Context, body: &str) -> egui::Rect {
+/// under a panel, `above` the bottom of the screen by the timeline's height.
+/// Returns where it is, so the bottom panels stay above it.
+fn limit_window(ctx: &egui::Context, body: &str, above: f32) -> egui::Rect {
     const PAD: f32 = 14.0;
     let width = NOTICE_WIDTH.min(ctx.content_rect().width() - 2.0 * (MARGIN + PAD));
     egui::Area::new(egui::Id::unique("limit-notice"))
         .order(egui::Order::Foreground)
-        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN])
+        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN - above])
         .interactable(false)
         .show(ctx, |ui| {
             egui::Frame::new()
@@ -1758,10 +1789,7 @@ fn transport(
                     }
                     let label = if clock.paused { "Play" } else { "Pause" };
                     if ui.button(label).clicked() {
-                        clock.paused = !clock.paused;
-                        if let Some(s) = clock.seek.as_mut() {
-                            s.resume = !clock.paused;
-                        }
+                        clock.toggle_pause();
                     }
                     let next = tl.next_edit(tick);
                     if ui
@@ -2080,7 +2108,7 @@ mod tests {
                 style(&ctx);
                 let body = limit_notice(cosmos_core::replay::LAST_SUPPORTED_TICK, mode);
                 let mut rect = egui::Rect::NOTHING;
-                let out = frames(&ctx, size, |c| rect = limit_window(c, &body));
+                let out = frames(&ctx, size, |c| rect = limit_window(c, &body, 0.0));
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
                 assert!(screen.shrink(4.0).contains_rect(rect), "{size:?} {rect:?}");
                 assert!(rect.width() <= NOTICE_WIDTH + 40.0 && rect.width() > 400.0);
@@ -2127,6 +2155,9 @@ mod tests {
                     ui(c, &mut clock, &mut d, &st);
                 });
                 let rect = d.layout.notice.expect("at the limit");
+                let bar = d.layout.timeline;
+                assert_eq!(bar.is_some(), show_hud);
+                assert!(bar.is_none_or(|b| !b.intersects(rect)), "{bar:?} {rect:?}");
                 let title = readable(&out, rect)
                     .iter()
                     .any(|(t, _)| t == "Simulation limit reached");

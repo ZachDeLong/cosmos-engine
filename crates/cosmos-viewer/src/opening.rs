@@ -1,0 +1,425 @@
+//! What the program opens on when it is started without any choice, as by a
+//! double click: a ring that something is happening to, and one thing to do.
+//!
+//! It is an ordinary live run. Everything done to it is in its record, made the
+//! way a player would make it, and the timeline goes back to its first step.
+//! Tests, benchmarks and anything started from the command line begin as they
+//! always did, unless `--opening` asks for this.
+
+use crate::camera::{Camera, Pose};
+use crate::guides::project;
+use crate::hud::{ACCENT, Actions, Display, WARN, count_text};
+use crate::sim::{Clock, MoonChange};
+use cosmos_gpu::GpuContext;
+use cosmos_gpu::compact::disc_radius;
+use cosmos_reference::moons::Moon;
+use egui::{Align2, Color32, FontId, RichText};
+use glam::{Mat4, Vec3, Vec4};
+
+pub struct Opening {
+    /// Made at the first step.
+    changes: &'static [MoonChange],
+    /// Steps already done when the window opens.
+    run_up: u64,
+    /// In starting-moon periods per second.
+    speed: f64,
+    /// The view turns with the first moon and moves from one of these to the
+    /// other: yaw from the moon, pitch, distance, and the share of the moon's
+    /// place that it looks at (0 is the planet).
+    view: [[f32; 4]; 2],
+    seconds: f32,
+    /// Seconds before it asks for the moon to be grabbed.
+    ask: f64,
+}
+
+/// The one a start without a choice gets, a place in [`OPENINGS`]. None until
+/// Zach has picked one; `--opening` shows both.
+const CHOSEN: Option<usize> = None;
+
+/// The opening for these command line arguments: only for none at all.
+pub fn unasked(arguments: &[String]) -> Option<usize> {
+    CHOSEN.filter(|_| arguments.is_empty())
+}
+
+pub const OPENINGS: [Opening; 2] = [
+    // A moon dives into the ring and hits another. The view starts beside it.
+    Opening {
+        changes: &[
+            MoonChange::Throw {
+                id: 0,
+                pos: [0.400, -0.895],
+                push: [-0.219, 0.121],
+            },
+            MoonChange::Add {
+                mass: 1e-5,
+                pos: [0.011, -0.720],
+                push: [0.0; 2],
+            },
+        ],
+        run_up: 0,
+        speed: 0.03,
+        view: [[-0.5, 0.12, 0.8, 1.0], [-0.55, 0.42, 2.0, 0.3]],
+        seconds: 9.0,
+        ask: 7.0,
+    },
+    // A heavy moon has been at work in the ring for a while.
+    Opening {
+        changes: &[
+            MoonChange::Mass { id: 0, mass: 1e-4 },
+            MoonChange::Throw {
+                id: 0,
+                pos: [0.65, 0.0],
+                push: [0.0, 0.118],
+            },
+        ],
+        run_up: 848,
+        speed: 0.05,
+        view: [[-0.35, 0.14, 1.0, 0.9], [-0.5, 0.45, 2.3, 0.2]],
+        seconds: 8.0,
+        ask: 1.5,
+    },
+];
+
+/// Steps in one batch of the run-up: where the timeline can stop in it.
+const RUN_UP_BATCH: u64 = 8;
+
+impl Opening {
+    /// Take a new run of the ring's own moon to where the window opens on it.
+    pub fn begin(&self, ctx: &GpuContext, clock: &mut Clock) {
+        clock.pending_moons = self.changes.to_vec();
+        clock.plan(0.0);
+        for _ in 0..self.run_up / RUN_UP_BATCH {
+            clock.step(RUN_UP_BATCH);
+        }
+        (clock.speed, clock.selected) = (self.speed, 0);
+        // Reads back, so it waits until all of that is done. The window cannot
+        // be set up while the GPU is busy.
+        clock.summary = clock.sim().summary(&ctx.client);
+        clock.summary_tick = clock.run.tick();
+        clock.summary_edits = clock.sim().edits.len();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stage {
+    /// Asks for the moon to be grabbed.
+    Grab,
+    /// It was thrown: watch it for a while.
+    Watch,
+    /// Says that the timeline goes back.
+    Back,
+    Done,
+}
+
+/// Behind white text on the picture.
+const SHADE: Color32 = Color32::from_black_alpha(170);
+/// Seconds to watch the throw before the next hint, and how long that stays.
+const WATCH: f64 = 6.0;
+const HINT: f64 = 15.0;
+/// Speed once the moon has been thrown, in starting-moon periods per second.
+const AFTER: f64 = 0.15;
+
+/// Shown in place of the panels until the player opens them.
+pub struct Guide {
+    pub opening: &'static Opening,
+    stage: Stage,
+    /// Seconds in this stage.
+    time: f64,
+    /// Seconds into the camera's move, until it ends or the player takes over.
+    camera: Option<f32>,
+    /// Changes of the moons when the window opened.
+    edits: usize,
+    /// The speed it set. If the player sets another, that stays.
+    speed: f64,
+}
+
+impl Guide {
+    pub fn new(opening: &'static Opening, clock: &Clock) -> Self {
+        Self {
+            opening,
+            stage: Stage::Grab,
+            time: 0.0,
+            camera: Some(0.0),
+            edits: clock.sim().edits.len(),
+            speed: clock.speed,
+        }
+    }
+
+    /// The player moved the view.
+    pub fn leave_camera(&mut self) {
+        self.camera = None;
+    }
+
+    pub fn asks_for_the_moon(&self) -> bool {
+        self.stage == Stage::Grab
+    }
+
+    /// Before a frame. Returns whether the moon has just been thrown.
+    pub fn tick(&mut self, dt: f64, clock: &mut Clock, camera: &mut Camera) -> bool {
+        self.time += dt;
+        let next = match self.stage {
+            Stage::Grab if clock.sim().edits.len() > self.edits => Stage::Watch,
+            Stage::Watch if self.time > WATCH => Stage::Back,
+            Stage::Back if self.time > HINT || clock.looking_back() => Stage::Done,
+            same => same,
+        };
+        let thrown = next == Stage::Watch && self.stage == Stage::Grab;
+        if next != self.stage {
+            (self.stage, self.time) = (next, 0.0);
+        }
+        // Slow enough to catch the moon, then fast enough to see what it does.
+        if self.stage == Stage::Watch && clock.speed == self.speed {
+            let share = ((self.time - 2.0) / (WATCH - 2.0)).clamp(0.0, 1.0);
+            let from = self.opening.speed;
+            clock.speed = from * (AFTER / from).powf(share);
+            self.speed = clock.speed;
+        }
+        self.move_camera(dt, clock, camera);
+        thrown
+    }
+
+    fn move_camera(&mut self, dt: f64, clock: &Clock, camera: &mut Camera) {
+        let moons = clock.sim().shown_moons(clock.tau());
+        let (Some(t), Some(moon)) = (self.camera.as_mut(), moons.first()) else {
+            return;
+        };
+        *t += dt as f32;
+        let x = (*t / self.opening.seconds).min(1.0);
+        let ease = x * x * (3.0 - 2.0 * x);
+        let [a, b] = self.opening.view;
+        let [yaw, pitch, distance, look] = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * ease);
+        // The camera's own axes turn with the moon.
+        let angle = moon.r.y.atan2(moon.r.x) as f32 - camera.turn;
+        camera.goal = Pose {
+            target: Vec3::new(angle.cos(), angle.sin(), 0.0) * moon.r.norm() as f32 * look,
+            yaw: angle + yaw,
+            pitch,
+            distance,
+        };
+        camera.now = camera.goal;
+        if x >= 1.0 {
+            self.camera = None;
+        }
+    }
+
+    /// The invitation, at the moon.
+    pub fn paint(
+        &self,
+        ctx: &egui::Context,
+        moons: &[Moon],
+        view: Mat4,
+        size: (f32, f32),
+        clip: Option<egui::Rect>,
+    ) {
+        let asked = self.time - self.opening.ask;
+        if self.stage != Stage::Grab || asked < 0.0 {
+            return;
+        }
+        let fade = (asked as f32 / 0.6).min(1.0);
+        let white = Color32::WHITE.gamma_multiply(fade);
+        let ppp = ctx.pixels_per_point();
+        let at = |m: &Moon| project(view, m.r.x as f32, m.r.y as f32, size, ppp);
+        let Some(p) = moons.first().and_then(at) else {
+            return;
+        };
+        let mut painter = ctx.layer_painter(egui::LayerId::background());
+        if let Some(c) = clip {
+            painter = painter.with_clip_rect(c);
+        }
+        // Around its disc, as large as that looks from here.
+        let m = &moons[0];
+        let deep = view * Vec4::new(m.r.x as f32, m.r.y as f32, 0.0, 1.0);
+        let scale = view.row(1).truncate().length() * 0.5 * size.1 / ppp;
+        let disc = disc_radius(crate::MOON_DISC, m.gm) * scale / deep.w;
+        let beat = (self.time * 2.2).sin() as f32;
+        let r = (disc + 9.0).max(24.0) + 3.0 * beat;
+        painter.circle_stroke(p, r, egui::Stroke::new(2.0, white));
+        let above = p - egui::vec2(0.0, r + 14.0);
+        let font = FontId::proportional(20.0);
+        let text = "Grab this moon and throw it";
+        let text = painter.layout_no_wrap(text.into(), font, white);
+        let rect = Align2::CENTER_BOTTOM.anchor_size(above, text.size());
+        painter.rect_filled(
+            rect.expand2(egui::vec2(10.0, 5.0)),
+            6.0,
+            SHADE.gamma_multiply(fade),
+        );
+        painter.galley(rect.min, text, white);
+    }
+}
+
+/// What is on screen instead of the panels. `warning` is what they say about a
+/// run whose moon has been moved, and why.
+pub fn show(
+    ctx: &egui::Context,
+    clock: &mut Clock,
+    d: &mut Display,
+    act: &mut Actions,
+    warning: Option<(String, String)>,
+) {
+    d.layout.timeline = crate::rewind::bar(ctx, clock, d, act);
+    let area = |name: &str, side: Align2, by: [f32; 2]| {
+        egui::Area::new(egui::Id::unique(name)).anchor(side, by)
+    };
+    area("panels", Align2::RIGHT_TOP, [-14.0, 14.0]).show(ctx, |ui| {
+        let button = egui::Button::new(RichText::new("Controls").size(15.0));
+        if ui.add(button).on_hover_text("Or press H.").clicked() {
+            d.show_hud = true;
+        }
+    });
+    area("live", Align2::LEFT_TOP, [18.0, 16.0]).show(ctx, |ui| {
+        let text = format!("Live: {} particles", count_text(clock.n));
+        ui.label(RichText::new(text).color(ACCENT).size(15.0));
+        if let Some((line, why)) = warning {
+            let text = RichText::new("Exploratory: to look at, not to measure.");
+            ui.label(text.color(WARN))
+                .on_hover_text(line + "\n\n" + &why);
+        }
+    });
+    let back = d.guide.as_ref().is_some_and(|g| g.stage == Stage::Back);
+    if back && let Some(bar) = d.layout.timeline {
+        let up = -(ctx.content_rect().bottom() - bar.top() + 14.0);
+        area("again", Align2::CENTER_BOTTOM, [0.0, up])
+            .interactable(false)
+            .show(ctx, |ui| {
+                let text = "Drag this bar back and throw it another way";
+                egui::Frame::new()
+                    .fill(SHADE)
+                    .corner_radius(6)
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(text).color(Color32::WHITE).size(18.0))
+                    });
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hud;
+    use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN};
+
+    #[test]
+    fn anything_on_the_command_line_starts_as_it_always_did() {
+        assert_eq!(unasked(&[]), CHOSEN);
+        for one in ["--bench", "--tracers", "--frames", "--replay", "--preset"] {
+            assert_eq!(unasked(&[one.into()]), None);
+        }
+    }
+
+    /// Both openings are recorded runs that replay to the same words. The moon
+    /// can be caught for as long as the screen asks for it, and in the first
+    /// one two moons merge while the view is close.
+    #[test]
+    fn openings_are_ordinary_runs() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for (k, o) in OPENINGS.iter().enumerate() {
+            let mut c = Clock::new(gpu, 4096, crate::SEED, None, None, 0).unwrap();
+            o.begin(gpu, &mut c);
+            assert_eq!((c.run.tick(), c.error.as_ref()), (o.run_up, None));
+            let mut merged = None;
+            for frame in 0..60 * 60 {
+                let seconds = frame as f64 / 60.0;
+                let budget = c.plan(1.0 / 60.0);
+                c.step(budget);
+                assert!(c.error.is_none(), "{:?}", c.error);
+                let moon = c.selected().unwrap();
+                assert_eq!(moon.id, 0);
+                if c.moon_count() == 1 {
+                    merged.get_or_insert(seconds);
+                }
+                if seconds > o.ask {
+                    let r = moon.r.norm();
+                    assert!((MOVE_R_MIN..=MOVE_R_MAX).contains(&r), "{k}: {r}");
+                }
+            }
+            let merged = merged.expect("one moon in the end");
+            assert_eq!((3.0..5.5).contains(&merged), k == 0, "{k}: {merged}");
+
+            let sum = |c: &Clock| {
+                let ring = c.run.backend();
+                (c.run.tick(), ring.sim.checksum_live(ring.client()))
+            };
+            let end = sum(&c);
+            c.request_seek(gpu, 0).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            assert_eq!(c.run.tick(), 0, "the timeline goes back to the start");
+            c.request_seek(gpu, u64::MAX).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            assert_eq!((sum(&c), c.looking_back()), (end, false));
+        }
+    }
+
+    /// From the invitation to the hint, with few things on screen, until the
+    /// panels are opened.
+    #[test]
+    fn the_guide_asks_for_one_thing_at_a_time() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let o = &OPENINGS[0];
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        o.begin(gpu, &mut c);
+        let mut d = Display {
+            guide: Some(Guide::new(o, &c)),
+            show_hud: false,
+            follow: true,
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        hud::style(&ctx);
+        let mut camera = Camera::new();
+        let size = (1600.0, 960.0);
+        // The words on screen after so many seconds.
+        let mut after = |c: &mut Clock, d: &mut Display, seconds: usize| {
+            let mut words = Vec::new();
+            for _ in 0..seconds * 10 {
+                if let Some(g) = d.guide.as_mut() {
+                    g.tick(0.1, c, &mut camera);
+                }
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let (view, _, _) = camera.matrices(size.0 / size.1);
+                let mut out = ctx.run_ui(raw, |ui| {
+                    if let Some(g) = &d.guide {
+                        let moons = c.sim().shown_moons(0.0);
+                        g.paint(ui.ctx(), &moons, view, size, None);
+                    }
+                    hud::ui(ui.ctx(), c, d, &hud::Stats::default());
+                });
+                out.textures_delta.clear();
+                let text = out.shapes.iter().filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                });
+                words = text.collect();
+            }
+            words
+        };
+        let has = |words: &[String], part: &str| words.iter().any(|w| w.contains(part));
+        let quiet = after(&mut c, &mut d, 3);
+        assert!(quiet.len() <= 6 && has(&quiet, "Exploratory"), "{quiet:?}");
+        let asks = after(&mut c, &mut d, 6);
+        assert!(asks.len() == quiet.len() + 1 && has(&asks, "Grab this moon"));
+        let (id, pos, push) = (0, [0.8, 0.0], [0.0; 2]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        c.plan(0.0);
+        assert!(!has(&after(&mut c, &mut d, 3), "Grab"));
+        assert!(has(&after(&mut c, &mut d, 5), "Drag this bar back"));
+        assert!((c.speed - AFTER).abs() < 1e-9);
+        let done = after(&mut c, &mut d, 20);
+        assert!(!has(&done, "Drag this bar") && has(&done, "Controls"));
+        d.show_hud = true;
+        let all = after(&mut c, &mut d, 1);
+        assert!(all.len() > 30 && d.guide.is_none() && !d.follow);
+    }
+}
