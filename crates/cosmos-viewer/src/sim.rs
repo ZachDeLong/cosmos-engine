@@ -196,6 +196,8 @@ pub struct Clock {
     pub steps_last_frame: u64,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
+    /// Why a replay may differ from the run it was recorded from.
+    pub may_differ: Option<String>,
     /// Last refused edit or failed step, for the HUD.
     pub error: Option<String>,
     /// The simulation limit was reached at this tick (EXP-050): the run is
@@ -265,6 +267,25 @@ fn receipt(ctx: &GpuContext) -> Receipt {
         backend: clip(format!("{} ({:?})", info.name, info.backend)),
         driver: clip(format!("{} {}", info.driver, info.driver_info)),
     }
+}
+
+/// What to say about a run made by `made` and replayed by `here`, if it may
+/// not play back exactly. That is only promised for the same build on the same
+/// graphics card and driver.
+fn may_differ(made: &Receipt, here: &Receipt) -> Option<String> {
+    // Two builds of unknown source, or of a changed one, need not be the same.
+    let vague = here.revision.starts_with("unknown") || here.revision.contains("-dirty");
+    let build = match made.revision == here.revision {
+        false => Some("a different build"),
+        true => vague.then_some("an unidentified build"),
+    };
+    let card = (made.backend != here.backend).then_some("a different graphics card");
+    let driver = (made.driver != here.driver).then_some("a different driver");
+    let with: Vec<&str> = [build, card, driver].into_iter().flatten().collect();
+    (!with.is_empty()).then(|| {
+        let with = with.join(", ");
+        format!("Recorded with {with}. It may not play back exactly.")
+    })
 }
 
 impl Clock {
@@ -392,6 +413,7 @@ impl Clock {
             steps_last_frame: 0,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
+            may_differ: None,
             error: None,
             limit_reached: None,
             seek: None,
@@ -432,7 +454,10 @@ impl Clock {
         check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
         let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
             .map_err(|e| format!("{shown}: {e}"))?;
-        Ok(Self::from_playback(run, Some(path.to_path_buf())))
+        let mut new = Self::from_playback(run, Some(path.to_path_buf()));
+        let made = new.run.player().expect("playback").replay().receipt();
+        new.may_differ = may_differ(made, &receipt(ctx));
+        Ok(new)
     }
 
     /// Start the current replay again from tick zero (a seek is a replay
@@ -441,7 +466,10 @@ impl Clock {
         let replay = Arc::clone(self.run.player()?.replay());
         Some(
             Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map(|run| Self::from_playback(run, self.source.clone()))
+                .map(|run| Self {
+                    may_differ: self.may_differ.clone(),
+                    ..Self::from_playback(run, self.source.clone())
+                })
                 .map_err(|e| e.to_string()),
         )
     }
@@ -1249,6 +1277,75 @@ mod tests {
         {
             assert_eq!(REVISION.trim_end_matches("-dirty"), now);
         }
+    }
+
+    #[test]
+    fn a_run_from_elsewhere_may_not_play_back_exactly() {
+        let here = Receipt {
+            revision: "0123456789ab (cosmos-viewer)".into(),
+            backend: "Card A (Vulkan)".into(),
+            driver: "Maker 1.0".into(),
+        };
+        assert_eq!(may_differ(&here, &here), None);
+        let says = |made: &Receipt, here: &Receipt, what: &str| {
+            let text = may_differ(made, here).unwrap();
+            assert!(text.contains(&format!("with {what}. ")), "{text}");
+        };
+        let mut made = here.clone();
+        made.driver = "Maker 1.1".into();
+        says(&made, &here, "a different driver");
+        made.backend = "Card B (Vulkan)".into();
+        says(
+            &made,
+            &here,
+            "a different graphics card, a different driver",
+        );
+        // What v0.1.0 wrote.
+        made.revision = "unknown (cosmos-viewer)".into();
+        says(
+            &made,
+            &here,
+            "a different build, a different graphics card, a different driver",
+        );
+        // The same name, but not surely the same program.
+        for name in ["unknown", "0123456789ab-dirty"] {
+            let vague = Receipt {
+                revision: format!("{name} (cosmos-viewer)"),
+                ..here.clone()
+            };
+            says(&vague, &vague, "an unidentified build");
+        }
+    }
+
+    /// The warning comes with the opened file, is kept when it starts again,
+    /// and does not stop the replay.
+    #[test]
+    fn a_file_from_elsewhere_opens_with_a_warning() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let path = std::env::temp_dir().join(format!("cosmos-elsewhere-{}", std::process::id()));
+        let mut live = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        live.run.frame(3).unwrap();
+        let run = live.run.replay().unwrap();
+        for driver in [receipt(gpu).driver, "another".into()] {
+            let other = driver == "another";
+            let by = Receipt {
+                driver,
+                ..receipt(gpu)
+            };
+            let file = Replay::new(*run.header(), run.events().to_vec(), by).unwrap();
+            std::fs::write(&path, file.encode()).unwrap();
+            let mut clock = Clock::open(gpu, &path).unwrap();
+            let warned = |c: &Clock| c.may_differ.as_ref().is_some_and(|t| t.contains("driver"));
+            assert_eq!(warned(&clock), other, "{:?}", clock.may_differ);
+            clock.run.frame(3).unwrap();
+            assert_eq!(clock.run.tick(), 3);
+            let again = clock.restart_replay(gpu).unwrap().unwrap();
+            assert_eq!(again.may_differ, clock.may_differ);
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(live.may_differ, None);
     }
 
     #[test]

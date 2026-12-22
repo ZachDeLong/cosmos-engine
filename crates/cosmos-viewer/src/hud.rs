@@ -919,6 +919,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         egui::ScrollArea::vertical()
             .max_height((left_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
             .show(ui, |ui| {
+                if let Some(text) = &clock.may_differ {
+                    ui.scope(|ui| {
+                        ui.set_max_width(285.0);
+                        ui.add(egui::Label::new(RichText::new(text).color(WARN)).wrap());
+                    });
+                }
                 if !d.details {
                     // Small enough to leave the planet in view.
                     ui.set_max_width(285.0);
@@ -2218,6 +2224,9 @@ mod tests {
             }
             clock.plan(0.0);
             assert!(clock.error.is_none(), "{:?}", clock.error);
+            // As if replayed from a file made elsewhere.
+            let note = "Recorded with a different build, a different driver. It may not play back exactly.";
+            clock.may_differ = Some(note.into());
             for (size, details) in SIZES.into_iter().flat_map(|s| [(s, true), (s, false)]) {
                 d.details = details;
                 let ctx = egui::Context::default();
@@ -2232,6 +2241,7 @@ mod tests {
                     row.iter().any(|(t, _)| t.contains(stage)),
                     "{stage} at {size:?}: {row:?}"
                 );
+                assert!(row.iter().any(|(t, _)| t == note), "{size:?}: {row:?}");
             }
         }
     }
