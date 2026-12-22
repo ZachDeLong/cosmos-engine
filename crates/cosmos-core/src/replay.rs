@@ -1539,6 +1539,22 @@ impl Player {
         due
     }
 
+    /// Steps into the next recorded batch once [`Player::frame`] has had this
+    /// budget: how far the replay's time is past the state it shows. `None` if
+    /// no batch is left by then.
+    pub fn carried(&self, budget: u64) -> Option<u64> {
+        let mut credit = self.credit.saturating_add(budget);
+        for ev in &self.replay.events[self.next..] {
+            if let Event::Advance(n) = *ev {
+                if n > credit {
+                    return Some(credit);
+                }
+                credit -= n;
+            }
+        }
+        None
+    }
+
     /// Actions for one frame that adds `budget` steps of credit. Unspent
     /// credit carries over (saturating at `u64::MAX`), so many small frames
     /// add up to a whole batch: 400 one-step frames run batches of 150 and

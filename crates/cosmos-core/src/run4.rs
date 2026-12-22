@@ -19,7 +19,9 @@
 //! moon mass        f64 │
 //! initial hash     u64 ┘
 //! tracer method    u32      1 = wh_polar until the hand-over, then wh_moons
-//! moon method      u32      1 = cosmos_reference::moons as first written
+//! moon method      u32      2 = cosmos_reference::moons: moons merge when the
+//!                               discs that are drawn touch. 1, never
+//!                               released, let them merge at a quarter of that
 //! start            u8       0 = the ring's own moon, by the rules of formats
 //!                               1 and 3 until the hand-over
 //!                           1 = these moons: u32 count, then each moon
@@ -61,7 +63,7 @@ pub const FORMAT_VERSION_MOONS: u32 = 4;
 pub const MAX_MOONS: usize = 8;
 const STANDARD_RING: u32 = 1;
 const TRACER_METHOD: u32 = 1;
-const MOON_METHOD: u32 = 1;
+const MOON_METHOD: u32 = 2;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
 /// An encoded moon.

@@ -382,6 +382,8 @@ mod tests {
         let same = |p: &Session<CpuRing>| {
             assert_eq!(p.moons().unwrap(), want);
             let (a, b) = (&p.backend().several, &s.backend().several);
+            // Impacts included: they are drawn after a replay and a seek too.
+            assert_eq!(a.as_ref().unwrap().moons, b.as_ref().unwrap().moons);
             assert_eq!(a.as_ref().unwrap().r, b.as_ref().unwrap().r);
         };
         let mut p = open();

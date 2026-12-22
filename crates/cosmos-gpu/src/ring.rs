@@ -732,6 +732,13 @@ impl RingSim {
         }
     }
 
+    /// What moons that hit something leave to draw at `tau` past the present
+    /// step. `None` if none did.
+    pub fn shown_impacts(&self, tau: f64) -> Option<Moons> {
+        let then = self.moons()?.at(tau);
+        (!then.impacts.is_empty()).then_some(then)
+    }
+
     /// From now on these moons pull on each other and on the tracers, and
     /// tracers that pass close to any of them are marked. Tracers marked so far
     /// stay marked.

@@ -14,23 +14,35 @@
 //! and `sqrt`: a close pass between moons is chaotic, and the last bits of a
 //! platform's `sin` must not decide how it ends.
 //!
-//! Two moons that touch merge ([`moon_radius`]). A moon that reaches the
-//! planet or escapes is dropped. Each of these takes effect at the end of the
-//! step it happens in and is reported as an [`Ended`].
+//! Two moons merge when the discs they are drawn as touch ([`disc_radius`]),
+//! and a moon is dropped when its disc touches the planet's. So what is seen is
+//! what happens; as dense as the planet, a moon would be a quarter that size
+//! (ADR-040). A moon that escapes is dropped too. For the tracers each of these
+//! takes effect at the end of the step it happens in, and is reported as an
+//! [`Ended`]. [`Moons::ahead`] shows it at its moment within the step, and
+//! [`Moons::impacts`] keeps it for drawing.
 
 use crate::comparison::closest_approach;
 use crate::kepler::{KeplerError, kepler_drift};
 use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
+use cosmos_core::scenario::RING_MOON_MASS;
 use cosmos_core::state::Tracers;
 use cosmos_core::{Vec3, detmath};
 
 pub use cosmos_core::run4::MAX_MOONS;
 /// One vector per moon.
 type Each = [Vec3; MAX_MOONS];
-/// Radius of the planet, in the ring's units: the disc the viewer draws.
-pub const PLANET_RADIUS: f64 = 0.26;
+/// Radius of the disc that stands for the planet, in the ring's units.
+pub const PLANET_DISC: f64 = 0.30;
+/// The same for a moon as heavy as the ring's own.
+pub const MOON_DISC: f64 = 0.022;
+/// How many tracer steps an [`Impact`] is kept for drawing: 2.5 periods of the
+/// ring's own moon.
+pub const IMPACT_STEPS: u64 = 98;
+/// Farther ahead than this many steps [`Moons::ahead`] is a rough guess.
+const MOST_AHEAD: f64 = 16.0;
 /// An unbound moon farther out than this has escaped.
 pub const ESCAPE_RADIUS: f64 = 10.0;
 /// Largest accepted change between the last two extrapolations of one step,
@@ -43,9 +55,16 @@ const PASSES: [u32; 8] = [2, 4, 6, 8, 10, 12, 14, 16];
 /// Smallest part of a tracer step that is tried.
 const SMALLEST: f64 = 1.0 / (1u64 << 30) as f64;
 
-/// Radius of a moon as dense as the planet. Two moons touch at the sum.
-pub fn moon_radius(gm: f64, gm_central: f64) -> f64 {
-    PLANET_RADIUS * detmath::cbrt(gm / gm_central)
+/// The size of a moon's disc against that of the ring's own moon: as the cube
+/// root of the mass, within limits, so that the lightest moon can be seen and
+/// the heaviest does not cover the ring.
+pub fn disc_scale(gm: f64) -> f64 {
+    detmath::cbrt(gm / RING_MOON_MASS).clamp(0.4, 2.5)
+}
+
+/// The radius a moon is drawn with and touches other things at.
+pub fn disc_radius(gm: f64) -> f64 {
+    MOON_DISC * disc_scale(gm)
 }
 
 /// One moon, relative to the planet.
@@ -179,12 +198,96 @@ impl Ended {
     }
 }
 
+/// Two moons touching, or a moon touching the planet. Only for drawing: the
+/// flash and debris are a function of this and the time since.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Impact {
+    /// The moon that ended, and the one it went into unless that is the planet.
+    pub id: u32,
+    pub into: Option<u32>,
+    /// Where they touched.
+    pub pos: Vec3,
+    /// The merged moon at that moment; the planet is still and has no mass here.
+    pub r: Vec3,
+    pub v: Vec3,
+    /// From the survivor's centre towards the other's.
+    pub normal: Vec3,
+    /// Velocity of the moon that ended against the other.
+    pub speed: Vec3,
+    /// Of the motion against each other: ½ μ v².
+    pub energy: f64,
+    /// When, as a share of its step, and how many steps have ended since that
+    /// one began.
+    pub at: f64,
+    pub steps: u64,
+}
+
+impl Impact {
+    fn of_moons(kept: Moon, lost: Moon, at: f64) -> Self {
+        let one = merge(kept, lost);
+        let (d, speed) = (lost.r - kept.r, lost.v - kept.v);
+        let normal = [d, speed, kept.r].into_iter().find(|x| x.norm() > 0.0);
+        let normal = normal.map_or(Vec3::ZERO, |x| x / x.norm());
+        let shared = if one.gm > 0.0 {
+            kept.gm * lost.gm / one.gm
+        } else {
+            0.0
+        };
+        // Placed inside each other they touch between their centres.
+        let (a, b) = (disc_radius(kept.gm), disc_radius(lost.gm));
+        Self {
+            id: lost.id,
+            into: Some(kept.id),
+            pos: kept.r + d * (a / (a + b)),
+            r: one.r,
+            v: one.v,
+            normal,
+            speed,
+            energy: 0.5 * shared * speed.norm2(),
+            at,
+            steps: 0,
+        }
+    }
+
+    fn on_planet(m: Moon, at: f64) -> Self {
+        let normal = m.r / m.r.norm();
+        Self {
+            id: m.id,
+            into: None,
+            pos: normal * PLANET_DISC,
+            r: normal * PLANET_DISC,
+            v: Vec3::ZERO,
+            normal,
+            speed: m.v,
+            energy: 0.5 * m.gm * m.v.norm2(),
+            at,
+            steps: 0,
+        }
+    }
+
+    /// Time since they touched, `tau` past the present step.
+    pub fn age(&self, dt: f64, tau: f64) -> f64 {
+        (self.steps as f64 - self.at) * dt + tau
+    }
+
+    /// How far off centre they met: 0 head-on, 1 a graze.
+    pub fn graze(&self) -> f64 {
+        let along = self.speed.dot(self.normal).abs() / self.speed.norm();
+        if along.is_nan() {
+            return 0.0;
+        }
+        (1.0 - along * along).max(0.0).sqrt()
+    }
+}
+
 /// The moons of a run at a step boundary.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Moons {
     pub gm_central: f64,
     pub dt: f64,
     pub list: Vec<Moon>,
+    /// The last [`IMPACT_STEPS`] steps' impacts, oldest first.
+    pub impacts: Vec<Impact>,
 }
 
 impl Moons {
@@ -194,6 +297,7 @@ impl Moons {
             gm_central,
             dt,
             list,
+            impacts: Vec::new(),
         }
     }
 
@@ -237,20 +341,37 @@ impl Moons {
         Ok(())
     }
 
-    /// Where the moons will be `tau` later, for drawing between two steps:
-    /// each on its present orbit about the planet.
+    /// Where the moons will be `tau` later, for drawing between two steps.
     pub fn ahead(&self, tau: f64) -> Vec<Moon> {
-        let one = |m: &Moon| {
-            let mut m = *m;
-            if tau > 0.0 {
-                (m.r, m.v) = match kepler_drift(self.gm_central + m.gm, m.r, m.v, tau) {
-                    Ok((r, v, _)) => (r, v),
-                    Err(_) => (m.r + m.v * tau, m.v),
-                };
+        self.at(tau).list
+    }
+
+    /// The moons and impacts as they will be `tau` later if nothing is changed,
+    /// for drawing: the step to come, stopped on the way. A merger therefore
+    /// shows when the discs touch and not when the step ends. Far ahead, each
+    /// moon is only moved along its present orbit about the planet.
+    pub fn at(&self, tau: f64) -> Moons {
+        let mut then = self.clone();
+        let steps = tau / self.dt;
+        if tau <= 0.0 {
+            return then;
+        }
+        if steps < MOST_AHEAD {
+            for _ in 0..steps as u32 {
+                then.advance(1.0);
             }
-            m
-        };
-        self.list.iter().map(one).collect()
+            if steps.fract() > 0.0 {
+                then.advance(steps.fract());
+            }
+            return then;
+        }
+        for m in &mut then.list {
+            (m.r, m.v) = match kepler_drift(self.gm_central + m.gm, m.r, m.v, tau) {
+                Ok((r, v, _)) => (r, v),
+                Err(_) => (m.r + m.v * tau, m.v),
+            };
+        }
+        then
     }
 
     fn accelerations(&self, r: &Each, out: &mut Each) {
@@ -362,12 +483,18 @@ impl Moons {
 
     /// Complete one tracer step. Returns the moons that ended in it, in order.
     pub fn step(&mut self) -> Vec<Ended> {
+        self.advance(1.0)
+    }
+
+    /// The first `stop` of one tracer step, a share of it. A whole step is 1;
+    /// stopping earlier is for drawing only.
+    fn advance(&mut self, stop: f64) -> Vec<Ended> {
         let mut ended = Vec::new();
         // Moons just placed on top of each other.
-        self.collide(self.list.clone(), 0.0, &mut ended);
+        self.collide(self.list.clone(), Part::START, &mut ended);
         // Parts of the step, always a power of two, so these sums are exact.
         let (mut done, mut part) = (0.0f64, self.first_part());
-        while done < 1.0 && !self.list.is_empty() {
+        while done < stop && !self.list.is_empty() {
             let h = self.dt * part;
             let Some(change) = self.attempt(h, part <= SMALLEST) else {
                 part *= 0.5;
@@ -378,12 +505,22 @@ impl Moons {
                 m.r += change[0][i];
                 m.v += change[1][i];
             }
-            self.collide(before, h, &mut ended);
+            let upto = ((stop - done) / part).min(1.0);
+            let now = Part {
+                from: done,
+                size: part,
+                h,
+                upto,
+            };
+            self.collide(before, now, &mut ended);
             done += part;
             let next = self.first_part();
             while part < next && (done / (2.0 * part)).fract() == 0.0 {
                 part *= 2.0;
             }
+        }
+        if stop < 1.0 {
+            return ended;
         }
         self.list.retain(|m| {
             let mu = self.gm_central + m.gm;
@@ -397,60 +534,110 @@ impl Moons {
             }
             !gone
         });
+        for i in &mut self.impacts {
+            i.steps += 1;
+        }
+        self.impacts.retain(|i| i.steps <= IMPACT_STEPS);
         ended
     }
 
-    /// End the moons that touched the planet or each other during the last
-    /// `h`, which took them from `before` to the present list.
-    fn collide(&mut self, mut before: Vec<Moon>, h: f64, ended: &mut Vec<Ended>) {
-        let still = |x: &Moon| (x.r, x.v);
-        let mut i = 0;
-        while i < self.list.len() {
-            if nearest(still(&before[i]), still(&self.list[i]), h, PLANET_RADIUS) {
-                ended.push(Ended {
-                    id: self.list[i].id,
-                    fate: Fate::HitPlanet,
-                });
+    /// End the moons whose discs touched the planet's or each other during
+    /// `part`, which took them from `before` to the present list, in the order
+    /// they touched. Merged moons go on along the path of their centre of mass.
+    fn collide(&mut self, mut before: Vec<Moon>, part: Part, ended: &mut Vec<Ended>) {
+        let mut from = 0.0;
+        while let Some((at, i, j)) = self.next_contact(&before, &part, from) {
+            from = at;
+            let there = |k: usize| on_path(&before[k], &self.list[k], part.h, at);
+            let when = part.from + part.size * at;
+            let (a, fate) = (there(i), Fate::HitPlanet);
+            let Some(j) = j else {
+                self.impacts.push(Impact::on_planet(a, when));
+                let id = a.id;
+                ended.push(Ended { id, fate });
                 self.list.remove(i);
                 before.remove(i);
-            } else {
-                i += 1;
+                continue;
+            };
+            let b = there(j);
+            // The heavier survives; of two equals, the older.
+            let b_wins = b.gm > a.gm || (b.gm == a.gm && b.id < a.id);
+            let (keep, drop) = if b_wins { (j, i) } else { (i, j) };
+            let (kept, lost) = if b_wins { (b, a) } else { (a, b) };
+            self.impacts.push(Impact::of_moons(kept, lost, when));
+            ended.push(Ended {
+                id: lost.id,
+                fate: Fate::Merged { into: kept.id },
+            });
+            before[keep] = merge(before[keep], before[drop]);
+            self.list[keep] = merge(self.list[keep], self.list[drop]);
+            self.list.remove(drop);
+            before.remove(drop);
+        }
+        if part.upto < 1.0 {
+            for (b, m) in before.iter().zip(&mut self.list) {
+                *m = on_path(b, m, part.h, part.upto);
             }
         }
-        'again: loop {
-            for i in 0..self.list.len() {
-                for j in i + 1..self.list.len() {
-                    let (a, b) = (self.list[i], self.list[j]);
-                    let touch =
-                        moon_radius(a.gm, self.gm_central) + moon_radius(b.gm, self.gm_central);
-                    let apart = |x: &[Moon]| (x[j].r - x[i].r, x[j].v - x[i].v);
-                    if !nearest(apart(&before), apart(&self.list), h, touch) {
-                        continue;
-                    }
-                    // The heavier survives; of two equals, the older.
-                    let b_wins = b.gm > a.gm || (b.gm == a.gm && b.id < a.id);
-                    let (keep, drop) = if b_wins { (j, i) } else { (i, j) };
-                    let merged = merge(self.list[keep], self.list[drop]);
-                    ended.push(Ended {
-                        id: self.list[drop].id,
-                        fate: Fate::Merged { into: merged.id },
-                    });
-                    before[keep] = merge(before[keep], before[drop]);
-                    self.list[keep] = merged;
-                    self.list.remove(drop);
-                    before.remove(drop);
-                    continue 'again;
-                }
+    }
+
+    /// The first contact at or after the share `from` of a part: when, which
+    /// moon, and with which other. `None` in its place is the planet.
+    fn next_contact(
+        &self,
+        before: &[Moon],
+        part: &Part,
+        from: f64,
+    ) -> Option<(f64, usize, Option<usize>)> {
+        let mut first: Option<(f64, usize, Option<usize>)> = None;
+        let mut take = |at: Option<f64>, i, j| {
+            if let Some(at) = at.filter(|&at| at <= part.upto)
+                && first.is_none_or(|f| at < f.0)
+            {
+                first = Some((at, i, j));
             }
-            return;
+        };
+        let still = |x: &Moon| (x.r, x.v);
+        for (i, a) in self.list.iter().enumerate() {
+            let reach = disc_radius(a.gm);
+            let ends = [still(&before[i]), still(a)];
+            take(contact(ends, part.h, PLANET_DISC + reach, from), i, None);
+            for (j, b) in self.list.iter().enumerate().skip(i + 1) {
+                let apart = |x: &Moon, y: &Moon| (y.r - x.r, y.v - x.v);
+                let ends = [apart(&before[i], &before[j]), apart(a, b)];
+                let touch = reach + disc_radius(b.gm);
+                take(contact(ends, part.h, touch, from), i, Some(j));
+            }
         }
+        first
     }
 }
 
-/// `a` with the mass and momentum of `b` added, at their centre of mass.
+/// A part of a tracer step: where it starts and its size as shares of the
+/// step, its length in time, and the share of it that is wanted.
+struct Part {
+    from: f64,
+    size: f64,
+    h: f64,
+    upto: f64,
+}
+
+impl Part {
+    /// Before anything has moved.
+    const START: Self = Self {
+        from: 0.0,
+        size: 0.0,
+        h: 0.0,
+        upto: 1.0,
+    };
+}
+
+/// `a` with the mass and momentum of `b` added, at their centre of mass, or
+/// halfway if neither has any mass.
 fn merge(a: Moon, b: Moon) -> Moon {
     let gm = a.gm + b.gm;
-    let mix = |x: Vec3, y: Vec3| x + (y - x) * (b.gm / gm);
+    let share = if gm > 0.0 { b.gm / gm } else { 0.5 };
+    let mix = |x: Vec3, y: Vec3| x + (y - x) * share;
     Moon {
         id: a.id,
         gm,
@@ -459,21 +646,55 @@ fn merge(a: Moon, b: Moon) -> Moon {
     }
 }
 
-/// Whether the motion from (position, velocity) `a` to `b` over `h` comes
-/// nearer the origin than `limit`, on the cubic through both ends.
-fn nearest(a: (Vec3, Vec3), b: (Vec3, Vec3), h: f64, limit: f64) -> bool {
+/// `b` as it was at the share `s` of the last `h`, which took it there from
+/// `a`: on the cubic through both ends.
+fn on_path(a: &Moon, b: &Moon, h: f64, s: f64) -> Moon {
+    if h == 0.0 {
+        return *b;
+    }
+    let t = 1.0 - s;
+    let slope = (b.r - a.r) * (6.0 * s * t / h);
+    Moon {
+        r: cubic([(a.r, a.v), (b.r, b.v)], h, s),
+        v: slope + a.v * (t * (1.0 - 3.0 * s)) + b.v * (s * (3.0 * s - 2.0)),
+        ..*b
+    }
+}
+
+/// The place at the share `s` of a motion between two (position, velocity).
+fn cubic([a, b]: [(Vec3, Vec3); 2], h: f64, s: f64) -> Vec3 {
+    let t = 1.0 - s;
+    a.0 * (t * t * (1.0 + 2.0 * s)) + a.1 * (h * s * t * t) + b.0 * (s * s * (1.0 + 2.0 * t))
+        - b.1 * (h * s * s * t)
+}
+
+/// When a motion over `h` first comes within `limit` of the origin, at or
+/// after the share `from`, as a share of `h`.
+fn contact(ends: [(Vec3, Vec3); 2], h: f64, limit: f64, from: f64) -> Option<f64> {
+    let [a, b] = ends;
     let reach = limit + 1.5 * h * a.1.norm().max(b.1.norm());
-    if limit <= 0.0 || a.0.norm().min(b.0.norm()) > reach {
-        return false;
+    if a.0.norm().min(b.0.norm()) > reach {
+        return None;
     }
     const PARTS: u32 = 32;
-    let at = |k: u32| {
-        let s = k as f64 / PARTS as f64;
-        let t = 1.0 - s;
-        a.0 * (t * t * (1.0 + 2.0 * s)) + a.1 * (h * s * t * t) + b.0 * (s * s * (1.0 + 2.0 * t))
-            - b.1 * (h * s * s * t)
-    };
-    (0..PARTS).any(|k| closest_approach(at(k), at(k + 1)) < limit)
+    let share = |k: u32| k as f64 / PARTS as f64;
+    let mut p = (from, cubic(ends, h, from));
+    if p.1.norm() < limit {
+        return Some(from);
+    }
+    for k in (1..=PARTS).filter(|&k| share(k) > from) {
+        let q = (share(k), cubic(ends, h, share(k)));
+        if closest_approach(p.1, q.1) < limit {
+            // Where the straight line between the two enters the circle.
+            let d = q.1 - p.1;
+            let (dd, pd) = (d.norm2(), p.1.dot(d));
+            let root = pd * pd - dd * (p.1.norm2() - limit * limit);
+            let s = ((-pd - root.max(0.0).sqrt()) / dd).clamp(0.0, 1.0);
+            return Some(p.0 + (q.0 - p.0) * s);
+        }
+        p = q;
+    }
+    None
 }
 
 /// The tracer method of [`crate::wh::WhTracers`] with several moons: kick,
@@ -626,12 +847,12 @@ mod tests {
     }
 
     /// The barycentre moves uniformly and energy is kept, with moons that
-    /// pass close to each other.
+    /// pass as close to each other as their discs let them.
     #[test]
     fn energy_and_momentum_hold_through_close_passes() {
         let list = vec![
             at(0, 1e-6, 0.7, 0.0),
-            at(1, 1e-6, 0.718, 0.3),
+            at(1, 1e-6, 0.73, 0.3),
             at(2, 3e-5, 0.95, 0.4),
         ];
         let mut m = Moons::new(1.0, DT, list);
@@ -654,7 +875,7 @@ mod tests {
             near = near.min((m.list[0].r - m.list[1].r).norm());
         }
         let hill = 0.7 * (2e-6f64 / 3.0).cbrt();
-        assert!(near < 4.0 * hill, "no close pass: {near}, hill {hill}");
+        assert!(near < 6.0 * hill, "no close pass: {near}, hill {hill}");
         let off = (energy(&m) / start - 1.0).abs();
         assert!(off < 1e-12, "{off:e}");
     }
@@ -662,7 +883,7 @@ mod tests {
     #[test]
     fn touching_moons_merge_and_keep_mass_and_momentum() {
         let mut a = at(4, 1e-5, 0.7, 0.0);
-        let b = at(9, 2e-5, 0.72, 0.0);
+        let b = at(9, 2e-5, 0.76, 0.0);
         a.v += Vec3::new(0.2, 0.0, 0.0);
         let mut m = Moons::new(1.0, DT, vec![a, b]);
         let ended = m.step();
@@ -680,10 +901,11 @@ mod tests {
         assert!((one.list[0].r - m.list[0].r).norm() < 1e-4);
     }
 
-    /// Placed on exactly the same point they would pull with infinite force.
+    /// Placed on exactly the same point they would pull with infinite force,
+    /// and massless moons have discs too.
     #[test]
     fn moons_in_one_place_merge_at_once() {
-        for (a, b, left) in [(1e-5, 2e-5, 1), (1e-5, 0.0, 1), (0.0, 0.0, 2)] {
+        for (a, b, left) in [(1e-5, 2e-5, 1), (1e-5, 0.0, 1), (0.0, 0.0, 1)] {
             let mut m = Moons::new(1.0, DT, vec![at(0, a, 0.7, 0.1), at(1, b, 0.7, 0.1)]);
             assert_eq!(m.step().len(), 2 - left);
             assert_eq!(m.list.len(), left);
@@ -705,6 +927,142 @@ mod tests {
         let fates: Vec<_> = ended.iter().map(|e| (e.id, e.fate)).collect();
         assert_eq!(fates, [(0, Fate::HitPlanet), (1, Fate::Escaped)]);
         assert!(m.list.is_empty() && m.step().is_empty());
+    }
+
+    /// Two moons on course for each other, `aside` radii off centre.
+    fn crash(aside: f64) -> Moons {
+        let a = at(0, 1e-5, 0.7, 0.0);
+        let mut b = at(1, 1e-5, 0.8, 0.0);
+        b.r = a.r + Vec3::new(0.08, aside * MOON_DISC, 0.0);
+        b.v = a.v + Vec3::new(-0.3, 0.0, 0.0);
+        Moons::new(1.0, DT, vec![a, b])
+    }
+
+    /// A pair that is about to touch, one step before it merges, and when in
+    /// that step.
+    fn about_to_touch(aside: f64) -> (Moons, f64) {
+        let mut m = crash(aside);
+        for _ in 0..40 {
+            let before = m.clone();
+            if !m.step().is_empty() {
+                return (before, m.impacts[0].at * DT);
+            }
+        }
+        panic!("no contact");
+    }
+
+    /// They merge when the discs that are drawn touch: not before, and never
+    /// after going through each other.
+    #[test]
+    fn moons_merge_the_moment_their_discs_touch() {
+        for aside in [0.0, 0.7, 1.5] {
+            let (m, touch) = about_to_touch(aside);
+            assert!(touch > 0.01 * DT && touch < 0.99 * DT, "{touch}");
+            let apart = |tau| {
+                let list = m.ahead(tau);
+                (list.len() == 2).then(|| (list[0].r - list[1].r).norm())
+            };
+            for k in 0..=100 {
+                let tau = touch * k as f64 / 100.0 - 1e-9;
+                let gap = apart(tau).unwrap() - 2.0 * MOON_DISC;
+                // The path is taken as straight over 1/32 of a part.
+                assert!(gap > -1e-6, "{gap:e} at {tau}");
+            }
+            assert!(apart(touch - 1e-6).unwrap() < 2.0 * MOON_DISC + 1e-6);
+            assert_eq!(apart(touch + 1e-9), None);
+        }
+        // Discs that pass each other by a little do not touch.
+        let mut m = crash(4.0);
+        assert!((0..40).all(|_| m.step().is_empty()));
+    }
+
+    /// The merged moon starts where the pair's centre of mass is, is no
+    /// smaller than either, and the drawing joins up with the next step.
+    #[test]
+    fn a_merger_is_drawn_without_a_jump_of_the_centre() {
+        let (m, touch) = about_to_touch(0.5);
+        let centre = |list: &[Moon]| {
+            let gm: f64 = list.iter().map(|m| m.gm).sum();
+            list.iter().fold(Vec3::ZERO, |c, m| c + m.r * (m.gm / gm))
+        };
+        let (a, b) = (m.ahead(touch - 1e-9), m.ahead(touch + 1e-9));
+        assert!((centre(&a) - centre(&b)).norm() < 1e-8);
+        assert!(disc_radius(b[0].gm) > disc_radius(a[0].gm));
+        // From an impact seen on the way to the one kept after the step.
+        let (seen, mut done) = (m.at(DT * 0.999_999), m.clone());
+        done.step();
+        assert!((seen.list[0].r - done.list[0].r).norm() < 1e-6);
+        let [x, y] = [&seen, &done].map(|m| m.impacts[0]);
+        assert_eq!(Impact { steps: 1, ..x }, y);
+        assert!((x.age(DT, DT) - y.age(DT, 0.0)).abs() < 1e-15);
+        // Several steps ahead is what those steps give.
+        for _ in 0..5 {
+            done.step();
+        }
+        assert_eq!(m.at(6.0 * DT), done);
+        // Very light and very heavy moons keep the size of the limits.
+        assert_eq!(disc_radius(1e-7), disc_radius(2e-7));
+        assert_eq!(disc_radius(2e-4), disc_radius(4e-4));
+    }
+
+    #[test]
+    fn an_impact_says_how_hard_and_how_far_off_centre() {
+        let of = |aside| {
+            let (mut m, _) = about_to_touch(aside);
+            m.step();
+            m.impacts[0]
+        };
+        let (head_on, graze) = (of(0.0), of(1.8));
+        assert!(head_on.graze() < 0.3, "{}", head_on.graze());
+        assert!(graze.graze() > 0.75, "{}", graze.graze());
+        for i in [head_on, graze] {
+            assert_eq!((i.id, i.into), (1, Some(0)));
+            assert!((i.pos - i.r).norm() < 1e-12, "equal moons meet halfway");
+            let want = 0.25e-5 * i.speed.norm2();
+            assert!((i.energy / want - 1.0).abs() < 1e-12);
+        }
+        // They are forgotten once there is nothing left to draw.
+        let (mut m, _) = about_to_touch(0.0);
+        for k in 0..IMPACT_STEPS + 1 {
+            m.step();
+            assert_eq!(m.impacts.len(), (k < IMPACT_STEPS) as usize);
+        }
+    }
+
+    /// The disc and not the centre of the moon reaches the planet's disc.
+    #[test]
+    fn a_moon_ends_when_its_disc_touches_the_planet() {
+        let mut fall = at(0, 1e-5, 0.5, 0.0);
+        fall.v = Vec3::new(-0.5, 0.3, 0.0);
+        let mut m = Moons::new(1.0, DT, vec![fall]);
+        let mut last = m.clone();
+        while m.step().is_empty() {
+            last = m.clone();
+        }
+        let i = m.impacts[0];
+        assert_eq!((i.into, i.pos.norm()), (None, PLANET_DISC));
+        let just = last.ahead(i.at * DT - 1e-7)[0].r.norm();
+        assert!((just - PLANET_DISC - MOON_DISC).abs() < 1e-5, "{just}");
+    }
+
+    /// Of three moons the two that touch first merge first.
+    #[test]
+    fn contacts_are_taken_in_the_order_they_happen() {
+        let (m, _) = about_to_touch(0.0);
+        let [a, b] = [m.list[0], m.list[1]];
+        let gap = (b.r - a.r).norm() - 2.0 * MOON_DISC;
+        // Listed first, but reaching the second moon later.
+        let mut late = a;
+        late.id = 2;
+        late.r = b.r + (b.r - a.r) * ((2.0 * MOON_DISC + 1.5 * gap) / (b.r - a.r).norm());
+        late.v = b.v + (b.v - a.v);
+        let mut three = Moons::new(1.0, DT, vec![late, a, b]);
+        for _ in 0..20 {
+            three.step();
+        }
+        let who: Vec<_> = three.impacts.iter().map(|i| (i.id, i.into)).collect();
+        assert_eq!(who, [(1, Some(0)), (2, Some(0))]);
+        assert_eq!(three.list.len(), 1);
     }
 
     /// A moon's path depends on the state alone, not on the caller's pauses.
