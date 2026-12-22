@@ -301,7 +301,7 @@ pub fn fits_memory(n: u64, free: u64) -> Result<(), GpuRingError> {
 pub struct GpuRing {
     pub sim: RingSim,
     /// The last moon that merged, escaped or reached the planet, for display.
-    /// After a seek back it may lie ahead of the present step.
+    /// After going back to a keyframe it may lie ahead of the present step.
     pub last_ended: Option<MoonEvent>,
     client: Client,
     hill_factor: f64,
@@ -797,6 +797,7 @@ impl RingBackend for GpuRing {
         match &self.tick0 {
             Some(s) => {
                 self.sim.restore(&self.client, s);
+                self.last_ended = None;
                 Ok(true)
             }
             None => Ok(false),

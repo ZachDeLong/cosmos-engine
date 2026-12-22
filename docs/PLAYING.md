@@ -18,6 +18,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
 - Drag a moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
+- Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** switches the tint off and on.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
@@ -27,10 +28,11 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 1. Let it run for a minute. The moon slowly shapes the ring.
 2. Drag the moon into the ring and let go while the mouse is moving. Tinted particles have passed close to it.
-3. Raise the moon mass, press **Apply**, and throw it again.
-4. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
-5. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-6. Press **Save**, then **Open and replay**: the same run plays back exactly.
+3. Drag the bar at the bottom back to just before the throw, and throw it another way.
+4. Raise the moon mass, press **Apply**, and throw it again.
+5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
+6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
+7. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## Ring patch: particles up close
 

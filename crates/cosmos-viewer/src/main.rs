@@ -64,6 +64,7 @@ mod presets;
 mod qualify;
 mod record;
 mod render;
+mod rewind;
 mod sim;
 #[cfg(test)]
 mod test_gpu;
@@ -203,6 +204,8 @@ pub struct Args {
     pub speed: Option<f64>,
     /// Scripted seeks: (frame, tick).
     pub script_seeks: Vec<(u64, u64)>,
+    /// Pause or play at these frames, as Space does.
+    pub script_pauses: Vec<u64>,
     pub paused: bool,
     pub expect_tick: Option<u64>,
     /// Open the comparison at startup: Some(with the unedited twin).
@@ -254,6 +257,7 @@ fn parse_args() -> Args {
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
+        script_pauses: Vec::new(),
         paused: false,
         expect_tick: None,
         compare: None,
@@ -395,6 +399,11 @@ fn parse_args() -> Args {
                     f.parse().expect("--script-seek FRAME:TICK"),
                     t.parse().expect("--script-seek FRAME:TICK"),
                 ));
+                i += 1;
+            }
+            "--script-pause" => {
+                let f = next(i).parse().expect("--script-pause FRAME");
+                a.script_pauses.push(f);
                 i += 1;
             }
             "--record" => {
@@ -1003,6 +1012,9 @@ impl Gfx {
         if args.script_cancels.contains(&self.frames) {
             self.clock.cancel_seek();
         }
+        if args.script_pauses.contains(&self.frames) {
+            self.clock.toggle_pause();
+        }
         let sync0 = self.clock.sync.ms;
         if let Some(q) = self.qualify.as_mut() {
             let counters = qualify::Counters {
@@ -1099,7 +1111,9 @@ impl Gfx {
         self.clock.sample_profiles(&self.ctx);
         if let Some(r) = self.clock.seek_report.take() {
             eprintln!("{r}");
-            self.display.file_status = Some((true, r));
+            if self.clock.is_playback() {
+                self.display.file_status = Some((true, r));
+            }
         }
         if let Some((fut, n)) = self.pending_physics.as_mut()
             && let Poll::Ready(ms) = poll_once(fut)
@@ -1423,7 +1437,7 @@ impl Gfx {
             });
         }
         let finished_replay =
-            args.until_finished && self.clock.run.player().is_some_and(|p| p.is_finished());
+            args.until_finished && self.clock.is_playback() && self.clock.run.is_finished();
         if finished_replay || args.frames.is_some_and(|n| self.frames >= n) {
             self.finish(args);
             el.exit();
@@ -1657,7 +1671,7 @@ impl Gfx {
         ok
     }
 
-    /// Seek the replay to tick `k` (lands on the last recorded boundary at
+    /// Seek to tick `k` of the record (lands on the last recorded boundary at
     /// or before it).
     fn seek(&mut self, k: u64) {
         match self.clock.request_seek(&self.ctx, k) {
@@ -1706,7 +1720,7 @@ impl Gfx {
                 self.exit_code = 1;
             }
         }
-        match run.player() {
+        match run.player().filter(|_| self.clock.is_playback()) {
             Some(p) if p.is_finished() => {
                 eprintln!("replay finished at tick {}", run.tick());
             }
@@ -1986,6 +2000,8 @@ impl Gfx {
                 let (id, pos) = (d.id, d.pos);
                 let throw = sim::MoonChange::Throw { id, pos, push };
                 self.clock.pending_moons.push(throw);
+                // Whoever went back to throw it another way wants to see it.
+                self.clock.paused &= !self.clock.looking_back();
             }
         }
     }
@@ -2040,7 +2056,14 @@ impl Gfx {
                     Key::Named(NamedKey::Escape) if self.drag.is_some() => self.end_drag(false),
                     // The run stays paused while the moon is held.
                     Key::Named(NamedKey::Space) if self.drag.is_some() => {}
-                    Key::Named(NamedKey::Space) => self.clock.paused = !self.clock.paused,
+                    Key::Named(NamedKey::Space) => self.clock.toggle_pause(),
+                    Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight))
+                        if self.drag.is_none() =>
+                    {
+                        if let Some(k) = self.clock.jump(*k == NamedKey::ArrowRight) {
+                            self.seek(k);
+                        }
+                    }
                     Key::Named(NamedKey::Escape) => {
                         self.clock.cancel_seek();
                     }
