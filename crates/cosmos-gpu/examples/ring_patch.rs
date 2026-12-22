@@ -17,7 +17,7 @@
 //! `free`: momentum and energy without collisions, on both.
 //! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [mesh] [twice] [shots]`: 20 orbits,
 //! written as `ring-patch wakes` does for `ring-patch.py measure`. `mesh` puts
-//! gravity on a mesh (a trial). `twice` repeats the run and compares bits.
+//! gravity on a mesh. `twice` repeats the run and compares bits.
 //! `shots` writes the snapshots instead of counting their pairs, which takes
 //! many minutes: `ring-patch-mesh.py maps DIR` counts them faster.
 //! `overlap TAU HILL EPS SIZE SEED [PUSH]`: how far particles sink into each
@@ -29,6 +29,7 @@
 mod cpu;
 
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::mesh::Shape;
 use cosmos_gpu::patch::{Bodies, PASSES, Patch, Setup, Tally, side};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -497,7 +498,7 @@ fn wakes(
     };
     let new = || {
         let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
-        p.use_mesh(mesh);
+        p.use_mesh(c, mesh.then(|| Shape::fit(size, n, hill)));
         p
     };
     let mut p = new();

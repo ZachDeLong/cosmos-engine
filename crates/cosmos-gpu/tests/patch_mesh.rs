@@ -1,5 +1,5 @@
-//! Mesh gravity for the ring patch, a trial (docs/RING-PATCH-MESH.md), against
-//! its CPU version, small enough to run every time. The full comparison is in
+//! Mesh gravity for the ring patch (docs/RING-PATCH-MESH.md) against its CPU
+//! version, small enough to run every time. The full comparison is in
 //! `examples/patch_mesh.rs`.
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
@@ -10,7 +10,7 @@ mod cpu;
 mod start;
 
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::mesh::Transform;
+use cosmos_gpu::mesh::{Shape, Transform};
 use cosmos_gpu::patch::{Patch, Setup};
 use cubecl::prelude::*;
 use std::f64::consts::TAU;
@@ -112,7 +112,7 @@ fn the_pull_matches_the_cpu_version() {
     for (tau, hill, most) in [(0.5, 0.81, 24), (1.5, 0.81, 96)] {
         let (pos, vel) = start::start_with(tau, size, 3, hill);
         let mut p = Patch::new(&ctx.client, setup(size, hill), &pos, &vel).unwrap();
-        p.use_mesh(true);
+        p.use_mesh(&ctx.client, Some(Shape::fit(size, pos.len(), hill)));
         for shift in [0.0f64, 13.0, 39.9, 40.1, 79.99] {
             let got = p.pull(&ctx.client, shift);
             let b = p.bodies(&ctx.client);
@@ -140,7 +140,7 @@ fn a_run_on_the_mesh_repeats_bit_for_bit() {
     let (pos, vel) = start::start_with(0.5, size, 5, 0.81);
     let run = || {
         let mut p = Patch::new(&ctx.client, setup(size, 0.81), &pos, &vel).unwrap();
-        p.use_mesh(true);
+        p.use_mesh(&ctx.client, Some(Shape::fit(size, pos.len(), 0.81)));
         (0..400).for_each(|_| p.step(&ctx.client));
         let b = p.bodies(&ctx.client);
         let all = b.pos.iter().chain(&b.vel);

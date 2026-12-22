@@ -67,6 +67,13 @@ const LAYER: f32 = 20.0;
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
 
+/// The parts of a frame, for [`GpuTime`], that work on every pixel.
+pub const PIXELS: [&str; 4] = [SKY, LIGHT, GLOW_PASS, OUTLINES];
+const SKY: &str = "planet and sky";
+const LIGHT: &str = "light";
+const GLOW_PASS: &str = "glow";
+const OUTLINES: &str = "outlines";
+
 /// Decoration: the sun and the stars are turned this much from where the big
 /// ring has them.
 const TURN: f32 = 0.25;
@@ -89,10 +96,15 @@ pub struct Scene<'a> {
     /// Distance to the planet's centre over the planet's radius.
     pub distance: f32,
     pub exposure: f32,
+    /// Share of the pixels to draw along each side. Below 1 the picture is
+    /// enlarged at the end.
+    pub share: f32,
 }
 
 struct Targets {
     size: (u32, u32),
+    /// The finished picture before it is enlarged.
+    small: Option<wgpu::TextureView>,
     /// Which sphere each pixel shows: image times particles + slot + 1.
     #[cfg(test)]
     id_texture: wgpu::Texture,
@@ -121,6 +133,10 @@ pub struct PatchDraw {
     sun_map: wgpu::TextureView,
     near_map: wgpu::TextureView,
     sampler: wgpu::Sampler,
+    /// Format of the window, and what enlarges a smaller picture to it, once
+    /// that was needed.
+    format: wgpu::TextureFormat,
+    enlarge: Option<wgpu::util::TextureBlitter>,
     targets: Option<Targets>,
     /// Images of the patch in the last frame, and spheres sent to the GPU.
     pub drawn: (usize, usize),
@@ -680,13 +696,17 @@ impl PatchDraw {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
+            format: surface,
+            enlarge: None,
             targets: None,
             drawn: (0, 0),
         }
     }
 
-    fn ensure_targets(&mut self, device: &wgpu::Device, size: (u32, u32)) {
-        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+    /// Make the targets for a picture of this size, which gets enlarged or not.
+    fn ensure_targets(&mut self, device: &wgpu::Device, size: (u32, u32), enlarge: bool) {
+        let same = |t: &Targets| t.size == size && t.small.is_some() == enlarge;
+        if self.targets.as_ref().is_some_and(same) {
             return;
         }
         let make = |label, format| {
@@ -738,6 +758,7 @@ impl PatchDraw {
         );
         self.targets = Some(Targets {
             size,
+            small: enlarge.then(|| make("patch small", self.format)),
             #[cfg(test)]
             id_texture,
             hdr,
@@ -762,7 +783,14 @@ impl PatchDraw {
         scene: &Scene<'_>,
         time: &mut GpuTime,
     ) {
-        self.ensure_targets(&ctx.device, size);
+        let window = size;
+        let enlarge = scene.share < 1.0;
+        let size = match enlarge {
+            true => [size.0, size.1].map(|k| ((k as f32 * scene.share) as u32).max(1)),
+            false => [size.0, size.1],
+        };
+        let size = (size[0], size[1]);
+        self.ensure_targets(&ctx.device, size, enlarge);
         let (n, side) = (scene.particles as u32, scene.size as f32);
         let aspect = size.0 as f32 / size.1 as f32;
         let (_, right, up) = scene.camera.matrices(aspect);
@@ -838,7 +866,7 @@ impl PatchDraw {
         );
         let t = self.targets.as_ref().expect("made above");
 
-        time.mark(encoder, "planet and sky");
+        time.mark(encoder, SKY);
         planet_and_sky(ctx, backdrop, encoder, t, scene, size);
 
         let low = Some(wgpu::Color {
@@ -892,7 +920,7 @@ impl PatchDraw {
             p.draw(0..3, 0..1);
         };
         let (shade, last) = (&self.shade_pipe, &self.final_pipe);
-        time.mark(encoder, "light");
+        time.mark(encoder, LIGHT);
         full(
             encoder,
             "patch light",
@@ -902,7 +930,7 @@ impl PatchDraw {
             Some(&data),
             &t.shade_bind,
         );
-        time.mark(encoder, "glow");
+        time.mark(encoder, GLOW_PASS);
         for (view, from) in &t.blurs {
             full(
                 encoder,
@@ -914,16 +942,26 @@ impl PatchDraw {
                 from,
             );
         }
-        time.mark(encoder, "outlines");
+        time.mark(encoder, OUTLINES);
         full(
             encoder,
             "patch",
-            surface,
+            t.small.as_ref().unwrap_or(surface),
             none,
             last,
             Some(&data),
             &t.final_bind,
         );
+        if let Some(small) = &t.small {
+            let make = || {
+                wgpu::util::TextureBlitterBuilder::new(&ctx.device, self.format)
+                    .sample_type(wgpu::FilterMode::Linear)
+                    .build()
+            };
+            let blitter = self.enlarge.get_or_insert_with(make);
+            blitter.copy(&ctx.device, encoder, small, surface);
+        }
+        debug_assert!(window.0 >= size.0 && window.1 >= size.1);
     }
 }
 
@@ -1394,6 +1432,7 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                share: 1.0,
             };
             shoot(ctx, &mut draw, &mut backdrop, picture, &scene)
         };
@@ -1479,6 +1518,7 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                share: 1.0,
             };
             let ([color, ids], row) = frame(ctx, &mut draw, &mut backdrop, size, &scene);
             let to_planet = camera.eye() + Vec3::NEG_X * 10.0;
@@ -1547,6 +1587,7 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                share: 1.0,
             };
             let mut enc = ctx.device.create_command_encoder(&Default::default());
             let view = out.create_view(&Default::default());

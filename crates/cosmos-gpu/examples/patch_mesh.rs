@@ -1,5 +1,5 @@
-//! The mesh gravity trial (docs/RING-PATCH-MESH.md). No window. Results are in
-//! research/notes/ring-patch-mesh-gpu.md.
+//! Mesh gravity for the ring patch (docs/RING-PATCH-MESH.md). No window. Results
+//! are in research/notes/ring-patch-mesh-gpu.md.
 //!
 //! ```sh
 //! cargo run --release -p cosmos-gpu --example patch_mesh -- fft
@@ -17,12 +17,15 @@
 //! formed. `orbits=K` lets them form for K orbits (5), 0 for the even patch
 //! only. `depth=D` and `hill=H` set the ring. `direct` times the sum over all
 //! pairs instead.
+//! `suits N...`: which gravity the program picks on this card.
 
 #[path = "../tests/patch_mesh_cpu/mod.rs"]
 mod cpu;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::mesh::{Mesh, PARTS, Transform};
+use cosmos_gpu::loading::Progress;
+use cosmos_gpu::mesh::{Mesh, PARTS, Shape, Transform};
 use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+use cosmos_gpu::patch_fit::{fit, try_shapes};
 use cubecl::prelude::*;
 use std::f64::consts::TAU;
 use std::time::Instant;
@@ -209,12 +212,7 @@ const WAKES: Setup = Setup {
 };
 
 /// A patch at rest from a state file, with its own offset of the edge.
-fn at_rest(
-    ctx: &GpuContext,
-    file: &str,
-    tile: usize,
-    shape: Option<(u32, usize)>,
-) -> (Patch, f64, f32) {
+fn at_rest(ctx: &GpuContext, file: &str, tile: usize, shape: Option<Shape>) -> (Patch, f64, f32) {
     let head = std::fs::read_to_string(file).expect("state file");
     let hill = head
         .split_whitespace()
@@ -235,8 +233,8 @@ fn at_rest(
         ..WAKES
     };
     let mut p = Patch::new(&ctx.client, setup, &pos, &still).expect("patch");
-    p.use_mesh(true);
-    p.shape_mesh(shape);
+    let shape = shape.unwrap_or_else(|| Shape::fit(size, pos.len(), hill));
+    p.use_mesh(&ctx.client, Some(shape));
     (p, size, own)
 }
 
@@ -256,7 +254,7 @@ fn name(file: &str) -> &str {
     file.rsplit(['/', '\\']).next().unwrap_or(file)
 }
 
-fn pull(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>) {
+fn pull(ctx: &GpuContext, file: &str, tile: usize, shape: Option<Shape>) {
     let c = &ctx.client;
     let (mut p, size, own) = at_rest(ctx, file, tile, shape);
     for shift in [own, 0.0, 0.25 * size as f32, 0.73 * size as f32] {
@@ -274,7 +272,7 @@ fn pull(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>) 
     }
 }
 
-fn exact(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>) {
+fn exact(ctx: &GpuContext, file: &str, tile: usize, shape: Option<Shape>) {
     let (mut p, _, own) = at_rest(ctx, file, tile, shape);
     let gpu = p.pull(&ctx.client, own as f64);
     // Back to the order of the file.
@@ -308,7 +306,7 @@ struct Ring {
     direct: bool,
 }
 
-fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>, ring: Ring) {
+fn time(ctx: &GpuContext, n: usize, shape: Option<Shape>, ring: Ring) {
     let c = &ctx.client;
     let Ring {
         depth,
@@ -324,8 +322,8 @@ fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>, ring: Ring) {
         ..WAKES
     };
     let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
-    p.use_mesh(!direct);
-    p.shape_mesh(shape);
+    let shape = shape.unwrap_or_else(|| Shape::fit(size, n, hill));
+    p.use_mesh(c, (!direct).then_some(shape));
     let batch = |p: &mut Patch, steps: usize| {
         let t = Instant::now();
         (0..steps).for_each(|_| p.step(c));
@@ -375,7 +373,7 @@ fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>, ring: Ring) {
             mesh.side(),
             mesh.layers(),
             mesh.reach(),
-            mesh.bytes() / 1_000_000
+            mesh.shape().bytes() / 1_000_000
         );
         println!("n={n} {what}, {shape}: step {}", whole(&mut p));
         let list: Vec<String> = PARTS
@@ -394,11 +392,71 @@ fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>, ring: Ring) {
     }
 }
 
+/// Which gravity suits this card, for one ring after another, and how long that
+/// takes to find out.
+fn suits(ctx: &GpuContext, n: usize, ring: Ring) {
+    let size = side(n, ring.depth);
+    let (pos, vel) = scatter_start(n, size, ring.hill, 1);
+    let setup = Setup {
+        size,
+        hill: ring.hill,
+        ..WAKES
+    };
+    let mut p = Patch::new(&ctx.client, setup, &pos, &vel).expect("patch");
+    for _ in 0..3 {
+        let clock = Instant::now();
+        let fit = fit(&ctx.client, &mut p, ring.hill, &Progress::default()).expect("fit");
+        println!(
+            "n={n} depth {} hill {}: {:?}, a step takes {:.2} ms; found out in {:.0} ms",
+            ring.depth,
+            ring.hill,
+            fit.mesh,
+            fit.step_ms,
+            clock.elapsed().as_secs_f64() * 1e3
+        );
+        let all = try_shapes(&ctx.client, &mut p, ring.hill, &Progress::default());
+        println!("   {:.2?}", all.expect("shapes"));
+    }
+}
+
+/// How long the first call of each part takes, which compiles its kernels, for
+/// one shape after another. The driver may know them from an earlier run.
+fn first_calls(ctx: &GpuContext) {
+    let c = &ctx.client;
+    let n = 1000;
+    for (log2, layers) in [(7, 16), (8, 40), (9, 16), (10, 16)] {
+        let size = 4.0 * f64::from(1u32 << log2);
+        let (pos, vel) = scatter_start(n, size, 0.81, 1);
+        let mut p = Patch::new(c, Setup { size, ..WAKES }, &pos, &vel).expect("patch");
+        p.step(c);
+        p.use_mesh(c, Some(Shape { log2, layers }));
+        sync(ctx);
+        let mut call = |k| {
+            let clock = Instant::now();
+            p.rehearse_gravity(c, k);
+            sync(ctx);
+            clock.elapsed().as_secs_f64() * 1e3
+        };
+        let first: Vec<f64> = (0..PARTS.len()).map(&mut call).collect();
+        let list: Vec<String> = PARTS
+            .iter()
+            .zip(&first)
+            .enumerate()
+            .map(|(k, (name, ms))| format!("{name} {:.0}", ms - call(k)))
+            .collect();
+        println!(
+            "{} nodes, {layers} layers, ms to compile: {}",
+            1 << log2,
+            list.join(", ")
+        );
+    }
+}
+
 /// How long the first mesh takes to make, and the next one with another shape.
 fn make(ctx: &GpuContext) {
     for (what, layers) in [("first", 16), ("second", 48), ("third", 64)] {
         let clock = Instant::now();
-        let mesh = Mesh::new(&ctx.client, 1000.0, 9, layers);
+        let mesh = Mesh::new(&ctx.client, 1000.0, Shape { log2: 9, layers });
         sync(ctx);
         println!(
             "the {what} mesh, {} layers: {:.0} ms",
@@ -415,7 +473,8 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("fft") => fft(&ctx),
         Some("make") => make(&ctx),
-        Some(what @ ("pull" | "exact" | "time")) => {
+        Some("compile") => first_calls(&ctx),
+        Some(what @ ("pull" | "exact" | "time" | "suits")) => {
             let (mut tile, mut shape) = (1, None);
             let mut ring = Ring {
                 depth: 0.5,
@@ -437,16 +496,23 @@ fn main() {
                 } else if let Some(k) = a.strip_prefix("nodes=") {
                     let (m, k) = k.split_once(',').expect("nodes=M,LAYERS");
                     let m: u32 = m.parse().expect("nodes");
-                    shape = Some((m.ilog2(), k.parse().expect("layers")));
+                    shape = Some(Shape {
+                        log2: m.ilog2(),
+                        layers: k.parse().expect("layers"),
+                    });
                 } else if what == "pull" {
                     pull(&ctx, a, tile, shape);
                 } else if what == "exact" {
                     exact(&ctx, a, tile, shape);
+                } else if what == "suits" {
+                    suits(&ctx, a.parse().expect("a number of particles"), ring);
                 } else {
                     time(&ctx, a.parse().expect("a number of particles"), shape, ring);
                 }
             }
         }
-        _ => eprintln!("fft | pull FILE... | exact FILE... | time N..."),
+        _ => eprintln!(
+            "fft | make | compile | pull FILE... | exact FILE... | time N... | suits N..."
+        ),
     }
 }

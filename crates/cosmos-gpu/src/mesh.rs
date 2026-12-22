@@ -186,13 +186,7 @@ fn rows(
 /// Transform columns from column `from` on: the points of a column are a row
 /// apart.
 #[cube(launch_unchecked)]
-fn columns(
-    mesh: &mut [C],
-    waves: &[C],
-    from: u32,
-    #[comptime] log2: u32,
-    #[comptime] back: bool,
-) {
+fn columns(mesh: &mut [C], waves: &[C], from: u32, #[comptime] log2: u32, #[comptime] back: bool) {
     let quarter = comptime![1u32 << (log2 - 2)];
     let side = quarter * 4;
     let at = from + CUBE_POS as u32;
@@ -386,13 +380,10 @@ const CUBE: u32 = 256;
 const REACH: f64 = 2.2;
 const SHARP: f64 = 0.65;
 const FLAT: f64 = 0.8;
-/// Up to this many layers, [`solve`] is written out without loops.
-const WRITTEN_OUT: usize = 24;
 /// Steps of the kernel table, up to wave number 9 a.
 const WAVES: usize = 4096;
-/// Numbers of layers to choose from. Every one needs kernels of its own, so
-/// there are few, and moving the Hill ratio seldom waits for new ones.
-const STACKS: [usize; 6] = [16, 24, 32, 48, 64, 96];
+/// Numbers of layers to choose from. Every one needs kernels of its own.
+const STACKS: [usize; 12] = [16, 20, 24, 28, 32, 40, 48, 56, 64, 72, 80, 96];
 /// Most layers of a mesh.
 pub const MOST_LAYERS: usize = STACKS[STACKS.len() - 1];
 
@@ -655,85 +646,44 @@ fn solve(
         let two = i2 * m + j2;
         let mut re = Array::<f32>::new(layers);
         let mut im = Array::<f32>::new(layers);
-        // Few layers: every step written out, so that all stays in registers.
-        // Many: that would be a huge program, so loops.
-        if comptime![layers <= WRITTEN_OUT] {
-            #[unroll]
+        for d in 0..layers {
+            let a = table[first as usize + d];
+            let b = table[next as usize + d];
+            kernel[d] = (a + part * (b - a)) * by;
+        }
+        for e in 0..pairs {
+            let v = apart(
+                mesh[(e * m * m + one) as usize],
+                mesh[(e * m * m + two) as usize],
+            );
+            let low = (e * 2u32) as usize;
+            re[low] = v.extract(0usize);
+            im[low] = v.extract(1usize);
+            re[low + 1] = v.extract(2usize);
+            im[low + 1] = v.extract(3usize);
+        }
+        // Not unrolled: that is no faster, and takes 20 times as long to
+        // compile.
+        for e in 0..pairs {
+            let low = (e * 2u32) as usize;
+            let mut ar = 0.0f32;
+            let mut ai = 0.0f32;
+            let mut br = 0.0f32;
+            let mut bi = 0.0f32;
             for d in 0..layers {
-                let a = table[(first + comptime![d as u32]) as usize];
-                let b = table[(next + comptime![d as u32]) as usize];
-                kernel[d] = (a + part * (b - a)) * by;
-            }
-            #[unroll]
-            for e in 0..pairs {
-                let v = apart(
-                    mesh[(e * m * m + one) as usize],
-                    mesh[(e * m * m + two) as usize],
-                );
-                let low = comptime![e as usize * 2];
-                let high = comptime![e as usize * 2 + 1];
-                re[low] = v.extract(0usize);
-                im[low] = v.extract(1usize);
-                re[high] = v.extract(2usize);
-                im[high] = v.extract(3usize);
-            }
-            #[unroll]
-            for e in 0..pairs {
-                let low = comptime![e as usize * 2];
-                let mut ar = 0.0f32;
-                let mut ai = 0.0f32;
-                let mut br = 0.0f32;
-                let mut bi = 0.0f32;
-                #[unroll]
-                for d in 0..layers {
-                    let f = kernel[comptime![low.abs_diff(d)]];
-                    let g = kernel[comptime![(low + 1).abs_diff(d)]];
-                    ar += f * re[d];
-                    ai += f * im[d];
-                    br += g * re[d];
-                    bi += g * im[d];
+                let mut p = low - d;
+                let mut q = low + 1 - d;
+                if d > low {
+                    p = d - low;
+                    q = d - low - 1;
                 }
-                mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
-                mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
+                ar += kernel[p] * re[d];
+                ai += kernel[p] * im[d];
+                br += kernel[q] * re[d];
+                bi += kernel[q] * im[d];
             }
-        } else {
-            for d in 0..layers {
-                let a = table[first as usize + d];
-                let b = table[next as usize + d];
-                kernel[d] = (a + part * (b - a)) * by;
-            }
-            for e in 0..pairs {
-                let v = apart(
-                    mesh[(e * m * m + one) as usize],
-                    mesh[(e * m * m + two) as usize],
-                );
-                let low = (e * 2u32) as usize;
-                re[low] = v.extract(0usize);
-                im[low] = v.extract(1usize);
-                re[low + 1] = v.extract(2usize);
-                im[low + 1] = v.extract(3usize);
-            }
-            for e in 0..pairs {
-                let low = (e * 2u32) as usize;
-                let mut ar = 0.0f32;
-                let mut ai = 0.0f32;
-                let mut br = 0.0f32;
-                let mut bi = 0.0f32;
-                for d in 0..layers {
-                    let mut p = low - d;
-                    let mut q = low + 1 - d;
-                    if d > low {
-                        p = d - low;
-                        q = d - low - 1;
-                    }
-                    ar += kernel[p] * re[d];
-                    ai += kernel[p] * im[d];
-                    br += kernel[q] * re[d];
-                    bi += kernel[q] * im[d];
-                }
-                mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
-                mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
-            }
+            mesh[(e * m * m + one) as usize] = complex(ar - bi, ai + br);
+            mesh[(e * m * m + two) as usize] = complex(ar + bi, br - ai);
         }
     }
 }
@@ -1062,9 +1012,10 @@ fn whole_table() -> Vec<f32> {
 }
 
 /// Names of the parts of one pull, in order.
-pub const PARTS: [&str; 8] = [
+pub const PARTS: [&str; 9] = [
     "spread",
-    "rows there, clear",
+    "rows there",
+    "clear",
     "columns there",
     "solve",
     "columns back",
@@ -1072,6 +1023,139 @@ pub const PARTS: [&str; 8] = [
     "read the mesh",
     "near pairs",
 ];
+
+/// Nodes along a side of a mesh, as a power of two, and layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    pub log2: u32,
+    pub layers: usize,
+}
+
+/// What a pull costs on a card, in milliseconds.
+struct Costs {
+    /// The passes over 16 layers of 32 to 2,048 nodes a side.
+    mesh: [f64; 7],
+    /// For a million particles: each of them, more if there are few per node,
+    /// and a pair closer than the near reach.
+    each: f64,
+    thin: f64,
+    pair: f64,
+}
+
+/// Two cards of very different kinds: an RTX 5060 Ti, and the graphics built
+/// into a Ryzen 7 9700X. The first has a cache that holds up to 512 nodes a
+/// side. The second is 20 to 30 times slower, and 60 times on large meshes,
+/// because it shares the processor's memory.
+const CARDS: [Costs; 2] = [
+    Costs {
+        mesh: [0.02, 0.03, 0.05, 0.13, 0.44, 2.6, 10.4],
+        each: 0.46,
+        thin: 0.0,
+        pair: 0.0084,
+    },
+    Costs {
+        mesh: [0.08, 0.255, 0.99, 4.2, 29.0, 165.0, 700.0],
+        each: 12.7,
+        thin: 41.0,
+        pair: 0.156,
+    },
+];
+
+/// The critical wavelength in particle radii, for `n` particles in a patch
+/// `size` wide: about how far apart clumps form.
+pub fn wavelength(size: f64, n: usize, hill: f64) -> f64 {
+    let depth = n as f64 * PI / (size * size);
+    48.0 * PI * hill.powi(3) * depth
+}
+
+impl Shape {
+    /// The shape that should be fastest on an RTX 5060 Ti for a patch `size`
+    /// wide of `n` particles with this Hill ratio. Fewer nodes mean more near
+    /// pairs. The error hardly depends on it
+    /// (research/notes/ring-patch-mesh-gpu.md).
+    pub fn fit(size: f64, n: usize, hill: f64) -> Self {
+        Self::fit_to(&CARDS[0], size, n, hill)
+    }
+
+    /// [`Self::fit`] first, and what should be fastest on built-in graphics if
+    /// that is another one. Which is better on a card, only trying them shows.
+    pub fn candidates(size: f64, n: usize, hill: f64) -> Vec<Self> {
+        let mut all: Vec<_> = (CARDS.iter())
+            .map(|c| Self::fit_to(c, size, n, hill))
+            .collect();
+        all.dedup();
+        all
+    }
+
+    fn fit_to(card: &Costs, size: f64, n: usize, hill: f64) -> Self {
+        let fit = |k: usize| {
+            let log2 = k as u32 + 5;
+            let apart = size / f64::from(1u32 << log2);
+            let needed = 0.6 * wavelength(size, n, hill) / (FLAT * apart) + 4.0;
+            let enough = STACKS.iter().find(|s| **s as f64 + 0.5 > needed);
+            let layers = *enough.unwrap_or(&MOST_LAYERS);
+            let shape = Self { log2, layers };
+            let cost = match shape.fits(size) {
+                true => card.of(shape, size, n),
+                false => f64::MAX,
+            };
+            (cost, shape)
+        };
+        let best = (0..card.mesh.len())
+            .map(fit)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        best.expect("seven to choose from").1
+    }
+
+    /// How far pairs are added by hand, in a patch `size` wide.
+    fn reach(self, size: f64) -> f64 {
+        REACH / SHARP * size / f64::from(1u32 << self.log2)
+    }
+
+    /// Whether a patch `size` wide is large enough for it.
+    fn fits(self, size: f64) -> bool {
+        size > 2.0 * self.reach(size) + 8.0
+    }
+
+    /// Bytes of the buffers of a mesh of this shape.
+    pub fn bytes(self) -> usize {
+        let side = 1usize << self.log2;
+        self.layers / 2 * side * side * 16 + ((WAVES + 2) * self.layers + side * 3) * 4
+    }
+
+    /// Milliseconds of each of [`PARTS`] on an RTX 5060 Ti, about.
+    pub(crate) fn costs(self, size: f64, n: usize) -> [f64; PARTS.len()] {
+        let card = &CARDS[0];
+        let mesh = card.mesh[self.log2 as usize - 5] * self.layers as f64 / 16.0;
+        let millions = n as f64 * 1e-6;
+        let near = card.of(self, size, n) - mesh;
+        let [there, clear, columns, solve, back] = [0.15, 0.06, 0.27, 0.13, 0.12].map(|x| x * mesh);
+        [
+            0.6 * millions,
+            there,
+            clear,
+            columns,
+            solve,
+            columns,
+            back,
+            0.18 * millions,
+            near,
+        ]
+    }
+}
+
+impl Costs {
+    /// All of a pull on `n` particles in a patch `size` wide, except what every
+    /// shape takes.
+    fn of(&self, shape: Shape, size: f64, n: usize) -> f64 {
+        let depth = n as f64 * PI / (size * size);
+        let nodes = f64::from(1u32 << shape.log2).powi(2);
+        let thin = self.thin * (nodes / n as f64).sqrt();
+        let pairs = self.pair * depth * shape.reach(size).powi(2);
+        let mesh = self.mesh[shape.log2 as usize - 5] * shape.layers as f64 / 16.0;
+        mesh + n as f64 * 1e-6 * (self.each + thin + pairs)
+    }
+}
 
 /// The sorted particles that [`Mesh::pull`] works on.
 pub(crate) struct Sorted<'a> {
@@ -1087,7 +1171,7 @@ pub(crate) struct Sorted<'a> {
 /// Gravity on a mesh plus near pairs by hand, for one size of patch.
 pub struct Mesh {
     size: f64,
-    layers: usize,
+    shape: Shape,
     transform: Transform,
     nodes: Handle,
     mesh: Handle,
@@ -1096,43 +1180,12 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    /// Nodes along a side, as a power of two, and layers for a patch `size` wide
-    /// of `n` particles with this Hill ratio. Fewer nodes mean more near pairs,
-    /// so it takes what should be fastest on an RTX 5060 Ti. The error hardly
-    /// depends on it (research/notes/ring-patch-mesh-gpu.md).
-    pub fn shape(size: f64, n: usize, hill: f64) -> (u32, usize) {
-        // Milliseconds of the passes over 16 layers of 32 to 2,048 nodes a side.
-        // Up to 512 a side they fit into the card's cache.
-        const PASSES: [f64; 7] = [0.02, 0.03, 0.05, 0.13, 0.44, 2.6, 10.4];
-        let depth = n as f64 * PI / (size * size);
-        let wavelength = 48.0 * PI * hill.powi(3) * depth;
-        let fit = |k: usize| {
-            let apart = size / f64::from(32u32 << k);
-            let needed = 0.6 * wavelength / (FLAT * apart) + 4.0;
-            let enough = STACKS.iter().find(|s| **s as f64 + 0.5 > needed);
-            let layers = *enough.unwrap_or(&MOST_LAYERS);
-            let reach = REACH / SHARP * apart;
-            let near = n as f64 * 1e-6 * (0.46 + 0.0084 * depth * reach * reach);
-            let fits = size > 2.0 * reach + 8.0;
-            let cost = PASSES[k] * layers as f64 / 16.0 + near;
-            (if fits { cost } else { f64::MAX }, k as u32 + 5, layers)
-        };
-        let best = (0..PASSES.len())
-            .map(fit)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        let (_, log2, layers) = best.expect("seven to choose from");
-        (log2, layers)
-    }
-
-    pub fn new(client: &Client, size: f64, log2: u32, layers: usize) -> Self {
+    pub fn new(client: &Client, size: f64, shape: Shape) -> Self {
+        let layers = shape.layers;
         assert!(layers.is_multiple_of(2) && (8..=MOST_LAYERS).contains(&layers));
-        let transform = Transform::new(client, log2, layers / 2);
+        assert!(shape.fits(size), "the patch is too small for this mesh");
+        let transform = Transform::new(client, shape.log2, layers / 2);
         let side = transform.side();
-        let reach = REACH / SHARP * size / side as f64;
-        assert!(
-            size > 2.0 * reach + 8.0,
-            "the patch is too small for a mesh"
-        );
         let sharp: Vec<f32> = (0..side)
             .map(|i| {
                 let smooth = (4.0 + 2.0 * (TAU * i as f64 / side as f64).cos()) / 6.0;
@@ -1143,7 +1196,7 @@ impl Mesh {
         crate::compact::fill(client, &nodes, 0, transform.len() * 2, 0);
         Self {
             size,
-            layers,
+            shape,
             nodes,
             mesh: client.empty(transform.len() * 8),
             table: upload_f32(client, &kernel_table(layers)),
@@ -1152,13 +1205,17 @@ impl Mesh {
         }
     }
 
+    pub fn shape(&self) -> Shape {
+        self.shape
+    }
+
     /// Nodes along one side.
     pub fn side(&self) -> usize {
         self.transform.side()
     }
 
     pub fn layers(&self) -> usize {
-        self.layers
+        self.shape.layers
     }
 
     /// What the counters call a weight of 1. They have 16 bits, so it is as
@@ -1172,48 +1229,30 @@ impl Mesh {
 
     /// How far pairs are added by hand.
     pub fn reach(&self) -> f64 {
-        REACH / SHARP * self.size / self.side() as f64
+        self.shape.reach(self.size)
     }
 
-    /// Bytes of its buffers.
-    pub fn bytes(&self) -> usize {
-        self.transform.len() * 16 + ((WAVES + 2) * self.layers + self.side() * 3) * 4
-    }
-
-    fn cubes(n: usize) -> (CubeCount, CubeDim) {
-        (crate::compact::groups(n, CUBE), CubeDim::new_1d(CUBE))
-    }
-
-    fn clear(&self, client: &Client) {
-        // One dispatch takes at most 65,535 cubes.
-        const MOST: usize = 65_535 * CUBE as usize;
-        let quads = self.transform.len() / 2;
-        for from in (0..quads).step_by(MOST) {
-            let len = (quads - from).min(MOST);
-            let (cubes, dim) = Self::cubes(len);
-            let nodes = arg(&self.nodes, quads);
-            // SAFETY: `nodes` holds two words per point of the mesh, so half as
-            // many vectors of four as there are points.
-            #[allow(unsafe_code)]
-            unsafe {
-                clear::launch_unchecked(client, cubes, dim, nodes, from as u32, len as u32);
-            }
-        }
-    }
-
-    /// One of [`PARTS`]. `shift` is how far the next patch outward has slid
-    /// back, and `kick` the factor of the pull.
-    pub(crate) fn part(&self, client: &Client, s: &Sorted, shift: f64, kick: f64, part: usize) {
-        let (n, side, layers) = (s.n, self.side(), self.layers as u32);
+    /// Do `piece` of one of [`PARTS`]. `shift` is how far the next patch outward
+    /// has slid back, and `kick` the factor of the pull.
+    pub(crate) fn part(
+        &self,
+        client: &Client,
+        s: &Sorted,
+        shift: f64,
+        kick: f64,
+        part: usize,
+        piece: Piece,
+    ) {
+        let (n, side, layers) = (s.n, self.side(), self.layers() as u32);
         let h = self.size / side as f64;
         let turn = shift / self.size;
         let lean = (turn - turn.round()) as f32;
         let per = (1.0 / self.size) as f32;
         let up = (1.0 / (FLAT * h)) as f32;
         let words = self.transform.len();
-        let (cubes, dim) = Self::cubes(n);
+        let dim = CubeDim::new_1d(CUBE);
         match part {
-            0 => {
+            0 => piece.of_threads(n, CUBE, |cubes, from| {
                 // SAFETY: `pos` holds `n` particles. `spot` gives nodes that
                 // wrap into the mesh in x and y, and four layers inside it.
                 #[allow(unsafe_code)]
@@ -1224,6 +1263,7 @@ impl Mesh {
                         dim,
                         arg(s.pos, n),
                         arg(&self.nodes, words * 2),
+                        from,
                         n as u32,
                         side as u32,
                         lean,
@@ -1233,40 +1273,52 @@ impl Mesh {
                         layers,
                     );
                 }
-            }
+            }),
             1 => {
+                let unit = 1.0 / self.units();
                 self.transform
-                    .load(client, &self.nodes, &self.mesh, 1.0 / self.units());
-                self.clear(client);
+                    .load(client, &self.nodes, &self.mesh, unit, piece);
             }
-            2 => self.transform.columns(client, &self.mesh, false),
-            3 => {
-                let waves = side * (side / 2 + 1);
-                let (cubes, dim) = Self::cubes(waves);
-                let step = 9.0 * SHARP / WAVES as f64;
-                // SAFETY: a thread reads and writes two waves of every layer,
-                // both below `side` on each axis, and rows inside the table.
+            // `nodes` holds two words per point of the mesh, so half as many
+            // vectors of four as there are points.
+            2 => piece.of_threads(words / 2, CUBE, |cubes, from| {
+                // SAFETY: threads past the last vector do nothing.
                 #[allow(unsafe_code)]
                 unsafe {
-                    solve::launch_unchecked(
-                        client,
-                        cubes,
-                        dim,
-                        arg(&self.mesh, words),
-                        arg(&self.table, (WAVES + 2) * self.layers),
-                        arg(&self.sharp, side),
-                        side as u32,
-                        lean,
-                        (TAU / (side as f64 * step)) as f32,
-                        (0.25 / (PI * self.size)) as f32,
-                        (0.5 * h / (self.size * self.size)) as f32,
-                        layers / 2,
-                    );
+                    let nodes = arg(&self.nodes, words / 2);
+                    clear::launch_unchecked(client, cubes, dim, nodes, from, words as u32 / 2);
                 }
+            }),
+            3 => (self.transform).some_columns(client, &self.mesh, false, piece),
+            4 => {
+                let step = 9.0 * SHARP / WAVES as f64;
+                piece.of_threads(side * (side / 2 + 1), CUBE, |cubes, from| {
+                    // SAFETY: a thread reads and writes two waves of every
+                    // layer, both below `side` on each axis, and rows inside
+                    // the table.
+                    #[allow(unsafe_code)]
+                    unsafe {
+                        solve::launch_unchecked(
+                            client,
+                            cubes,
+                            dim,
+                            arg(&self.mesh, words),
+                            arg(&self.table, (WAVES + 2) * self.layers()),
+                            arg(&self.sharp, side),
+                            from,
+                            side as u32,
+                            lean,
+                            (TAU / (side as f64 * step)) as f32,
+                            (0.25 / (PI * self.size)) as f32,
+                            (0.5 * h / (self.size * self.size)) as f32,
+                            layers / 2,
+                        );
+                    }
+                });
             }
-            4 => self.transform.columns(client, &self.mesh, true),
-            5 => self.transform.rows(client, &self.mesh, 1.0, true),
-            6 => {
+            5 => (self.transform).some_columns(client, &self.mesh, true, piece),
+            6 => (self.transform).some_rows(client, &self.mesh, 1.0, true, piece),
+            7 => piece.of_threads(n, CUBE, |cubes, from| {
                 // SAFETY: as for `spread`. `vel` holds `n` particles.
                 #[allow(unsafe_code)]
                 unsafe {
@@ -1277,6 +1329,7 @@ impl Mesh {
                         arg(s.pos, n),
                         arg(s.vel, n),
                         arg(&self.mesh, words),
+                        from,
                         n as u32,
                         side as u32,
                         lean,
@@ -1287,8 +1340,8 @@ impl Mesh {
                         layers,
                     );
                 }
-            }
-            _ => {
+            }),
+            _ => piece.of_threads(n, CUBE, |cubes, from| {
                 let wide = self.size / f64::from(s.cells);
                 // SAFETY: columns and cells wrap into the patch, and `start`
                 // has one entry more than there are cells, none above `n`.
@@ -1301,6 +1354,7 @@ impl Mesh {
                         arg(s.pos, n),
                         arg(s.start, (s.cells * s.cells + 1) as usize),
                         arg(s.vel, n),
+                        from,
                         n as u32,
                         s.cells,
                         self.size as f32,
@@ -1312,13 +1366,13 @@ impl Mesh {
                         (self.reach() / wide).ceil() as u32,
                     );
                 }
-            }
+            }),
         }
     }
 
     /// Add `kick` times the pull on every particle to its velocity.
     pub(crate) fn pull(&self, client: &Client, s: &Sorted, shift: f64, kick: f64) {
-        (0..PARTS.len()).for_each(|k| self.part(client, s, shift, kick, k));
+        (0..PARTS.len()).for_each(|k| self.part(client, s, shift, kick, k, Piece::ALL));
     }
 }
 
@@ -1330,10 +1384,10 @@ mod tests {
     /// thicker.
     #[test]
     fn shapes_follow_the_patch() {
+        let size = |n: usize, depth: f64| (n as f64 * PI / depth).sqrt();
         let shape = |n: usize, depth: f64, hill: f64| {
-            let size = (n as f64 * PI / depth).sqrt();
-            let (log2, layers) = Mesh::shape(size, n, hill);
-            (1u32 << log2, layers)
+            let s = Shape::fit(size(n, depth), n, hill);
+            (1u32 << s.log2, s.layers)
         };
         assert_eq!(shape(60_000, 0.5, 0.81), (128, 16));
         assert_eq!(shape(100_000, 0.5, 0.81), (256, 16));
@@ -1344,6 +1398,42 @@ mod tests {
         // The smallest patches the viewer offers.
         for depth in [0.1, 0.5, 2.0] {
             shape(1_000, depth, 0.9);
+        }
+        // Built-in graphics were fastest with these, of all that were tried.
+        for (n, nodes) in [
+            (60_000, 128),
+            (100_000, 128),
+            (250_000, 256),
+            (500_000, 256),
+            (1_000_000, 512),
+        ] {
+            let all = Shape::candidates(size(n, 0.5), n, 0.81);
+            let best = Shape {
+                log2: u32::ilog2(nodes),
+                layers: 16,
+            };
+            assert!(
+                all.len() <= 2 && *all.last().unwrap() == best,
+                "{n}: {all:?}"
+            );
+        }
+    }
+
+    /// The pieces of a pass are all of it, each cube once.
+    #[test]
+    fn pieces_make_the_whole() {
+        for (cubes, of) in [(1, 1), (7, 3), (3, 7), (200_000, 1), (200_000, 5)] {
+            let done = std::cell::RefCell::new(Vec::new());
+            for number in 0..of {
+                Piece { number, of }.of_cubes(cubes, |count, from| {
+                    let CubeCount::Static(count, 1, 1) = count else {
+                        panic!("{count:?}")
+                    };
+                    assert!(count > 0 && count <= 65_535);
+                    done.borrow_mut().extend(from..from + count);
+                });
+            }
+            assert!(done.into_inner().into_iter().eq(0..cubes as u32));
         }
     }
 
