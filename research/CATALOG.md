@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 48 records
+### [Experiments](#experiments), 49 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -52,6 +52,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
+- [EXP-055](#exp-055) · **planned** · Steps about the moons on rings and moons that were not used to find them
 
 ### [Architecture decisions](#architecture-decisions), 44 records
 
@@ -1275,6 +1276,28 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Git** `ee98802cc8` → `5c70e0f517` → `f246f06674` → `3c6a957402` → `e00141edb5` → `bb041227c4`
 
+### EXP-055
+
+**Steps about the moons on rings and moons that were not used to find them** · 2026-12-22 · planned · [record](../research/experiments/EXP-055.json)
+
+**Result** Prediction, from the trial: in all 38 judged cases what is lost and what is scattered far is within 1 point of a much finer reference, and every band within 10%, on the RTX 5060 Ti and on the built-in AMD graphics. Falsely lost: under 0.1 points up to 4e-5, under 0.3 at 2e-4 and up to 0.7 for the steep orbit at 3e-4. The old method fails most cases from 4e-5 up. Two cases are only reported and expected to miss: a throw of 2e-4 over 1,000 periods, and the giant two of the heaviest moons merge into. Registered on 22 December 2026 before any case was run. Zach allowed it that day, knowing that the question is related to that of EXP-037, 039, 040, 042 and 043.
+
+**Why** A change to the default method for moved moons needs a preregistered study on fixtures that were not used to find it (ADR-036). The trial set the levels on 56 cases and nine systems of its own.
+
+**Alternatives** Accept the trial as it is, which tested the method on the cases that shaped it. Judge single paths, which the method does not promise. Only REBOUND as the reference: it is the outside check here, in five cases.
+
+**Limits** Up to 3e-4 of the planet's mass and 100 periods after the last change; 1,000 periods only for the usual moon and only for what is lost. One to seven moons, one shape of ring, one plane, massless tracers. Not judged: single paths, patterns around the ring, the tint, times.
+
+**Revisit** On any change of the kernel, the step, the reach or the number of parts of a step.
+
+**Design** preregistered. docs/validation/near-moon-protocol.md: cargo build --release -p cosmos-gpu --example exp055 -p cosmos-viewer, then bash scripts/exp055.sh fine outside card amd exact large long time top check.
+
+**Depends on** [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+
+**Evidence** [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
+
+**Git** `bc0e64ce6f`
+
 ## Architecture decisions
 
 ### ADR-001
@@ -1981,7 +2004,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [ADR-046](#adr-046)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
 
 ### ADR-037
 
@@ -2019,7 +2042,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2059,7 +2082,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-046](#adr-046)
+**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2152,6 +2175,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If EXP-055 fails, or comes out close and Zach decides against it. If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.
 
 **Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
+
+**Used by** [EXP-055](#exp-055)
 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
 
