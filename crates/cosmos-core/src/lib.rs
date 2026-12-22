@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod blocks;
 pub mod detmath;
 pub mod hash;
 pub mod pair;

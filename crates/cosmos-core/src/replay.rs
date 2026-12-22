@@ -233,18 +233,24 @@ impl Header {
     pub fn ring_scenario(seed: u64, tracers: u64) -> Result<(Header, Scenario), ReplayError> {
         check_tracers(tracers)?;
         let sc = ring_fixture(tracers as usize, seed, true);
-        let header = Header {
+        let header = Self::of(seed, tracers, &sc, state_hash(&sc.state));
+        Ok((header, sc))
+    }
+
+    /// What [`Header::ring_scenario`] says about the ring of `tracers` with
+    /// this frame ([`crate::blocks::frame`], or a whole ring) and hash.
+    pub fn of(seed: u64, tracers: u64, frame: &Scenario, initial_hash: u64) -> Header {
+        Header {
             generator_version: GENERATOR_VERSION,
             seed,
             tracers,
-            force: sc.force,
+            force: frame.force,
             kernel: Kernel::WhPolar,
             encounter_hill_factor: ENCOUNTER_HILL_FACTOR,
-            dt: sc.period / STEPS_PER_INNER_ORBIT,
-            moon_mass: sc.state.massive.mass[1],
-            initial_hash: state_hash(&sc.state),
-        };
-        Ok((header, sc))
+            dt: frame.period / STEPS_PER_INNER_ORBIT,
+            moon_mass: frame.state.massive.mass[1],
+            initial_hash,
+        }
     }
 
     /// Cheap checks that need no fixture generation.
@@ -291,7 +297,8 @@ impl Header {
     }
 }
 
-fn check_tracers(tracers: u64) -> Result<(), ReplayError> {
+/// Whether a run may have this many tracers.
+pub fn check_tracers(tracers: u64) -> Result<(), ReplayError> {
     if tracers == 0 {
         return Err(ReplayError::ZeroTracers);
     }

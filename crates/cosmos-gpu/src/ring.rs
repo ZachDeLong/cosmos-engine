@@ -492,7 +492,19 @@ impl RingSim {
         encounter_radius: f64,
         chunk: usize,
     ) -> Result<Self, GpuWhError> {
-        let client = &ctx.client;
+        let store = Compact::new(&ctx.client, sc, dt, chunk)?;
+        Self::from_compact(&ctx.client, sc, dt, encounter_radius, store)
+    }
+
+    /// A ring in the compact form from its device state, about the planet and
+    /// with the moon of `sc`.
+    pub(crate) fn from_compact(
+        client: &Client,
+        sc: &Scenario,
+        dt: f64,
+        encounter_radius: f64,
+        store: Compact,
+    ) -> Result<Self, GpuWhError> {
         let setup = |e| GpuWhError::Setup(format!("{e:?}"));
         let bodies = State {
             step: sc.state.step,
@@ -503,10 +515,9 @@ impl RingSim {
             .map_err(setup)?
             .perturber
             .ok_or_else(|| GpuWhError::Setup("ring viewer needs a moon".into()))?;
-        let (store, upload_bytes) = Compact::new(client, sc, dt, chunk)?;
         let none = client.empty(4);
         Ok(Self {
-            n: sc.state.tracers.len(),
+            n: store.chunks.iter().map(|c| c.n).sum(),
             dt,
             step: 0,
             two_body,
@@ -521,7 +532,7 @@ impl RingSim {
             emin: none.clone(),
             out_pos: none.clone(),
             out_vel: none,
-            upload_bytes,
+            upload_bytes: store.expected_setup_bytes(),
             copy_bytes: 0,
             kernel: None,
             aux: None,
@@ -530,6 +541,11 @@ impl RingSim {
             compact: Some(store),
             several: None,
         })
+    }
+
+    /// Every word that a large ring keeps on the device (validation only).
+    pub fn read_device(&self, client: &Client) -> Option<Vec<Vec<u32>>> {
+        self.compact.as_ref().map(|c| c.read_device(client))
     }
 
     /// Whether this is a large ring in the compact form.

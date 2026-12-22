@@ -535,6 +535,22 @@ impl GpuRing {
         Ok(Self::with_sim(ctx, sc, hill_factor, sim))
     }
 
+    /// A large ring from its device state, with the planet and the moon of
+    /// `frame`.
+    pub(crate) fn of_chunks(
+        ctx: &GpuContext,
+        frame: &Scenario,
+        dt: f64,
+        hill_factor: f64,
+        chunks: Vec<compact::Chunk>,
+    ) -> Result<Self, GpuRingError> {
+        let radius = Self::first_radius(frame, hill_factor)?;
+        let store = compact::Compact::of(&ctx.client, chunks);
+        let sim = RingSim::from_compact(&ctx.client, frame, dt, radius, store)
+            .map_err(|e| GpuRingError(format!("ring setup: {e:?}")))?;
+        Ok(Self::with_sim(ctx, frame, hill_factor, sim))
+    }
+
     /// The encounter radius of the initial moon.
     fn first_radius(sc: &Scenario, hill_factor: f64) -> Result<f64, GpuRingError> {
         let massive = &sc.state.massive;
