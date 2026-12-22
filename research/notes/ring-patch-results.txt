@@ -1,0 +1,195 @@
+# Raw output behind ring-patch.md, 21 December 2026, Apple M2. value~standard error. Exploratory.
+# c2 = velocity dispersion squared (mean of the three directions), nu = total viscosity, rate = contacts per particle per orbit,
+# shared = fraction of contacts where a particle had another in the same step, halves = c2 in each half of the run.
+# 'deepest' in the Spring lines wrongly includes the settling period. Ignore it there.
+
+## Collision study, f64
+contact=Together tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=1 real=64 c2=3.6071~0.0465 Wxx=6.4079~0.0838 Wyy=1.7347~0.0249 Wzz=2.6785~0.0341 Wxy=0.5927~0.0106 nu=0.5972~0.0085 FF0=0.0840~0.0004 overlap=0.0000~0.0000 halves=3.590/3.624 rate=2.90 shared=0.0090 deepest=0.094 seconds=7.8
+contact=Together tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=2 real=64 c2=3.5375~0.0329 Wxx=6.2925~0.0580 Wyy=1.6962~0.0165 Wzz=2.6237~0.0270 Wxy=0.5790~0.0070 nu=0.5899~0.0056 FF0=0.0849~0.0004 overlap=0.0000~0.0000 halves=3.589/3.486 rate=2.94 shared=0.0093 deepest=0.108 seconds=7.8
+contact=InTurn tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=1 real=64 c2=3.6348~0.0315 Wxx=6.4695~0.0592 Wyy=1.7497~0.0175 Wzz=2.6853~0.0218 Wxy=0.6028~0.0074 nu=0.6042~0.0058 FF0=0.0836~0.0003 overlap=0.0000~0.0000 halves=3.677/3.592 rate=2.90 shared=0.0000 deepest=0.109 seconds=7.8
+contact=InTurn tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=2 real=64 c2=3.5579~0.0361 Wxx=6.3214~0.0639 Wyy=1.7026~0.0188 Wzz=2.6496~0.0285 Wxy=0.5857~0.0078 nu=0.5923~0.0062 FF0=0.0847~0.0004 overlap=0.0000~0.0000 halves=3.517/3.599 rate=2.90 shared=0.0000 deepest=0.116 seconds=8.0
+contact=Together tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=1 real=64 c2=2.8146~0.0126 Wxx=4.8241~0.0235 Wyy=1.4796~0.0074 Wzz=2.1402~0.0090 Wxy=0.6901~0.0044 nu=0.8203~0.0042 FF0=0.1382~0.0002 overlap=0.0001~0.0000 halves=2.795/2.834 rate=4.87 shared=0.0141 deepest=0.085 seconds=17.2
+contact=Together tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=2 real=64 c2=2.8355~0.0158 Wxx=4.8569~0.0266 Wyy=1.4916~0.0084 Wzz=2.1579~0.0140 Wxy=0.6979~0.0047 nu=0.8267~0.0041 FF0=0.1373~0.0004 overlap=0.0001~0.0000 halves=2.823/2.848 rate=4.87 shared=0.0147 deepest=0.087 seconds=17.0
+contact=InTurn tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=1 real=64 c2=2.8242~0.0165 Wxx=4.8367~0.0285 Wyy=1.4870~0.0093 Wzz=2.1488~0.0138 Wxy=0.6979~0.0051 nu=0.8270~0.0042 FF0=0.1380~0.0003 overlap=0.0001~0.0000 halves=2.807/2.841 rate=4.89 shared=0.0000 deepest=0.098 seconds=17.3
+contact=InTurn tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=2 real=64 c2=2.8329~0.0207 Wxx=4.8496~0.0355 Wyy=1.4914~0.0113 Wzz=2.1579~0.0169 Wxy=0.6952~0.0058 nu=0.8251~0.0048 FF0=0.1376~0.0004 overlap=0.0001~0.0000 halves=2.813/2.852 rate=4.90 shared=0.0000 deepest=0.093 seconds=17.2
+contact=Together tau=1 size=25 n=199 steps=1000 eps=0.5 seed=1 real=64 c2=1.7265~0.0033 Wxx=2.6478~0.0059 Wyy=1.1471~0.0024 Wzz=1.3844~0.0029 Wxy=0.6168~0.0015 nu=1.2039~0.0019 FF0=0.2572~0.0002 overlap=0.0001~0.0000 halves=1.725/1.728 rate=10.88 shared=0.0331 deepest=0.072 seconds=49.7
+contact=Together tau=1 size=25 n=199 steps=1000 eps=0.5 seed=2 real=64 c2=1.7267~0.0024 Wxx=2.6477~0.0046 Wyy=1.1466~0.0019 Wzz=1.3857~0.0021 Wxy=0.6169~0.0013 nu=1.2061~0.0019 FF0=0.2574~0.0003 overlap=0.0001~0.0000 halves=1.724/1.730 rate=10.87 shared=0.0327 deepest=0.067 seconds=49.4
+contact=InTurn tau=1 size=25 n=199 steps=1000 eps=0.5 seed=1 real=64 c2=1.7249~0.0039 Wxx=2.6431~0.0066 Wyy=1.1467~0.0030 Wzz=1.3850~0.0029 Wxy=0.6164~0.0021 nu=1.2057~0.0024 FF0=0.2570~0.0002 overlap=0.0001~0.0000 halves=1.722/1.728 rate=10.78 shared=0.0000 deepest=0.070 seconds=48.7
+contact=InTurn tau=1 size=25 n=199 steps=1000 eps=0.5 seed=2 real=64 c2=1.7267~0.0027 Wxx=2.6458~0.0051 Wyy=1.1483~0.0017 Wzz=1.3860~0.0027 Wxy=0.6165~0.0014 nu=1.2076~0.0013 FF0=0.2573~0.0002 overlap=0.0001~0.0000 halves=1.724/1.729 rate=10.78 shared=0.0000 deepest=0.073 seconds=48.9
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=64 c2=1.3509~0.0016 Wxx=1.8974~0.0027 Wyy=1.0399~0.0013 Wzz=1.1154~0.0013 Wxy=0.5183~0.0009 nu=1.6078~0.0017 FF0=0.3416~0.0002 overlap=0.0002~0.0000 halves=1.349/1.353 rate=18.55 shared=0.0572 deepest=0.064 seconds=88.7
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=2 real=64 c2=1.3529~0.0012 Wxx=1.9025~0.0021 Wyy=1.0407~0.0011 Wzz=1.1154~0.0014 Wxy=0.5182~0.0008 nu=1.6070~0.0012 FF0=0.3419~0.0002 overlap=0.0002~0.0000 halves=1.353/1.353 rate=18.57 shared=0.0572 deepest=0.070 seconds=89.1
+contact=InTurn tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=64 c2=1.3508~0.0012 Wxx=1.8995~0.0020 Wyy=1.0407~0.0010 Wzz=1.1122~0.0013 Wxy=0.5172~0.0005 nu=1.6101~0.0016 FF0=0.3419~0.0002 overlap=0.0002~0.0000 halves=1.351/1.351 rate=18.37 shared=0.0000 deepest=0.063 seconds=88.4
+contact=InTurn tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=2 real=64 c2=1.3502~0.0016 Wxx=1.8964~0.0029 Wyy=1.0400~0.0014 Wzz=1.1141~0.0012 Wxy=0.5176~0.0009 nu=1.6108~0.0013 FF0=0.3421~0.0002 overlap=0.0002~0.0000 halves=1.351/1.349 rate=18.36 shared=0.0000 deepest=0.063 seconds=88.6
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=64 c2=1.2160~0.0009 Wxx=1.6101~0.0016 Wyy=1.0179~0.0008 Wzz=1.0201~0.0009 Wxy=0.4579~0.0007 nu=2.0868~0.0010 FF0=0.3969~0.0001 overlap=0.0003~0.0000 halves=1.215/1.217 rate=28.77 shared=0.0934 deepest=0.070 seconds=133.1
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=2 real=64 c2=1.2172~0.0008 Wxx=1.6127~0.0014 Wyy=1.0188~0.0008 Wzz=1.0201~0.0008 Wxy=0.4578~0.0005 nu=2.0874~0.0014 FF0=0.3974~0.0002 overlap=0.0003~0.0000 halves=1.218/1.217 rate=28.78 shared=0.0932 deepest=0.085 seconds=133.0
+contact=InTurn tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=64 c2=1.2130~0.0008 Wxx=1.6051~0.0014 Wyy=1.0170~0.0009 Wzz=1.0168~0.0008 Wxy=0.4559~0.0005 nu=2.0922~0.0014 FF0=0.3976~0.0002 overlap=0.0002~0.0000 halves=1.215/1.211 rate=28.24 shared=0.0000 deepest=0.068 seconds=133.8
+contact=InTurn tau=2 size=25 n=398 steps=1000 eps=0.5 seed=2 real=64 c2=1.2135~0.0010 Wxx=1.6068~0.0017 Wyy=1.0167~0.0009 Wzz=1.0168~0.0009 Wxy=0.4554~0.0007 nu=2.0911~0.0013 FF0=0.3974~0.0001 overlap=0.0002~0.0000 halves=1.213/1.214 rate=28.25 shared=0.0000 deepest=0.071 seconds=133.9
+contact=Together tau=0.5 size=25 n=99 steps=100 eps=0.5 seed=1 real=64 c2=2.6480~0.0131 Wxx=4.5244~0.0229 Wyy=1.3967~0.0074 Wzz=2.0231~0.0116 Wxy=0.5921~0.0036 nu=0.6704~0.0027 FF0=0.1443~0.0004 overlap=0.0055~0.0000 halves=2.639/2.657 rate=4.61 shared=0.1246 deepest=0.887 seconds=2.8
+contact=InTurn tau=0.5 size=25 n=99 steps=100 eps=0.5 seed=1 real=64 c2=2.6927~0.0163 Wxx=4.6103~0.0299 Wyy=1.4242~0.0090 Wzz=2.0436~0.0118 Wxy=0.6074~0.0050 nu=0.6825~0.0038 FF0=0.1439~0.0003 overlap=0.0054~0.0000 halves=2.694/2.692 rate=4.58 shared=0.0000 deepest=0.783 seconds=2.7
+contact=Together tau=0.5 size=25 n=99 steps=200 eps=0.5 seed=1 real=64 c2=2.7490~0.0182 Wxx=4.7005~0.0325 Wyy=1.4508~0.0100 Wzz=2.0957~0.0136 Wxy=0.6498~0.0058 nu=0.7550~0.0043 FF0=0.1404~0.0004 overlap=0.0014~0.0000 halves=2.756/2.742 rate=4.71 shared=0.0674 deepest=0.434 seconds=4.9
+contact=InTurn tau=0.5 size=25 n=99 steps=200 eps=0.5 seed=1 real=64 c2=2.7393~0.0091 Wxx=4.6778~0.0183 Wyy=1.4429~0.0056 Wzz=2.0970~0.0071 Wxy=0.6446~0.0036 nu=0.7499~0.0030 FF0=0.1405~0.0002 overlap=0.0014~0.0000 halves=2.736/2.743 rate=4.66 shared=0.0000 deepest=0.427 seconds=4.9
+contact=Together tau=0.5 size=25 n=99 steps=500 eps=0.5 seed=1 real=64 c2=2.8077~0.0157 Wxx=4.8033~0.0279 Wyy=1.4767~0.0090 Wzz=2.1432~0.0122 Wxy=0.6831~0.0048 nu=0.8052~0.0037 FF0=0.1379~0.0003 overlap=0.0002~0.0000 halves=2.823/2.792 rate=4.80 shared=0.0276 deepest=0.184 seconds=9.8
+contact=InTurn tau=0.5 size=25 n=99 steps=500 eps=0.5 seed=1 real=64 c2=2.8206~0.0139 Wxx=4.8265~0.0239 Wyy=1.4889~0.0077 Wzz=2.1465~0.0120 Wxy=0.6880~0.0042 nu=0.8113~0.0035 FF0=0.1385~0.0003 overlap=0.0002~0.0000 halves=2.815/2.826 rate=4.76 shared=0.0000 deepest=0.173 seconds=9.9
+contact=Together tau=1.5 size=25 n=298 steps=100 eps=0.5 seed=1 real=64 c2=1.2293~0.0014 Wxx=1.7233~0.0020 Wyy=0.9491~0.0011 Wzz=1.0155~0.0014 Wxy=0.4520~0.0008 nu=1.2719~0.0010 FF0=0.3683~0.0002 overlap=0.0220~0.0000 halves=1.230/1.228 rate=18.28 shared=0.4414 deepest=0.725 seconds=10.6
+contact=InTurn tau=1.5 size=25 n=298 steps=100 eps=0.5 seed=1 real=64 c2=1.2318~0.0018 Wxx=1.7194~0.0031 Wyy=0.9585~0.0015 Wzz=1.0175~0.0012 Wxy=0.4486~0.0009 nu=1.3087~0.0014 FF0=0.3665~0.0002 overlap=0.0189~0.0000 halves=1.232/1.232 rate=17.86 shared=0.0000 deepest=0.675 seconds=10.5
+contact=Together tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=64 c2=1.3032~0.0015 Wxx=1.8268~0.0022 Wyy=1.0051~0.0014 Wzz=1.0776~0.0017 Wxy=0.4889~0.0010 nu=1.4568~0.0011 FF0=0.3520~0.0002 overlap=0.0052~0.0000 halves=1.303/1.303 rate=18.80 shared=0.2587 deepest=0.322 seconds=20.3
+contact=InTurn tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=64 c2=1.2984~0.0014 Wxx=1.8161~0.0030 Wyy=1.0065~0.0012 Wzz=1.0726~0.0014 Wxy=0.4851~0.0008 nu=1.4724~0.0013 FF0=0.3522~0.0002 overlap=0.0046~0.0000 halves=1.297/1.300 rate=18.32 shared=0.0000 deepest=0.325 seconds=20.2
+contact=Together tau=1.5 size=25 n=298 steps=500 eps=0.5 seed=1 real=64 c2=1.3371~0.0015 Wxx=1.8766~0.0031 Wyy=1.0314~0.0012 Wzz=1.1034~0.0013 Wxy=0.5097~0.0012 nu=1.5688~0.0015 FF0=0.3442~0.0002 overlap=0.0007~0.0000 halves=1.338/1.336 rate=18.71 shared=0.1130 deepest=0.143 seconds=47.9
+contact=InTurn tau=1.5 size=25 n=298 steps=500 eps=0.5 seed=1 real=64 c2=1.3354~0.0016 Wxx=1.8732~0.0028 Wyy=1.0303~0.0010 Wzz=1.1028~0.0013 Wxy=0.5093~0.0007 nu=1.5744~0.0012 FF0=0.3446~0.0001 overlap=0.0007~0.0000 halves=1.337/1.334 rate=18.35 shared=0.0000 deepest=0.128 seconds=47.8
+contact=Together tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=64 split=1 c2=0.4007~0.0006 Wxx=0.5972~0.0010 Wyy=0.3017~0.0004 Wzz=0.3032~0.0006 Wxy=0.1582~0.0003 nu=0.9220~0.0007 FF0=0.5214~0.0002 overlap=0.1520~0.0002 halves=0.401/0.400 rate=118.90 shared=0.9410 deepest=1.646 seconds=23.5
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=64 split=1 c2=1.2219~0.0013 Wxx=1.7280~0.0024 Wyy=0.9392~0.0011 Wzz=0.9984~0.0011 Wxy=0.4703~0.0008 nu=1.5575~0.0014 FF0=0.3551~0.0002 overlap=0.0012~0.0000 halves=1.222/1.222 rate=41.45 shared=0.4717 deepest=0.288 seconds=92.1
+contact=Together tau=2 size=25 n=398 steps=200 eps=0.5 seed=1 real=64 split=1 c2=0.2223~0.0002 Wxx=0.3251~0.0004 Wyy=0.1809~0.0002 Wzz=0.1610~0.0002 Wxy=0.0892~0.0001 nu=0.9854~0.0005 FF0=0.7170~0.0002 overlap=0.3753~0.0002 halves=0.223/0.222 rate=208.59 shared=0.9922 deepest=1.925 seconds=36.5
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=64 split=1 c2=0.8427~0.0014 Wxx=1.1443~0.0020 Wyy=0.6987~0.0010 Wzz=0.6852~0.0012 Wxy=0.3205~0.0006 nu=1.8805~0.0012 FF0=0.4496~0.0002 overlap=0.0132~0.0001 halves=0.842/0.843 rate=221.50 shared=0.8479 deepest=0.483 seconds=133.8
+contact=Spring tau=0.5 size=25 n=99 steps=8000 eps=0.5 seed=1 real=64 touch=0.00250 c2=2.6529~0.0249 Wxx=4.5653~0.0466 Wyy=1.3850~0.0129 Wzz=2.0083~0.0184 Wxy=0.6544~0.0088 nu=0.7900~0.0072 FF0=0.1416~0.0006 overlap=0.0001~0.0000 halves=2.634/2.672 rate=91.24 shared=0.0000 deepest=1.493 seconds=34.9
+contact=Spring tau=0.5 size=25 n=99 steps=2000 eps=0.5 seed=1 real=64 touch=0.01000 c2=2.3287~0.0230 Wxx=4.0342~0.0405 Wyy=1.2037~0.0122 Wzz=1.7482~0.0197 Wxy=0.5565~0.0068 nu=0.6883~0.0060 FF0=0.1500~0.0006 overlap=0.0011~0.0000 halves=2.370/2.287 rate=86.68 shared=0.0000 deepest=1.491 seconds=10.9
+contact=Spring tau=1.5 size=25 n=298 steps=8000 eps=0.5 seed=1 real=64 touch=0.00250 c2=1.3538~0.0026 Wxx=1.9114~0.0040 Wyy=1.0331~0.0022 Wzz=1.1168~0.0027 Wxy=0.5196~0.0017 nu=1.6078~0.0027 FF0=0.3418~0.0004 overlap=0.0002~0.0000 halves=1.352/1.355 rate=344.92 shared=0.0000 deepest=1.834 seconds=175.5
+contact=Spring tau=1.5 size=25 n=298 steps=2000 eps=0.5 seed=1 real=64 touch=0.01000 c2=1.3605~0.0028 Wxx=1.9443~0.0052 Wyy=1.0170~0.0018 Wzz=1.1202~0.0026 Wxy=0.5145~0.0013 nu=1.5091~0.0020 FF0=0.3481~0.0004 overlap=0.0034~0.0000 halves=1.355/1.366 rate=323.22 shared=0.0000 deepest=1.832 seconds=63.2
+contact=Together tau=0.5 size=112 n=1996 steps=1000 eps=0.5 seed=1 real=64 c2=2.8101~0.0070 Wxx=4.8076~0.0131 Wyy=1.4848~0.0041 Wzz=2.1380~0.0051 Wxy=0.6883~0.0022 nu=0.8262~0.0019 FF0=0.1382~0.0002 overlap=0.0001~0.0000 halves=2.815/2.805 rate=4.95 shared=0.0147 deepest=0.096 seconds=125.5
+contact=Together tau=0.3 size=50 n=239 steps=1000 eps=0.6 seed=1 real=64 c2=9.4631~0.1306 Wxx=16.6149~0.2406 Wyy=4.5539~0.0678 Wzz=7.2205~0.0880 Wxy=1.5017~0.0246 nu=1.2323~0.0177 FF0=0.0545~0.0003 overlap=0.0001~0.0000 halves=9.561/9.365 rate=2.68 shared=0.0074 deepest=0.145 seconds=19.3
+contact=Together tau=0.3 size=50 n=239 steps=1000 eps=0.75 seed=1 real=64 c2=4687572.1006~653200.0969 Wxx=8595040.1478~1182205.6663 Wyy=2148890.6612~295666.5903 Wzz=3318785.4928~487048.6839 Wxy=16124.8863~1446.9270 nu=10750.2583~964.6299 FF0=0.0001~0.0000 overlap=0.0002~0.0000 halves=2162450.660/7212693.541 rate=0.16 shared=0.0009 deepest=1.975 seconds=21.3
+
+## Collision study, f32
+contact=Together tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=1 real=32 c2=3.5683~0.0346 Wxx=6.3469~0.0588 Wyy=1.7142~0.0175 Wzz=2.6437~0.0304 Wxy=0.5896~0.0082 nu=0.5947~0.0065 FF0=0.0844~0.0004 overlap=0.0000~0.0000 halves=3.630/3.507 rate=2.89 shared=0.0086 deepest=0.095 seconds=8.2
+contact=Together tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=2 real=32 c2=3.5737~0.0332 Wxx=6.3581~0.0600 Wyy=1.7150~0.0173 Wzz=2.6481~0.0248 Wxy=0.5871~0.0075 nu=0.5938~0.0057 FF0=0.0843~0.0003 overlap=0.0000~0.0000 halves=3.591/3.556 rate=2.91 shared=0.0085 deepest=0.093 seconds=8.4
+contact=InTurn tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=1 real=32 c2=3.6067~0.0277 Wxx=6.4009~0.0500 Wyy=1.7332~0.0144 Wzz=2.6861~0.0237 Wxy=0.5956~0.0067 nu=0.6002~0.0050 FF0=0.0840~0.0003 overlap=0.0000~0.0000 halves=3.608/3.606 rate=2.89 shared=0.0000 deepest=0.110 seconds=8.2
+contact=InTurn tau=0.3 size=25 n=60 steps=1000 eps=0.5 seed=2 real=32 c2=3.5030~0.0525 Wxx=6.2185~0.0947 Wyy=1.6705~0.0274 Wzz=2.6201~0.0371 Wxy=0.5676~0.0118 nu=0.5783~0.0089 FF0=0.0849~0.0005 overlap=0.0000~0.0000 halves=3.407/3.599 rate=2.87 shared=0.0000 deepest=0.099 seconds=8.1
+contact=Together tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=1 real=32 c2=2.8224~0.0135 Wxx=4.8329~0.0234 Wyy=1.4869~0.0084 Wzz=2.1474~0.0111 Wxy=0.6947~0.0050 nu=0.8251~0.0042 FF0=0.1376~0.0003 overlap=0.0001~0.0000 halves=2.838/2.807 rate=4.88 shared=0.0142 deepest=0.088 seconds=17.7
+contact=Together tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=2 real=32 c2=2.8323~0.0206 Wxx=4.8538~0.0360 Wyy=1.4916~0.0113 Wzz=2.1516~0.0162 Wxy=0.6958~0.0062 nu=0.8260~0.0052 FF0=0.1374~0.0004 overlap=0.0001~0.0000 halves=2.798/2.867 rate=4.89 shared=0.0141 deepest=0.099 seconds=17.7
+contact=InTurn tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=1 real=32 c2=2.8096~0.0130 Wxx=4.8131~0.0230 Wyy=1.4777~0.0080 Wzz=2.1381~0.0095 Wxy=0.6904~0.0048 nu=0.8201~0.0040 FF0=0.1381~0.0003 overlap=0.0001~0.0000 halves=2.805/2.814 rate=4.87 shared=0.0000 deepest=0.094 seconds=18.5
+contact=InTurn tau=0.5 size=25 n=99 steps=1000 eps=0.5 seed=2 real=32 c2=2.8218~0.0112 Wxx=4.8350~0.0199 Wyy=1.4855~0.0070 Wzz=2.1449~0.0080 Wxy=0.6957~0.0042 nu=0.8247~0.0035 FF0=0.1374~0.0003 overlap=0.0001~0.0000 halves=2.833/2.811 rate=4.89 shared=0.0000 deepest=0.086 seconds=18.5
+contact=Together tau=1 size=25 n=199 steps=1000 eps=0.5 seed=1 real=32 c2=1.7302~0.0027 Wxx=2.6549~0.0052 Wyy=1.1473~0.0020 Wzz=1.3886~0.0018 Wxy=0.6177~0.0012 nu=1.2060~0.0012 FF0=0.2573~0.0002 overlap=0.0001~0.0000 halves=1.734/1.726 rate=10.86 shared=0.0325 deepest=0.067 seconds=53.7
+contact=Together tau=1 size=25 n=199 steps=1000 eps=0.5 seed=2 real=32 c2=1.7263~0.0024 Wxx=2.6450~0.0045 Wyy=1.1474~0.0018 Wzz=1.3866~0.0022 Wxy=0.6163~0.0014 nu=1.2046~0.0018 FF0=0.2573~0.0002 overlap=0.0001~0.0000 halves=1.727/1.725 rate=10.86 shared=0.0330 deepest=0.079 seconds=53.6
+contact=InTurn tau=1 size=25 n=199 steps=1000 eps=0.5 seed=1 real=32 c2=1.7265~0.0035 Wxx=2.6465~0.0063 Wyy=1.1491~0.0024 Wzz=1.3838~0.0027 Wxy=0.6181~0.0019 nu=1.2062~0.0020 FF0=0.2571~0.0002 overlap=0.0001~0.0000 halves=1.730/1.723 rate=10.76 shared=0.0000 deepest=0.077 seconds=53.6
+contact=InTurn tau=1 size=25 n=199 steps=1000 eps=0.5 seed=2 real=32 c2=1.7283~0.0031 Wxx=2.6522~0.0051 Wyy=1.1491~0.0023 Wzz=1.3836~0.0029 Wxy=0.6185~0.0018 nu=1.2071~0.0020 FF0=0.2575~0.0002 overlap=0.0001~0.0000 halves=1.727/1.730 rate=10.77 shared=0.0000 deepest=0.078 seconds=53.6
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=32 c2=1.3527~0.0013 Wxx=1.9019~0.0026 Wyy=1.0411~0.0009 Wzz=1.1152~0.0013 Wxy=0.5188~0.0007 nu=1.6093~0.0011 FF0=0.3417~0.0002 overlap=0.0002~0.0000 halves=1.352/1.353 rate=18.57 shared=0.0573 deepest=0.065 seconds=98.4
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=2 real=32 c2=1.3528~0.0012 Wxx=1.9006~0.0020 Wyy=1.0414~0.0012 Wzz=1.1165~0.0010 Wxy=0.5183~0.0009 nu=1.6115~0.0013 FF0=0.3416~0.0002 overlap=0.0002~0.0000 halves=1.351/1.355 rate=18.56 shared=0.0573 deepest=0.076 seconds=99.4
+contact=InTurn tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=32 c2=1.3478~0.0014 Wxx=1.8943~0.0023 Wyy=1.0373~0.0014 Wzz=1.1118~0.0012 Wxy=0.5160~0.0010 nu=1.6078~0.0016 FF0=0.3421~0.0002 overlap=0.0002~0.0000 halves=1.349/1.346 rate=18.36 shared=0.0000 deepest=0.064 seconds=101.5
+contact=InTurn tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=2 real=32 c2=1.3489~0.0012 Wxx=1.8946~0.0024 Wyy=1.0396~0.0012 Wzz=1.1125~0.0009 Wxy=0.5173~0.0009 nu=1.6095~0.0014 FF0=0.3421~0.0002 overlap=0.0002~0.0000 halves=1.349/1.349 rate=18.35 shared=0.0000 deepest=0.064 seconds=101.8
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=32 c2=1.2165~0.0008 Wxx=1.6105~0.0015 Wyy=1.0192~0.0008 Wzz=1.0197~0.0008 Wxy=0.4575~0.0006 nu=2.0888~0.0016 FF0=0.3974~0.0002 overlap=0.0003~0.0000 halves=1.217/1.216 rate=28.77 shared=0.0932 deepest=0.063 seconds=153.4
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=2 real=32 c2=1.2170~0.0009 Wxx=1.6113~0.0015 Wyy=1.0188~0.0007 Wzz=1.0210~0.0010 Wxy=0.4573~0.0005 nu=2.0886~0.0011 FF0=0.3970~0.0002 overlap=0.0003~0.0000 halves=1.216/1.218 rate=28.77 shared=0.0934 deepest=0.069 seconds=153.5
+contact=InTurn tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=32 c2=1.2131~0.0008 Wxx=1.6055~0.0015 Wyy=1.0173~0.0008 Wzz=1.0166~0.0006 Wxy=0.4555~0.0006 nu=2.0926~0.0015 FF0=0.3978~0.0001 overlap=0.0002~0.0000 halves=1.213/1.214 rate=28.26 shared=0.0000 deepest=0.073 seconds=155.5
+contact=InTurn tau=2 size=25 n=398 steps=1000 eps=0.5 seed=2 real=32 c2=1.2122~0.0007 Wxx=1.6052~0.0014 Wyy=1.0152~0.0007 Wzz=1.0161~0.0008 Wxy=0.4550~0.0004 nu=2.0908~0.0009 FF0=0.3976~0.0002 overlap=0.0002~0.0000 halves=1.213/1.211 rate=28.27 shared=0.0000 deepest=0.075 seconds=156.0
+contact=Together tau=0.5 size=25 n=99 steps=100 eps=0.5 seed=1 real=32 c2=2.6645~0.0172 Wxx=4.5428~0.0313 Wyy=1.4024~0.0096 Wzz=2.0483~0.0122 Wxy=0.5996~0.0050 nu=0.6747~0.0037 FF0=0.1441~0.0003 overlap=0.0055~0.0000 halves=2.672/2.657 rate=4.63 shared=0.1255 deepest=0.813 seconds=3.4
+contact=InTurn tau=0.5 size=25 n=99 steps=100 eps=0.5 seed=1 real=32 c2=2.7068~0.0192 Wxx=4.6159~0.0348 Wyy=1.4334~0.0120 Wzz=2.0710~0.0118 Wxy=0.6102~0.0057 nu=0.6849~0.0044 FF0=0.1433~0.0003 overlap=0.0054~0.0000 halves=2.700/2.713 rate=4.58 shared=0.0000 deepest=0.832 seconds=3.3
+contact=Together tau=0.5 size=25 n=99 steps=200 eps=0.5 seed=1 real=32 c2=2.7769~0.0131 Wxx=4.7567~0.0242 Wyy=1.4639~0.0074 Wzz=2.1100~0.0116 Wxy=0.6580~0.0047 nu=0.7579~0.0039 FF0=0.1407~0.0003 overlap=0.0014~0.0000 halves=2.769/2.785 rate=4.70 shared=0.0652 deepest=0.474 seconds=5.8
+contact=InTurn tau=0.5 size=25 n=99 steps=200 eps=0.5 seed=1 real=32 c2=2.7112~0.0177 Wxx=4.6257~0.0298 Wyy=1.4319~0.0106 Wzz=2.0760~0.0147 Wxy=0.6408~0.0053 nu=0.7490~0.0046 FF0=0.1412~0.0003 overlap=0.0014~0.0000 halves=2.724/2.699 rate=4.68 shared=0.0000 deepest=0.431 seconds=5.7
+contact=Together tau=0.5 size=25 n=99 steps=500 eps=0.5 seed=1 real=32 c2=2.8129~0.0149 Wxx=4.8141~0.0272 Wyy=1.4854~0.0095 Wzz=2.1391~0.0093 Wxy=0.6867~0.0054 nu=0.8087~0.0046 FF0=0.1387~0.0003 overlap=0.0002~0.0000 halves=2.825/2.801 rate=4.82 shared=0.0279 deepest=0.165 seconds=11.6
+contact=InTurn tau=0.5 size=25 n=99 steps=500 eps=0.5 seed=1 real=32 c2=2.8088~0.0105 Wxx=4.8065~0.0203 Wyy=1.4817~0.0064 Wzz=2.1381~0.0080 Wxy=0.6886~0.0035 nu=0.8103~0.0029 FF0=0.1384~0.0003 overlap=0.0002~0.0000 halves=2.797/2.820 rate=4.77 shared=0.0000 deepest=0.161 seconds=11.5
+contact=Together tau=1.5 size=25 n=298 steps=100 eps=0.5 seed=1 real=32 c2=1.2280~0.0017 Wxx=1.7217~0.0030 Wyy=0.9484~0.0012 Wzz=1.0139~0.0014 Wxy=0.4508~0.0009 nu=1.2718~0.0011 FF0=0.3686~0.0002 overlap=0.0221~0.0000 halves=1.226/1.230 rate=18.31 shared=0.4419 deepest=0.701 seconds=12.2
+contact=InTurn tau=1.5 size=25 n=298 steps=100 eps=0.5 seed=1 real=32 c2=1.2326~0.0013 Wxx=1.7202~0.0021 Wyy=0.9585~0.0009 Wzz=1.0192~0.0016 Wxy=0.4484~0.0004 nu=1.3072~0.0009 FF0=0.3666~0.0002 overlap=0.0189~0.0000 halves=1.231/1.234 rate=17.85 shared=0.0000 deepest=0.726 seconds=12.2
+contact=Together tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=32 c2=1.3027~0.0009 Wxx=1.8250~0.0014 Wyy=1.0060~0.0009 Wzz=1.0771~0.0012 Wxy=0.4889~0.0005 nu=1.4570~0.0008 FF0=0.3519~0.0002 overlap=0.0051~0.0000 halves=1.303/1.302 rate=18.76 shared=0.2580 deepest=0.358 seconds=23.3
+contact=InTurn tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=32 c2=1.2969~0.0012 Wxx=1.8141~0.0022 Wyy=1.0062~0.0010 Wzz=1.0702~0.0015 Wxy=0.4848~0.0007 nu=1.4707~0.0010 FF0=0.3521~0.0002 overlap=0.0046~0.0000 halves=1.297/1.297 rate=18.32 shared=0.0000 deepest=0.358 seconds=23.1
+contact=Together tau=1.5 size=25 n=298 steps=500 eps=0.5 seed=1 real=32 c2=1.3430~0.0018 Wxx=1.8863~0.0029 Wyy=1.0338~0.0012 Wzz=1.1088~0.0018 Wxy=0.5119~0.0010 nu=1.5709~0.0014 FF0=0.3438~0.0002 overlap=0.0007~0.0000 halves=1.342/1.344 rate=18.67 shared=0.1124 deepest=0.123 seconds=54.4
+contact=InTurn tau=1.5 size=25 n=298 steps=500 eps=0.5 seed=1 real=32 c2=1.3366~0.0012 Wxx=1.8759~0.0024 Wyy=1.0309~0.0011 Wzz=1.1031~0.0011 Wxy=0.5088~0.0009 nu=1.5748~0.0014 FF0=0.3442~0.0002 overlap=0.0007~0.0000 halves=1.334/1.339 rate=18.35 shared=0.0000 deepest=0.131 seconds=54.4
+contact=Together tau=1.5 size=25 n=298 steps=200 eps=0.5 seed=1 real=32 split=1 c2=0.4006~0.0007 Wxx=0.5978~0.0013 Wyy=0.3016~0.0006 Wzz=0.3023~0.0006 Wxy=0.1584~0.0004 nu=0.9224~0.0007 FF0=0.5206~0.0002 overlap=0.1515~0.0002 halves=0.400/0.401 rate=118.66 shared=0.9409 deepest=1.423 seconds=26.4
+contact=Together tau=1.5 size=25 n=298 steps=1000 eps=0.5 seed=1 real=32 split=1 c2=1.2209~0.0016 Wxx=1.7248~0.0027 Wyy=0.9390~0.0013 Wzz=0.9990~0.0013 Wxy=0.4698~0.0008 nu=1.5577~0.0016 FF0=0.3549~0.0002 overlap=0.0012~0.0000 halves=1.223/1.219 rate=41.43 shared=0.4706 deepest=0.290 seconds=106.3
+contact=Together tau=2 size=25 n=398 steps=200 eps=0.5 seed=1 real=32 split=1 c2=0.2228~0.0002 Wxx=0.3255~0.0004 Wyy=0.1815~0.0002 Wzz=0.1615~0.0002 Wxy=0.0894~0.0001 nu=0.9874~0.0006 FF0=0.7170~0.0003 overlap=0.3744~0.0003 halves=0.223/0.223 rate=208.39 shared=0.9922 deepest=1.882 seconds=42.3
+contact=Together tau=2 size=25 n=398 steps=1000 eps=0.5 seed=1 real=32 split=1 c2=0.8434~0.0009 Wxx=1.1454~0.0010 Wyy=0.6995~0.0008 Wzz=0.6853~0.0009 Wxy=0.3213~0.0004 nu=1.8809~0.0012 FF0=0.4496~0.0002 overlap=0.0131~0.0000 halves=0.844/0.842 rate=221.10 shared=0.8475 deepest=0.554 seconds=152.5
+contact=Spring tau=0.5 size=25 n=99 steps=8000 eps=0.5 seed=1 real=32 touch=0.00250 c2=2.6289~0.0172 Wxx=4.5154~0.0318 Wyy=1.3738~0.0100 Wzz=1.9976~0.0131 Wxy=0.6458~0.0057 nu=0.7828~0.0049 FF0=0.1413~0.0004 overlap=0.0001~0.0000 halves=2.605/2.653 rate=90.88 shared=0.0000 deepest=1.493 seconds=41.4
+contact=Spring tau=0.5 size=25 n=99 steps=2000 eps=0.5 seed=1 real=32 touch=0.01000 c2=2.3317~0.0160 Wxx=4.0413~0.0270 Wyy=1.2038~0.0088 Wzz=1.7500~0.0139 Wxy=0.5545~0.0048 nu=0.6864~0.0044 FF0=0.1501~0.0005 overlap=0.0011~0.0000 halves=2.325/2.338 rate=86.79 shared=0.0000 deepest=1.491 seconds=13.1
+contact=Spring tau=1.5 size=25 n=298 steps=8000 eps=0.5 seed=1 real=32 touch=0.00250 c2=1.3574~0.0022 Wxx=1.9181~0.0044 Wyy=1.0351~0.0013 Wzz=1.1190~0.0023 Wxy=0.5221~0.0013 nu=1.6125~0.0022 FF0=0.3420~0.0004 overlap=0.0002~0.0000 halves=1.361/1.354 rate=345.14 shared=0.0000 deepest=1.834 seconds=192.2
+contact=Spring tau=1.5 size=25 n=298 steps=2000 eps=0.5 seed=1 real=32 touch=0.01000 c2=1.3616~0.0021 Wxx=1.9458~0.0043 Wyy=1.0164~0.0018 Wzz=1.1225~0.0023 Wxy=0.5135~0.0013 nu=1.5079~0.0018 FF0=0.3472~0.0004 overlap=0.0033~0.0000 halves=1.363/1.360 rate=322.86 shared=0.0000 deepest=1.832 seconds=71.3
+contact=Together tau=0.5 size=112 n=1996 steps=1000 eps=0.5 seed=1 real=32 c2=2.8122~0.0069 Wxx=4.8041~0.0125 Wyy=1.4867~0.0041 Wzz=2.1457~0.0049 Wxy=0.6906~0.0024 nu=0.8270~0.0023 FF0=0.1382~0.0001 overlap=0.0001~0.0000 halves=2.809/2.815 rate=4.95 shared=0.0147 deepest=0.094 seconds=141.7
+contact=Together tau=0.3 size=50 n=239 steps=1000 eps=0.6 seed=1 real=32 c2=9.5675~0.1475 Wxx=16.7658~0.2581 Wyy=4.5965~0.0725 Wzz=7.3403~0.1137 Wxy=1.5185~0.0258 nu=1.2437~0.0180 FF0=0.0541~0.0004 overlap=0.0001~0.0000 halves=9.543/9.592 rate=2.66 shared=0.0081 deepest=0.178 seconds=22.1
+contact=Together tau=0.3 size=50 n=239 steps=1000 eps=0.75 seed=1 real=32 c2=3808360.0397~577699.4999 Wxx=6983527.2429~1061499.3367 Wyy=1746441.5774~265525.5064 Wzz=2695111.2988~407622.3917 Wxy=14924.7888~1373.8889 nu=9950.1517~915.9489 FF0=0.0001~0.0000 overlap=0.0002~0.0000 halves=1768423.609/5848296.470 rate=0.17 shared=0.0007 deepest=1.949 seconds=24.1
+
+## REBOUND
+REBOUND 5.2.5 tau=0.3 n=60 seed=1 steps=1000 orbits=300 c2=3.6048~0.0621 Wxx=6.4092~0.1137 Wyy=1.7347~0.0317 Wzz=2.6705~0.0458 Wxy=0.5947~0.0151 FF0=0.0814~0.0006
+REBOUND 5.2.5 tau=0.5 n=99 seed=1 steps=1000 orbits=300 c2=2.8763~0.0274 Wxx=4.9283~0.0473 Wyy=1.5126~0.0140 Wzz=2.1880~0.0245 Wxy=0.7106~0.0071 FF0=0.1359~0.0006
+REBOUND 5.2.5 tau=0.5 n=99 seed=1 steps=200 orbits=300 c2=2.7106~0.0286 Wxx=4.6273~0.0485 Wyy=1.4183~0.0162 Wzz=2.0862~0.0241 Wxy=0.6354~0.0085 FF0=0.1401~0.0005
+REBOUND 5.2.5 tau=1.0 n=199 seed=1 steps=1000 orbits=300 c2=1.7219~0.0043 Wxx=2.6362~0.0063 Wyy=1.1443~0.0040 Wzz=1.3853~0.0046 Wxy=0.6153~0.0022 FF0=0.2575~0.0004
+REBOUND 5.2.5 tau=1.5 n=298 seed=1 steps=1000 orbits=300 c2=1.3500~0.0029 Wxx=1.8981~0.0048 Wyy=1.0404~0.0022 Wzz=1.1116~0.0027 Wxy=0.5182~0.0018 FF0=0.3420~0.0004
+REBOUND 5.2.5 tau=1.5 n=298 seed=1 steps=200 orbits=300 c2=1.2941~0.0019 Wxx=1.8113~0.0036 Wyy=1.0019~0.0014 Wzz=1.0691~0.0022 Wxy=0.4821~0.0008 FF0=0.3527~0.0004
+REBOUND 5.2.5 tau=2.0 n=398 seed=1 steps=1000 orbits=300 c2=1.2114~0.0016 Wxx=1.6019~0.0024 Wyy=1.0154~0.0015 Wzz=1.0169~0.0017 Wxy=0.4540~0.0009 FF0=0.3975~0.0004
+
+## Self-gravity, f32 (first line: the run; then ring-patch.py wakes)
+contact=Together tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=1 real=32 hill=0.81 push=0 c2=8.7678~0.0878 Wxx=16.7180~0.1951 Wyy=5.0946~0.0530 Wzz=4.4907~0.0342 Wxy=2.0240~0.0212 nu=1.9013~0.0167 FF0=0.0975~0.0003 overlap=0.0055~0.0001 halves=8.652/8.884 rate=14.38 shared=0.3659 deepest=0.830 seconds=185.5
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 9 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.2 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.5 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.51), side peaks at distance 2.27 (+0.008), 2.07 (+0.008), 2.50 (+0.002)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.32), side peaks at distance 2.58 (+0.006), 2.07 (+0.006), 2.19 (+0.006)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.17), side peaks at distance 1.84 (+0.009), 2.96 (+0.009), 2.50 (+0.008)
+contact=Together tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=8.5836~0.0710 Wxx=16.3758~0.1597 Wyy=4.9976~0.0464 Wzz=4.3774~0.0184 Wxy=1.9540~0.0128 nu=1.8544~0.0098 FF0=0.0981~0.0002 overlap=0.0045~0.0000 halves=8.439/8.728 rate=13.50 shared=0.3267 deepest=0.776 seconds=189.7
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 12 degrees, break at 0.4 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.0 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.9 degrees
+  cut at y=0.0: ridge at x=-0.09 (excess 0.50), side peaks at distance 2.34 (+0.009), 2.15 (+0.009), 2.15 (+0.007)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.32), side peaks at distance 2.26 (+0.009), 1.96 (+0.007), 2.54 (+0.006)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.17), side peaks at distance 2.58 (+0.008), 2.00 (+0.007), 3.28 (+0.001)
+contact=Together tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=2 real=32 hill=0.81 push=10 c2=8.6380~0.0534 Wxx=16.4666~0.1247 Wyy=5.0165~0.0288 Wzz=4.4310~0.0209 Wxy=1.9748~0.0213 nu=1.8639~0.0163 FF0=0.0977~0.0002 overlap=0.0045~0.0000 halves=8.626/8.650 rate=13.21 shared=0.3221 deepest=0.698 seconds=158.5
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 31, outer 19 degrees, break at 0.15 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 10 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.4 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.9 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.49), side peaks at distance 2.47 (+0.008), 2.66 (+0.008), 2.07 (+0.003)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.31), side peaks at distance 2.50 (+0.010), 2.30 (+0.009), 2.15 (+0.007)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.16), side peaks at distance 2.46 (+0.010), 2.35 (+0.010), 1.60 (+0.006)
+contact=Together tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=3 real=32 hill=0.81 push=10 c2=8.5497~0.0955 Wxx=16.2929~0.2083 Wyy=4.9691~0.0586 Wzz=4.3871~0.0340 Wxy=1.9436~0.0284 nu=1.8406~0.0197 FF0=0.0983~0.0003 overlap=0.0044~0.0001 halves=8.785/8.314 rate=13.20 shared=0.3176 deepest=0.805 seconds=151.3
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 58, outer 17 degrees, break at 0.1 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 9 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 24.9 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.3 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.48), side peaks at distance 2.38 (+0.011), 2.19 (+0.011), 1.21 (-0.004)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.31), side peaks at distance 2.30 (+0.010), 2.27 (+0.006), 3.12 (+0.001)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.16), side peaks at distance 2.42 (+0.010), 2.22 (+0.007), 1.92 (+0.004)
+contact=InTurn tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=9.2997~0.1469 Wxx=17.8927~0.3157 Wyy=5.4426~0.0827 Wzz=4.5639~0.0491 Wxy=2.0849~0.0294 nu=1.9653~0.0230 FF0=0.0968~0.0004 overlap=0.0047~0.0001 halves=9.661/8.939 rate=14.88 shared=0.0000 deepest=0.886 seconds=136.6
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 10 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 10 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.5 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.6 degrees
+  cut at y=0.0: ridge at x=-0.09 (excess 0.55), side peaks at distance 2.26 (+0.013), 2.08 (+0.013), 2.78 (+0.003)
+  cut at y=0.5: ridge at x=-0.25 (excess 0.34), side peaks at distance 2.19 (+0.011), 2.30 (+0.011), 2.15 (+0.009)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.18), side peaks at distance 2.30 (+0.011), 2.27 (+0.010), 3.08 (+0.002)
+contact=InTurn tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=2 real=32 hill=0.81 push=10 c2=8.7749~0.0620 Wxx=16.8295~0.1407 Wyy=5.1406~0.0409 Wzz=4.3547~0.0186 Wxy=1.9825~0.0233 nu=1.8935~0.0178 FF0=0.0987~0.0002 overlap=0.0046~0.0000 halves=8.779/8.770 rate=14.79 shared=0.0000 deepest=0.735 seconds=147.6
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 10 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.4 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.3 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.53), side peaks at distance 2.23 (+0.006), 2.03 (+0.006), 2.27 (+0.002)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.33), side peaks at distance 2.54 (+0.010), 2.38 (+0.007), 1.72 (+0.006)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.17), side peaks at distance 2.46 (+0.012), 1.88 (+0.010), 1.76 (+0.010)
+contact=InTurn tau=0.3 size=240.4 n=5519 steps=200 eps=0.5 seed=3 real=32 hill=0.81 push=10 c2=8.9100~0.0903 Wxx=17.0951~0.2022 Wyy=5.2149~0.0571 Wzz=4.4200~0.0330 Wxy=2.0223~0.0251 nu=1.9201~0.0206 FF0=0.0982~0.0003 overlap=0.0046~0.0001 halves=8.877/8.943 rate=14.76 shared=0.0000 deepest=0.774 seconds=147.8
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 10 degrees, break at 0.5 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.4 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.3 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.53), side peaks at distance 2.27 (+0.006), 2.46 (+0.006), 2.34 (+0.006)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.33), side peaks at distance 2.46 (+0.011), 2.19 (+0.006), 2.74 (+0.003)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.17), side peaks at distance 2.46 (+0.013), 1.72 (+0.003), 2.34 (+0.002)
+contact=Together tau=0.3 size=240.4 n=5519 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=8.3080~0.0721 Wxx=15.8295~0.1684 Wyy=4.8738~0.0431 Wzz=4.2206~0.0165 Wxy=1.9587~0.0249 nu=1.9270~0.0198 FF0=0.0988~0.0002 overlap=0.0007~0.0000 halves=8.114/8.502 rate=16.61 shared=0.2131 deepest=0.294 seconds=483.3
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 12 degrees, break at 0.4 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 24.9 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.5 degrees
+  cut at y=0.0: ridge at x=+0.10 (excess 0.48), side peaks at distance 2.46 (+0.012), 2.27 (+0.012), 1.73 (-0.000)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.31), side peaks at distance 2.46 (+0.010), 2.47 (+0.005), 2.35 (+0.005)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.16), side peaks at distance 2.54 (+0.010), 2.26 (+0.004), 1.72 (+0.004)
+contact=InTurn tau=0.3 size=240.4 n=5519 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=8.3878~0.0870 Wxx=16.0178~0.1992 Wyy=4.9215~0.0562 Wzz=4.2240~0.0219 Wxy=1.9652~0.0213 nu=1.9361~0.0170 FF0=0.0989~0.0002 overlap=0.0007~0.0000 halves=8.295/8.480 rate=17.32 shared=0.0000 deepest=0.298 seconds=359.6
+  ridge out to 1.0 lambda_cr: inner 58, outer 21 degrees, break at 0.05 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 33, outer 9 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 29, outer 12 degrees, break at 0.4 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): 25.1 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 15.3 degrees
+  cut at y=0.0: ridge at x=-0.09 (excess 0.49), side peaks at distance 2.04 (+0.007), 2.22 (+0.007), 1.17 (+0.001)
+  cut at y=0.5: ridge at x=-0.21 (excess 0.31), side peaks at distance 2.34 (+0.008), 1.96 (+0.008), 2.97 (+0.002)
+  cut at y=1.0: ridge at x=-0.41 (excess 0.17), side peaks at distance 2.03 (+0.011), 2.42 (+0.010), 3.04 (+0.002)
+contact=Together tau=0.1 size=240.4 n=1840 steps=200 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=6.0055~0.0324 Wxx=11.3098~0.0640 Wyy=2.9264~0.0135 Wzz=3.7804~0.0389 Wxy=0.5332~0.0107 nu=0.4595~0.0082 FF0=0.0306~0.0002 overlap=0.0007~0.0000 halves=5.968/6.043 rate=2.83 shared=0.0663 deepest=0.574 seconds=26.8
+  ridge out to 1.0 lambda_cr: inner 54, outer 8 degrees, break at 0.4 lambda_cr
+  ridge out to 1.5 lambda_cr: inner 59, outer 12 degrees, break at 0.4 lambda_cr
+  ridge out to 2.0 lambda_cr: inner 56, outer 17 degrees, break at 0.3 lambda_cr
+  peak line near (|y| 0.12 to 0.5 lambda_cr): -16.5 degrees
+  peak line far (|y| 0.7 to 1.6 lambda_cr): 24.4 degrees
+  cut at y=0.0: ridge at x=+0.29 (excess 0.20), side peaks at distance 0.59 (+0.202), 3.05 (-0.002), 2.46 (-0.002)
+  cut at y=0.5: ridge at x=-0.18 (excess 0.24), side peaks at distance 2.58 (+0.002), 2.34 (-0.001), 2.81 (-0.002)
+  cut at y=1.0: ridge at x=-0.50 (excess 0.12), side peaks at distance 3.48 (+0.009), 2.90 (+0.003), 2.15 (-0.000)
