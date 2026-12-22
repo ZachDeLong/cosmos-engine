@@ -114,7 +114,7 @@ impl Patch {
         })
     }
 
-    /// The same patch repeated without end in x and y, exact to about 1e-10 (Ewald's sum for a slab, `e` sets the
+    /// The same patch repeated without end in x and y, exact to about 1e-6 (Ewald's sum for a slab, `e` sets the
     /// split and must not matter). Overlapping pairs keep the cap.
     fn periodic(&self, threads: usize, e: f64) -> V3 {
         let (n, l, shift) = (self.len(), self.size as f64, self.shift as f64);
@@ -130,6 +130,9 @@ impl Patch {
             }
         }
         let area = l * l;
+        // The waves' heights, tabulated: straight lines between points 0.02 apart are good to 1e-7.
+        let high = 2.0 * self.x[2].iter().fold(0.0, |a: f64, z| a.max(z.abs() as f64));
+        let far: Vec<Vec<(f64, f64)>> = waves.iter().map(|w| (0..(high * 50.0) as usize + 2).map(|q| far(w.2, q as f64 * 0.02 + 1e-300, a)).collect()).collect();
         rows(n, threads, |i| {
             let mut f = [0.0f64; 3];
             for j in 0..n {
@@ -150,8 +153,10 @@ impl Patch {
                     }
                 }
                 f[2] -= TAU / area * (1.0 - erfc(a * dz.abs())) * dz.signum();
-                for &(kx, ky, k) in &waves {
-                    let (g, h) = far(k, dz, a);
+                let (at, t) = ((dz.abs() * 50.0) as usize, (dz.abs() * 50.0).fract());
+                for (&(kx, ky, _), far) in waves.iter().zip(&far) {
+                    let ((g, h), (g1, h1)) = (far[at], far[at + 1]);
+                    let (g, h) = (g + t * (g1 - g), (h + t * (h1 - h)) * dz.signum());
                     let (s, c) = (kx * dx + ky * dy).sin_cos();
                     f[0] -= 2.0 / area * g * kx * s;
                     f[1] -= 2.0 / area * g * ky * s;
@@ -415,6 +420,11 @@ impl Mesh {
                 f[2] += wx[a] * wy[b] * dz[c] * v;
             } } }
             if !self.ik { f[0] += lean * f[1]; }
+            if self.layers == 1 {
+                // A flat mesh has no vertical pull: use that of an even sheet of the same mean density.
+                let z = p.x[2][i] as f64;
+                f[2] = (-TAU * n as f64 / (l * l) as f64 * (1.0 - erfc(self.a * z.abs())) * z.signum()) as F;
+            }
             for k in 0..3 { out[k][i] = f[k]; }
         }
         out
@@ -503,12 +513,12 @@ impl Cells {
 struct Setup {
     tau: f64, size: f64, steps: usize, eps: f64, settle: f64, orbits: f64, seed: u64, hill: f64, push: f64, threads: usize,
     mesh: usize, // cells along a side; 0 is direct sum
-    order: usize, layers: usize, kind: Layers, a: f64, cut: f64, ik: bool, fixed: bool, exact: bool,
+    order: usize, layers: usize, kind: Layers, a: f64, cut: f64, ik: bool, fixed: bool, exact: bool, noise: f64,
 }
 
 fn parse(args: &[String]) -> Setup {
     let mut s = Setup { tau: 0.5, size: 160.0, steps: 500, eps: 0.5, settle: 5.0, orbits: 10.0, seed: 1, hill: 0.0, push: 10.0,
-        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true };
+        threads: 1, mesh: 0, order: 4, layers: 16, kind: Layers::Even(0.0), a: 0.0, cut: 0.0, ik: false, fixed: false, exact: true, noise: 0.0 };
     // Lengths in radii: h is the mesh spacing asked for in z, ah = a * spacing in x and y, cut in units of 1/a.
     let (mut ah, mut acut, mut hz, mut top) = (0.65, 2.6, 0.0, 0.0);
     for q in args {
@@ -520,6 +530,7 @@ fn parse(args: &[String]) -> Setup {
             "push" => s.push = f, "threads" => s.threads = f as usize, "mesh" => s.mesh = f as usize,
             "order" => s.order = f as usize, "layers" => s.layers = f as usize, "ah" => ah = f, "acut" => acut = f,
             "hz" => hz = f, "top" => top = f, "ik" => s.ik = f != 0.0, "fixed" => s.fixed = f != 0.0, "exact" => s.exact = f != 0.0,
+            "noise" => s.noise = f, // error put into every sine and cosine of the transform
             _ => panic!("unknown key {k}"),
         }
     }
@@ -534,7 +545,12 @@ fn parse(args: &[String]) -> Setup {
 
 impl Setup {
     fn mesh(&self) -> Option<Mesh> {
-        (self.mesh > 0).then(|| Mesh { ik: self.ik, fixed: self.fixed, ..Mesh::new(self.mesh, self.order, self.layers, self.kind, self.a, self.cut) })
+        (self.mesh > 0).then(|| {
+            let mut mesh = Mesh { ik: self.ik, fixed: self.fixed, ..Mesh::new(self.mesh, self.order, self.layers, self.kind, self.a, self.cut) };
+            let mut rng = Rng(9);
+            for t in &mut mesh.tw { t.0 += (self.noise * (2.0 * rng.unit() - 1.0)) as F; t.1 += (self.noise * (2.0 * rng.unit() - 1.0)) as F; }
+            mesh
+        })
     }
     fn name(&self) -> String {
         if self.mesh == 0 { return "gravity=direct".into(); }

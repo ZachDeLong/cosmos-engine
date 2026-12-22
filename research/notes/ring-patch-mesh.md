@@ -20,6 +20,8 @@ Error means the root mean square difference in pull over all particles, as a sha
 
 Wake runs: 160 radii wide, 500 steps per orbit, 5 orbits to settle, 15 measured, the same starting particles in both methods. Mesh settings for M5 are fixed from M1 before those runs.
 
+**Added before any wake run had finished.** "Angles" in M5 are the lean at 0.5 and 1 critical wavelength and the fitted inner and outer angle, as measured in commit 087a514 on the Mac, with the fit reaching 1.5 wavelengths. "Peak excess" is the highest point of the pair map smoothed over one radius.
+
 ## Results
 
 Not run yet.
