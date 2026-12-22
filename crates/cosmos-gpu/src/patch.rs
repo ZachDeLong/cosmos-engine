@@ -941,8 +941,8 @@ impl Pass {
             Pass::Travel { .. } => 0.2 * millions,
             Pass::Settled => 0.0,
         };
-        // A pass over almost nothing still takes a few microseconds.
-        cost + 0.005
+        // A pass over almost nothing still takes some time.
+        cost + 0.002
     }
 }
 

@@ -15,11 +15,10 @@ use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
 use crate::hud::count_text;
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
-use crate::patch_load::{Loader, Made, make};
+use crate::patch_load::{Loader, Made, Stages, make};
 use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::loading::Progress;
 use cosmos_gpu::mesh::{Shape, wavelength};
 use cosmos_gpu::patch::{Gravity, Patch, Setup, side, step_ms};
 use cosmos_gpu::patch_fit::MOST_PAIRS;
@@ -130,6 +129,11 @@ impl Choice {
                 [(0.045 * clumps).max(1.2), clumps]
             }
         }
+    }
+
+    /// What to say while it is made.
+    pub fn coming(&self) -> String {
+        format!("Getting {} particles ready", count_text(self.particles))
     }
 
     /// Whether both need the same patch.
@@ -280,6 +284,8 @@ pub struct PatchMode {
 struct Watch {
     what: String,
     since: Instant,
+    /// The window has said that it is on its way.
+    said: bool,
     /// Seconds until the patch was there, and the frames since then.
     ready: Option<(f64, u32)>,
     /// The longest frame before and after that, in ms, and what was on.
@@ -308,7 +314,7 @@ const WAITING: &str = "waiting for the processor";
 impl PatchMode {
     pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat, plan: &Plan) -> Self {
         let seed = crate::SEED;
-        let made = make(ctx, ctx, &plan.choice, seed, &Progress::default());
+        let made = make(ctx, ctx, &plan.choice, seed, &Stages::default());
         // The choices are within limits, and the smallest patch fits anywhere.
         let Made { mut patch, fit, .. } = made.unwrap_or_else(|e| crate::fatal::exit(&e));
         for k in 0..plan.warm {
@@ -384,6 +390,7 @@ impl PatchMode {
                         self.choice.density
                     ),
                     since: Instant::now(),
+                    said: false,
                     ready: None,
                     longest: Default::default(),
                 });
@@ -763,6 +770,8 @@ impl PatchMode {
     fn count_list(&mut self, ui: &mut egui::Ui) {
         let list = egui::ComboBox::from_id_salt("patch count")
             .selected_text(count_text(self.choice.particles))
+            // High enough for all of them.
+            .height(400.0)
             .show_ui(ui, |ui| {
                 for particles in COUNTS {
                     let c = Choice {
@@ -968,7 +977,18 @@ impl Gfx {
         let size = (self.config.width, self.config.height);
 
         let raw = self.egui_state.take_egui_input(&self.window);
+        // The last touches are part of it, if it took long enough to say so.
+        let ready = |m: &Made| loading::Shown {
+            text: m.choice.coming(),
+            share: 0.98,
+            note: None,
+        };
+        let slow = p.watch.as_ref().is_some_and(|w| w.said);
         let coming = self.patch_loader.shown();
+        let coming = coming.or(p.next.as_ref().filter(|_| slow).map(ready));
+        if let Some(w) = p.watch.as_mut() {
+            w.said |= coming.is_some();
+        }
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             let [leave, stop] = p.ui(ui.ctx(), fps, coming.as_ref());
             back |= leave;
@@ -1277,5 +1297,105 @@ mod tests {
             new
         });
         assert_eq!(p.patch.len(), 5_000);
+    }
+
+    /// One frame of `show` without a window: the texts in it and where they are.
+    fn texts(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut show: impl FnMut(&mut egui::Ui),
+    ) -> Vec<(String, egui::Pos2)> {
+        let size = egui::vec2(1600.0, 1000.0);
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| show(ui));
+        out.textures_delta.clear();
+        let text = |c: &egui::epaint::ClippedShape| match &c.shape {
+            egui::Shape::Text(t) => {
+                let at = t.visual_bounding_rect().center();
+                Some((t.galley.text().to_owned(), at))
+            }
+            _ => None,
+        };
+        out.shapes.iter().filter_map(text).collect()
+    }
+
+    /// The panels say which gravity is on, that nothing is claimed, and what
+    /// runs at full speed if this does not. The list says which numbers are
+    /// slower or do not fit, and those cannot be picked.
+    #[test]
+    fn the_panels_say_what_goes_on() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut plan = Plan::default();
+        plan.choice.particles = 30_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut p = PatchMode::new(gpu, format, &plan);
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let says = |p: &mut PatchMode, what: &str| {
+            let mut show = || {
+                texts(&ctx, vec![], |ui| {
+                    p.ui(ui.ctx(), 60.0, None);
+                })
+            };
+            // The first frame finds out how large everything is.
+            show();
+            let all = show();
+            assert!(all.iter().any(|t| t.0 == HONEST), "{all:?}");
+            all.iter().any(|t| t.0.starts_with(what))
+        };
+        let size = p.started.size();
+        p.patch.use_mesh(&gpu.client, None);
+        assert!(says(&mut p, PAIRS) && !says(&mut p, MESH));
+        let shape = Shape::fit(size, 30_000, MOST_HILL);
+        p.patch.use_mesh(&gpu.client, Some(shape));
+        assert!(says(&mut p, MESH) && !says(&mut p, PAIRS));
+        assert!(!says(&mut p, "This is too much") && !says(&mut p, "Full speed"));
+
+        // A card on which a step takes 14 ms.
+        p.pace = Pace::new(&OnCard(&mut p.patch, &gpu.client), 14.0, 4.0);
+        p.reached = 0.7;
+        assert!(says(&mut p, "This is too much") && says(&mut p, "Full speed with 15,000"));
+        p.patch.change(0.0, 0.5, PUSH);
+        assert!(says(&mut p, NO_GRAVITY));
+
+        // Room for a million particles, but not for two.
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let million = Choice {
+            particles: 1_000_000,
+            ..p.choice
+        };
+        p.room = Some(million.bytes() + 1);
+        let click = |p: &mut PatchMode, name: &str| {
+            let all = texts(&ctx, vec![], |ui| p.count_list(ui));
+            let at = all.iter().rev().find(|(t, _)| t.starts_with(name));
+            let pos = at.unwrap_or_else(|| panic!("{name} in {all:?}")).1;
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            for events in [
+                vec![egui::Event::PointerMoved(pos)],
+                vec![button(true)],
+                vec![button(false)],
+                vec![],
+            ] {
+                texts(&ctx, events, |ui| p.count_list(ui));
+            }
+            p.choice.particles
+        };
+        assert_eq!(click(&mut p, "30,000"), 30_000, "opens the list");
+        assert!(p.list_open);
+        assert_eq!(click(&mut p, "2 million  (too little memory)"), 30_000);
+        assert_eq!(click(&mut p, "30,000"), 30_000, "opens it again");
+        assert_eq!(click(&mut p, "250,000  (slower)"), 250_000);
     }
 }

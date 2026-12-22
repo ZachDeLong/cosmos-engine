@@ -28,6 +28,24 @@ pub struct Made {
     pub fit: Fit,
 }
 
+/// How far the thread is with placing the particles and with trying gravity.
+#[derive(Default)]
+pub struct Stages {
+    placed: Progress,
+    tried: Progress,
+}
+
+impl Stages {
+    fn share(&self) -> f32 {
+        0.5 * (self.placed.share() + self.tried.share())
+    }
+
+    fn cancel(&self) {
+        self.placed.cancel();
+        self.tried.cancel();
+    }
+}
+
 /// Make a patch as `choice` says. What suits the card is tried on `beside`,
 /// which may be the same device.
 pub fn make(
@@ -35,7 +53,7 @@ pub fn make(
     beside: &GpuContext,
     choice: &Choice,
     seed: u64,
-    progress: &Progress,
+    stages: &Stages,
 ) -> Result<Made, String> {
     let (n, setup) = (choice.particles, choice.setup());
     let needed = choice.bytes();
@@ -52,7 +70,7 @@ pub fn make(
         ));
     }
     // Gravity may be turned on later, so the start does not depend on it.
-    let start = scatter_watched(n, setup.size, choice.hill, seed, progress);
+    let start = scatter_watched(n, setup.size, choice.hill, seed, &stages.placed);
     let (pos, vel) = start.map_err(|e| e.to_string())?;
     let with = |ctx: &GpuContext, hill: f64| {
         let setup = cosmos_gpu::patch::Setup { hill, ..setup };
@@ -60,7 +78,8 @@ pub fn make(
     };
     let fit = {
         let mut trial = with(beside, choice.hill)?;
-        fit(&beside.client, &mut trial, MOST_HILL, progress).map_err(|e| e.to_string())?
+        let fit = fit(&beside.client, &mut trial, MOST_HILL, &stages.tried);
+        fit.map_err(|e| e.to_string())?
     };
     if ctx.cube_device != beside.cube_device {
         let _ = beside.client.memory_cleanup();
@@ -78,7 +97,7 @@ pub fn make(
 /// A patch on its way.
 struct Loading {
     choice: Choice,
-    progress: Arc<Progress>,
+    stages: Arc<Stages>,
     news: Receiver<Result<Made, String>>,
     since: Instant,
 }
@@ -98,11 +117,11 @@ impl Loader {
     /// Make a patch as `choice` says. Stops the one on its way.
     pub fn start(&mut self, ctx: &GpuContext, choice: Choice, seed: u64) {
         self.cancel();
-        let progress = Arc::new(Progress::default());
+        let stages = Arc::new(Stages::default());
         let (tell, news) = channel();
         self.now = Some(Loading {
             choice,
-            progress: progress.clone(),
+            stages: stages.clone(),
             news,
             since: Instant::now(),
         });
@@ -112,17 +131,12 @@ impl Loader {
             if let Some(last) = last {
                 let _ = last.join();
             }
-            if progress.is_cancelled() {
+            if stages.placed.is_cancelled() {
                 return;
             }
             let other = beside.get_or_init(|| ctx.aside());
-            let made = make(
-                &ctx,
-                other.as_ref().unwrap_or(&ctx),
-                &choice,
-                seed,
-                &progress,
-            );
+            let other = other.as_ref().unwrap_or(&ctx);
+            let made = make(&ctx, other, &choice, seed, &stages);
             // An error only says that nobody waits for it any more.
             let _ = tell.send(made);
         }));
@@ -130,7 +144,7 @@ impl Loader {
 
     pub fn cancel(&mut self) {
         if let Some(now) = self.now.take() {
-            now.progress.cancel();
+            now.stages.cancel();
         }
     }
 
@@ -155,8 +169,8 @@ impl Loader {
     pub fn shown(&self) -> Option<loading::Shown> {
         let now = self.now.as_ref()?;
         (now.since.elapsed().as_secs_f64() > 0.25).then(|| loading::Shown {
-            text: format!("Placing {} particles", count_text(now.choice.particles)),
-            share: now.progress.share(),
+            text: now.choice.coming(),
+            share: 0.95 * now.stages.share(),
             note: None,
         })
     }
@@ -210,7 +224,7 @@ mod tests {
         };
         let c = &gpu.client;
         let now = |choice: &Choice, seed| {
-            let made = make(gpu, gpu, choice, seed, &Progress::default());
+            let made = make(gpu, gpu, choice, seed, &Stages::default());
             made.unwrap_or_else(|e| panic!("{e}"))
         };
         let mut running = now(&choice(4_000), 5).patch;
@@ -242,7 +256,7 @@ mod tests {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut running = make(gpu, gpu, &choice(2_000), 1, &Progress::default())
+        let mut running = make(gpu, gpu, &choice(2_000), 1, &Stages::default())
             .unwrap_or_else(|e| panic!("{e}"))
             .patch;
         let mut loader = Loader::default();

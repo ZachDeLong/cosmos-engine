@@ -1,8 +1,8 @@
 # Ring patch: mesh gravity
 
-Design · 22 December 2026 · Claude · **Built as a trial, off by default: [results](../research/notes/ring-patch-mesh-gpu.md).** It gets a yes or no from Zach. Last physics step of [the ring patch](RING-PATCH.md). Evidence (Tier 2): [note](../research/notes/ring-patch-mesh.md), [CPU version](../research/notes/ring-patch-mesh.rs), and [the formulas below in numpy](../research/notes/ring-patch-mesh.py) (`design`), which give the same pull. No accuracy claim.
+Design · 22 December 2026 · Claude · **Built, and in use above 60,000 particles and on slower cards ([ADR-047](../decisions/ADR-047.json)).** Part of [the ring patch](RING-PATCH.md). Evidence (Tier 2): [the trial on the GPU](../research/notes/ring-patch-mesh-gpu.md), [other shapes and a slower card](../research/notes/ring-patch-any-card.md), [note](../research/notes/ring-patch-mesh.md), [CPU version](../research/notes/ring-patch-mesh.rs), and [the formulas below in numpy](../research/notes/ring-patch-mesh.py) (`design`), which give the same pull. No accuracy claim.
 
-**Recommended: a 3D mesh that leans with the patch and is open above and below, plus near pairs by hand.** The pull is within 0.45% of exact. A flat mesh was 24% off in wakes.
+**Recommended: a 3D mesh that leans with the patch and is open above and below, plus near pairs by hand.** The pull is within 0.55% of exact. A flat mesh was 24% off in wakes.
 
 ## 1. Settings
 
@@ -10,11 +10,11 @@ Units: particle radius 1, orbital rate 1, mass 1. L is the patch side, m the mes
 
 | | Value | Why |
 |---|---|---|
-| h | 2.5 to 6 radii, whichever is fastest for the particle count | A finer mesh costs more, a coarser one means more near pairs. The error is about the same up to 8.7 |
+| h | 2.4 to 15.5 radii, whichever is fastest (section 4) | A finer mesh costs more, a coarser one means more near pairs. The error grows slowly: 0.25% at 3.1 radii, 0.33 at 6.3 and 0.40 at 12.5 in the same wakes, and 0.44 at 15.5 in a thin, even patch |
 | Split a, near cutoff R | a = 0.65/h, R = 2.2/a = 3.4h | Larger a: the error rises fast. R = 2.6/a: a third more pairs for almost nothing |
 | Spline | Cubic, 4 points per axis | 3 points: 1.2 to 1.6% error, over the limit |
 | Layer distance H | 0.8h | At H = h the pull towards the middle plane is too weak: 0.7% error in thin wakes instead of 0.35% |
-| Layers K | At least 0.6 λ/H + 4, from 16, 24, 32, 48, 64 or 96, since every number needs its own kernels. 16 at the default density, 48 to 96 in the densest patches | Wakes get thicker with λ. At λ = 160, 16 layers gave a 7% error |
+| Layers K | At least 0.6 λ/H + 4, from 16, 20, 24, 28, 32, 40, 48, 56, 64, 72, 80 or 96. λ is that of the largest Hill ratio a player can set, so that nothing is made anew while a patch runs | Wakes get thicker with λ. At λ = 160, 16 layers gave a 7% error |
 
 ## 2. Formulas
 
@@ -60,19 +60,25 @@ Milliseconds per step on the RTX 5060 Ti, depth 0.5, with wakes. Direct sum take
 |---:|---:|---:|---:|---:|---:|
 | 0.28 | 0.41 | 1.22 | 4.03 | 8.65 | 12.4 |
 
-The estimate before was 0.8, 2.1 and 8 ms at 100,000, 300,000 and 1 million.
+On the graphics built into a Ryzen 7 9700X, evenly spread: 4.7 ms at 60,000 (direct sum: 284), 8.1 at 100,000, 20 at 250,000, 44 at 500,000 and 96 at 1 million.
+
+**The shape is tried, not looked up** (`patch_fit.rs`). The two cards want different ones: that chip has little cache, so it is slow with large meshes, and at 500,000 particles 256 nodes a side beat the 512 of the RTX by a third. The costs of each part on both cards give at most two candidates. Both run a few steps on the new patch, with near pairs counted higher because clumps will come, and the second must win by 10%.
+
+**In pieces.** A step can be cut into its passes, and long passes into pieces of the mesh or of the particles, so that a step longer than a frame is spread over several. The kernels take the place where they start. The state from before the step stays in place for the drawing, and the result has the same bits.
 
 ## 5. Tests
 
 | | Limit | Result |
 |---|---|---|
 | Transform alone | There and back within 10⁻⁵. At most 6 ms at 16 × 1,024² | 2.2 × 10⁻⁷, 2.0 ms |
-| Same pull as the CPU version | 0.1% overall, a third of the method's own error | 0.004 to 0.025% |
+| Same pull as the CPU version | 0.1% overall, a third of the method's own error | 0.004 to 0.057%. **Over the limit, 0.27%, with nodes 15.5 radii apart** in a patch of depth 0.1: a counter with room for so large a node has a coarse unit |
 | Two runs | Same bits | Same after 10,000 steps |
 | Same wakes as direct sum, eight seeds each, patches 10 λ wide (in narrower ones direct sum is the less exact of the two) | c² within 5%, angles within 2.5° | c² −2.4 ± 2.1% at depth 0.5 and −1.9 ± 1.0% at 0.6, angles within 0.35° |
 | A step at 1 million with wakes | 12 ms | 4.03 ms |
+| A step in pieces | Same bits as a whole one | Same |
+| All tests on the second card | Pass | Pass |
 
 ## 6. Still open
 
-- **Not tried:** a moonlet, mixed particle sizes, wakes at depths other than 0.5 and 0.6, other cards. The shape is chosen from costs measured on one card.
+- **Not tried:** a moonlet, mixed particle sizes, wakes at depths other than 0.5 and 0.6, a third card.
 - **To go faster:** near pairs and the two sorts are the largest parts above 1 million. A mesh of 768 nodes would sit between 512 and 1,024. Taking the pull where the contacts already need the sort would save one of the two, but changes the model, so the wake test would have to be repeated.

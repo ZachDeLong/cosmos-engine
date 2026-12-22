@@ -738,8 +738,9 @@ pub fn shade_fs(
     // The planet and the stars are dimmed, so that the ice stands out.
     let behind = 1.0 - BACKDROP;
     let dir = ray(view, pixel).normalize();
-    // Where this pixel sees the ring's plane, the more so the more particles
-    // each sphere there stands for.
+    // Far away, the more so the more particles each sphere there stands for,
+    // this pixel shows all of those around the place where it sees the plane.
+    let far_away = |away: f32| smoothstep(1.0, 2.5, away / view.far.x);
     let away = -view.eye.z / dir.z;
     let mut all = Vec4::ZERO;
     let mut share = 0.0;
@@ -748,9 +749,7 @@ pub fn shade_fs(
         // above, in all their depth.
         let large = smoothstep(20.0, 50.0, view.level.z / (view.eye.w * away));
         let slanted = 1.0 - smoothstep(0.6, 0.9, dir.z.abs());
-        share = view.cover.w
-            * smoothstep(1.0, 2.5, away / view.far.x)
-            * (1.0 - large * slanted);
+        share = view.cover.w * far_away(away) * (1.0 - large * slanted);
         let seen = from_afar(view, cover, dir, away);
         all = seen.truncate().extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
     }
@@ -814,6 +813,8 @@ pub fn shade_fs(
     lit = 1.0 - (1.0 - lit) * left;
     open = 1.0 - (1.0 - open) * left;
     let one = light(view, base, round, normal, -dir, lit, open).extend(1.0);
+    // A sphere close by may be in front of all that.
+    let share = share * far_away(to.length());
     *out = all * share + one * (1.0 - share);
 }
 

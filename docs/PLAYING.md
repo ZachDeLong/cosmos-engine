@@ -46,10 +46,15 @@ Press **Ring patch** in the Controls panel. You see a small square of ring, repe
 3. Zoom in with the wheel until you see single particles, then press **[** a few times for slow motion.
 4. Lower **Distance from the planet**. Closer in, the planet's tide wins and clumps stay small.
 5. Raise the density, or lower the bounciness.
+6. Pick more particles, up to 2 million, and zoom out with the wheel. From far above, the clumps form a pattern of long, slanted lanes. With 60,000 particles the same piece of it repeats over and over. With 2 million it fills the whole view.
 
 Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
 
-It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Far away, where they would be smaller than a pixel, a few larger ones stand for all of them. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
+Another number of particles or density needs a new patch. The one you see goes on until that is ready, which takes up to 4 seconds. **Cancel** or **Esc** stops it.
+
+If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.
+
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
 
 ## More particles
 
