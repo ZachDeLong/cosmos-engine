@@ -81,7 +81,7 @@ The reader and writer are in `crates/cosmos-core/src/run4.rs`.
 
 ## Not built yet
 
-Adding, choosing and removing moons in the viewer; drawing sprites at 1M and below (the prototype only uses the large-ring layout, which draws light); hiding tracers behind moons other than the first; resonance guides per moon.
+Adding, choosing and removing moons in the viewer; presets.
 
 ## Done when
 

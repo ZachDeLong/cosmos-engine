@@ -5,12 +5,13 @@
 //! to the scene.
 //!
 //! Passes: HDR scene (stars, planet and moon impostors with depth, moon
-//! orbit, additive ring sprites) → tone map to the surface → HUD. GPU time for the
+//! orbits, additive ring sprites) → tone map to the surface → HUD. GPU time for the
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
 use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::render::DRAW_SPV;
+use cosmos_reference::moons::MAX_MOONS;
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -167,6 +168,9 @@ pub struct Renderer {
     pub theme: Theme,
     /// Radius of the planet's disc, from [`Renderer::set_discs`].
     planet_radius: f32,
+    /// How many discs and orbits there are to draw.
+    disc_count: u32,
+    orbit_count: u32,
     uniform: wgpu::Buffer,
     discs: wgpu::Buffer,
     orbit: wgpu::Buffer,
@@ -295,8 +299,8 @@ impl Renderer {
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
         let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
-        let discs = buf("discs", 4 * 16, sto);
-        let orbit = buf("orbit", (ORBIT_POINTS * 16) as u64, sto);
+        let discs = buf("discs", (2 * (1 + MAX_MOONS) * 16) as u64, sto);
+        let orbit = buf("orbits", (MAX_MOONS * ORBIT_POINTS * 16) as u64, sto);
 
         let ring_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ring"),
@@ -358,7 +362,7 @@ impl Renderer {
             tri,
             Some((false, wgpu::CompareFunction::LessEqual)),
         );
-        // The planet and moon were left out where they hide the ring.
+        // The ring was left out where the planet or a moon hides it.
         let light_pipe = pipeline(
             device,
             &module,
@@ -480,6 +484,8 @@ impl Renderer {
         Self {
             theme: Theme::default(),
             planet_radius: 0.0,
+            disc_count: 0,
+            orbit_count: 0,
             uniform,
             discs,
             orbit,
@@ -558,21 +564,27 @@ impl Renderer {
         });
     }
 
-    /// Upload the moon orbit polyline (planet-centred, world units).
-    pub fn set_orbit(&self, queue: &wgpu::Queue, points: &[[f32; 3]]) {
-        let mut data = Vec::with_capacity(ORBIT_POINTS * 16);
-        for i in 0..ORBIT_POINTS {
-            let p = points[i % points.len()];
-            for v in [p[0], p[1], p[2], 1.0] {
-                data.extend_from_slice(&v.to_le_bytes());
-            }
-        }
+    /// Upload the moons' orbits (planet-centred, world units):
+    /// [`ORBIT_POINTS`] points of one, then of the next. A shorter list is one
+    /// orbit, repeated.
+    pub fn set_orbit(&mut self, queue: &wgpu::Queue, points: &[[f32; 3]]) {
+        self.orbit_count = points.len().div_ceil(ORBIT_POINTS).min(MAX_MOONS) as u32;
+        let words = self.orbit_count as usize * ORBIT_POINTS;
+        let data: Vec<u8> = points
+            .iter()
+            .cycle()
+            .take(words)
+            .flat_map(|p| [p[0], p[1], p[2], 1.0])
+            .flat_map(f32::to_le_bytes)
+            .collect();
         queue.write_buffer(&self.orbit, 0, &data);
     }
 
-    /// Planet and moon impostors: (centre, radius, colour).
-    pub fn set_discs(&mut self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+    /// The planet and up to [`MAX_MOONS`] moons: (centre, radius, colour).
+    pub fn set_discs(&mut self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3])]) {
+        assert!((1..=1 + MAX_MOONS).contains(&discs.len()));
         self.planet_radius = discs[0].1;
+        self.disc_count = discs.len() as u32;
         let mut data = Vec::new();
         for (c, r, col) in discs {
             for v in [c[0], c[1], c[2], *r, col[0], col[1], col[2], 0.0] {
@@ -660,14 +672,17 @@ impl Renderer {
             pass.set_pipeline(&self.sky_pipe);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.disc_pipe);
-            pass.draw(0..6, 0..2);
+            pass.draw(0..6, 0..self.disc_count);
             // The planet's atmosphere; it hides nothing.
             pass.set_pipeline(&self.halo_pipe);
             pass.draw(0..6, 0..1);
             if show_orbit {
                 pass.set_pipeline(&self.line_pipe);
                 pass.set_bind_group(0, &self.line_bind, &[]);
-                pass.draw(0..ORBIT_POINTS as u32, 0..1);
+                let points = ORBIT_POINTS as u32;
+                for i in 0..self.orbit_count {
+                    pass.draw(i * points..(i + 1) * points, 0..1);
+                }
             }
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, &ring_bind, &[]);

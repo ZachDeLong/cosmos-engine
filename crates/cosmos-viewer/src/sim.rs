@@ -23,6 +23,7 @@ use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
+use cosmos_reference::moons::Moon;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -74,6 +75,66 @@ pub struct Seek {
     pub steps: u64,
 }
 
+/// A change of the moons, made at the next step boundary. Positions are
+/// planet-centred; a push is added to the velocity of the circular orbit there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MoonChange {
+    Add {
+        mass: f64,
+        pos: [f64; 2],
+        push: [f64; 2],
+    },
+    Mass {
+        id: u32,
+        mass: f64,
+    },
+    Throw {
+        id: u32,
+        pos: [f64; 2],
+        push: [f64; 2],
+    },
+    Remove {
+        id: u32,
+    },
+}
+
+impl MoonChange {
+    pub const USAGE: &str = "FRAME:add,MASS,X,Y[,PX,PY], FRAME:mass,MOON,MASS, \
+        FRAME:throw,MOON,X,Y[,PX,PY] or FRAME:remove,MOON";
+
+    /// Without the `FRAME:`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let (what, rest) = s.split_once(',')?;
+        let rest: Option<Vec<f64>> = rest.split(',').map(|x| x.parse().ok()).collect();
+        let id = |x: f64| x as u32;
+        Some(match (what, &rest?[..]) {
+            ("add", &[mass, x, y]) => Self::Add {
+                mass,
+                pos: [x, y],
+                push: [0.0; 2],
+            },
+            ("add", &[mass, x, y, px, py]) => Self::Add {
+                mass,
+                pos: [x, y],
+                push: [px, py],
+            },
+            ("mass", &[i, mass]) => Self::Mass { id: id(i), mass },
+            ("throw", &[i, x, y]) => Self::Throw {
+                id: id(i),
+                pos: [x, y],
+                push: [0.0; 2],
+            },
+            ("throw", &[i, x, y, px, py]) => Self::Throw {
+                id: id(i),
+                pos: [x, y],
+                push: [px, py],
+            },
+            ("remove", &[i]) => Self::Remove { id: id(i) },
+            _ => return None,
+        })
+    }
+}
+
 const _: () = assert!(STEPS_PER_INNER_ORBIT == cosmos_core::replay::STEPS_PER_INNER_ORBIT);
 
 pub struct Clock {
@@ -95,6 +156,10 @@ pub struct Clock {
     /// to add to the circular one: zero after a drag (ADR-037), the flick's
     /// after a throw (ADR-038).
     pub pending_move: Option<([f64; 2], [f64; 2])>,
+    /// Further changes, in order, for runs that may have several moons.
+    pub pending_moons: Vec<MoonChange>,
+    /// The moon the controls are about. See [`Clock::selected`].
+    pub selected: u32,
     pub summary: Summary,
     /// Tick at which `summary` was reduced.
     pub summary_tick: u64,
@@ -235,6 +300,8 @@ impl Clock {
             limited: false,
             pending_gm: None,
             pending_move: None,
+            pending_moons: Vec::new(),
+            selected: 0,
             summary: Summary {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
@@ -341,8 +408,31 @@ impl Clock {
         self.sim().moons().map_or(1, |m| m.list.len())
     }
 
-    /// The moon's present orbit, once it has been moved in this run.
+    /// The moon the controls are about, where it is at this step: the one
+    /// chosen, or if that is gone the first. `None` if there are no moons.
+    pub fn selected(&self) -> Option<Moon> {
+        let all = self.sim().shown_moons(0.0);
+        let chosen = all.iter().find(|m| m.id == self.selected);
+        chosen.or(all.first()).copied()
+    }
+
+    /// The mass of the [`Clock::selected`] moon.
+    pub fn moon_mass(&self) -> f64 {
+        match self.sim().moons() {
+            Some(_) => self.selected().map_or(0.0, |m| m.gm),
+            None => self.run.moon_mass(),
+        }
+    }
+
+    /// The [`Clock::selected`] moon's present orbit, once a moon has been
+    /// moved or added in this run.
     pub fn moved_orbit(&self) -> Option<MoonOrbit> {
+        if let Some(all) = self.sim().moons() {
+            let orbit = self.selected().and_then(|m| m.orbit(all.gm_central));
+            // None at all, or one that escapes: no orbit to guide by.
+            let (a, e) = orbit.unwrap_or((1.0, 1.0));
+            return Some(MoonOrbit { a, e });
+        }
         let o = self.sim().two_body.orbit;
         self.sim()
             .moon_moved()
@@ -398,6 +488,38 @@ impl Clock {
                         .map(|limit| limit_message(limit, self.run.mode()));
                 }
                 Err(e) => self.error = Some(format!("moon move refused: {e}")),
+            }
+        }
+        for change in std::mem::take(&mut self.pending_moons) {
+            if self.seek.is_some() {
+                self.error = Some("moon change refused: a seek is in progress".into());
+                return 0;
+            }
+            let at_limit = |c: &Self| {
+                let limit = c.limit_reached?;
+                Some(limit_message(limit, c.run.mode()))
+            };
+            let done = match change {
+                MoonChange::Add { mass, pos, push } => {
+                    self.run.add_moon(mass, pos, push).map(|id| {
+                        self.selected = id;
+                        self.owed = 0.0;
+                    })
+                }
+                MoonChange::Mass { id, mass } => self.run.edit_mass_of(id, mass).map(|_| ()),
+                MoonChange::Throw { id, pos, push } => {
+                    // Show the moon exactly where it was put.
+                    let done = self.run.throw_moon_of(id, pos, push);
+                    done.inspect(|_| self.owed = 0.0)
+                }
+                MoonChange::Remove { id } => self.run.remove_moon(id),
+            };
+            match done {
+                Ok(()) => self.error = at_limit(self),
+                Err(e) => {
+                    self.error = Some(format!("moon change refused: {e}"));
+                    break;
+                }
             }
         }
         if self.paused || self.seek.is_some() {
@@ -967,6 +1089,35 @@ fn build_for_record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripted_moon_changes_parse() {
+        let pos = [0.7, -0.1];
+        let add = |push| {
+            Some(MoonChange::Add {
+                mass: 1e-5,
+                pos,
+                push,
+            })
+        };
+        assert_eq!(MoonChange::parse("add,1e-5,0.7,-0.1"), add([0.0; 2]));
+        assert_eq!(
+            MoonChange::parse("add,1e-5,0.7,-0.1,0.1,0.2"),
+            add([0.1, 0.2])
+        );
+        let mass = 3e-5;
+        assert_eq!(
+            MoonChange::parse("mass,2,3e-5"),
+            Some(MoonChange::Mass { id: 2, mass })
+        );
+        assert_eq!(
+            MoonChange::parse("remove,2"),
+            Some(MoonChange::Remove { id: 2 })
+        );
+        for bad in ["add", "add,1", "throw,1,2", "remove,x", "sink,1", ""] {
+            assert_eq!(MoonChange::parse(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn only_large_rings_get_a_smaller_step_budget() {

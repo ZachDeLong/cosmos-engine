@@ -10,9 +10,10 @@ use cosmos_core::run4::{End, MoonEvent, MoonState};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::{CHUNK, View};
+use cosmos_gpu::compact::{CHUNK, UNITS, View, disc_radius};
 use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
 use cosmos_reference::moons::{Moon, MoonTracers, Moons};
+use cubecl::CubeElement;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 fn context() -> Option<&'static GpuContext> {
@@ -389,5 +390,55 @@ fn preparing_for_more_moons_writes_nothing() {
             }
             assert_eq!(at == before, !more);
         }
+    }
+}
+
+/// Every moon hides the tracers behind it, by its size, whichever pass draws.
+#[test]
+fn every_moon_hides_what_is_behind_it() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let n = 200_000;
+    let (header, sc) = Header::ring_scenario(12, n).unwrap();
+    let mut ring = ring(ctx, &sc, header.dt, Some(70_000));
+    let moons = [
+        at(0, 1e-5, 0.6, 0.0),
+        at(1, 1e-6, 0.7, 0.3),
+        at(2, 1e-4, 0.8, 0.6),
+    ];
+    let states: Vec<MoonState> = moons.iter().map(Moon::state).collect();
+    ring.start_moons(&states).unwrap();
+    let mut v = view();
+    v.planet_radius = 0.01;
+    v.eye = [0.0, 0.0, 3.0];
+    for steps in [0, 3] {
+        if steps > 0 {
+            ring.sim.want_image(v);
+            ring.advance(steps).unwrap();
+        }
+        let h = ring.sim.image(&ctx.client, v).unwrap();
+        let bytes = ctx.client.read_one(h).unwrap();
+        let words = &u32::from_bytes(&bytes)[..(v.size.0 * v.size.1 * 2) as usize];
+        let light: u64 = words.iter().map(|&x| x as u64).sum();
+        let (pos, _) = ring.sim.read_outputs(&ctx.client);
+        let now = ring.sim.shown_moons(0.0);
+        // The same test of the line of sight, in f64.
+        let eye = Vec3::new(v.eye[0] as f64, v.eye[1] as f64, v.eye[2] as f64);
+        let behind = |p: &&[f32; 4]| {
+            let d = Vec3::new(p[0] as f64, p[1] as f64, 0.0) - eye;
+            now.iter().any(|m| {
+                let o = eye - m.r;
+                let r = disc_radius(v.moon_radius, m.gm) as f64;
+                let (a, b) = (d.norm2(), o.dot(d));
+                let disc = a * r * r - o.cross(d).norm2();
+                disc > 0.0 && (0.0..a).contains(&(-b - disc.sqrt()))
+            })
+        };
+        let hidden = pos.iter().filter(behind).count() as f64;
+        // Lost tracers are not drawn at all.
+        let lost = ring.sim.summary(&ctx.client).lost_tracers;
+        let gone = (n - lost) as f64 - light as f64 / UNITS as f64;
+        println!("hidden {hidden}, light missing for {gone}");
+        assert!(hidden > 500.0 && (gone / hidden - 1.0).abs() < 0.03);
     }
 }

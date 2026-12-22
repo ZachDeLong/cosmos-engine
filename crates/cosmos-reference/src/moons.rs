@@ -76,6 +76,40 @@ impl Moon {
         Ok(Self { id: 0, gm, r, v })
     }
 
+    /// Semi-major axis and eccentricity of the orbit it would follow if there
+    /// were only the planet. `None` if it would escape.
+    pub fn orbit(&self, gm_central: f64) -> Option<(f64, f64)> {
+        let mu = gm_central + self.gm;
+        let (r, v) = (self.r, self.v);
+        let inv_a = 2.0 / r.norm() - v.norm2() / mu;
+        let e = (r * (v.norm2() - mu / r.norm()) - v * r.dot(v)) / mu;
+        (inv_a > 0.0).then(|| (1.0 / inv_a, e.norm()))
+    }
+
+    /// `n` points along the orbit it would follow if there were only the
+    /// planet, the last on the first. Nothing if it would escape.
+    pub fn orbit_path(&self, gm_central: f64, n: usize) -> Vec<Vec3> {
+        let mu = gm_central + self.gm;
+        let (r, v) = (self.r, self.v);
+        let inv_a = 2.0 / r.norm() - v.norm2() / mu;
+        let h = r.x * v.y - r.y * v.x;
+        if inv_a <= 0.0 || h == 0.0 {
+            return Vec::new();
+        }
+        let a = 1.0 / inv_a;
+        // Towards the near point, as long as the eccentricity.
+        let e = (r * (v.norm2() - mu / r.norm()) - v * r.dot(v)) / mu;
+        let ecc = e.norm();
+        let x = if ecc > 1e-9 { e / ecc } else { r / r.norm() };
+        let y = Vec3::new(-x.y, x.x, 0.0) * h.signum();
+        let b = a * (1.0 - ecc * ecc).max(0.0).sqrt();
+        let at = |i: usize| {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / (n - 1) as f64).sin_cos();
+            x * (a * (c - ecc)) + y * (b * s)
+        };
+        (0..n).map(at).collect()
+    }
+
     /// A circular orbit through `r`, in the ring plane and direction.
     pub fn circular(id: u32, gm: f64, r: Vec3, gm_central: f64) -> Self {
         let d = r.norm();
@@ -568,6 +602,26 @@ mod tests {
         assert!(off < 1e-11, "{off:e}");
         for (a, b) in several.r.iter().zip(&wh.r) {
             assert!((*a - *b).norm() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn the_orbit_path_goes_through_the_moon_and_where_it_goes_next() {
+        for push in [1.0, 1.1, 0.8, -1.05] {
+            let mut m = at(0, 1e-3, 0.7, 0.3);
+            m.v = m.v * push + m.r * 0.1;
+            let path = m.orbit_path(1.0, 4001);
+            assert!((path[0] - path[4000]).norm() < 1e-12);
+            let (a, e) = m.orbit(1.0).unwrap();
+            let far = path.iter().map(|p| p.norm()).fold(0.0, f64::max);
+            assert!((far - a * (1.0 + e)).abs() < 1e-6);
+            for tau in [0.0, 0.5, 2.0] {
+                let (r, _, _) = kepler_drift(1.0 + m.gm, m.r, m.v, tau).unwrap();
+                let off = path.iter().map(|p| (*p - r).norm());
+                assert!(off.fold(f64::INFINITY, f64::min) < 2e-3);
+            }
+            m.v = m.v * 2.0;
+            assert!(m.orbit_path(1.0, 9).is_empty() && m.orbit(1.0).is_none());
         }
     }
 

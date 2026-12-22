@@ -8,8 +8,8 @@
 //! tracer along its own circular motion by a sub-step `tau` purely for
 //! display, so motion stays smooth when a frame falls between physics steps.
 //!
-//! The planet's bands and atmosphere, the moon's surface, the sunlight, the
-//! ring's colours and the stars are decoration. In the simulation both bodies are point masses.
+//! The planet's bands and atmosphere, the moons' surface, the sunlight, the
+//! ring's colours and the stars are decoration. In the simulation they are all point masses.
 
 #![no_std]
 
@@ -85,8 +85,9 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Decoration: the share of sunlight that reaches a point of the ring past the
-/// planet. Shaded tracers keep a little light, so that they can still be seen.
+/// Decoration: the share of sunlight that reaches a point of the ring or a
+/// moon past the planet. What is in the shadow keeps a little light, so that it
+/// can still be seen.
 fn past_planet(frame: &Frame, p: Vec3) -> f32 {
     let sun = frame.sun.truncate();
     let along = p.dot(sun);
@@ -263,7 +264,7 @@ pub fn light_fs(
     *out = (rgb * frame.light.x).extend(0.0);
 }
 
-/// Sphere impostors: the planet (instance 0) and the moon. `discs[2i]` =
+/// Sphere impostors: the planet (instance 0) and the moons. `discs[2i]` =
 /// (centre, radius), `discs[2i + 1]` = (colour, 0). The quad faces the camera
 /// and is a little larger than the sphere, to hold its perspective outline and
 /// the planet's atmosphere. Depth is the quad's plane, through the centre.
@@ -380,7 +381,8 @@ pub fn disc_fs(
             + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)
             + Vec3::new(0.0022, 0.0028, 0.0045)
     } else {
-        // The moon is a handle, so its night side stays visible.
+        sun *= past_planet(frame, disc.truncate() + n * disc.w);
+        // A moon is a handle, so its night side stays visible.
         let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
         color.truncate() * (spots * (0.10 + 1.25 * sun))
     };
@@ -407,7 +409,7 @@ pub fn halo_fs(
     *out = (Vec3::new(0.50, 0.68, 1.0) * (glow * sun)).extend(0.0);
 }
 
-/// Line strip through `points` in world space (the moon's orbit).
+/// Line strip through `points` in world space (a moon's orbit; w: brightness).
 #[spirv(vertex)]
 pub fn line_vs(
     #[spirv(vertex_index)] vertex_index: u32,
@@ -418,7 +420,7 @@ pub fn line_vs(
 ) {
     let p = points[vertex_index as usize];
     *out_pos = frame.view_proj * vec4(p.x, p.y, p.z, 1.0);
-    *out_color = (frame.line.truncate() * frame.line.w).extend(1.0);
+    *out_color = (frame.line.truncate() * (frame.line.w * p.w)).extend(1.0);
 }
 
 #[spirv(fragment)]
