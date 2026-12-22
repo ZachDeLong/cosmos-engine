@@ -1,0 +1,325 @@
+Raw output for ring-patch-mesh-gpu.md. RTX 5060 Ti, driver 621.47, 22 December 2026, between 06:33 and 09:30.
+
+######## The transform, and the speed of the final code ########
+# turn taken 08:57:19 after 57 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  16 x 16: against f64 8.22e-8 (worst 3.90e-7), there and back 1.18e-7 (worst 5.24e-7), relative to the root mean square
+  32 x 32: against f64 1.02e-7 (worst 5.80e-7), there and back 1.50e-7 (worst 7.19e-7), relative to the root mean square
+ 256 x 256: against f64 1.33e-7 (worst 9.00e-7), there and back 1.97e-7 (worst 9.30e-7), relative to the root mean square
+ 512 x 512: against f64 1.43e-7 (worst 8.70e-7), there and back 2.11e-7 (worst 1.03e-6), relative to the root mean square
+1024 x 1024: against f64 1.52e-7 (worst 1.06e-6), there and back 2.23e-7 (worst 1.24e-6), relative to the root mean square
+16 x 256 x 256, there and back: 0.082 ms (best 0.079, worst 0.084 of 20 batches of 40); one pass over rows 0.014, over columns 0.029
+16 x 512 x 512, there and back: 0.306 ms (best 0.304, worst 0.312 of 20 batches of 40); one pass over rows 0.044, over columns 0.113
+16 x 1024 x 1024, there and back: 1.977 ms (best 1.975, worst 1.981 of 20 batches of 40); one pass over rows 0.347, over columns 0.649
+n=60000 even, nodes 128 layers 16 reach 16.24, 2 MB: step 0.241 ms (best 0.231, worst 0.865 of 20 batches of 50)
+   the pull 0.245: spread 0.050, rows there, clear 0.018, columns there 0.016, solve 0.015, columns back 0.015, rows back 0.011, read the mesh 0.016, near pairs 0.104
+n=60000 wakes, after 5 orbits, nodes 128 layers 16 reach 16.24, 2 MB: step 0.280 ms (best 0.270, worst 0.292 of 20 batches of 50)
+   the pull 0.281: spread 0.043, rows there, clear 0.019, columns there 0.017, solve 0.016, columns back 0.018, rows back 0.013, read the mesh 0.018, near pairs 0.138
+n=100000 even, nodes 256 layers 16 reach 10.48, 8 MB: step 0.378 ms (best 0.373, worst 0.388 of 20 batches of 50)
+   the pull 0.350: spread 0.089, rows there, clear 0.027, columns there 0.039, solve 0.021, columns back 0.037, rows back 0.018, read the mesh 0.027, near pairs 0.092
+n=100000 wakes, after 5 orbits, nodes 256 layers 16 reach 10.48, 8 MB: step 0.411 ms (best 0.404, worst 0.425 of 20 batches of 50)
+   the pull 0.356: spread 0.068, rows there, clear 0.027, columns there 0.037, solve 0.021, columns back 0.037, rows back 0.019, read the mesh 0.022, near pairs 0.127
+n=300000 even, nodes 512 layers 16 reach 9.08, 33 MB: step 1.146 ms (best 1.122, worst 1.237 of 20 batches of 50)
+   the pull 0.941: spread 0.258, rows there, clear 0.085, columns there 0.124, solve 0.048, columns back 0.122, rows back 0.050, read the mesh 0.073, near pairs 0.182
+n=300000 wakes, after 5 orbits, nodes 512 layers 16 reach 9.08, 33 MB: step 1.216 ms (best 1.189, worst 1.332 of 20 batches of 50)
+   the pull 0.961: spread 0.189, rows there, clear 0.088, columns there 0.127, solve 0.057, columns back 0.127, rows back 0.053, read the mesh 0.050, near pairs 0.271
+n=1000000 even, nodes 512 layers 16 reach 16.57, 33 MB: step 3.579 ms (best 3.501, worst 3.667 of 20 batches of 50)
+   the pull 2.395: spread 0.649, rows there, clear 0.092, columns there 0.126, solve 0.051, columns back 0.122, rows back 0.051, read the mesh 0.173, near pairs 1.130
+n=1000000 wakes, after 5 orbits, nodes 512 layers 16 reach 16.57, 33 MB: step 4.025 ms (best 4.002, worst 4.702 of 20 batches of 50)
+   the pull 2.868: spread 0.511, rows there, clear 0.094, columns there 0.130, solve 0.053, columns back 0.127, rows back 0.053, read the mesh 0.174, near pairs 1.726
+n=2000000 even, nodes 1024 layers 16 reach 11.72, 134 MB: step 8.078 ms (best 8.022, worst 8.431 of 20 batches of 50)
+   the pull 6.076: spread 1.700, rows there, clear 0.554, columns there 0.639, solve 0.363, columns back 0.636, rows back 0.354, read the mesh 0.433, near pairs 1.398
+n=2000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 11.72, 134 MB: step 8.645 ms (best 8.623, worst 8.673 of 20 batches of 50)
+   the pull 6.196: spread 1.212, rows there, clear 0.553, columns there 0.636, solve 0.364, columns back 0.635, rows back 0.350, read the mesh 0.365, near pairs 2.080
+n=3000000 even, nodes 1024 layers 16 reach 14.35, 134 MB: step 11.376 ms (best 11.220, worst 11.618 of 20 batches of 50)
+   the pull 7.993: spread 2.197, rows there, clear 0.553, columns there 0.633, solve 0.362, columns back 0.632, rows back 0.349, read the mesh 0.553, near pairs 2.713
+n=3000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 14.35, 134 MB: step 12.423 ms (best 12.405, worst 12.473 of 20 batches of 50)
+   the pull 8.703: spread 1.608, rows there, clear 0.556, columns there 0.637, solve 0.360, columns back 0.634, rows back 0.351, read the mesh 0.492, near pairs 4.064
+n=1000000 even, nodes 1024 layers 16 reach 8.29, 134 MB: step 5.324 ms (best 5.187, worst 5.728 of 20 batches of 50)
+   the pull 4.506: spread 1.149, rows there, clear 0.550, columns there 0.651, solve 0.363, columns back 0.649, rows back 0.350, read the mesh 0.290, near pairs 0.505
+n=1000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 8.29, 134 MB: step 5.403 ms (best 5.390, worst 5.414 of 20 batches of 50)
+   the pull 4.269: spread 0.737, rows there, clear 0.548, columns there 0.649, solve 0.365, columns back 0.650, rows back 0.350, read the mesh 0.232, near pairs 0.739
+# turn over 09:00:02
+
+######## Speed of the first version: 64 atomic adds a particle, counters cleared while they are read, 2 to 3 radii between nodes ########
+# turn taken 06:42:23 after 127 s
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+n=60000 even, nodes 256 layers 16 reach 8.12, 8 MB: step 0.324 ms (best 0.313, worst 1.195 of 20 batches of 50)
+   the pull 0.355: spread 0.116, rows there 0.025, columns there 0.042, solve 0.025, columns back 0.042, rows back 0.022, read the mesh 0.028, near pairs 0.054
+n=60000 wakes, after 5 orbits, nodes 256 layers 16 reach 8.12, 8 MB: step 0.335 ms (best 0.324, worst 0.347 of 20 batches of 50)
+   the pull 0.358: spread 0.091, rows there 0.026, columns there 0.043, solve 0.027, columns back 0.044, rows back 0.024, read the mesh 0.025, near pairs 0.079
+n=100000 even, nodes 256 layers 16 reach 10.48, 8 MB: step 0.442 ms (best 0.429, worst 0.471 of 20 batches of 50)
+   the pull 0.490: spread 0.173, rows there 0.027, columns there 0.048, solve 0.034, columns back 0.046, rows back 0.029, read the mesh 0.034, near pairs 0.098
+n=100000 wakes, after 5 orbits, nodes 256 layers 16 reach 10.48, 8 MB: step 0.472 ms (best 0.455, worst 0.849 of 20 batches of 50)
+   the pull 0.590: spread 0.135, rows there 0.036, columns there 0.094, solve 0.047, columns back 0.062, rows back 0.050, read the mesh 0.032, near pairs 0.135
+n=300000 even, nodes 512 layers 16 reach 9.08, 33 MB: step 1.573 ms (best 1.542, worst 1.995 of 20 batches of 50)
+   the pull 1.866: spread 0.529, rows there 0.418, columns there 0.256, solve 0.070, columns back 0.147, rows back 0.077, read the mesh 0.107, near pairs 0.262
+n=300000 wakes, after 5 orbits, nodes 512 layers 16 reach 9.08, 33 MB: step 1.672 ms (best 1.656, worst 1.684 of 20 batches of 50)
+   the pull 1.613: spread 0.405, rows there 0.345, columns there 0.163, solve 0.102, columns back 0.190, rows back 0.061, read the mesh 0.063, near pairs 0.284
+n=1000000 even, nodes 1024 layers 16 reach 8.29, 134 MB: step 7.299 ms (best 7.002, worst 7.878 of 20 batches of 50)
+   the pull 6.637: spread 1.950, rows there 1.699, columns there 0.654, solve 0.387, columns back 0.678, rows back 0.375, read the mesh 0.334, near pairs 0.560
+n=1000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 8.29, 134 MB: step 7.253 ms (best 7.233, worst 7.292 of 20 batches of 50)
+   the pull 6.067: spread 1.323, rows there 1.694, columns there 0.651, solve 0.383, columns back 0.650, rows back 0.374, read the mesh 0.243, near pairs 0.750
+# turn over 06:43:14
+
+[exited with code 0]
+
+######## The pull, small tests, and the speed while other programs kept the processor busy ########
+# turn taken 08:28:37 after 488 s
+== making a mesh
+the first mesh, 16 layers: 273 ms
+the second mesh, 48 layers: 6 ms
+the third mesh, 64 layers: 8 ms
+== the pull against the CPU version
+even-0.5.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.372: against the CPU version all 0.0237% plane 0.0129 z 0.0199 worst 1% 0.0502 worst 0.0648
+even-0.5.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.000: against the CPU version all 0.0240% plane 0.0121 z 0.0208 worst 1% 0.0521 worst 0.0717
+even-0.5.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.250: against the CPU version all 0.0250% plane 0.0142 z 0.0206 worst 1% 0.0526 worst 0.0688
+even-0.5.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.730: against the CPU version all 0.0234% plane 0.0124 z 0.0199 worst 1% 0.0499 worst 0.0648
+even-0.6.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.372: against the CPU version all 0.0231% plane 0.0119 z 0.0199 worst 1% 0.0495 worst 0.0624
+even-0.6.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.000: against the CPU version all 0.0238% plane 0.0116 z 0.0208 worst 1% 0.0522 worst 0.0690
+even-0.6.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.250: against the CPU version all 0.0240% plane 0.0137 z 0.0197 worst 1% 0.0501 worst 0.0665
+even-0.6.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.730: against the CPU version all 0.0242% plane 0.0128 z 0.0205 worst 1% 0.0524 worst 0.0743
+direct-0.5-1-state.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.496: against the CPU version all 0.0163% plane 0.0117 z 0.0113 worst 1% 0.0353 worst 0.0544
+direct-0.5-1-state.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.000: against the CPU version all 0.0165% plane 0.0124 z 0.0109 worst 1% 0.0333 worst 0.0535
+direct-0.5-1-state.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.250: against the CPU version all 0.0179% plane 0.0136 z 0.0116 worst 1% 0.0361 worst 0.0552
+direct-0.5-1-state.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.730: against the CPU version all 0.0163% plane 0.0120 z 0.0110 worst 1% 0.0349 worst 0.0541
+direct-0.6-1-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.496: against the CPU version all 0.0195% plane 0.0156 z 0.0117 worst 1% 0.0365 worst 0.0495
+direct-0.6-1-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.000: against the CPU version all 0.0204% plane 0.0161 z 0.0125 worst 1% 0.0379 worst 0.0526
+direct-0.6-1-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.250: against the CPU version all 0.0186% plane 0.0144 z 0.0118 worst 1% 0.0370 worst 0.0534
+direct-0.6-1-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92 shift=0.730: against the CPU version all 0.0170% plane 0.0120 z 0.0120 worst 1% 0.0338 worst 0.0494
+even-0.6.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.372: against the CPU version all 0.0052% plane 0.0039 z 0.0034 worst 1% 0.0100 worst 0.0140
+even-0.6.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.000: against the CPU version all 0.0044% plane 0.0029 z 0.0033 worst 1% 0.0086 worst 0.0114
+even-0.6.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.250: against the CPU version all 0.0050% plane 0.0035 z 0.0036 worst 1% 0.0096 worst 0.0123
+even-0.6.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.730: against the CPU version all 0.0052% plane 0.0039 z 0.0035 worst 1% 0.0099 worst 0.0126
+direct-0.6-1-state.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.496: against the CPU version all 0.0048% plane 0.0043 z 0.0022 worst 1% 0.0102 worst 0.0141
+direct-0.6-1-state.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.000: against the CPU version all 0.0039% plane 0.0032 z 0.0022 worst 1% 0.0082 worst 0.0110
+direct-0.6-1-state.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.250: against the CPU version all 0.0040% plane 0.0033 z 0.0022 worst 1% 0.0080 worst 0.0115
+direct-0.6-1-state.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46 shift=0.730: against the CPU version all 0.0039% plane 0.0032 z 0.0022 worst 1% 0.0079 worst 0.0105
+thick-1.txt n=8149 nodes 64 layers 32 spacing 2.50 reach 8.46 shift=0.248: against the CPU version all 0.0047% plane 0.0032 z 0.0034 worst 1% 0.0085 worst 0.0102
+thick-1.txt n=8149 nodes 64 layers 32 spacing 2.50 reach 8.46 shift=0.000: against the CPU version all 0.0046% plane 0.0031 z 0.0033 worst 1% 0.0081 worst 0.0089
+thick-1.txt n=8149 nodes 64 layers 32 spacing 2.50 reach 8.46 shift=0.250: against the CPU version all 0.0046% plane 0.0032 z 0.0034 worst 1% 0.0085 worst 0.0096
+thick-1.txt n=8149 nodes 64 layers 32 spacing 2.50 reach 8.46 shift=0.730: against the CPU version all 0.0046% plane 0.0031 z 0.0033 worst 1% 0.0084 worst 0.0095
+== the pull against the endless patch, fitted shapes
+even-0.5.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.4171% plane 0.1492 z 0.3895 worst 1% 0.6825 worst 0.8322
+even-0.6.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.4191% plane 0.1408 z 0.3948 worst 1% 0.6979 worst 0.7730
+direct-0.5-1-state.txt n=4074 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.2847% plane 0.1912 z 0.2109 worst 1% 0.6646 worst 0.8553
+direct-0.6-1-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.4199% plane 0.1745 z 0.3820 worst 1% 0.7415 worst 0.9241
+direct-0.6-2-state.txt n=4889 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.4363% plane 0.1807 z 0.3971 worst 1% 0.7592 worst 0.8654
+wide-0.5.txt n=16297 nodes 64 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.3051% plane 0.2054 z 0.2256 worst 1% 0.7522 worst 1.2737
+a10-0.5-1-state.txt n=25554 nodes 128 layers 16 spacing 3.13 reach 10.60: against the endless patch all 0.2542% plane 0.1709 z 0.1882 worst 1% 0.5852 worst 2.7683
+s10-0.6-1-state.txt n=14792 nodes 64 layers 16 spacing 4.35 reach 14.72: against the endless patch all 0.3943% plane 0.1845 z 0.3484 worst 1% 0.7291 worst 0.9614
+thick-1.txt n=8149 nodes 32 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.2745% plane 0.2178 z 0.1670 worst 1% 0.7074 worst 0.8147
+thick-2.txt n=65190 nodes 128 layers 64 spacing 2.50 reach 8.46: against the endless patch all 0.1195% plane 0.0738 z 0.0939 worst 1% 0.1990 worst 2.1493
+wide-0.5.txt n=1043008 nodes 512 layers 16 spacing 5.00 reach 16.92: against the endless patch all 0.3051% plane 0.2054 z 0.2256 worst 1% 0.7523 worst 1.2720
+== the same, other shapes
+even-0.6.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46: against the endless patch all 0.3344% plane 0.2319 z 0.2410 worst 1% 0.6371 worst 0.8237
+direct-0.6-1-state.txt n=4889 nodes 64 layers 16 spacing 2.50 reach 8.46: against the endless patch all 0.3557% plane 0.2252 z 0.2753 worst 1% 0.6845 worst 0.8556
+direct-0.5-1-state.txt n=4074 nodes 64 layers 16 spacing 2.50 reach 8.46: against the endless patch all 0.4667% plane 0.2698 z 0.3809 worst 1% 0.5976 worst 16.7832
+s10-0.6-1-state.txt n=14792 nodes 128 layers 16 spacing 2.17 reach 7.36: against the endless patch all 0.3373% plane 0.2229 z 0.2531 worst 1% 0.6145 worst 0.7812
+wide-0.5.txt n=16297 nodes 128 layers 16 spacing 2.50 reach 8.46: against the endless patch all 0.2379% plane 0.1673 z 0.1691 worst 1% 0.4984 worst 0.7347
+a10-0.5-1-state.txt n=25554 nodes 64 layers 16 spacing 6.26 reach 21.19: against the endless patch all 0.3347% plane 0.2248 z 0.2479 worst 1% 0.8750 worst 1.1550
+s10-0.6-1-state.txt n=14792 nodes 32 layers 16 spacing 8.70 reach 29.44: against the endless patch all 0.3892% plane 0.1853 z 0.3422 worst 1% 0.7559 worst 1.0017
+wide-0.5.txt n=1043008 nodes 1024 layers 16 spacing 2.50 reach 8.46: against the endless patch all 0.2380% plane 0.1674 z 0.1692 worst 1% 0.4990 worst 0.7371
+== small tests
+test a_run_repeats_bit_for_bit ... ok
+test a_run_with_gravity_repeats_bit_for_bit ... ok
+test a_start_has_no_overlaps ... ok
+test a_step_with_gravity_matches_the_cpu_model ... worst [2.6811016255123832e-5, 7.83869825760064e-5]
+test bad_patches_are_refused ... ok
+test clumps_and_wide_patches_sort_correctly ... ok
+test drawing_runs_from_one_step_to_the_next ... ok
+test gravity_matches_the_cpu_model ... even 0: 0.173 of the limit
+test gravity_switches_between_steps ... ok
+test one_step_matches_the_cpu_model ... worst [5.093055875704522e-6, 8.180709735183811e-5], flow 365.21758506340666 365.2177409721679, impulses 2182 2182
+test one_step_with_a_push_matches_the_cpu_model ... worst [5.093055875704522e-6, 0.0002670368613428842], flow 475.5551690313732 475.555484821458, impulses 2182 2182
+test pairs_across_the_edges_are_found_once ... ok
+test touching_pairs_match_the_cpu_model ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+test a_run_on_the_mesh_repeats_bit_for_bit ... ok
+test the_pull_matches_the_cpu_version ... depth 0.5, 16 layers, shift 0: off by 0.00620%
+depth 0.5, 16 layers, shift 13: off by 0.00605%
+depth 0.5, 16 layers, shift 39.9: off by 0.00876%
+depth 0.5, 16 layers, shift 40.1: off by 0.00788%
+depth 0.5, 16 layers, shift 79.99: off by 0.00592%
+depth 1.5, 48 layers, shift 0: off by 0.00644%
+depth 1.5, 48 layers, shift 13: off by 0.00607%
+depth 1.5, 48 layers, shift 39.9: off by 0.00644%
+depth 1.5, 48 layers, shift 40.1: off by 0.00623%
+depth 1.5, 48 layers, shift 79.99: off by 0.00611%
+test the_transform_is_a_fourier_transform ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.98s
+== speed
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+n=60000 even, nodes 128 layers 16 reach 16.24, 2 MB: step 0.310 ms (best 0.250, worst 1.487 of 20 batches of 50)
+   the pull 0.456: spread 0.069, rows there, clear 0.098, columns there 0.032, solve 0.031, columns back 0.030, rows back 0.037, read the mesh 0.044, near pairs 0.115
+n=60000 wakes, after 5 orbits, nodes 128 layers 16 reach 16.24, 2 MB: step 0.310 ms (best 0.276, worst 0.363 of 20 batches of 50)
+   the pull 0.669: spread 0.095, rows there, clear 0.066, columns there 0.142, solve 0.043, columns back 0.056, rows back 0.051, read the mesh 0.049, near pairs 0.168
+n=100000 even, nodes 256 layers 16 reach 10.48, 8 MB: step 0.463 ms (best 0.378, worst 0.926 of 20 batches of 50)
+   the pull 0.724: spread 0.114, rows there, clear 0.078, columns there 0.100, solve 0.092, columns back 0.083, rows back 0.037, read the mesh 0.068, near pairs 0.153
+n=100000 wakes, after 5 orbits, nodes 256 layers 16 reach 10.48, 8 MB: step 0.436 ms (best 0.411, worst 0.765 of 20 batches of 50)
+   the pull 0.558: spread 0.122, rows there, clear 0.052, columns there 0.051, solve 0.034, columns back 0.067, rows back 0.032, read the mesh 0.054, near pairs 0.146
+n=300000 even, nodes 512 layers 16 reach 9.08, 33 MB: step 1.169 ms (best 1.111, worst 1.444 of 20 batches of 50)
+   the pull 1.140: spread 0.287, rows there, clear 0.112, columns there 0.139, solve 0.069, columns back 0.155, rows back 0.067, read the mesh 0.111, near pairs 0.201
+n=300000 wakes, after 5 orbits, nodes 512 layers 16 reach 9.08, 33 MB: step 1.198 ms (best 1.181, worst 1.327 of 20 batches of 50)
+   the pull 1.175: spread 0.207, rows there, clear 0.161, columns there 0.155, solve 0.068, columns back 0.154, rows back 0.060, read the mesh 0.062, near pairs 0.306
+n=1000000 even, nodes 512 layers 16 reach 16.57, 33 MB: step 3.608 ms (best 3.522, worst 4.219 of 20 batches of 50)
+   the pull 2.711: spread 0.644, rows there, clear 0.131, columns there 0.137, solve 0.100, columns back 0.138, rows back 0.163, read the mesh 0.239, near pairs 1.159
+n=1000000 wakes, after 5 orbits, nodes 512 layers 16 reach 16.57, 33 MB: step 4.010 ms (best 3.977, worst 4.041 of 20 batches of 50)
+   the pull 3.158: spread 0.504, rows there, clear 0.184, columns there 0.159, solve 0.188, columns back 0.147, rows back 0.105, read the mesh 0.205, near pairs 1.667
+n=2000000 even, nodes 1024 layers 16 reach 11.72, 134 MB: step 8.297 ms (best 8.228, worst 8.841 of 20 batches of 50)
+   the pull 6.317: spread 1.727, rows there, clear 0.628, columns there 0.651, solve 0.398, columns back 0.665, rows back 0.378, read the mesh 0.432, near pairs 1.439
+n=2000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 11.72, 134 MB: step 8.795 ms (best 8.758, worst 8.827 of 20 batches of 50)
+   the pull 6.605: spread 1.257, rows there, clear 0.648, columns there 0.653, solve 0.420, columns back 0.675, rows back 0.437, read the mesh 0.382, near pairs 2.132
+n=3000000 even, nodes 1024 layers 16 reach 14.35, 134 MB: step 11.630 ms (best 11.488, worst 12.075 of 20 batches of 50)
+   the pull 8.555: spread 2.238, rows there, clear 0.688, columns there 0.672, solve 0.452, columns back 0.665, rows back 0.401, read the mesh 0.573, near pairs 2.865
+n=3000000 wakes, after 5 orbits, nodes 1024 layers 16 reach 14.35, 134 MB: step 12.614 ms (best 12.576, worst 12.661 of 20 batches of 50)
+   the pull 9.031: spread 1.681, rows there, clear 0.606, columns there 0.657, solve 0.390, columns back 0.678, rows back 0.372, read the mesh 0.504, near pairs 4.143
+# turn over 08:31:37
+
+######## In the viewer ########
+# turn taken 07:36:12 after 40 s
+== 1000000
+saved mesh-1000000.png
+ring patch: 1000000 particles, gravity on, 2966 steps, 50 images, 1500605 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.61, longest 16.71 over 900 frames
+== 2000000
+saved mesh-2000000.png
+ring patch: 2000000 particles, gravity on, 2966 steps, 29 images, 2115184 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.62, longest 16.73 over 900 frames
+== 2500000
+saved mesh-2500000.png
+ring patch: 2500000 particles, gravity on, 2967 steps, 23 images, 2583383 spheres, 1920x1080
+after the first 300 frames: mean 16.63 ms, median 16.60, p95 16.84, p99 17.06, longest 17.24 over 900 frames
+== 3000000
+saved mesh-3000000.png
+ring patch: 3000000 particles, gravity on, 2970 steps, 20 images, 3064464 spheres, 1920x1080
+after the first 300 frames: mean 19.06 ms, median 19.01, p95 19.45, p99 19.65, longest 19.82 over 900 frames
+# turn over 07:38:53
+
+# turn taken 08:14:43 after 645 s
+== --patch-set particles=60000 --patch-set warm=1770 --patch-unpaced --frames 2000
+ring patch: 60000 particles, gravity on, 2107 steps, 614 images, 482868 spheres, 1920x1080
+after the first 300 frames: mean 2.78 ms, median 2.77, p95 3.09, p99 3.28, longest 4.12 over 1700 frames
+== direct 60000 unpaced
+ring patch: 60000 particles, gravity on, 2888 steps, 616 images, 438697 spheres, 1920x1080
+after the first 300 frames: mean 9.28 ms, median 13.07, p95 14.33, p99 14.50, longest 14.86 over 1700 frames
+== --patch-set particles=60000 --patch-set density=2 --patch-set hill=0.9 --patch-set bounce=0.1 --patch-set warm=1770
+ring patch: 60000 particles, gravity on, 2066 steps, 2331 images, 1021989 spheres, 1920x1080
+after the first 300 frames: mean 5.33 ms, median 5.17, p95 6.94, p99 8.32, longest 13.03 over 600 frames
+== --patch-set particles=1000000 --patch-set density=2 --patch-set hill=0.9 --patch-set bounce=0.1 --patch-set warm=1770
+ring patch: 1000000 particles, gravity on, 2670 steps, 163 images, 4062115 spheres, 1920x1080
+after the first 300 frames: mean 19.03 ms, median 18.91, p95 20.44, p99 20.92, longest 27.82 over 600 frames
+== --patch-set particles=2000000 --patch-set density=2 --patch-set hill=0.9 --patch-set bounce=0.1 --patch-set warm=1770
+ring patch: 2000000 particles, gravity on, 2670 steps, 88 images, 6440282 spheres, 1920x1080
+after the first 300 frames: mean 30.83 ms, median 30.75, p95 32.87, p99 34.51, longest 35.00 over 600 frames
+== --patch-set particles=1000000 --patch-set warm=500 --patch-at 7:hill=0.6 --patch-at 9:hill=0.9 --patch-at 11:gravity=off --patch-at 12:gravity=on --frames 1000
+ring patch: 1000000 particles, gravity on, 1338 steps, 51 images, 1562372 spheres, 1920x1080
+after the first 300 frames: mean 12.83 ms, median 16.60, p95 16.60, p99 16.61, longest 16.67 over 700 frames
+# turn over 08:17:43
+
+# turn taken 08:39:37 after 477 s
+== 2 million, default
+ring patch: 2000000 particles, gravity on, 2966 steps, 29 images, 2115184 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.61, longest 17.91 over 900 frames
+== hill changes at density 2, 300,000
+ring patch: 300000 particles, gravity on, 807 steps, 492 images, 1459197 spheres, 1920x1080
+after the first 300 frames: mean 5.74 ms, median 5.27, p95 7.03, p99 7.14, longest 7.67 over 600 frames
+after the first 300 frames: mean 17.83 ms, median 16.85, p95 19.56, p99 52.74, longest 52.74 over 40 frames
+after the first 300 frames: mean 16.82 ms, median 16.60, p95 16.67, p99 25.23, longest 25.23 over 40 frames
+# turn over 08:41:38
+(The last two lines are single pictures at density 2 and Hill ratio 0.9: 1 million with the mesh, 60,000 with direct sum.)
+
+The two recordings, 15 seconds each: 2 million at density 0.5, then 800,000 at density 2 and Hill ratio 0.9
+recorded mesh-master.mp4 (900 video frames from 900 pictures, over 0.1 s: [])
+after the first 300 frames: mean 16.67 ms, median 16.67, p95 16.67, p99 16.67, longest 17.24 over 661 frames
+== 800000
+recorded dense-master.mp4 (900 video frames from 900 pictures, over 0.1 s: [])
+ring patch: 800000 particles, gravity on, 3565 steps, 14 images, 6880796 spheres, 1920x1080
+after the first 300 frames: mean 16.67 ms, median 16.67, p95 16.67, p99 16.68, longest 16.75 over 661 frames
+
+######## Wakes ########
+a10: depth 0.5, Hill ratio 0.81. s10: depth 0.6, Hill ratio 0.675. Patches 10 critical wavelengths wide.
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=1 real=32 hill=0.675 push=0 gravity=mesh c2=4.4581~0.0430 Wxx=8.5973~0.0943 Wyy=3.2419~0.0327 Wzz=1.5349~0.0073 Wxy=1.0464~0.0139 nu=1.8610~0.0115 halves=4.508/4.408 rate=58.16 deepest=0.425 seconds=4.8 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 real=32 hill=0.675 push=0 gravity=mesh c2=4.5161~0.0535 Wxx=8.7160~0.1193 Wyy=3.2728~0.0397 Wzz=1.5596~0.0074 Wxy=1.0633~0.0176 nu=1.8795~0.0141 halves=4.513/4.519 rate=58.28 deepest=0.340 seconds=5.9 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=3 real=32 hill=0.675 push=0 gravity=mesh c2=4.6781~0.0526 Wxx=9.0719~0.1190 Wyy=3.3953~0.0377 Wzz=1.5670~0.0064 Wxy=1.0730~0.0121 nu=1.8954~0.0109 halves=4.566/4.790 rate=59.35 deepest=0.426 seconds=109.8 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=4 real=32 hill=0.675 push=0 gravity=mesh c2=4.4164~0.0676 Wxx=8.5113~0.1475 Wyy=3.2062~0.0507 Wzz=1.5316~0.0082 Wxy=1.0365~0.0173 nu=1.8532~0.0145 halves=4.190/4.643 rate=57.93 deepest=0.317 seconds=95.4 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=5 real=32 hill=0.675 push=0 gravity=mesh c2=4.5401~0.0473 Wxx=8.7807~0.1119 Wyy=3.2887~0.0320 Wzz=1.5510~0.0047 Wxy=1.0561~0.0125 nu=1.8721~0.0081 halves=4.483/4.598 rate=58.21 deepest=0.402 seconds=158.0 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=6 real=32 hill=0.675 push=0 gravity=mesh c2=4.4211~0.0694 Wxx=8.5006~0.1555 Wyy=3.2063~0.0461 Wzz=1.5564~0.0100 Wxy=1.0667~0.0217 nu=1.8810~0.0184 halves=4.636/4.206 rate=57.84 deepest=0.321 seconds=116.0 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=7 real=32 hill=0.675 push=0 gravity=mesh c2=4.4199~0.0600 Wxx=8.5035~0.1320 Wyy=3.2174~0.0404 Wzz=1.5388~0.0111 Wxy=1.0555~0.0212 nu=1.8693~0.0178 halves=4.415/4.425 rate=58.10 deepest=0.425 seconds=116.4 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=0 gravity=mesh c2=32.4744~0.7469 Wxx=68.5030~1.7392 Wyy=20.7480~0.4129 Wzz=8.1723~0.1337 Wxy=7.2936~0.2051 nu=6.9940~0.1558 halves=32.500/32.449 rate=88.28 deepest=1.963 seconds=3.4 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=2 real=32 hill=0.81 push=0 gravity=mesh c2=29.6276~0.6055 Wxx=62.2995~1.3764 Wyy=19.0053~0.3868 Wzz=7.5781~0.1142 Wxy=6.8025~0.1762 nu=6.6220~0.1373 halves=29.551/29.705 rate=87.62 deepest=1.966 seconds=3.5 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=3 real=32 hill=0.81 push=0 gravity=mesh c2=28.3792~0.4291 Wxx=59.4636~1.0166 Wyy=18.2569~0.2700 Wzz=7.4171~0.0687 Wxy=6.5796~0.1391 nu=6.4553~0.1069 halves=28.000/28.758 rate=85.92 deepest=1.987 seconds=3.4 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=4 real=32 hill=0.81 push=0 gravity=mesh c2=28.4185~0.4584 Wxx=59.4379~1.0283 Wyy=18.2669~0.2800 Wzz=7.5506~0.1222 Wxy=6.7686~0.1473 nu=6.5935~0.1170 halves=28.802/28.035 rate=86.05 deepest=1.986 seconds=3.8 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=5 real=32 hill=0.81 push=0 gravity=mesh c2=30.3987~0.5054 Wxx=63.9108~1.1500 Wyy=19.4738~0.3241 Wzz=7.8116~0.1019 Wxy=7.0828~0.1858 nu=6.8433~0.1397 halves=30.761/30.037 rate=87.77 deepest=1.930 seconds=3.5 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=6 real=32 hill=0.81 push=0 gravity=mesh c2=30.6391~0.6461 Wxx=64.4916~1.4722 Wyy=19.6005~0.3784 Wzz=7.8252~0.1177 Wxy=7.0508~0.1914 nu=6.8176~0.1482 halves=32.000/29.278 rate=88.45 deepest=1.990 seconds=3.6 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=7 real=32 hill=0.81 push=0 gravity=mesh c2=31.2992~0.4200 Wxx=66.0841~0.9349 Wyy=20.0379~0.2681 Wzz=7.7755~0.1072 Wxy=7.1051~0.2284 nu=6.8700~0.1768 halves=31.970/30.629 rate=88.63 deepest=1.989 seconds=3.3 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=8 real=32 hill=0.81 push=0 gravity=mesh c2=29.0911~0.5223 Wxx=61.0274~1.1801 Wyy=18.7340~0.3134 Wzz=7.5119~0.0968 Wxy=6.8009~0.1739 nu=6.6235~0.1313 halves=29.440/28.742 rate=86.35 deepest=1.770 seconds=3.5 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=8 real=32 hill=0.675 push=0 gravity=mesh c2=4.4846~0.0600 Wxx=8.6472~0.1330 Wyy=3.2558~0.0427 Wzz=1.5508~0.0092 Wxy=1.0609~0.0169 nu=1.8790~0.0135 halves=4.366/4.604 rate=58.49 deepest=0.294 seconds=3.4 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=5 real=32 hill=0.675 push=0 gravity=direct c2=4.4168~0.0488 Wxx=8.5022~0.1110 Wyy=3.2078~0.0320 Wzz=1.5403~0.0080 Wxy=1.0348~0.0111 nu=1.8430~0.0098 halves=4.482/4.352 rate=57.46 deepest=0.373 seconds=17.8 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=6 real=32 hill=0.675 push=0 gravity=direct c2=4.7934~0.0458 Wxx=9.3275~0.1082 Wyy=3.4599~0.0294 Wzz=1.5929~0.0068 Wxy=1.0928~0.0168 nu=1.9081~0.0128 halves=4.762/4.825 rate=59.57 deepest=0.352 seconds=15.5 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=7 real=32 hill=0.675 push=0 gravity=direct c2=4.5951~0.0514 Wxx=8.8904~0.1168 Wyy=3.3304~0.0365 Wzz=1.5646~0.0047 Wxy=1.0731~0.0120 nu=1.8843~0.0096 halves=4.698/4.492 rate=58.45 deepest=0.328 seconds=14.3 bins=256 shots=151
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=8 real=32 hill=0.675 push=0 gravity=direct c2=4.6405~0.0484 Wxx=8.9961~0.1134 Wyy=3.3583~0.0341 Wzz=1.5670~0.0065 Wxy=1.0687~0.0197 nu=1.8824~0.0158 halves=4.729/4.552 rate=58.33 deepest=0.349 seconds=14.3 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=5 real=32 hill=0.81 push=0 gravity=direct c2=30.8819~0.4921 Wxx=65.0132~1.1643 Wyy=19.7315~0.2799 Wzz=7.9012~0.0989 Wxy=6.9851~0.1678 nu=6.7597~0.1284 halves=30.340/31.424 rate=87.20 deepest=1.993 seconds=27.4 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=6 real=32 hill=0.81 push=0 gravity=direct c2=30.2274~0.5513 Wxx=63.4961~1.2091 Wyy=19.3390~0.3525 Wzz=7.8470~0.1336 Wxy=7.0220~0.1991 nu=6.7820~0.1504 halves=31.045/29.410 rate=87.11 deepest=1.991 seconds=25.8 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=7 real=32 hill=0.81 push=0 gravity=direct c2=28.4851~0.7190 Wxx=59.6573~1.6037 Wyy=18.2717~0.4212 Wzz=7.5262~0.1578 Wxy=6.7462~0.2324 nu=6.5729~0.1699 halves=26.697/30.274 rate=85.85 deepest=1.717 seconds=26.2 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=8 real=32 hill=0.81 push=0 gravity=direct c2=32.9718~0.4598 Wxx=69.6950~1.1245 Wyy=21.0083~0.2501 Wzz=8.2122~0.0936 Wxy=7.4238~0.1950 nu=7.0978~0.1422 halves=32.540/33.404 rate=89.62 deepest=1.992 seconds=27.9 bins=256 shots=151
+
+The run a10, seed 1, was repeated after 10,000 steps: same bits true
+
+Angles and spacing, by ring-patch.py measure (087a514). Pairs of all but mesh-s10-1 to 7 were counted by ring-patch-mesh.py maps.
+mesh-a10-1 with its pairs counted one by one:
+mesh-a10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 10.9 break 0.34 (starts within 0.2, halves 26.6/26.9 11.0/10.6) | lean at 0.5: 22.7 at 1: 19.1 | c2 32.474 nu 6.994 Q 2.43 deepest 1.96 | spacing 1.44 (1.19 to 1.81), side peak seen 80%, in the averaged map nan nan
+
+mesh-a10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 11.1 break 0.33 (starts within 0.0, halves 26.6/26.9 11.2/10.8) | lean at 0.5: 22.7 at 1: 19.1 | c2 32.474 nu 6.994 Q 2.43 deepest 1.96 | spacing 1.44 (1.19 to 1.81), side peak seen 80%, in the averaged map nan nan
+mesh-a10-2: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 2 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 13.1 break 0.26 (starts within 0.0, halves 26.9/26.4 13.9/10.7) | lean at 0.5: 22.5 at 1: 19.1 | c2 29.628 nu 6.622 Q 2.31 deepest 1.97 | spacing 1.40 (1.13 to 1.68), side peak seen 82%, in the averaged map nan nan
+mesh-a10-3: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 3 n 25554 patch 10.00 lambda_cr | inner 26.5 outer 5.7 break 0.55 (starts within 0.0, halves 26.8/26.3 2.0/7.4) | lean at 0.5: 22.5 at 1: 18.7 | c2 28.379 nu 6.455 Q 2.26 deepest 1.99 | spacing 1.38 (1.12 to 1.71), side peak seen 78%, in the averaged map nan nan
+mesh-a10-4: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 4 n 25554 patch 10.00 lambda_cr | inner 26.5 outer 9.9 break 0.37 (starts within 0.0, halves 26.5/26.4 12.7/2.1) | lean at 0.5: 22.6 at 1: 19.2 | c2 28.419 nu 6.593 Q 2.26 deepest 1.99 | spacing 1.41 (1.08 to 1.76), side peak seen 85%, in the averaged map nan nan
+mesh-a10-5: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 5 n 25554 patch 10.00 lambda_cr | inner 26.5 outer 8.9 break 0.44 (starts within 0.0, halves 26.6/26.4 9.9/8.6) | lean at 0.5: 22.8 at 1: 19.3 | c2 30.399 nu 6.843 Q 2.34 deepest 1.93 | spacing 1.50 (1.19 to 1.77), side peak seen 80%, in the averaged map nan nan
+mesh-a10-6: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 6 n 25554 patch 10.00 lambda_cr | inner 27.1 outer 7.2 break 0.46 (starts within 0.0, halves 27.1/27.0 5.3/8.6) | lean at 0.5: 22.8 at 1: 18.8 | c2 30.639 nu 6.818 Q 2.35 deepest 1.99 | spacing 1.38 (1.12 to 1.75), side peak seen 75%, in the averaged map nan nan
+mesh-a10-7: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 7 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 9.0 break 0.43 (starts within 0.0, halves 26.9/26.7 12.6/2.0) | lean at 0.5: 22.9 at 1: 19.3 | c2 31.299 nu 6.870 Q 2.38 deepest 1.99 | spacing 1.45 (1.15 to 1.77), side peak seen 78%, in the averaged map nan nan
+mesh-a10-8: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 8 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 6.7 break 0.49 (starts within 0.0, halves 27.2/26.8 4.2/9.4) | lean at 0.5: 22.8 at 1: 18.9 | c2 29.091 nu 6.623 Q 2.29 deepest 1.77 | spacing 1.44 (1.16 to 1.74), side peak seen 80%, in the averaged map nan 2.15
+mesh-s10-1: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 1 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 11.9 break 0.21 (starts within 1.6, halves 20.6/20.6 12.2/11.7) | lean at 0.5: 18.5 at 1: 16.2 | c2 4.458 nu 1.861 Q 1.24 deepest 0.42 | spacing 1.23 (1.06 to 1.57), side peak seen 57%, in the averaged map 1.15 nan
+mesh-s10-2: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 2 n 14792 patch 10.00 lambda_cr | inner 21.0 outer 12.3 break 0.20 (starts within 0.0, halves 21.0/21.1 12.5/12.2) | lean at 0.5: 18.5 at 1: 16.2 | c2 4.516 nu 1.879 Q 1.25 deepest 0.34 | spacing 1.19 (0.95 to 1.50), side peak seen 52%, in the averaged map 1.17 nan
+mesh-s10-3: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 3 n 14792 patch 10.00 lambda_cr | inner 20.9 outer 12.0 break 0.20 (starts within 0.0, halves 20.8/20.7 12.4/11.4) | lean at 0.5: 18.4 at 1: 16.1 | c2 4.678 nu 1.895 Q 1.27 deepest 0.43 | spacing 1.23 (1.02 to 1.65), side peak seen 56%, in the averaged map 1.16 nan
+mesh-s10-4: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 4 n 14792 patch 10.00 lambda_cr | inner 20.9 outer 12.3 break 0.18 (starts within 1.5, halves 20.8/20.9 12.4/12.3) | lean at 0.5: 18.3 at 1: 16.2 | c2 4.416 nu 1.853 Q 1.23 deepest 0.32 | spacing 1.16 (0.99 to 1.52), side peak seen 53%, in the averaged map 1.14 nan
+mesh-s10-5: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 5 n 14792 patch 10.00 lambda_cr | inner 20.1 outer 12.5 break 0.23 (starts within 1.4, halves 20.0/20.1 12.2/12.8) | lean at 0.5: 18.4 at 1: 16.4 | c2 4.540 nu 1.872 Q 1.25 deepest 0.40 | spacing 1.21 (1.04 to 1.50), side peak seen 50%, in the averaged map 1.15 nan
+mesh-s10-6: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 6 n 14792 patch 10.00 lambda_cr | inner 20.2 outer 11.7 break 0.25 (starts within 0.0, halves 20.1/20.4 10.4/12.6) | lean at 0.5: 18.5 at 1: 16.3 | c2 4.421 nu 1.881 Q 1.23 deepest 0.32 | spacing 1.18 (0.98 to 1.66), side peak seen 47%, in the averaged map 1.15 nan
+mesh-s10-7: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 7 n 14792 patch 10.00 lambda_cr | inner 20.8 outer 11.4 break 0.24 (starts within 0.0, halves 20.6/20.9 11.2/11.8) | lean at 0.5: 18.4 at 1: 16.4 | c2 4.420 nu 1.869 Q 1.23 deepest 0.42 | spacing 1.19 (1.00 to 1.57), side peak seen 56%, in the averaged map 1.13 nan
+mesh-s10-8: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 8 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 12.0 break 0.22 (starts within 1.5, halves 20.7/20.7 12.4/12.0) | lean at 0.5: 18.5 at 1: 16.4 | c2 4.485 nu 1.879 Q 1.24 deepest 0.29 | spacing 1.19 (1.03 to 1.65), side peak seen 50%, in the averaged map 1.14 nan
+direct-a10-5: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 5 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 3.9 break 0.69 (starts within 0.0, halves 26.8/27.0 4.9/3.1) | lean at 0.5: 22.7 at 1: 18.8 | c2 30.882 nu 6.760 Q 2.36 deepest 1.99 | spacing 1.39 (1.14 to 1.80), side peak seen 76%, in the averaged map nan nan
+direct-a10-6: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 6 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 11.5 break 0.33 (starts within 0.0, halves 26.6/27.1 11.8/12.1) | lean at 0.5: 22.9 at 1: 19.4 | c2 30.227 nu 6.782 Q 2.34 deepest 1.99 | spacing 1.41 (1.10 to 1.78), side peak seen 78%, in the averaged map nan 2.27
+direct-a10-7: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 7 n 25554 patch 10.00 lambda_cr | inner 27.0 outer 11.5 break 0.30 (starts within 0.0, halves 26.8/27.1 6.7/13.2) | lean at 0.5: 22.6 at 1: 18.9 | c2 28.485 nu 6.573 Q 2.26 deepest 1.72 | spacing 1.37 (1.09 to 1.72), side peak seen 80%, in the averaged map nan nan
+direct-a10-8: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 8 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 10.1 break 0.38 (starts within 0.0, halves 26.6/26.9 9.9/9.8) | lean at 0.5: 22.8 at 1: 19.3 | c2 32.972 nu 7.098 Q 2.45 deepest 1.99 | spacing 1.50 (1.18 to 1.84), side peak seen 77%, in the averaged map nan nan
+direct-s10-5: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 5 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 12.0 break 0.22 (starts within 0.0, halves 20.7/20.6 12.4/11.9) | lean at 0.5: 18.5 at 1: 16.3 | c2 4.417 nu 1.843 Q 1.23 deepest 0.37 | spacing 1.17 (0.98 to 1.53), side peak seen 42%, in the averaged map 1.15 nan
+direct-s10-6: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 6 n 14792 patch 10.00 lambda_cr | inner 20.5 outer 12.2 break 0.21 (starts within 0.0, halves 20.5/20.5 11.3/12.7) | lean at 0.5: 18.4 at 1: 16.3 | c2 4.793 nu 1.908 Q 1.29 deepest 0.35 | spacing 1.20 (0.97 to 1.50), side peak seen 58%, in the averaged map 1.15 nan
+direct-s10-7: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 7 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 12.2 break 0.21 (starts within 0.0, halves 20.9/20.3 12.3/12.4) | lean at 0.5: 18.4 at 1: 16.3 | c2 4.595 nu 1.884 Q 1.26 deepest 0.33 | spacing 1.15 (0.96 to 1.46), side peak seen 55%, in the averaged map 1.13 nan
+direct-s10-8: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 8 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 12.0 break 0.22 (starts within 1.5, halves 20.6/20.7 12.0/12.0) | lean at 0.5: 18.4 at 1: 16.2 | c2 4.641 nu 1.882 Q 1.27 deepest 0.35 | spacing 1.19 (1.01 to 1.67), side peak seen 48%, in the averaged map 1.10 nan
+
+All together. The earlier direct sums are those of ring-patch-gravity-results.txt and ring-patch-gravity-wakes.txt.
+s10: 12 direct sums (8 from the earlier note, 4 new), 8 mesh
+   c2         direct   4.581 ~ 0.104   mesh   4.492 ~ 0.088   -1.94% ± 0.95   (-2.0)
+   viscosity  direct   1.885 ~ 0.018   mesh   1.874 ~ 0.013   -0.60% ± 0.37   (-1.6)
+   lean_half  direct  18.433 ~ 0.065   mesh  18.438 ~ 0.074   +0.00 deg ± 0.03   (+0.1)
+   lean_one   direct  16.283 ~ 0.094   mesh  16.275 ~ 0.116   -0.01 deg ± 0.05   (-0.2)
+   inner      direct  20.642 ~ 0.178   mesh  20.638 ~ 0.334   -0.00 deg ± 0.13   (-0.0)
+   outer      direct  11.975 ~ 0.418   mesh  12.012 ~ 0.356   +0.04 deg ± 0.17   (+0.2)
+   spacing    direct   1.186 ~ 0.036   mesh   1.197 ~ 0.024   +0.98% ± 1.14   (+0.9)
+a10: 12 direct sums (8 from the earlier note, 4 new), 8 mesh
+   c2         direct  30.785 ~ 1.295   mesh  30.041 ~ 1.437   -2.42% ± 2.05   (-1.2)
+   viscosity  direct   6.802 ~ 0.147   mesh   6.727 ~ 0.180   -1.09% ± 1.13   (-1.0)
+   lean_half  direct  22.808 ~ 0.144   mesh  22.700 ~ 0.151   -0.11 deg ± 0.07   (-1.6)
+   lean_one   direct  19.083 ~ 0.204   mesh  19.050 ~ 0.227   -0.03 deg ± 0.10   (-0.3)
+   inner      direct  26.908 ~ 0.131   mesh  26.750 ~ 0.227   -0.16 deg ± 0.09   (-1.8)
+   outer      direct   9.283 ~ 2.372   mesh   8.950 ~ 2.433   -0.33 deg ± 1.10   (-0.3)
+   spacing    direct   1.427 ~ 0.050   mesh   1.425 ~ 0.041   -0.12% ± 1.43   (-0.1)
+
+######## Nothing else changed ########
+Collisions only, a fingerprint of the final state:
+hash tau=0.5 n=100000 steps=5000 measure=false: 75f5e412c7c449dd
+hash tau=0.5 n=100000 steps=5000 measure=true: 75f5e412c7c449dd
+hash tau=1.5 n=100000 steps=5000 measure=false: a05308ec963d43b5
+hash tau=1.5 n=100000 steps=5000 measure=true: a05308ec963d43b5
+Direct sum, two runs of step 2 again:
+contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=1 real=32 hill=0.675 push=0 gravity=direct c2=4.4886~0.0523 Wxx=8.6556~0.1182 Wyy=3.2587~0.0379 Wzz=1.5516~0.0072 Wxy=1.0622~0.0166 nu=1.8747~0.0126 halves=4.563/4.414 rate=58.10 deepest=0.341 seconds=14.1 bins=256 shots=151
+contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=0 gravity=direct c2=29.9067~0.5845 Wxx=62.8181~1.3190 Wyy=19.1126~0.3598 Wzz=7.7895~0.1339 Wxy=7.0190~0.1616 nu=6.7800~0.1196 halves=29.038/30.776 rate=86.51 deepest=1.968 seconds=25.0 bins=256 shots=151
+The same lines stand in ring-patch-gravity-results.txt.

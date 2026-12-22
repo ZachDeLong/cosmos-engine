@@ -62,13 +62,16 @@ mod encbench;
 mod encbench43;
 mod fatal;
 mod flick;
+mod gpu_time;
 mod guides;
 mod hud;
 mod loading;
 mod mp4;
 mod opening;
 mod patch_draw;
+mod patch_load;
 mod patch_mode;
+mod patch_pace;
 mod presets;
 mod qualify;
 mod record;
@@ -630,6 +633,8 @@ struct Gfx {
     drag: Option<Drag>,
     /// The ring patch, while it is open.
     patch: Option<patch_mode::PatchMode>,
+    /// Makes another one beside it.
+    patch_loader: patch_load::Loader,
     /// Makes large rings and opens files beside the run on screen.
     loader: loading::Loader,
     bench: Option<bench::Recorder>,
@@ -854,6 +859,7 @@ impl App {
             buttons: (false, false),
             drag: None,
             patch: None,
+            patch_loader: Default::default(),
             loader: Default::default(),
             bench,
             enc,
@@ -2289,6 +2295,7 @@ impl ApplicationHandler for App {
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         if let Some(g) = &mut self.gfx {
             g.loader = Default::default();
+            g.patch_loader = Default::default();
             g.clips = Default::default();
         }
     }

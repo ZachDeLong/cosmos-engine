@@ -6,12 +6,23 @@
 //! `cosmos_gpu::patch`, the drawing `patch_draw`. Between two steps every
 //! particle is drawn where its own orbit takes it, so slow motion is smooth
 //! and nothing passes through anything the simulation does not let through.
+//!
+//! A new number of particles or density needs a new patch, which `patch_load`
+//! makes beside the running one. `patch_pace` sees to it that long steps do not
+//! hold up the picture.
 
 use crate::camera::{Camera, Pose};
-use crate::patch_draw::{PatchDraw, Scene, UNIT};
-use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, record};
+use crate::gpu_time::GpuTime;
+use crate::hud::count_text;
+use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
+use crate::patch_load::{Loader, Made, make};
+use crate::patch_pace::{Fineness, OnCard, Pace};
+use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+use cosmos_gpu::loading::Progress;
+use cosmos_gpu::mesh::{Shape, wavelength};
+use cosmos_gpu::patch::{Gravity, Patch, Setup, side, step_ms};
+use cosmos_gpu::patch_fit::MOST_PAIRS;
 use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -24,13 +35,10 @@ const RATE: f64 = 60.0;
 /// The parting speed of overlapping pairs per unit of overlap. Without it,
 /// resting particles sink into each other (ring-patch-gravity.md).
 const PUSH: f64 = 10.0;
-/// The most particles that attract each other, all pairs being added up.
-pub const MOST_WITH_GRAVITY: usize = 60_000;
-const COUNTS: [usize; 8] = [
-    5_000, 15_000, 30_000, 45_000, 60_000, 250_000, 1_000_000, 3_000_000,
+/// Numbers of particles to choose from.
+const COUNTS: [usize; 10] = [
+    5_000, 15_000, 30_000, 45_000, 60_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
 ];
-/// GPU time that the steps of one frame may take, in ms, if more than one.
-const STEP_BUDGET: f64 = 10.0;
 
 /// With steps longer than this, in ms, frames are held to 60 a second. Without
 /// that, frames with a step and quick ones without take turns, and motion looks
@@ -41,7 +49,8 @@ const FRAME: Duration = Duration::from_micros(16_600);
 type Range = std::ops::RangeInclusive<f64>;
 const DENSITY: Range = 0.1..=2.0;
 const BOUNCE: Range = 0.1..=0.6;
-const HILL: Range = 0.5..=0.9;
+const HILL: Range = 0.5..=MOST_HILL;
+pub const MOST_HILL: f64 = 0.9;
 const SPEED: Range = 0.005..=4.0;
 
 const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
@@ -50,6 +59,10 @@ const WARN: Color32 = Color32::from_rgb(230, 170, 90);
 const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
+/// Which gravity is on.
+const PAIRS: &str = "Gravity: every particle pulls on every other one.";
+const MESH: &str = "Gravity: near particles pull one by one, far ones in groups.";
+const NO_GRAVITY: &str = "Gravity is off. Particles only bounce off each other.";
 
 /// What the player sets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,7 +81,7 @@ pub struct Choice {
 impl Default for Choice {
     fn default() -> Self {
         Self {
-            particles: MOST_WITH_GRAVITY,
+            particles: 60_000,
             density: 0.5,
             bounce: 0.5,
             hill: 0.81,
@@ -79,19 +92,60 @@ impl Default for Choice {
 }
 
 impl Choice {
-    pub fn attracts(&self) -> bool {
-        self.gravity && self.particles <= MOST_WITH_GRAVITY
-    }
-
-    fn setup(&self) -> Setup {
+    pub fn setup(&self) -> Setup {
         Setup {
-            size: side(self.particles, self.density),
+            size: self.size(),
             steps: STEPS,
             restitution: self.bounce,
             measure: false,
-            hill: if self.attracts() { self.hill } else { 0.0 },
+            hill: if self.gravity { self.hill } else { 0.0 },
             contacts: true,
             push: PUSH,
+        }
+    }
+
+    /// Side of the patch in particle radii.
+    fn size(&self) -> f64 {
+        side(self.particles, self.density)
+    }
+
+    /// Device bytes that have to be free for a patch like this, whichever
+    /// gravity suits the card.
+    pub fn bytes(&self) -> u64 {
+        /// Left for whatever else needs some.
+        const SPARE: u64 = 200 << 20;
+        let (n, size) = (self.particles, self.size());
+        let shapes = Shape::candidates(size, n, MOST_HILL).into_iter();
+        let with = shapes.map(|s| Patch::bytes(n, size, Some(s))).max();
+        SPARE + with.expect("at least one shape")
+    }
+
+    /// About how far particles are from the ring's plane, root mean square, and
+    /// how far apart clumps are, in radii. Both for drawing.
+    fn heap(&self, gravity: Gravity) -> [f64; 2] {
+        match gravity {
+            Gravity::Off => [1.7, 0.0],
+            _ => {
+                let clumps = wavelength(self.size(), self.particles, self.hill);
+                [(0.045 * clumps).max(1.2), clumps]
+            }
+        }
+    }
+
+    /// Whether both need the same patch.
+    fn same_patch(&self, other: &Self) -> bool {
+        (self.particles, self.density) == (other.particles, other.density)
+    }
+
+    /// About how many milliseconds a step takes on an RTX 5060 Ti.
+    fn step_ms(&self) -> f64 {
+        let (n, size) = (self.particles, self.size());
+        let mesh = Gravity::Mesh(Shape::fit(size, n, MOST_HILL));
+        let with = |gravity| step_ms(n, size, gravity);
+        match self.gravity {
+            false => with(Gravity::Off),
+            true if n <= MOST_PAIRS => with(mesh).min(with(Gravity::Pairs)),
+            true => with(mesh),
         }
     }
 
@@ -102,7 +156,8 @@ impl Choice {
         match key {
             "particles" => {
                 let n = value.parse().ok()?;
-                self.particles = (1_000..=COUNTS[7]).contains(&n).then_some(n)?;
+                let most = COUNTS[COUNTS.len() - 1];
+                self.particles = (1_000..=most).contains(&n).then_some(n)?;
             }
             "density" => self.density = within(DENSITY)?,
             "bounce" => self.bounce = within(BOUNCE)?,
@@ -112,14 +167,6 @@ impl Choice {
             _ => return None,
         }
         Some(())
-    }
-
-    /// Estimated GPU time of a step in ms, measured on an RTX 5060 Ti
-    /// (ring-patch-gravity.md, ring-patch-gpu.md).
-    fn step_ms(&self) -> f64 {
-        let n = self.particles as f64;
-        let pairs = if self.attracts() { n * n / 3.5e8 } else { 0.0 };
-        0.07 + 0.9e-6 * n + pairs
     }
 }
 
@@ -137,7 +184,7 @@ fn orbit_hours(km: f64) -> f64 {
 
 /// `km` in words, to the nearest thousand.
 fn km_text(km: f64) -> String {
-    crate::hud::count_text((km / 1e3).round() as usize * 1000)
+    count_text((km / 1e3).round() as usize * 1000)
 }
 
 /// `--patch` and its companions.
@@ -188,26 +235,60 @@ pub struct PatchMode {
     /// What the running patch was started with.
     started: Choice,
     patch: Patch,
+    pace: Pace,
+    /// A new patch, whose first step is under way. It takes over then.
+    next: Option<Made>,
+    /// Calls of [`Patch::rehearse_gravity`] left for it.
+    rehearsed: usize,
     draw: PatchDraw,
+    fineness: Fineness,
     camera: Camera,
     /// The middle image of the patch, for [`Scene::home`].
     home: [i64; 2],
     paused: bool,
     /// The part of a step that has passed since the last one, 0 to 1.
     part: f64,
-    /// It cannot keep up with the speed asked for.
-    limited: bool,
-    /// Start again before the next frame, once this one has said so.
+    /// The share of the speed asked for that is reached.
+    reached: f64,
+    /// Start again, or stop getting a new patch, before the next frame.
     restart: bool,
+    stop: bool,
     changes: Vec<(f64, String, String)>,
     clock: f64,
     show_hud: bool,
     seed: u64,
     exposure: f32,
     error: Option<String>,
+    /// Whether the list of numbers is open, and the free device bytes, found
+    /// out when it opens.
+    list_open: bool,
+    room: Option<u64>,
     /// Time of every frame after the first [`SETTLE`], in ms.
     times: Vec<f64>,
+    /// The graphics card's times for the parts of the last frame, and of all
+    /// after the first [`SETTLE`].
+    gpu: GpuTime,
+    parts: Vec<Vec<(&'static str, f64)>>,
+    /// Milliseconds until the last frame's steps were handed to the card.
+    to_start: f64,
     frames: u64,
+    watch: Option<Watch>,
+}
+
+/// How smooth the window stays while a new patch is made, said on standard
+/// error.
+struct Watch {
+    what: String,
+    since: Instant,
+    /// Seconds until the patch was there, and the frames since then.
+    ready: Option<(f64, u32)>,
+    /// The longest frame before and after that, in ms, and what was on.
+    longest: [(f64, String); 2],
+}
+
+impl Watch {
+    /// Frames with the new patch that it looks at.
+    const AFTER: u32 = 60;
 }
 
 const HOME: Pose = Pose {
@@ -217,34 +298,19 @@ const HOME: Pose = Pose {
     distance: 2.0,
 };
 
-fn start(ctx: &GpuContext, choice: &Choice, seed: u64) -> Result<Patch, String> {
-    let setup = choice.setup();
-    // It may be turned on later, so the start does not depend on gravity.
-    let hill = match choice.particles {
-        n if n <= MOST_WITH_GRAVITY => choice.hill,
-        _ => 0.0,
-    };
-    let (pos, vel) = scatter_start(choice.particles, setup.size, hill, seed);
-    Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
-}
-
-/// Compile the kernels on a few particles, so that the first steps do not stall
-/// the picture.
-fn compile(ctx: &GpuContext) {
-    let choice = Choice {
-        particles: 100,
-        ..Choice::default()
-    };
-    let mut few = start(ctx, &choice, 1).expect("a small patch");
-    few.step(&ctx.client);
-    cubecl::future::block_on(ctx.client.sync()).expect("sync");
-}
+/// What drawing takes before it was measured, in ms.
+const DRAW_MS: f64 = 3.0;
+/// Parts of a frame before the drawing.
+const STEPS_TAKEN: &str = "steps";
+const GETTING_READY: &str = "a new patch";
+const WAITING: &str = "waiting for the processor";
 
 impl PatchMode {
     pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat, plan: &Plan) -> Self {
-        compile(ctx);
         let seed = crate::SEED;
-        let mut patch = start(ctx, &plan.choice, seed).expect("the choices are within limits");
+        let made = make(ctx, ctx, &plan.choice, seed, &Progress::default());
+        // The choices are within limits, and the smallest patch fits anywhere.
+        let Made { mut patch, fit, .. } = made.unwrap_or_else(|e| crate::fatal::exit(&e));
         for k in 0..plan.warm {
             patch.step(&ctx.client);
             if k % 20 == 0 {
@@ -262,47 +328,145 @@ impl PatchMode {
             };
         }
         camera.now = camera.goal;
+        let pace = Pace::new(&OnCard(&mut patch, &ctx.client), fit.step_ms, DRAW_MS);
         Self {
             choice: plan.choice,
             started: plan.choice,
             patch,
+            pace,
+            next: None,
+            rehearsed: 0,
             draw: PatchDraw::new(ctx, surface),
+            fineness: Fineness::default(),
             camera,
             home: [0; 2],
             paused: false,
             part: 0.0,
-            limited: false,
+            reached: 1.0,
             restart: false,
+            stop: false,
             changes: plan.changes.clone(),
             clock: 0.0,
             show_hud: true,
             seed,
             exposure: 1.0,
             error: None,
+            list_open: false,
+            room: None,
             times: Vec::new(),
+            gpu: GpuTime::new(&ctx.device, &ctx.queue),
+            parts: Vec::new(),
+            to_start: 0.0,
             frames: 0,
+            watch: None,
         }
     }
 
-    /// A number or density other than the running patch's needs a new one.
-    fn outdated(&self) -> bool {
-        (self.choice.particles, self.choice.density)
-            != (self.started.particles, self.started.density)
+    /// See to it that the patch asked for is the one on screen, on its way or
+    /// getting ready.
+    fn follow_choice(&mut self, ctx: &GpuContext, loader: &mut Loader) {
+        if std::mem::take(&mut self.stop) && (loader.choice().is_some() || self.next.is_some()) {
+            loader.cancel();
+            self.stay();
+        }
+        let coming = loader.choice().or(self.next.as_ref().map(|m| &m.choice));
+        let wanted = !coming.unwrap_or(&self.started).same_patch(&self.choice);
+        if wanted || self.restart {
+            self.next = None;
+            loader.cancel();
+            // Back to the one on screen needs no new one.
+            if self.restart || !self.started.same_patch(&self.choice) {
+                self.seed = self.seed.wrapping_add(1);
+                self.watch = Some(Watch {
+                    what: format!(
+                        "{} particles at density {}",
+                        count_text(self.choice.particles),
+                        self.choice.density
+                    ),
+                    since: Instant::now(),
+                    ready: None,
+                    longest: Default::default(),
+                });
+                loader.start(ctx, self.choice, self.seed);
+            }
+            (self.restart, self.error) = (false, None);
+        }
+        match loader.news() {
+            Some(Ok(made)) => (self.next, self.rehearsed) = (Some(made), 0),
+            Some(Err(e)) => {
+                self.stay();
+                self.error = Some(e);
+            }
+            None => {}
+        }
     }
 
-    fn start_again(&mut self, ctx: &GpuContext) {
-        self.restart = false;
-        self.seed = self.seed.wrapping_add(1);
-        match start(ctx, &self.choice, self.seed) {
-            Ok(p) => {
-                self.patch = p;
-                self.started = self.choice;
-                self.part = 0.0;
-                self.error = None;
+    /// Give up on a new patch.
+    fn stay(&mut self) {
+        self.next = None;
+        self.watch = None;
+        self.choice.particles = self.started.particles;
+        self.choice.density = self.started.density;
+    }
+
+    /// Do one more pass of the new patch's first step, hidden, and let it take
+    /// over after the last. The window waits for every kernel that is new to
+    /// it, so they come one a frame.
+    fn get_next_ready(&mut self, ctx: &GpuContext) {
+        let Some(made) = self.next.as_mut() else {
+            return;
+        };
+        let (patch, client) = (&mut made.patch, &ctx.client);
+        if patch.steps_done() == 0 {
+            if patch.next_piece().is_none() {
+                // None longer than a few ms, on any card.
+                let costs = patch.costs();
+                let slower = made.fit.step_ms / costs.iter().sum::<f64>();
+                let pieces = costs.iter().map(|c| (c * slower / 3.0).ceil() as u32);
+                patch.begin(client, &pieces.collect::<Vec<_>>());
             }
-            Err(e) => {
-                self.choice = self.started;
-                self.error = Some(e);
+            patch.go_on(client);
+            return;
+        }
+        if patch.setup().hill == 0.0 && patch.rehearse_gravity(client, self.rehearsed) {
+            self.rehearsed += 1;
+            return;
+        }
+        let Some(mut made) = self.next.take() else {
+            return;
+        };
+        let steps = OnCard(&mut made.patch, client);
+        self.pace = Pace::new(&steps, made.fit.step_ms, self.pace.draw_ms());
+        self.patch = made.patch;
+        self.started = made.choice;
+        self.part = 0.0;
+        if let Some(w) = self.watch.as_mut() {
+            w.ready = Some((w.since.elapsed().as_secs_f64(), 0));
+        }
+    }
+
+    /// Count a frame that took this many ms.
+    fn watch_frame(&mut self, ms: f64) {
+        let Some(w) = self.watch.as_mut() else { return };
+        let longest = &mut w.longest[usize::from(w.ready.is_some())];
+        if ms > longest.0 {
+            let on = match self.next.as_ref().map(|m| m.patch.next_piece()) {
+                Some(Some((pass, ..))) => format!("its pass {pass}"),
+                Some(None) => "its last touches".into(),
+                None => format!("{:.2} s", w.since.elapsed().as_secs_f64()),
+            };
+            *longest = (ms, on);
+        }
+        if let Some((ready, frames)) = w.ready.as_mut() {
+            *frames += 1;
+            if *frames == Watch::AFTER {
+                let [until, after] = &w.longest;
+                eprintln!(
+                    "{}: ready after {ready:.2} s; longest frame {:.1} ms until then (at {}), \
+                     {:.1} ms after (at {})",
+                    w.what, until.0, until.1, after.0, after.1
+                );
+                self.watch = None;
             }
         }
     }
@@ -312,29 +476,71 @@ impl PatchMode {
         (self.patch.steps_done() as f64 + self.part) * self.patch.dt()
     }
 
-    /// Take the steps due after `real_dt` seconds.
+    /// Take the steps due after `real_dt` seconds, or this frame's share of
+    /// them.
     fn advance(&mut self, ctx: &GpuContext, real_dt: f64) {
         let before = self.time();
         let c = self.choice;
-        let hill = if c.attracts() { c.hill } else { 0.0 };
+        let hill = if c.gravity { c.hill } else { 0.0 };
         self.patch.change(hill, c.bounce, PUSH);
-        self.limited = false;
         if !self.paused {
-            // A hitch is not made up for.
-            self.part += real_dt.min(0.1) * RATE * c.speed;
-            let most = (STEP_BUDGET / c.step_ms()).floor().max(1.0);
-            let steps = self.part.floor().min(most);
-            for _ in 0..steps as u32 {
-                self.patch.step(&ctx.client);
-            }
-            self.part -= steps;
-            if self.part >= 1.0 {
-                // A little late is only the frames' unevenness.
-                self.limited = self.part > 1.5;
-                self.part = 0.999;
+            // A hitch is not made up for, and says nothing about the card.
+            let hitch = real_dt > 0.05;
+            let real_dt = real_dt.min(0.1);
+            let mut steps = OnCard(&mut self.patch, &ctx.client);
+            let asked = real_dt * RATE * c.speed;
+            let passed = self.pace.frame(&mut steps, &mut self.part, asked);
+            if asked > 0.0 && !hitch {
+                self.reached += (passed / asked - self.reached) * real_dt;
             }
         }
         self.drift(self.time() - before);
+    }
+
+    /// What the graphics card said about the last frame.
+    fn learn(&mut self, parts: &[(&'static str, f64)]) {
+        let of = |f: &dyn Fn(&str) -> bool| -> f64 {
+            parts.iter().filter(|p| f(p.0)).map(|p| p.1).sum()
+        };
+        // Some cards have no clock.
+        if parts.is_empty() {
+            return;
+        }
+        // This counts from before the steps were handed over. If that took long,
+        // because the processor is busy with something else, it says nothing.
+        let steps = of(&|name| name == STEPS_TAKEN);
+        let steps = Some(steps).filter(|ms| self.to_start < 1.0 || 3.0 * self.to_start < *ms);
+        let drawing = of(&|name| ![STEPS_TAKEN, GETTING_READY].contains(&name));
+        self.pace.took(steps, Some(drawing));
+        self.fineness.took(of(&|name| PIXELS.contains(&name)));
+    }
+
+    /// Whether time passes slower than asked for.
+    fn is_slowed(&self) -> bool {
+        !self.paused && self.reached < 0.93
+    }
+
+    /// Whether so many particles would run at the speed asked for, at the
+    /// density on screen, going by what steps and drawing take here now.
+    fn keeps_up(&self, particles: usize) -> bool {
+        /// Milliseconds more to draw a million more particles, on an RTX 5060
+        /// Ti.
+        const MORE: f64 = 1.5;
+        let c = Choice {
+            particles,
+            density: self.started.density,
+            ..self.choice
+        };
+        let more = MORE * 1e-6 * (particles as f64 - self.started.particles as f64);
+        let slower = self.pace.slower();
+        self.pace
+            .keeps_up((c.step_ms() * c.speed + more.max(0.0)) * slower)
+    }
+
+    /// The most particles, but fewer than now, that would keep up.
+    fn full_speed(&self) -> Option<usize> {
+        let fewer = COUNTS.into_iter().filter(|n| *n < self.started.particles);
+        fewer.rev().find(|n| self.keeps_up(*n))
     }
 
     /// Particles further out fall behind. The camera goes along with those it
@@ -365,6 +571,7 @@ impl PatchMode {
         let speed = &mut self.choice.speed;
         match key {
             Key::Named(NamedKey::Space) => self.paused = !self.paused,
+            Key::Named(NamedKey::Escape) => self.stop = true,
             Key::Character(c) => match c.as_str() {
                 "g" | "G" => self.choice.gravity = !self.choice.gravity,
                 "r" | "R" => self.restart = true,
@@ -378,9 +585,15 @@ impl PatchMode {
         }
     }
 
-    /// The panels. Returns whether to go back to the big ring.
-    fn ui(&mut self, ctx: &egui::Context, fps: f64) -> bool {
+    /// The panels. Returns whether to go back to the big ring, and whether to
+    /// stop what is loading.
+    fn ui(&mut self, ctx: &egui::Context, fps: f64, coming: Option<&loading::Shown>) -> [bool; 2] {
         let screen = ctx.content_rect();
+        let gravity = match self.patch.gravity() {
+            Gravity::Off => NO_GRAVITY,
+            Gravity::Pairs => PAIRS,
+            Gravity::Mesh(_) => MESH,
+        };
         // Drawn even with the panels hidden.
         egui::Area::new(egui::Id::unique("patch honest"))
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN])
@@ -390,15 +603,16 @@ impl PatchMode {
                     .fill(Color32::from_black_alpha(215))
                     .corner_radius(4)
                     .inner_margin(egui::Margin::symmetric(10, 5))
-                    .show(ui, |ui| ui.label(RichText::new(HONEST).color(WARN)));
+                    .show(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(gravity).color(ACCENT));
+                            ui.label(RichText::new(HONEST).color(WARN));
+                        });
+                    });
             });
-        if self.restart || self.outdated() {
-            egui::Area::new(egui::Id::unique("patch loading"))
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ctx, |ui| ui.heading("Starting…"));
-        }
+        let stop = coming.is_some_and(|c| loading::show(ctx, c, MARGIN));
         if !self.show_hud {
-            return false;
+            return [false, stop];
         }
         let km = saturn_km(self.choice.hill);
         let mut back = false;
@@ -407,23 +621,39 @@ impl PatchMode {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_max_width(285.0);
-                let n = crate::hud::count_text(self.started.particles);
+                let n = count_text(self.started.particles);
                 ui.label(format!("{fps:.0} fps  ·  {n} particles"));
                 let orbits = self.time() / std::f64::consts::TAU;
                 ui.label(format!("{orbits:.1} orbits since the start"));
-                let here = STEPS as f64 / RATE / self.choice.speed;
+                let slowed = self.is_slowed();
+                let speed = self.choice.speed * if slowed { self.reached } else { 1.0 };
+                let here = STEPS as f64 / RATE / speed.max(1e-3);
                 let hours = orbit_hours(km);
                 let faster = two_digits(3600.0 * hours / here);
                 let text = format!(
                     "One orbit takes {here:.0} s here. {} km from Saturn it takes {hours:.1} \
                      hours, so this runs about {} times faster.",
                     km_text(km),
-                    crate::hud::count_text(faster),
+                    count_text(faster),
                 );
                 ui.label(RichText::new(text).color(DIM).small());
-                if self.limited {
-                    let text = "This many particles cannot go that fast on this graphics card.";
+                if slowed {
+                    let text = format!(
+                        "This is too much for this graphics card at the speed you chose. Time \
+                         runs at {speed:.2} × instead, so that the picture stays smooth."
+                    );
                     ui.label(RichText::new(text).color(WARN).small());
+                    if let Some(n) = self.full_speed() {
+                        let text = format!("Full speed with {} particles", count_text(n));
+                        if ui.button(text).clicked() {
+                            self.choice.particles = n;
+                        }
+                    }
+                }
+                if self.fineness.share() < 1.0 {
+                    let text = "Drawn with fewer pixels than the window has, so that the \
+                         picture stays smooth on this graphics card.";
+                    ui.label(RichText::new(text).color(DIM).small());
                 }
                 if let Some(e) = &self.error {
                     ui.label(RichText::new(e.as_str()).color(BAD));
@@ -441,7 +671,7 @@ impl PatchMode {
                     .max_height((screen.height() - 2.0 * MARGIN - 62.0).max(80.0))
                     .show(ui, |ui| self.controls(ui, km));
             });
-        back
+        [back, stop]
     }
 
     fn controls(&mut self, ui: &mut egui::Ui, km: f64) {
@@ -462,20 +692,11 @@ impl PatchMode {
             }
         });
         ui.add_space(6.0);
-        let many = self.choice.particles > MOST_WITH_GRAVITY;
-        ui.add_enabled_ui(!many, |ui| {
-            let mut on = self.choice.attracts();
-            let text = RichText::new("Gravity between particles").strong();
-            if ui.checkbox(&mut on, text).changed() {
-                self.choice.gravity = on;
-            }
-        });
+        let text = RichText::new("Gravity between particles").strong();
+        ui.checkbox(&mut self.choice.gravity, text);
         note(
             ui,
-            match many {
-                true => "Gravity works up to 60,000 particles here.",
-                false => "Turn it off and on while it runs: clumps fall apart and form again.",
-            },
+            "Turn it off and on while it runs: clumps fall apart and form again.",
         );
         ui.add_space(6.0);
         ui.label(title("Speed"));
@@ -503,17 +724,7 @@ impl PatchMode {
         note(ui, "These two start a new patch:");
         ui.horizontal(|ui| {
             ui.label(title("Particles"));
-            egui::ComboBox::from_id_salt("patch count")
-                .selected_text(crate::hud::count_text(self.choice.particles))
-                .show_ui(ui, |ui| {
-                    for n in COUNTS {
-                        let mut text = crate::hud::count_text(n);
-                        if n > MOST_WITH_GRAVITY {
-                            text.push_str("  (collisions only)");
-                        }
-                        ui.selectable_value(&mut self.choice.particles, n, text);
-                    }
-                });
+            self.count_list(ui);
         });
         ui.label(title("Density (optical depth)"));
         let id = ui.scope_id().with("density");
@@ -541,11 +752,38 @@ impl PatchMode {
         );
         note(
             ui,
-            "Particles are drawn at the size they collide with; far away, a few larger ones stand \
-             for all. Overlapping ones are pushed apart (push = 10), or they would sink into each \
-             other. Colours, surfaces, light and the planet are decoration. One size, no spin or \
-             friction, nothing sticks or breaks.",
+            "Particles are drawn at the size they collide with. Too far away to see single ones, \
+             the picture shows the light of all of them together. Overlapping ones are pushed \
+             apart (push = 10), or they would sink into each other. Colours, surfaces, light and \
+             the planet are decoration. One size, no spin or friction, nothing sticks or breaks.",
         );
+    }
+
+    /// The numbers of particles, and which of them are too many for this card.
+    fn count_list(&mut self, ui: &mut egui::Ui) {
+        let list = egui::ComboBox::from_id_salt("patch count")
+            .selected_text(count_text(self.choice.particles))
+            .show_ui(ui, |ui| {
+                for particles in COUNTS {
+                    let c = Choice {
+                        particles,
+                        ..self.choice
+                    };
+                    let fits = self.room.is_none_or(|room| c.bytes() < room);
+                    let mut text = count_text(particles);
+                    if !fits {
+                        text.push_str("  (too little memory)");
+                    } else if !self.keeps_up(particles) {
+                        text.push_str("  (slower)");
+                    }
+                    let on = self.choice.particles == particles;
+                    let button = egui::Button::selectable(on, text);
+                    if ui.add_enabled(fits, button).clicked() {
+                        self.choice.particles = particles;
+                    }
+                }
+            });
+        self.list_open = list.inner.is_some();
     }
 }
 
@@ -575,6 +813,7 @@ impl Gfx {
     }
 
     fn close_patch(&mut self) {
+        self.patch_loader.cancel();
         self.patch = None;
         self.frame_times.clear();
         self.buttons = (false, false);
@@ -637,7 +876,7 @@ impl Gfx {
             if let Some(r) = &self.record {
                 // At any other pace the video would skip a frame now and then.
                 hold_until(self.last_frame + r.until_next());
-            } else if p.choice.step_ms() > LONG_STEP {
+            } else if p.pace.step_ms() > LONG_STEP {
                 hold_until(self.last_frame + FRAME);
             }
         }
@@ -691,9 +930,30 @@ impl Gfx {
             }
         }
         p.camera.update(real_dt as f32);
+        p.watch_frame(real_dt * 1e3);
+        p.follow_choice(&self.ctx, &mut self.patch_loader);
+        let parts = p.gpu.take();
+        p.learn(&parts);
+        if p.frames > SETTLE {
+            p.parts.push(parts);
+        }
+        let mark = |p: &mut PatchMode, name| {
+            let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+            p.gpu.mark(&mut enc, name);
+            self.ctx.queue.submit([enc.finish()]);
+        };
+        let started = Instant::now();
+        mark(p, STEPS_TAKEN);
         p.advance(&self.ctx, real_dt);
         // The step can run while the panels are laid out here.
         self.ctx.client.flush().expect("flush compute");
+        p.to_start = started.elapsed().as_secs_f64() * 1e3;
+        mark(p, GETTING_READY);
+        if p.next.is_some() {
+            p.get_next_ready(&self.ctx);
+            self.ctx.client.flush().expect("flush compute");
+        }
+        mark(p, WAITING);
 
         let tex = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
@@ -708,7 +968,22 @@ impl Gfx {
         let size = (self.config.width, self.config.height);
 
         let raw = self.egui_state.take_egui_input(&self.window);
-        let mut out = self.egui_ctx.run_ui(raw, |ui| back |= p.ui(ui.ctx(), fps));
+        let coming = self.patch_loader.shown();
+        let mut out = self.egui_ctx.run_ui(raw, |ui| {
+            let [leave, stop] = p.ui(ui.ctx(), fps, coming.as_ref());
+            back |= leave;
+            p.stop |= stop;
+        });
+        if p.list_open && p.room.is_none() {
+            let most = Choice {
+                particles: COUNTS[COUNTS.len() - 1],
+                ..p.choice
+            };
+            // Without an answer, whether there is room shows when it is tried.
+            let free = self.ctx.free_memory(2 * most.bytes());
+            p.room = Some(free.unwrap_or(u64::MAX));
+        }
+        p.room = p.room.filter(|_| p.list_open);
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
         let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -726,6 +1001,11 @@ impl Gfx {
         let ahead = p.part * p.patch.dt();
         let shown = p.patch.shown(&self.ctx.client, ahead);
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+        let drawn = Choice {
+            hill: p.choice.hill,
+            ..p.started
+        };
+        let heap = drawn.heap(p.patch.gravity());
         let scene = Scene {
             shown: &shown,
             particles: p.patch.len(),
@@ -734,9 +1014,20 @@ impl Gfx {
             home: p.home,
             distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
             exposure: p.exposure,
+            height: heap[0] as f32,
+            clumps: heap[1] as f32,
+            share: p.fineness.share() as f32,
         };
-        p.draw
-            .encode(&self.ctx, &mut self.renderer, &mut enc, &view, size, &scene);
+        p.draw.encode(
+            &self.ctx,
+            &mut self.renderer,
+            &mut enc,
+            &view,
+            size,
+            &scene,
+            &mut p.gpu,
+        );
+        p.gpu.mark(&mut enc, "panels");
         self.egui_renderer.update_buffers(
             &self.ctx.device,
             &self.ctx.queue,
@@ -776,7 +1067,10 @@ impl Gfx {
             .record
             .as_mut()
             .is_some_and(|r| r.capture(&self.ctx.device, &mut enc, &tex.texture));
+        let p = self.patch.as_mut().expect("the patch is open");
+        p.gpu.end(&mut enc);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
+        p.gpu.after_submit();
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
@@ -812,12 +1106,8 @@ impl Gfx {
             el.exit();
             return;
         }
-        let p = self.patch.as_mut().expect("the patch is open");
         if back {
             self.close_patch();
-        } else if p.restart || p.outdated() {
-            p.start_again(&self.ctx);
-            self.last_frame = Instant::now();
         }
     }
 
@@ -826,9 +1116,13 @@ impl Gfx {
         let Some(p) = self.patch.as_mut() else { return };
         p.times.sort_by(f64::total_cmp);
         eprintln!(
-            "ring patch: {} particles, gravity {}, {} steps, {} images, {} spheres, {}x{}",
+            "ring patch: {} particles, gravity {:?}, a step takes {:.2} ms, {:.2} of the speed \
+             asked for, {:.2} of the pixels a side, {} steps, {} images, {} spheres, {}x{}",
             p.patch.len(),
-            if p.choice.attracts() { "on" } else { "off" },
+            p.patch.gravity(),
+            p.pace.step_ms(),
+            p.reached,
+            p.fineness.share(),
             p.patch.steps_done(),
             p.draw.drawn.0,
             p.draw.drawn.1,
@@ -846,6 +1140,15 @@ impl Gfx {
                 p.times.len()
             );
         }
+        let names: Vec<&str> = p.parts.last().into_iter().flatten().map(|t| t.0).collect();
+        let median = |name: &str| {
+            let each = p.parts.iter().map(|f| f.iter().find(|t| t.0 == name));
+            let mut all: Vec<f64> = each.map(|t| t.map_or(0.0, |t| t.1)).collect();
+            all.sort_by(f64::total_cmp);
+            format!("{name} {:.2}", all[all.len() / 2])
+        };
+        let all: Vec<String> = names.into_iter().map(median).collect();
+        eprintln!("on the graphics card, median ms: {}", all.join(", "));
     }
 }
 
@@ -861,23 +1164,24 @@ mod tests {
         assert_eq!(p.set("view=0.1,0.2,0.3"), Some(()));
         assert_eq!(p.set_at("2.5:gravity=on"), Some(()));
         assert_eq!(p.set_at("4:close"), Some(()));
-        assert!(!p.choice.attracts() && p.choice.particles == 5000);
-        for bad in ["density=3", "gravity=maybe", "colour=1", "particles=9", "x"] {
+        assert!(!p.choice.gravity && p.choice.particles == 5000);
+        for bad in ["density=3", "gravity=mesh", "colour=1", "particles=9", "x"] {
             assert_eq!(p.set(bad), None, "{bad}");
             assert_eq!(p.set_at(&format!("1:{bad}")), None, "{bad}");
         }
     }
 
-    /// More particles than gravity can take turn it off, and fewer bring it
-    /// back.
+    /// Gravity works for every number in the list, and it can be turned off.
     #[test]
-    fn gravity_depends_on_the_number() {
-        let mut c = Choice::default();
-        assert!(c.attracts() && c.setup().hill == 0.81);
-        c.particles = 1_000_000;
-        assert!(!c.attracts() && c.setup().hill == 0.0);
-        c.particles = 5_000;
-        assert!(c.attracts());
+    fn every_number_has_gravity() {
+        for n in COUNTS {
+            let mut p = Plan::default();
+            assert_eq!(p.set(&format!("particles={n}")), Some(()));
+            assert_eq!(p.choice.setup().hill, 0.81);
+            assert_eq!(p.set("gravity=off"), Some(()));
+            assert_eq!(p.choice.setup().hill, 0.0);
+        }
+        assert_eq!(*COUNTS.last().unwrap(), 2_000_000);
     }
 
     /// About 9 hours at 100,000 km from Saturn.
@@ -885,5 +1189,93 @@ mod tests {
     fn an_orbit_at_saturn() {
         assert!((orbit_hours(1e5) - 8.96).abs() < 0.05);
         assert_eq!(two_digits(3871.0), 3900);
+    }
+
+    /// Frames as the window has them, without drawing. Returns how many until
+    /// `done`.
+    fn frames(
+        p: &mut PatchMode,
+        gpu: &GpuContext,
+        loader: &mut Loader,
+        mut done: impl FnMut(&PatchMode) -> bool,
+    ) -> u32 {
+        let start = Instant::now();
+        for k in 0.. {
+            if done(p) {
+                return k;
+            }
+            assert!(start.elapsed().as_secs() < 60, "it never happened");
+            p.follow_choice(gpu, loader);
+            p.advance(gpu, 1.0 / 60.0);
+            p.get_next_ready(gpu);
+            cubecl::future::block_on(gpu.client.sync()).expect("sync");
+        }
+        unreachable!()
+    }
+
+    /// Another number of particles or density comes without a break: the old
+    /// patch goes on until the new one is ready. Everything else changes in the
+    /// running patch.
+    #[test]
+    fn a_new_patch_takes_over_and_the_rest_just_changes() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut plan = Plan::default();
+        plan.choice.particles = 3_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut p = PatchMode::new(gpu, format, &plan);
+        let mut loader = Loader::default();
+        let load = &mut loader;
+        frames(&mut p, gpu, load, |p| p.patch.steps_done() == 5);
+
+        p.choice.particles = 5_000;
+        let mut last = p.time();
+        frames(&mut p, gpu, load, |p| {
+            let now = p.time();
+            let new = p.patch.len() == 5_000;
+            assert!(new || (p.patch.len() == 3_000 && now >= last), "a break");
+            last = now;
+            new
+        });
+        assert!(p.started.same_patch(&p.choice) && p.next.is_none());
+
+        // Changes that need no new patch.
+        let steps = p.patch.steps_done();
+        (p.choice.hill, p.choice.bounce) = (0.6, 0.2);
+        p.choice.gravity = false;
+        frames(&mut p, gpu, load, |p| p.patch.gravity() == Gravity::Off);
+        p.choice.gravity = true;
+        frames(&mut p, gpu, load, |p| p.patch.gravity() != Gravity::Off);
+        assert_eq!(
+            (p.patch.setup().hill, p.patch.setup().restitution),
+            (0.6, 0.2)
+        );
+        assert!(p.patch.steps_done() < steps + 10 && load.choice().is_none());
+
+        // Changing one's mind stops it, by Escape or by going back.
+        for stop in [true, false] {
+            p.choice.density = 1.0;
+            p.follow_choice(gpu, load);
+            assert!(load.choice().is_some());
+            match stop {
+                true => p.stop = true,
+                false => p.choice.density = 0.5,
+            }
+            p.follow_choice(gpu, load);
+            assert!(load.choice().is_none() && p.next.is_none());
+            assert_eq!((p.choice.density, p.patch.len()), (0.5, 5_000));
+        }
+
+        // Starting again gives another patch of the same kind.
+        p.restart = true;
+        let mut before = p.patch.steps_done();
+        frames(&mut p, gpu, load, |p| {
+            let now = p.patch.steps_done();
+            let new = now < before;
+            before = now;
+            new
+        });
+        assert_eq!(p.patch.len(), 5_000);
     }
 }

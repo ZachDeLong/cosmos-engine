@@ -5,6 +5,7 @@
 #   python ring-patch-mesh.py design STATE M           the pull as docs/RING-PATCH-MESH.md states it, M nodes a side, against
 #                                                      STATE.exact64 (made by `ring-patch-mesh force STATE`)
 #   python ring-patch-mesh.py images STATE             STATE.exact64 against adding up many copies of the patch
+#   python ring-patch-mesh.py maps DIR...              DIR/maps.bin for `ring-patch.py measure`, from DIR/shots.bin
 # The angle measures are copied from ring-patch.py in commit 087a514, except that the fit reaches 1.5 wavelengths
 # instead of 2.5, because these patches are only 4 to 6 wavelengths wide.
 import glob
@@ -19,7 +20,7 @@ REACH, SMOOTH = 1.5, 1.0
 
 def read(line):
     d = dict(w.split("=", 1) for w in line.lstrip("# ").split() if "=" in w)
-    return {k: float(v.split("~")[0]) for k, v in d.items() if v[:1].isdigit() or v[:1] == "-"}
+    return {k: float(v.split("~")[0].split("/")[0]) for k, v in d.items() if v[:1].isdigit() or v[:1] == "-"}
 
 
 def fit(at):
@@ -70,6 +71,36 @@ def one(file):
     ti, to, _ = fit(at)
     return dict(c2=d["c2"], Wxx=d["Wxx"], Wyy=d["Wyy"], Wzz=d["Wzz"], viscosity=d["nu"], lean_half=lean(at, 0.5), lean_one=lean(at, 1.0),
                 inner=ti, outer=to, peak=xi.max(), ridge=at(np.linspace(-1.2, 0.5, 1701), np.full(1701, 0.5)).max())
+
+
+def separations(x, y, size, shift, bins, fine=2048):
+    """How often each separation occurs, as `separations` in tests/patch_cpu does pair by pair, from a transform of the
+    particles counted on a fine grid. Their places are rounded to it, by less than 0.1 radii in the patches used."""
+    lean = shift / size - np.round(shift / size)
+    lay = lambda q: np.floor((q / size + 0.5) * fine).astype(int) % fine
+    count = np.bincount(lay(x) * fine + lay(y + lean * x), minlength=fine**2).reshape(fine, fine)
+    pairs = np.fft.irfft2(np.abs(np.fft.rfft2(count))**2, s=(fine, fine))
+    pairs[0, 0] -= len(x)  # each with itself
+    d = np.fft.fftfreq(fine) * size
+    dy = d[None] - lean * d[:, None]
+    total = np.zeros(bins**2)
+    # A separation on the edge of a bin belongs half to each side.
+    for a in (1e-6, -1e-6):
+        for b in (1e-6, -1e-6):
+            i, j = (np.floor(q * bins / size + e).astype(int) + bins // 2 for q, e in ((d, a), (dy, b)))
+            total += np.bincount(((i % bins)[:, None] * bins + j % bins).ravel(), pairs.ravel(), bins**2) / 4
+    return np.round(total).astype("<u4")
+
+
+if sys.argv[1] == "maps":
+    for where in sys.argv[2:]:
+        d = read(open(f"{where}/run.txt").readline())
+        n, bins = int(d["n"]), int(d["bins"])
+        shots = np.fromfile(f"{where}/shots.bin", "<f4").reshape(-1, 2 * n + 1).astype(float)
+        maps = [separations(s[1::2], s[2::2], d["size"], s[0], bins) for s in shots]
+        np.concatenate(maps).tofile(f"{where}/maps.bin")
+        print(where, len(maps), "maps of", maps[0].sum(), "pairs, each counted from both ends;", n * (n - 1), "expected")
+    sys.exit()
 
 
 def design(p, size, shift, m, layers=16):
