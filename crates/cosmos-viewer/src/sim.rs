@@ -100,6 +100,26 @@ pub struct Seek {
     pub started: std::time::Instant,
     pub frames: u64,
     pub steps: u64,
+    /// The tick it started from.
+    pub from: u64,
+}
+
+impl Seek {
+    /// How far a seek that takes a while has come, at `tick` after `seconds`.
+    pub fn progress(&self, tick: u64, seconds: f64) -> Option<String> {
+        if seconds < 0.5 {
+            return None;
+        }
+        let all = self.landing.tick.saturating_sub(self.from).max(1);
+        let done = (tick.saturating_sub(self.from) as f64 / all as f64).min(1.0);
+        let mut text = format!("Going to step {}: {:.0}%", self.landing.tick, 100.0 * done);
+        // Too early to tell before that.
+        if done > 0.03 && seconds > 1.0 {
+            let left = (seconds * (1.0 - done) / done).ceil();
+            text.push_str(&format!(", about {left} s left"));
+        }
+        Some(text + ". Esc stops here.")
+    }
 }
 
 /// A change of the moons, made at the next step boundary. Positions are
@@ -816,6 +836,7 @@ impl Clock {
             started: std::time::Instant::now(),
             frames: 0,
             steps: 0,
+            from: self.last_seek_source.unwrap_or(0),
         });
         self.last_landing = None;
         self.last_seek_cancelled = false;
@@ -1350,6 +1371,29 @@ mod tests {
         }
         std::fs::remove_file(&path).unwrap();
         assert_eq!(live.may_differ, None);
+    }
+
+    #[test]
+    fn a_long_seek_says_how_far_it_is() {
+        let landing = Landing {
+            requested: 505,
+            tick: 500,
+        };
+        let seek = Seek {
+            landing,
+            resume: false,
+            restarted: false,
+            started: std::time::Instant::now(),
+            frames: 0,
+            steps: 0,
+            from: 100,
+        };
+        assert_eq!(seek.progress(300, 0.4), None, "over before it can be read");
+        let text = |tick, seconds| seek.progress(tick, seconds).unwrap();
+        assert_eq!(text(100, 9.0), "Going to step 500: 0%. Esc stops here.");
+        let half = "Going to step 500: 50%, about 6 s left. Esc stops here.";
+        assert_eq!(text(300, 6.0), half);
+        assert!(text(500, 12.0).contains("100%, about 0 s left"));
     }
 
     #[test]

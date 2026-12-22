@@ -869,7 +869,10 @@ fn loading_box(ctx: &egui::Context, text: &str) {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
-    if let Some(text) = &d.loading {
+    let tick = clock.run.tick();
+    let seek = clock.seek.as_ref();
+    let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
+    if let Some(text) = d.loading.as_ref().or(seek.as_ref()) {
         loading_box(ctx, text);
     }
     // Outside every panel, and drawn even with the HUD hidden.
