@@ -2286,6 +2286,11 @@ mod tests {
                     "{stage} at {size:?}: {row:?}"
                 );
                 assert!(row.iter().any(|(t, _)| t == note), "{size:?}: {row:?}");
+                if stage == "qualified to 10" {
+                    let list = readable(&out, right);
+                    let moon = "1   1.00e-5   1.0000";
+                    assert!(list.iter().any(|(t, _)| t == moon), "{size:?}: {list:?}");
+                }
             }
         }
     }
