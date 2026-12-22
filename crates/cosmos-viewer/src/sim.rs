@@ -52,7 +52,7 @@ const HOST_BYTES_PER_TRACER: usize = 64;
 /// Most steps a replay draws past its present state while it waits for a
 /// recorded batch. The moons are exact that far ahead
 /// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
-const MOST_AHEAD: f64 = 15.9;
+pub const MOST_AHEAD: f64 = 15.9;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).

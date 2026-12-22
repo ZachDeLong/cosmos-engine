@@ -916,6 +916,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "wgpu",
+ "windows",
  "windows-sys 0.61.2",
  "winit",
 ]
