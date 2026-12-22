@@ -5,6 +5,7 @@
 //! cargo run --release -p cosmos-viewer -- --tracers 200000
 //! cargo run --release -p cosmos-viewer -- --bench [--out baselines/phase2a-viewer.json]
 //! cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240]
+//! cargo run --release -p cosmos-viewer -- --theme ice                  # ring colours: saturn, ice, grey
 //! cargo run --release -p cosmos-viewer -- --run-file runs/a.cosmosrp     # path for Save/Open
 //! cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp       # replay a saved run
 //! cargo run --release -p cosmos-viewer -- --tracers 100000 --frames 300 \
@@ -55,7 +56,7 @@ use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
-use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource};
+use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
 use sim::Clock;
 use std::future::Future;
 use std::path::PathBuf;
@@ -86,7 +87,7 @@ pub fn process_ms() -> f64 {
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
 /// Radii of the discs that stand for the planet and the moon.
-const PLANET_DISC: f32 = 0.26;
+const PLANET_DISC: f32 = 0.30;
 const MOON_DISC: f32 = 0.022;
 /// Light one tracer's sprite adds at brightness 1 and the default size: the
 /// sprite's falloff summed over its 1.25 px half-width.
@@ -162,6 +163,8 @@ pub struct Args {
     pub screenshot: Option<PathBuf>,
     pub screenshot_after: u64,
     pub radial: bool,
+    /// Ring colours by density.
+    pub theme: Theme,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -214,6 +217,7 @@ fn parse_args() -> Args {
         screenshot: None,
         screenshot_after: 240,
         radial: false,
+        theme: Theme::default(),
         kernel: None,
         replay: None,
         run_file: None,
@@ -292,6 +296,10 @@ fn parse_args() -> Args {
             }
             "--color" => {
                 a.radial = next(i) == "radial";
+                i += 1;
+            }
+            "--theme" => {
+                a.theme = Theme::parse(&next(i)).expect("--theme saturn|ice|grey");
                 i += 1;
             }
             "--replay" => {
@@ -676,6 +684,7 @@ impl App {
             camera: Camera::new(),
             display: hud::Display {
                 color_mode: self.args.radial as u32,
+                theme: self.args.theme,
                 run_path: self
                     .args
                     .run_file
@@ -1012,6 +1021,9 @@ impl Gfx {
             light: d.intensity * SPRITE_LIGHT * (self.window.scale_factor() as f32).powi(2)
                 / (self.clock.n as f32 * 1e-6)
                 / cosmos_gpu::compact::UNITS as f32,
+            eye: self.camera.eye(),
+            planet_radius: PLANET_DISC,
+            theme: d.theme,
         };
         self.renderer.set_discs(
             &self.ctx.queue,

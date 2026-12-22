@@ -11,6 +11,11 @@
   },
   {
     "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "halo_fs",
+    "wgsl_entry_point": "halo_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
     "entry_point": "light_fs",
     "wgsl_entry_point": "light_fs"
   },
