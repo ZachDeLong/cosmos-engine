@@ -4,8 +4,8 @@
 //! into an image of counters instead (`cosmos_gpu::compact`), which is added
 //! to the scene.
 //!
-//! Passes: HDR scene (planet and moon impostors with depth, moon orbit,
-//! additive ring sprites) → tone map to the surface → HUD. GPU time for the
+//! Passes: HDR scene (stars, planet and moon impostors with depth, moon
+//! orbit, additive ring sprites) → tone map to the surface → HUD. GPU time for the
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
@@ -164,6 +164,7 @@ pub struct Renderer {
     light_layout: wgpu::BindGroupLayout,
     light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
+    sky_pipe: wgpu::RenderPipeline,
     disc_pipe: wgpu::RenderPipeline,
     halo_pipe: wgpu::RenderPipeline,
     line_bind: wgpu::BindGroup,
@@ -358,6 +359,18 @@ impl Renderer {
             tri,
             Some((false, wgpu::CompareFunction::Always)),
         );
+        // Covers every pixel, so it also clears the image.
+        let sky_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "tone_vs",
+            "sky_fs",
+            HDR_FORMAT,
+            None,
+            tri,
+            Some((false, wgpu::CompareFunction::Always)),
+        );
         let disc_pipe = pipeline(
             device,
             &module,
@@ -462,6 +475,7 @@ impl Renderer {
             light_layout,
             light_pipe,
             disc_bind,
+            sky_pipe,
             disc_pipe,
             halo_pipe,
             line_bind,
@@ -608,12 +622,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.0035,
-                            g: 0.004,
-                            b: 0.0055,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -629,8 +638,10 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.disc_pipe);
             pass.set_bind_group(0, &self.disc_bind, &[]);
+            pass.set_pipeline(&self.sky_pipe);
+            pass.draw(0..3, 0..1);
+            pass.set_pipeline(&self.disc_pipe);
             pass.draw(0..6, 0..2);
             // The planet's atmosphere; it hides nothing.
             pass.set_pipeline(&self.halo_pipe);

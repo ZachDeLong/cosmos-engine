@@ -8,8 +8,8 @@
 //! tracer along its own circular motion by a sub-step `tau` purely for
 //! display, so motion stays smooth when a frame falls between physics steps.
 //!
-//! The planet's bands and atmosphere, the moon's surface and the sunlight are
-//! decoration. In the simulation both bodies are point masses.
+//! The planet's bands and atmosphere, the moon's surface, the sunlight, the
+//! ring's colours and the stars are decoration. In the simulation both bodies are point masses.
 
 #![no_std]
 
@@ -376,9 +376,9 @@ pub fn disc_fs(
             Vec3::ONE,
             smoothstep(0.0, 0.35, day),
         );
-        bands(n, hit.pixel) * low * (1.45 * sun * limb)
+        bands(n, hit.pixel) * low * (1.75 * sun * limb)
             + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)
-            + Vec3::new(0.0035, 0.0045, 0.0075)
+            + Vec3::new(0.0022, 0.0028, 0.0045)
     } else {
         // The moon is a handle, so its night side stays visible.
         let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
@@ -439,22 +439,96 @@ pub fn tone_vs(
     *out_uv = vec2((x + 1.0) * 0.5, (1.0 - y) * 0.5);
 }
 
-/// HDR → display: exposure then 1 − e^(−x) per channel. The target is an
-/// sRGB surface, so the hardware applies the transfer curve.
+/// One star at most in each cell of a grid laid over the faces of a cube
+/// around the camera, `cells` to an edge, about `pixel` radians wide.
+fn stars(d: Vec3, cells: f32, share: f32, pixel: f32) -> Vec3 {
+    let a = d.abs();
+    // The face the direction points at, and its two coordinates there.
+    let (face, major, u, v) = if a.x >= a.y && a.x >= a.z {
+        (0, d.x, d.y, d.z)
+    } else if a.y >= a.z {
+        (1, d.y, d.z, d.x)
+    } else {
+        (2, d.z, d.x, d.y)
+    };
+    let side = if major < 0.0 { 3 } else { 0 };
+    let depth = major.abs();
+    let cu = (u / depth * cells).floor();
+    let cv = (v / depth * cells).floor();
+    let (iu, iv) = (cu as i32, cv as i32);
+    let k = (face + side) * 8;
+    if hash(iu, iv, k) > share {
+        return Vec3::ZERO;
+    }
+    // Away from the cell's edge, so that no star is cut off.
+    let su = (cu + 0.2 + 0.6 * hash(iu, iv, k + 1)) / cells;
+    let sv = (cv + 0.2 + 0.6 * hash(iu, iv, k + 2)) / cells;
+    let off = vec2(u / depth - su, v / depth - sv) * depth;
+    let r2 = off.dot(off) / (pixel * pixel);
+    // Few bright stars, many faint ones.
+    let h = hash(iu, iv, k + 3);
+    let light = 0.02 + 0.9 * h * h * h * h * h * h * h * h;
+    let warm = hash(iu, iv, k + 4);
+    let color = mix(
+        Vec3::new(0.65, 0.80, 1.0),
+        Vec3::new(1.0, 0.82, 0.62),
+        warm * warm,
+    );
+    color * (light * (-1.1 * r2).exp())
+}
+
+/// Decoration: a fixed sky of faint stars and a dim band of haze, behind
+/// everything else.
+#[spirv(fragment)]
+pub fn sky_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
+    out: &mut Vec4,
+) {
+    let d = ray(frame, at).normalize();
+    // At least a 1080-line image's pixel, so stars do not vanish above that.
+    let pixel = 2.0 * frame.up.w / frame.p0.y.min(1080.0);
+    let mut rgb = Vec3::new(0.0010, 0.0012, 0.0019);
+    let across = d.dot(Vec3::new(0.36, 0.48, 0.80));
+    let band = (-9.0 * across * across).exp();
+    if band > 0.02 {
+        let cloud = noise(d * 4.0) * 0.6 + noise(d * 11.0 + Vec3::splat(5.0)) * 0.4;
+        rgb += Vec3::new(0.0052, 0.0054, 0.0075) * (band * cloud * cloud);
+    }
+    rgb += stars(d, 14.0, 0.45, pixel) + stars(d, 40.0, 0.30, pixel) * 0.35;
+    *out = rgb.extend(1.0);
+}
+
+/// HDR → display. The curve starts at slope 1 and levels off slowly, so a
+/// dense ring keeps its structure instead of clipping. It works mostly on
+/// luminance, which keeps the colour of bright parts. The target is an sRGB
+/// surface, so the hardware applies the transfer curve.
 #[spirv(fragment)]
 pub fn tone_fs(
     uv: Vec2,
+    #[spirv(frag_coord)] at: Vec4,
     #[spirv(descriptor_set = 0, binding = 0)] hdr: &Image!(2D, type = f32, sampled),
     #[spirv(descriptor_set = 0, binding = 1)] smp: &Sampler,
     #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
     out: &mut Vec4,
 ) {
     let c: Vec4 = hdr.sample(*smp, uv);
-    let e = frame.p1.w;
-    let m = Vec3::new(
-        1.0 - (-c.x * e).exp(),
-        1.0 - (-c.y * e).exp(),
-        1.0 - (-c.z * e).exp(),
-    );
-    *out = m.extend(1.0);
+    let c = c.truncate() * frame.p1.w;
+    let curve = |x: f32| {
+        let k = 1.0 + 0.5 * x;
+        1.0 - 1.0 / (k * k)
+    };
+    let l = c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    let kept = c * (curve(l) / l.max(1e-6));
+    let each = Vec3::new(curve(c.x), curve(c.y), curve(c.z));
+    let mut m = mix(each, kept, 0.6).max(Vec3::ZERO).min(Vec3::ONE);
+    if frame.p1.y > 0.5 {
+        // Radial velocity is read from a colour scale, which keeps its curve.
+        m = Vec3::ONE - Vec3::new((-c.x).exp(), (-c.y).exp(), (-c.z).exp());
+    }
+    // Half a step of noise hides the bands an 8-bit display would show in the
+    // dark gradients. The factor is the slope of the transfer curve.
+    let n = (hash(at.x as i32, at.y as i32, 1) - 0.5) / 255.0;
+    let step = Vec3::new(m.x.sqrt(), m.y.sqrt(), m.z.sqrt()) * 1.9 + Vec3::splat(0.077);
+    *out = (m + step * n).extend(1.0);
 }
