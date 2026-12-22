@@ -2,9 +2,11 @@
 
 Design · 21 December 2026 · Claude · **Approved by Zach and built** as Tier 1 work with one Tier 2 note (ADR-036). The decision is [ADR-038](../decisions/ADR-038.json), which replaces the removal rule in [ADR-037](../decisions/ADR-037.json).
 
+**Since 22 December 2026** new runs with a moved moon use [steps about the moon](NEAR-MOON.md) ([ADR-046](../decisions/ADR-046.json)) and are saved as format 5. That mends the false losses described below. Files of format 2 and 3 still play back as this page says.
+
 **Goal.** Flick the moon and watch it stir up the ring. Save it and replay it exactly.
 
-**No accuracy claim.** The solver is unchanged, and close passes are still not solved.
+**No accuracy claim** was made with this version. The solver was unchanged, and close passes were not solved.
 
 ## Change 1: mark close tracers instead of removing them
 
@@ -68,4 +70,4 @@ A harder flick is scaled back until it fits, so a throw always works.
 
 Backward or tilted throws, throwing the moon out of the system, several moons, and tracers hitting the moon.
 
-**Revisit** if people read the tinted paths as predictions, or once an encounter solver passes.
+**Revisit** if people read the tinted paths as predictions, or once an encounter solver passes. (Steps about the moon do so for the ring as a whole, not for single paths. The tint stays.)

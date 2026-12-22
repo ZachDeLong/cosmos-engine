@@ -2,6 +2,8 @@
 
 22 December 2026 · Claude · engine at 1d535f0 · exploratory (Tier 2) · a trial, off by default
 
+> **Later the same day.** Zach approved it, and it became the method for moved moons ([ADR-046](../../decisions/ADR-046.json)), to be confirmed by [EXP-055](../../docs/validation/near-moon-protocol.md). Two mistakes in what is described here were found and mended while it was built in. *Mergers:* a tracer on its way round a moon that merged in that step was set down where the moon had been at its start, and at the wrong speed. That was the unexplained loss of a few in 10,000: "merging" and "thrown" now lose 0 of 40,000. *Parts of a step:* whether a step was taken in four parts was decided once per call and not per step, so a seek, which asks for many steps at once, could have differed from the run. The option `COSMOS_NEAR_MOON` is gone; numbers and commands below are those of commit `4119b8d`.
+
 **Question.** [The heavy moon note](heavy-moon.md) found that the engine throws out tracers near a moon that really stay, and that following an exact orbit about the moon during a close step cures it. Its f32 solver still failed now and then, only one moon was tried, and nothing ran on a GPU. Can all three be settled?
 
 **Words.** *Lost*, *scattered far*, *density*, the setups and the reference are those of the heavy moon note.

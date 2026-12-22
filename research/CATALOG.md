@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 43 records
+### [Architecture decisions](#architecture-decisions), 44 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -98,6 +98,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
+- [ADR-046](#adr-046) · **provisional** · Step about a moon when a tracer comes close to it
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1848,7 +1849,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-028](#adr-028) · [EXP-040](#exp-040)
 
-**Used by** [ADR-031](#adr-031) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
+**Used by** [ADR-031](#adr-031) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-046](#adr-046) · [EXP-042](#exp-042) · [EXP-043](#exp-043)
 
 **Evidence** [encounter-symmetric-d.md](../docs/validation/encounter-symmetric-d.md) · [encounter-symmetric-d-performance.md](../docs/validation/encounter-symmetric-d-performance.md) · [](../research/archive/EXP-040/) · [encounter-sundman.md](../docs/validation/encounter-sundman.md)
 
@@ -1892,7 +1893,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
+**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [ADR-046](#adr-046) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
@@ -1980,7 +1981,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [ADR-046](#adr-046)
 
 ### ADR-037
 
@@ -2018,7 +2019,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2058,7 +2059,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044)
+**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-046](#adr-046)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2114,7 +2115,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
-**Used by** [ADR-045](#adr-045)
+**Used by** [ADR-045](#adr-045) · [ADR-046](#adr-046)
 
 **Evidence** [large-ring-speed-results.txt](../research/notes/large-ring-speed-results.txt) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
 
@@ -2135,6 +2136,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-039](#adr-039) · [ADR-044](#adr-044)
 
 **Evidence** [loading-results.txt](../research/notes/loading-results.txt)
+
+### ADR-046
+
+**Step about a moon when a tracer comes close to it** · 2026-12-22 · provisional · [record](../decisions/ADR-046.json)
+
+**Decision** From the first time a moon is moved, thrown or added, a new run takes each step that would bring a tracer within one Hill radius of a moon as an exact orbit about that moon, with the planet's tide and the other moons as the kick. All other steps keep the arithmetic of wh_polar. Such runs are written in format 5, which holds the number of the method (3); versions up to 0.2.0 refuse it by its format number. Untouched rings, runs that only change the moon's mass, wh_polar and every older file stay as they were to the last bit, and files of format 2 to 4 play back with the kernels they were made with. With these steps the viewer takes at most 256 in a frame up to 1 million tracers and 400 million tracer-steps or 16 steps above, at 50 million 12 as before, so that a run file never holds a batch that another computer's driver cannot take. On any card it takes no more than fit in a tenth of a second by the graphics card's own clock. Zach approved building it in on 22 December 2026, after reading docs/NEAR-MOON.md with its cost in fast runs; Claude wrote it. Provisional until EXP-055 has passed.
+
+**Why** The old method gives a tracer close to a moon one huge kick and throws out up to 8% of the ring in 20 periods where almost nothing is really lost, 29% in 100 (research/notes/heavy-moon.md). In the trial the new one was within 1 point in what is lost and scattered, and within 10% in every band, in 56 cases with one moon and nine systems of several. At 50 million it costs nothing measurable for one step a frame, and 1.35 to 1.7 times as much for twelve. One layout for formats 4 and 5 keeps one reader. A new format number, and not only a new method number in format 4, because v0.2.0 answers that with 'version 5 is not supported' instead of a message about its header.
+
+**Alternatives** Leave the fault and warn of it, which was the state before. More steps per orbit: 64 instead of 16 lose as much. Shorter steps near the moon: 7 to 14 times the work, and a third to half of the false losses stay. Give the moon a soft core of 0.6 Hill radii: nearly free and nothing lost, but throws scatter a third to a half too few. The earlier encounter solvers (EXP-037, 039, 040, 042, 043) aimed at single paths that can be run backwards, and none was adopted. Use it for untouched rings too: it would change every run and gain nothing, because no tracer comes near a moon at 1.0. Keep 1,024 steps in a frame at 1 million: integrated graphics would then be busy for about 1.9 s, and Windows resets a driver after 2.
+
+**Limits** Right for the ring as a whole, not for single paths near a moon: the tint and the warning stay. Measured on one graphics card in the trial. Heavy thrown moons lose too many tracers in runs over a thousand periods. Moons heavier than 3e-4, which only mergers make, are not judged. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).
+
+**Revisit** If EXP-055 fails, or comes out close and Zach decides against it. If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.
+
+**Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
+
+**Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
 
 ## Assumptions
 

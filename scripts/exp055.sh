@@ -1,17 +1,21 @@
 #!/bin/bash
 # EXP-055 (docs/validation/near-moon-protocol.md), part by part:
 #   bash scripts/exp055.sh PART...
-# fine, outside and check use the processor; card, amd, exact, large, long and
-# time use the graphics card and wait for its turn. Git Bash on Windows.
-# OUT: results. OLD: the released v0.2.0 program. BASE: the viewer built from
-# bfacfe3. PY: a Python 3.12 with rebound 5.2.5. SIZES: other rings than the
-# protocol's for exact and large, to try them out. exact, large and time open
-# windows, one after the other, and so wait until nobody uses the computer.
+# fine, outside and check use the processor; card, amd, exact, large, long, time
+# and top use the graphics card and wait for its turn. Git Bash on Windows.
+# exact, large, time and top open windows, one after the other, and so wait until
+# nobody has used the computer for QUIET seconds.
+# OUT: results. OLD and BASE: the viewers of v0.2.0 and of bfacfe3, built with
+# `cargo build --release -p cosmos-viewer` after adding
+# `.with_active(self.args.frames.is_none())` to the window's attributes, so that
+# they do not take the keyboard. Built that way they show no message boxes.
+# PY: a Python 3.12 with rebound 5.2.5. SIZES: other rings than the protocol's
+# for exact and large, to try them out.
 set -u
 cd "$(dirname "$0")/.."
 OUT=${OUT:-target/exp055}
 TURN=${TURN:-target/gpu-turn}
-OLD=${OLD:-target/package/cosmos-engine-0.2.0-windows-x64/cosmos-engine.exe}
+OLD=${OLD:-target/v020-viewer.exe}
 BASE=${BASE:-target/base-viewer.exe}
 PY=${PY:-python}
 E=target/release/examples/exp055.exe
@@ -27,14 +31,22 @@ turn() {
     return $code
 }
 idle() { powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/idle-seconds.ps1 </dev/null | tr -d '\r'; }
-# play VIEWER ARGUMENTS...: what matters of what a viewer says at its end. Its
-# window takes the keyboard, so it waits until nobody has used that for QUIET
-# seconds, and says if somebody did meanwhile.
+# play VIEWER ARGUMENTS...: what matters of what a viewer says at its end. It
+# waits for a quiet computer and then for the card, never keeps the card while it
+# waits, and says if somebody touched the computer meanwhile.
 play() {
-    local log="$OUT/logs/viewer.log" begin
-    until [ "$(idle)" -ge "${QUIET:-120}" ]; do sleep 20; done
+    local log="$OUT/logs/viewer.log" begin code
+    while :; do
+        until [ "$(idle)" -ge "${QUIET:-120}" ]; do sleep 20; done
+        if mkdir "$TURN" 2>/dev/null; then
+            [ "$(idle)" -lt "${QUIET:-120}" ] || break
+            rmdir "$TURN"
+        fi
+        sleep 10
+    done
     begin=$SECONDS
-    "$@" >"$log" 2>&1 </dev/null; local code=$?
+    timeout 900 "$@" >"$log" 2>&1 </dev/null; code=$?
+    rmdir "$TURN"
     [ "$(idle)" -ge $((SECONDS - begin)) ] || echo "TOUCHED"
     grep -E "digest|lost|after the first|moons \(|saved|error|cannot|panic" "$log"
     [ $code = 0 ] || echo "EXIT $code"
@@ -108,6 +120,20 @@ times() {
     done; done; done
 }
 
+# The fastest a ring goes when it is asked for 300 periods a second, the most on
+# offer: 3,000 frames with a million tracers, 1,000 with 50 million.
+top() {
+    local n frames mass viewer
+    for n in 1000000 50000000; do for mass in 0.00001 0.0003; do
+        frames=3000; [ $n = 1000000 ] || frames=1000
+        for viewer in "$BASE" "$NEW"; do
+            echo "== $n, moon $mass, $(basename "$viewer")"
+            local edit=""; [ $mass = 0.00001 ] || edit="--script-edit 100:$mass"
+            play "$viewer" --tracers $n --frames $frames --speed 300 $edit --script-move 100:0.7,0
+        done
+    done; done
+}
+
 for part in "$@"; do
     log="$OUT/logs/$part.log"
     {
@@ -117,12 +143,13 @@ for part in "$@"; do
         outside) "$E" export "$OUT"; "$PY" research/notes/exp055-rebound.py "$OUT" ;;
         card) turn "$E" card "$OUT" ;;
         amd) VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" card "$OUT" folder=amd ;;
-        exact) turn exact ;;
-        large) turn large ;;
+        exact) exact ;;
+        large) large ;;
         long)
             turn "$E" long 1000000,50000000,100000000
             VK_LOADER_DRIVERS_SELECT='*amd*' turn "$E" long 1000000,5000000 ;;
-        time) turn times ;;
+        time) times ;;
+        top) top ;;
         check)
             "$E" check "$OUT"
             "$E" check "$OUT" folder=amd ;;

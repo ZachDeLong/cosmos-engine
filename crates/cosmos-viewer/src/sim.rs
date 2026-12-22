@@ -38,9 +38,21 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
-/// The same with steps about the moons. A million tracers and 1024 of those take
-/// integrated graphics about as long as Windows lets a driver be busy.
+/// The same with steps about the moons, which are recorded in one batch and so
+/// come back as one when a run is played on another computer. For a million
+/// tracers 1024 of them take integrated graphics about as long as Windows lets a
+/// driver be busy. At 46 frames a second this is still the fastest speed on offer.
 const ABOUT_STEP_BUDGET: u64 = 256;
+/// The same for a large ring, in tracer-steps, if that is more than
+/// [`FEW_STEPS`]. With fewer, a frame's fixed cost would begin to tell.
+const LARGE_ABOUT_STEP_BUDGET: u64 = 400_000_000;
+const FEW_STEPS: u64 = 16;
+/// The longest that these steps may take in one frame, going by the last ones
+/// the graphics card has timed. Slower cards then take fewer.
+const LONGEST_STEPS_MS: f64 = 100.0;
+/// How many of them to take at first, in tracer-steps: half of that time on
+/// integrated graphics.
+const FIRST_STEPS: u64 = 30_000_000;
 /// The same for a large ring, in tracer-steps: about 30 ms of a frame on an
 /// RTX 5060 Ti (research/notes/scale-ceiling.md). Past it simulated time slows
 /// down, as it does past [`STEP_BUDGET`], instead of the frame rate collapsing.
@@ -56,9 +68,7 @@ pub const MOST_AHEAD: f64 = 15.9;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
-/// Steps `about` the moons take up to half as long again (docs/NEAR-MOON.md).
-fn with_moons(work: u64, moons: usize, about: bool) -> u64 {
-    let work = if about { work * 2 / 3 } else { work };
+fn with_moons(work: u64, moons: usize) -> u64 {
     (work * 5 / (4 + moons.max(1) as u64)).max(1)
 }
 
@@ -91,8 +101,21 @@ pub fn step_budget(n: usize, moons: usize, about: bool) -> u64 {
             STEP_BUDGET
         };
     }
-    let work = LARGE_STEP_BUDGET / n as u64;
-    with_moons(work, moons, about).clamp(1, STEP_BUDGET)
+    let mut work = LARGE_STEP_BUDGET / n as u64;
+    if about {
+        work = work.min(FEW_STEPS.max(LARGE_ABOUT_STEP_BUDGET / n as u64));
+    }
+    with_moons(work, moons).clamp(1, STEP_BUDGET)
+}
+
+/// How many steps about the moons `n` tracers may take in the next frame, if
+/// `timed` steps took so many milliseconds, or if none have been timed yet.
+fn affordable(n: usize, timed: Option<(u64, f64)>) -> u64 {
+    let steps = match timed {
+        Some((steps, ms)) => (steps as f64 * LONGEST_STEPS_MS / ms) as u64,
+        None => FIRST_STEPS / n.max(1) as u64,
+    };
+    steps.max(1)
 }
 // Seek budgets (incumbent and EXP-047 candidates) live in
 // `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
@@ -226,6 +249,9 @@ pub struct Clock {
     /// Edits and moves applied when `summary` was reduced.
     pub summary_edits: usize,
     pub steps_last_frame: u64,
+    /// The last steps the graphics card has timed, and how many milliseconds
+    /// they took.
+    pub timed: Option<(u64, f64)>,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
     /// Why a replay may differ from the run it was recorded from.
@@ -436,6 +462,7 @@ impl Clock {
             summary_tick: 0,
             summary_edits: 0,
             steps_last_frame: 0,
+            timed: None,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
             may_differ: None,
@@ -734,7 +761,10 @@ impl Clock {
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
         let about = self.sim().steps_about_moons();
-        let most = step_budget(self.n, self.moon_count(), about);
+        let mut most = step_budget(self.n, self.moon_count(), about);
+        if about {
+            most = most.min(affordable(self.n, self.timed));
+        }
         self.limited = steps > most;
         if self.limited {
             steps = most;
@@ -794,8 +824,7 @@ impl Clock {
         if self.sim().is_compact() {
             b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
         }
-        let about = self.sim().steps_about_moons();
-        b.max_work = with_moons(b.max_work, self.moon_count(), about);
+        b.max_work = with_moons(b.max_work, self.moon_count());
         b
     }
 
@@ -1614,9 +1643,38 @@ mod tests {
         assert_eq!(step_budget(LARGE_RING + 1, 1, false), 599);
         assert_eq!(step_budget(50_000_000, 0, false), 12);
         assert_eq!(step_budget(50_000_000, 1, false), 12);
-        assert_eq!(step_budget(50_000_000, 1, true), 8);
+        assert_eq!(step_budget(5_000_000, 1, false), 120);
+        assert_eq!(step_budget(5_000_000, 1, true), 80);
+        assert_eq!(step_budget(50_000_000, 1, true), 12);
         assert_eq!(step_budget(50_000_000, 8, false), 5);
         assert_eq!(step_budget(usize::MAX, 1, true), 1);
+    }
+
+    /// A slow card takes fewer steps about the moons, and a fast one all it is
+    /// asked for as soon as it has shown how fast it is.
+    #[test]
+    fn slow_cards_take_fewer_steps_about_the_moons() {
+        // 50M on an RTX 5060 Ti: one step in 8 ms, then twelve in 32.
+        assert_eq!(affordable(50_000_000, None), 1);
+        assert_eq!(affordable(50_000_000, Some((1, 8.0))), 12);
+        assert_eq!(affordable(50_000_000, Some((12, 32.0))), 37);
+        // 1M on integrated graphics.
+        assert_eq!(affordable(1_000_000, None), 30);
+        assert_eq!(affordable(1_000_000, Some((30, 56.0))), 53);
+        assert_eq!(affordable(1_000_000, Some((1, 500.0))), 1);
+        assert_eq!(affordable(1_000, None), 30_000);
+
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        c.speed = 1e4;
+        assert_eq!(c.plan(0.2), STEP_BUDGET, "no moon has moved");
+        let (pos, push) = ([0.7, 0.0], [0.0; 2]);
+        c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
+        assert_eq!(c.plan(0.2), ABOUT_STEP_BUDGET);
+        c.timed = Some((256, 1000.0));
+        assert_eq!((c.plan(0.2), c.limited), (25, true));
     }
 
     #[test]

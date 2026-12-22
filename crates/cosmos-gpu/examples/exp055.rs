@@ -294,6 +294,7 @@ impl Case {
             "parked-0.62-2e-4",
             "five-light",
             "crossing-two",
+            "steep-0.61-3e-4",
         ];
         some.contains(&self.name.as_str()) || self.name == "pilot-throw"
     }
@@ -498,7 +499,10 @@ fn long(sizes: &str) {
         })
         .unwrap();
         // `sim::step_budget` of the viewer.
-        let most = if n > 1_000_000 { 400_000_000 / n } else { 256 };
+        let most = match n {
+            0..=1_000_000 => 256,
+            _ => (600_000_000 / n).min((400_000_000 / n).max(16)),
+        };
         let mut timed = |batches: &[u64]| {
             let before = ring.sim.dispatches;
             let clock = Instant::now();
@@ -561,12 +565,11 @@ fn reference(out: &Path, cases: &[Case], n: usize, share: f64) {
 }
 
 /// For each case that REBOUND does: the moons after the last act, where every
-/// tracer of the first seed then is by the reference, and how long to go on to
-/// each look.
+/// tracer then is by the reference, and how long to go on to each look.
 fn export(out: &Path, cases: &[Case], n: usize) {
     let dt = Header::ring(1, 1).unwrap().dt;
     for case in cases.iter().filter(|c| c.is_outside()) {
-        let start = &case.starts(n)[..n];
+        let start = &case.starts(n);
         let begin = case.acts.last().map_or(0, |a| a.0);
         let path = case.path(begin);
         let outs = case.outs(dt);
@@ -812,13 +815,15 @@ fn outside(out: &Path, cases: &[Case], dt: f64, text: &mut String) -> bool {
                     .map(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]))
                     .collect();
                 all.sort_by(f64::total_cmp);
-                [0.5, 0.99].map(|p| all[((all.len() - 1) as f64 * p) as usize])
+                // With too few there is nothing to say.
+                let at = |p: f64| all[((all.len() - 1) as f64 * p) as usize];
+                [0.5, 0.99].map(|p| if all.len() < 100 { f64::NAN } else { at(p) })
             };
             let away = gap(false);
             let d = apart(&a, &b);
             let ok = d[0].abs() <= OUTSIDE[0]
                 && d[1].abs() <= OUTSIDE[1]
-                && (o > 0 || away[0] <= OUTSIDE[2]);
+                && (o > 0 || away[0].is_nan() || away[0] <= OUTSIDE[2]);
             let [away, close] = [away, gap(true)].map(|[m, p]| format!("{m:.1e} {p:.1e}"));
             (all, some) = (all && ok, true);
             _ = writeln!(
