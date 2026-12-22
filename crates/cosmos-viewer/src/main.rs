@@ -62,6 +62,7 @@ mod encbench;
 mod encbench43;
 mod fatal;
 mod flick;
+mod gpu_time;
 mod guides;
 mod hud;
 mod loading;

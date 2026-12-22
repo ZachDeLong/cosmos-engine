@@ -8,6 +8,7 @@
 //! and nothing passes through anything the simulation does not let through.
 
 use crate::camera::{Camera, Pose};
+use crate::gpu_time::GpuTime;
 use crate::patch_draw::{PatchDraw, Scene, UNIT};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, record};
 use cosmos_gpu::GpuContext;
@@ -229,6 +230,10 @@ pub struct PatchMode {
     error: Option<String>,
     /// Time of every frame after the first [`SETTLE`], in ms.
     times: Vec<f64>,
+    /// The graphics card's times for the parts of the last frame, and of all
+    /// after the first [`SETTLE`].
+    gpu: GpuTime,
+    parts: Vec<Vec<(&'static str, f64)>>,
     frames: u64,
 }
 
@@ -304,6 +309,8 @@ impl PatchMode {
             exposure: 1.0,
             error: None,
             times: Vec::new(),
+            gpu: GpuTime::new(&ctx.device, &ctx.queue),
+            parts: Vec::new(),
             frames: 0,
         }
     }
@@ -725,9 +732,20 @@ impl Gfx {
             }
         }
         p.camera.update(real_dt as f32);
+        let parts = p.gpu.take();
+        if p.frames > SETTLE {
+            p.parts.push(parts);
+        }
+        let mark = |p: &mut PatchMode, name| {
+            let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+            p.gpu.mark(&mut enc, name);
+            self.ctx.queue.submit([enc.finish()]);
+        };
+        mark(p, "steps");
         p.advance(&self.ctx, real_dt);
         // The step can run while the panels are laid out here.
         self.ctx.client.flush().expect("flush compute");
+        mark(p, "waiting for the drawing");
 
         let tex = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
@@ -769,8 +787,16 @@ impl Gfx {
             distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
             exposure: p.exposure,
         };
-        p.draw
-            .encode(&self.ctx, &mut self.renderer, &mut enc, &view, size, &scene);
+        p.draw.encode(
+            &self.ctx,
+            &mut self.renderer,
+            &mut enc,
+            &view,
+            size,
+            &scene,
+            &mut p.gpu,
+        );
+        p.gpu.mark(&mut enc, "panels");
         self.egui_renderer.update_buffers(
             &self.ctx.device,
             &self.ctx.queue,
@@ -810,7 +836,10 @@ impl Gfx {
             .record
             .as_mut()
             .is_some_and(|r| r.capture(&self.ctx.device, &mut enc, &tex.texture));
+        let p = self.patch.as_mut().expect("the patch is open");
+        p.gpu.end(&mut enc);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
+        p.gpu.after_submit();
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
@@ -880,6 +909,15 @@ impl Gfx {
                 p.times.len()
             );
         }
+        let names: Vec<&str> = p.parts.last().into_iter().flatten().map(|t| t.0).collect();
+        let median = |name: &str| {
+            let each = p.parts.iter().map(|f| f.iter().find(|t| t.0 == name));
+            let mut all: Vec<f64> = each.map(|t| t.map_or(0.0, |t| t.1)).collect();
+            all.sort_by(f64::total_cmp);
+            format!("{name} {:.2}", all[all.len() / 2])
+        };
+        let all: Vec<String> = names.into_iter().map(median).collect();
+        eprintln!("on the graphics card, median ms: {}", all.join(", "));
     }
 }
 

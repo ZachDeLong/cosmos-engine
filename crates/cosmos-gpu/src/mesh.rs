@@ -1,4 +1,4 @@
-//! Mesh gravity for the ring patch, a trial (docs/RING-PATCH-MESH.md).
+//! Mesh gravity for the ring patch (docs/RING-PATCH-MESH.md).
 //!
 //! CubeCL 0.11.4 has no Fourier transform, so this file has its own:
 //! [`rows`] and [`columns`] transform every line of a stack of square layers.
@@ -155,11 +155,19 @@ fn line(v: Four, waves: &[C], #[comptime] log2: u32, #[comptime] back: bool) -> 
     Four { a, b, c, d }
 }
 
-/// Transform every row: the points of a row lie next to each other.
+/// Transform rows from row `from` on: the points of a row lie next to each
+/// other.
 #[cube(launch_unchecked)]
-fn rows(mesh: &mut [C], waves: &[C], scale: f32, #[comptime] log2: u32, #[comptime] back: bool) {
+fn rows(
+    mesh: &mut [C],
+    waves: &[C],
+    from: u32,
+    scale: f32,
+    #[comptime] log2: u32,
+    #[comptime] back: bool,
+) {
     let quarter = comptime![1u32 << (log2 - 2)];
-    let a = CUBE_POS as u32 * (quarter * 4) + UNIT_POS;
+    let a = (from + CUBE_POS as u32) * (quarter * 4) + UNIT_POS;
     let (b, c, d) = (a + quarter, a + quarter * 2, a + quarter * 3);
     let v = Four {
         a: mesh[a as usize],
@@ -175,12 +183,19 @@ fn rows(mesh: &mut [C], waves: &[C], scale: f32, #[comptime] log2: u32, #[compti
     mesh[d as usize] = v.d * by;
 }
 
-/// Transform every column: the points of a column are a row apart.
+/// Transform columns from column `from` on: the points of a column are a row
+/// apart.
 #[cube(launch_unchecked)]
-fn columns(mesh: &mut [C], waves: &[C], #[comptime] log2: u32, #[comptime] back: bool) {
+fn columns(
+    mesh: &mut [C],
+    waves: &[C],
+    from: u32,
+    #[comptime] log2: u32,
+    #[comptime] back: bool,
+) {
     let quarter = comptime![1u32 << (log2 - 2)];
     let side = quarter * 4;
-    let at = CUBE_POS as u32;
+    let at = from + CUBE_POS as u32;
     let layer = at / side;
     let a = layer * side * side + (at - layer * side) + UNIT_POS * side;
     let step = quarter * side;
@@ -236,69 +251,119 @@ impl Transform {
         self.len() == 0
     }
 
-    fn shape(&self) -> (CubeCount, CubeDim) {
-        let lines = (self.layers * self.side()) as u32;
-        let threads = 1u32 << (self.log2 - 2);
-        (CubeCount::Static(lines, 1, 1), CubeDim::new_1d(threads))
+    /// Lines in the whole stack, each a cube of its own.
+    fn lines(&self) -> usize {
+        self.layers * self.side()
+    }
+
+    fn dim(&self) -> CubeDim {
+        CubeDim::new_1d(1u32 << (self.log2 - 2))
     }
 
     /// Transform `mesh` along its rows, then multiply by `scale`.
     pub fn rows(&self, client: &Client, mesh: &Handle, scale: f32, back: bool) {
-        let (cubes, dim) = self.shape();
-        // SAFETY: `mesh` holds `len` points and `waves` one line. A cube's
-        // points lie inside its line, and there are as many cubes as lines.
-        #[allow(unsafe_code)]
-        unsafe {
-            rows::launch_unchecked(
-                client,
-                cubes,
-                dim,
-                arg(mesh, self.len()),
-                arg(&self.waves, self.side()),
-                scale,
-                self.log2,
-                back,
-            );
-        }
+        self.some_rows(client, mesh, scale, back, Piece::ALL);
+    }
+
+    fn some_rows(&self, client: &Client, mesh: &Handle, scale: f32, back: bool, piece: Piece) {
+        piece.of_cubes(self.lines(), |cubes, from| {
+            // SAFETY: `mesh` holds `len` points and `waves` one line. A cube's
+            // points lie inside its line, and there are as many cubes as lines.
+            #[allow(unsafe_code)]
+            unsafe {
+                rows::launch_unchecked(
+                    client,
+                    cubes,
+                    self.dim(),
+                    arg(mesh, self.len()),
+                    arg(&self.waves, self.side()),
+                    from,
+                    scale,
+                    self.log2,
+                    back,
+                );
+            }
+        });
     }
 
     /// [`Self::rows`] on `nodes`, which has two counters per point of `mesh`.
-    fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle, unit: f32) {
-        let (cubes, dim) = self.shape();
-        // SAFETY: as in `rows`, and `nodes` holds two sets of words as large as
-        // `mesh`. The word below the second set is not read for layer 0.
-        #[allow(unsafe_code)]
-        unsafe {
-            load_rows::launch_unchecked(
-                client,
-                cubes,
-                dim,
-                arg(nodes, self.len() * 2),
-                arg(mesh, self.len()),
-                arg(&self.waves, self.side()),
-                self.layers as u32,
-                unit,
-                self.log2,
-            );
-        }
+    fn load(&self, client: &Client, nodes: &Handle, mesh: &Handle, unit: f32, piece: Piece) {
+        piece.of_cubes(self.lines(), |cubes, from| {
+            // SAFETY: as in `rows`, and `nodes` holds two sets of words as
+            // large as `mesh`. The word below the second set is not read for
+            // layer 0.
+            #[allow(unsafe_code)]
+            unsafe {
+                load_rows::launch_unchecked(
+                    client,
+                    cubes,
+                    self.dim(),
+                    arg(nodes, self.len() * 2),
+                    arg(mesh, self.len()),
+                    arg(&self.waves, self.side()),
+                    from,
+                    self.layers as u32,
+                    unit,
+                    self.log2,
+                );
+            }
+        });
     }
 
     /// Transform `mesh` along its columns.
     pub fn columns(&self, client: &Client, mesh: &Handle, back: bool) {
-        let (cubes, dim) = self.shape();
-        // SAFETY: as in `rows`.
-        #[allow(unsafe_code)]
-        unsafe {
-            columns::launch_unchecked(
-                client,
-                cubes,
-                dim,
-                arg(mesh, self.len()),
-                arg(&self.waves, self.side()),
-                self.log2,
-                back,
-            );
+        self.some_columns(client, mesh, back, Piece::ALL);
+    }
+
+    fn some_columns(&self, client: &Client, mesh: &Handle, back: bool, piece: Piece) {
+        piece.of_cubes(self.lines(), |cubes, from| {
+            // SAFETY: as in `rows`.
+            #[allow(unsafe_code)]
+            unsafe {
+                columns::launch_unchecked(
+                    client,
+                    cubes,
+                    self.dim(),
+                    arg(mesh, self.len()),
+                    arg(&self.waves, self.side()),
+                    from,
+                    self.log2,
+                    back,
+                );
+            }
+        });
+    }
+}
+
+/// A part of what a pass does, so that a long one can be spread over several
+/// frames: `number` of `of` about equal pieces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub number: u32,
+    pub of: u32,
+}
+
+impl Piece {
+    pub const ALL: Self = Self { number: 0, of: 1 };
+
+    /// Call `launch` with a number of cubes and the first of them, so often
+    /// that this piece of all `cubes` gets done. One dispatch takes at most
+    /// 65,535.
+    pub fn of_cubes(self, cubes: usize, launch: impl Fn(CubeCount, u32)) {
+        let at = |k: u32| cubes * k as usize / self.of as usize;
+        let (from, to) = (at(self.number), at(self.number + 1));
+        for first in (from..to).step_by(65_535) {
+            let count = (to - first).min(65_535) as u32;
+            launch(CubeCount::Static(count, 1, 1), first as u32);
         }
+    }
+
+    /// [`Self::of_cubes`] for `threads` in cubes of `cube`: `launch` gets the
+    /// first thread.
+    pub fn of_threads(self, threads: usize, cube: u32, launch: impl Fn(CubeCount, u32)) {
+        self.of_cubes(threads.div_ceil(cube as usize), |cubes, first| {
+            launch(cubes, first * cube);
+        });
     }
 }
 
@@ -413,6 +478,7 @@ fn slopes(t: f32) -> V4 {
 fn spread(
     pos: &[V4],
     nodes: &[Atomic<u32>],
+    from: u32,
     n: u32,
     m: u32,
     lean: f32,
@@ -421,7 +487,7 @@ fn spread(
     units: f32,
     #[comptime] layers: u32,
 ) {
-    let i = ABSOLUTE_POS as u32;
+    let i = from + ABSOLUTE_POS as u32;
     if i < n {
         let at = spot(pos[i as usize], m, lean, per, up, layers);
         let wx = weights(at.tx);
@@ -458,13 +524,14 @@ fn load_rows(
     nodes: &[u32],
     mesh: &mut [C],
     waves: &[C],
+    from: u32,
     pairs: u32,
     unit: f32,
     #[comptime] log2: u32,
 ) {
     let quarter = comptime![1u32 << (log2 - 2)];
     let side = quarter * 4;
-    let at = CUBE_POS as u32;
+    let at = from + CUBE_POS as u32;
     let layer = at / side;
     let plane = side * side;
     // Layers 2 e and 2 e + 1 are together in the first set. In the second they
@@ -519,12 +586,12 @@ fn take(nodes: &[u32], one: u32, two: u32, below: u32, first: bool, unit: f32) -
     complex(f32::cast_from(low) * unit, f32::cast_from(high) * unit)
 }
 
-/// Zero counters `from` to `from + len`, four at a time.
+/// Zero counters from number 4 `from` on, four at a time. There are 4 `len`.
 #[cube(launch_unchecked)]
 fn clear(nodes: &mut [V4U], from: u32, len: u32) {
-    let i = ABSOLUTE_POS as u32;
+    let i = from + ABSOLUTE_POS as u32;
     if i < len {
-        nodes[(from + i) as usize] = V4U::new(0u32);
+        nodes[i as usize] = V4U::new(0u32);
     }
 }
 
@@ -540,6 +607,7 @@ fn solve(
     mesh: &mut [C],
     table: &[f32],
     sharp: &[f32],
+    from: u32,
     m: u32,
     lean: f32,
     rate: f32,
@@ -548,7 +616,7 @@ fn solve(
     #[comptime] pairs: u32,
 ) {
     let half = m / 2u32;
-    let at = ABSOLUTE_POS as u32;
+    let at = from + ABSOLUTE_POS as u32;
     let i = at / (half + 1u32);
     let j = at - i * (half + 1u32);
     let i2 = (m - i) & (m - 1u32);
@@ -687,6 +755,7 @@ fn gather(
     pos: &[V4],
     vel: &mut [V4],
     mesh: &[C],
+    from: u32,
     n: u32,
     m: u32,
     lean: f32,
@@ -696,7 +765,7 @@ fn gather(
     up_kick: f32,
     #[comptime] layers: u32,
 ) {
-    let i = ABSOLUTE_POS as u32;
+    let i = from + ABSOLUTE_POS as u32;
     if i < n {
         let at = spot(pos[i as usize], m, lean, per, up, layers);
         let wx = weights(at.tx);
@@ -788,6 +857,7 @@ fn near(
     pos: &[V4],
     start: &[u32],
     vel: &mut [V4],
+    from: u32,
     n: u32,
     cells: u32,
     size: f32,
@@ -798,7 +868,7 @@ fn near(
     sharp: f32,
     columns: u32,
 ) {
-    let i = ABSOLUTE_POS as u32;
+    let i = from + ABSOLUTE_POS as u32;
     if i < n {
         let p = pos[i as usize];
         let x = p.extract(0usize);

@@ -13,16 +13,16 @@
 //! `exact FILE...`: the same against the exact endless patch, which that program
 //! keeps in FILE.exact64. `tile=K` before a file lays it out K times each way,
 //! and `nodes=M,LAYERS` sets the shape of the mesh.
-//! `time N...`: milliseconds per step and of each part once wakes have formed.
+//! `time N...`: milliseconds per step and of each part, even and once wakes have
+//! formed. `orbits=K` lets them form for K orbits (5), 0 for the even patch
+//! only. `depth=D` and `hill=H` set the ring. `direct` times the sum over all
+//! pairs instead.
 
 #[path = "../tests/patch_mesh_cpu/mod.rs"]
 mod cpu;
-#[path = "../tests/patch_cpu/mod.rs"]
-mod start;
-
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Mesh, PARTS, Transform};
-use cosmos_gpu::patch::{Patch, Setup, side};
+use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
 use cubecl::prelude::*;
 use std::f64::consts::TAU;
 use std::time::Instant;
@@ -298,36 +298,70 @@ fn exact(ctx: &GpuContext, file: &str, tile: usize, shape: Option<(u32, usize)>)
     );
 }
 
-fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>) {
+/// Which ring to time, and for how many orbits it clumps first.
+#[derive(Clone, Copy)]
+struct Ring {
+    depth: f64,
+    hill: f64,
+    orbits: u32,
+    /// Gravity between all pairs.
+    direct: bool,
+}
+
+fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>, ring: Ring) {
     let c = &ctx.client;
-    let size = side(n, 0.5);
-    let (pos, vel) = start::start_with(0.5, size, 1, WAKES.hill);
-    let mut p = Patch::new(c, Setup { size, ..WAKES }, &pos, &vel).expect("patch");
-    p.use_mesh(true);
+    let Ring {
+        depth,
+        hill,
+        orbits,
+        direct,
+    } = ring;
+    let size = side(n, depth);
+    let (pos, vel) = scatter_start(n, size, hill, 1);
+    let setup = Setup {
+        size,
+        hill,
+        ..WAKES
+    };
+    let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+    p.use_mesh(!direct);
     p.shape_mesh(shape);
+    let batch = |p: &mut Patch, steps: usize| {
+        let t = Instant::now();
+        (0..steps).for_each(|_| p.step(c));
+        sync(ctx);
+        t.elapsed().as_secs_f64() * 1e3 / steps as f64
+    };
+    // A slow card gets fewer steps: about 0.2 s a batch.
+    (0..2).for_each(|_| {
+        batch(&mut p, 2);
+    });
+    let steps = ((200.0 / batch(&mut p, 2)) as usize).clamp(1, 50);
     let whole = |p: &mut Patch| {
-        let mut wall: Vec<f64> = (0..20)
-            .map(|_| {
-                let t = Instant::now();
-                (0..50).for_each(|_| p.step(c));
-                sync(ctx);
-                t.elapsed().as_secs_f64() * 20.0
-            })
-            .collect();
+        let mut wall: Vec<f64> = (0..20).map(|_| batch(p, steps)).collect();
         wall.sort_by(f64::total_cmp);
         format!(
-            "{:.3} ms (best {:.3}, worst {:.3} of 20 batches of 50)",
+            "{:.3} ms (best {:.3}, worst {:.3} of 20 batches of {steps})",
             wall[10], wall[0], wall[19]
         )
     };
-    for (what, orbits) in [("even", 0), ("wakes, after 5 orbits", 5)] {
+    for orbits in [0, orbits] {
+        let what = match orbits {
+            0 => "even".into(),
+            k => format!("wakes, after {k} orbits"),
+        };
         for k in 0..orbits * 500 {
             p.step(c);
             if k % 50 == 0 {
                 sync(ctx);
             }
         }
-        let runs: Vec<[f64; PARTS.len()]> = (0..9).map(|_| p.time_parts(c, 20)).collect();
+        if direct {
+            println!("n={n} {what}, all pairs: step {}", whole(&mut p));
+            break;
+        }
+        let calls = steps.min(20);
+        let runs: Vec<[f64; PARTS.len()]> = (0..9).map(|_| p.time_parts(c, calls)).collect();
         let parts: Vec<f64> = (0..PARTS.len())
             .map(|k| {
                 let mut v: Vec<f64> = runs.iter().map(|r| r[k]).collect();
@@ -354,6 +388,9 @@ fn time(ctx: &GpuContext, n: usize, shape: Option<(u32, usize)>) {
             parts.iter().sum::<f64>(),
             list.join(", ")
         );
+        if ring.orbits == 0 {
+            break;
+        }
     }
 }
 
@@ -380,9 +417,23 @@ fn main() {
         Some("make") => make(&ctx),
         Some(what @ ("pull" | "exact" | "time")) => {
             let (mut tile, mut shape) = (1, None);
+            let mut ring = Ring {
+                depth: 0.5,
+                hill: WAKES.hill,
+                orbits: 5,
+                direct: false,
+            };
             for a in &args[1..] {
                 if let Some(k) = a.strip_prefix("tile=") {
                     tile = k.parse().expect("tile=K");
+                } else if a == "direct" {
+                    ring.direct = true;
+                } else if let Some(k) = a.strip_prefix("orbits=") {
+                    ring.orbits = k.parse().expect("orbits=K");
+                } else if let Some(k) = a.strip_prefix("depth=") {
+                    ring.depth = k.parse().expect("depth=D");
+                } else if let Some(k) = a.strip_prefix("hill=") {
+                    ring.hill = k.parse().expect("hill=H");
                 } else if let Some(k) = a.strip_prefix("nodes=") {
                     let (m, k) = k.split_once(',').expect("nodes=M,LAYERS");
                     let m: u32 = m.parse().expect("nodes");
@@ -392,7 +443,7 @@ fn main() {
                 } else if what == "exact" {
                     exact(&ctx, a, tile, shape);
                 } else {
-                    time(&ctx, a.parse().expect("a number of particles"), shape);
+                    time(&ctx, a.parse().expect("a number of particles"), shape, ring);
                 }
             }
         }

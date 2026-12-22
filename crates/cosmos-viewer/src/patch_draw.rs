@@ -4,6 +4,7 @@
 //! read from the simulation's own buffers.
 
 use crate::camera::{Camera, Pose};
+use crate::gpu_time::GpuTime;
 use crate::render::{DEPTH_FORMAT, FrameUniform, HDR_FORMAT, Renderer};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::patch::Shown;
@@ -749,7 +750,8 @@ impl PatchDraw {
     }
 
     /// Record everything into `encoder`, ending in `surface`. `backdrop` draws
-    /// the sky and the planet.
+    /// the sky and the planet. `time` gets a mark for every part.
+    #[allow(clippy::too_many_arguments)]
     pub fn encode(
         &mut self,
         ctx: &GpuContext,
@@ -758,6 +760,7 @@ impl PatchDraw {
         surface: &wgpu::TextureView,
         size: (u32, u32),
         scene: &Scene<'_>,
+        time: &mut GpuTime,
     ) {
         self.ensure_targets(&ctx.device, size);
         let (n, side) = (scene.particles as u32, scene.size as f32);
@@ -835,6 +838,7 @@ impl PatchDraw {
         );
         let t = self.targets.as_ref().expect("made above");
 
+        time.mark(encoder, "planet and sky");
         planet_and_sky(ctx, backdrop, encoder, t, scene, size);
 
         let low = Some(wgpu::Color {
@@ -843,13 +847,26 @@ impl PatchDraw {
         });
         let sides = if n <= EDGES { 4 } else { 1 };
         let near_count = if near.texels > 0 { n } else { 0 };
-        for (map, used, pipe, count) in [
-            (&self.sun_map, sun_used, &self.sun_pipe, sides * n),
-            (&self.near_map, near.texels, &self.near_pipe, near_count),
+        for (name, map, used, pipe, count) in [
+            (
+                "sun map",
+                &self.sun_map,
+                sun_used,
+                &self.sun_pipe,
+                sides * n,
+            ),
+            (
+                "near sun map",
+                &self.near_map,
+                near.texels,
+                &self.near_pipe,
+                near_count,
+            ),
         ] {
             if count == 0 {
                 continue;
             }
+            time.mark(encoder, name);
             let mut p = pass(encoder, "patch sun map", map, low, None);
             p.set_viewport(0.0, 0.0, used as f32, used as f32, 0.0, 1.0);
             p.set_pipeline(pipe);
@@ -857,6 +874,7 @@ impl PatchDraw {
             p.draw(0..3, 0..count);
         }
         let none = Some(wgpu::Color::TRANSPARENT);
+        time.mark(encoder, "spheres");
         {
             let mut p = pass(encoder, "patch spheres", &t.ids, none, Some(&t.depth));
             p.set_pipeline(&self.ball_pipe);
@@ -866,7 +884,7 @@ impl PatchDraw {
                 p.draw(0..3, first..first + g.images * g.spheres);
             }
         }
-        let mut full = |label, view, clear, pipe, data: Option<&_>, group: &_| {
+        let full = |encoder: &mut _, label, view, clear, pipe, data: Option<&_>, group: &_| {
             let mut p = pass(encoder, label, view, clear, None);
             p.set_pipeline(pipe);
             p.set_bind_group(0, data, &[]);
@@ -874,7 +892,9 @@ impl PatchDraw {
             p.draw(0..3, 0..1);
         };
         let (shade, last) = (&self.shade_pipe, &self.final_pipe);
+        time.mark(encoder, "light");
         full(
+            encoder,
             "patch light",
             &t.hdr,
             None,
@@ -882,10 +902,28 @@ impl PatchDraw {
             Some(&data),
             &t.shade_bind,
         );
+        time.mark(encoder, "glow");
         for (view, from) in &t.blurs {
-            full("patch glow", view, none, &self.shrink_pipe, None, from);
+            full(
+                encoder,
+                "patch glow",
+                view,
+                none,
+                &self.shrink_pipe,
+                None,
+                from,
+            );
         }
-        full("patch", surface, none, last, Some(&data), &t.final_bind);
+        time.mark(encoder, "outlines");
+        full(
+            encoder,
+            "patch",
+            surface,
+            none,
+            last,
+            Some(&data),
+            &t.final_bind,
+        );
     }
 }
 
@@ -1210,7 +1248,8 @@ mod tests {
         let out = make_texture(&ctx.device, "out", size, 1, format);
         let mut enc = ctx.device.create_command_encoder(&Default::default());
         let view = out.create_view(&Default::default());
-        draw.encode(ctx, backdrop, &mut enc, &view, size, scene);
+        let mut time = GpuTime::new(&ctx.device, &ctx.queue);
+        draw.encode(ctx, backdrop, &mut enc, &view, size, scene, &mut time);
         let ids = &draw.targets.as_ref().expect("made").id_texture;
         let copies = [&out, ids].map(|t| crate::bench::encode_capture(&ctx.device, &mut enc, t));
         ctx.queue.submit([enc.finish()]);
@@ -1511,7 +1550,16 @@ mod tests {
             };
             let mut enc = ctx.device.create_command_encoder(&Default::default());
             let view = out.create_view(&Default::default());
-            draw.encode(ctx, &mut backdrop, &mut enc, &view, picture, &scene);
+            let mut time = GpuTime::new(&ctx.device, &ctx.queue);
+            draw.encode(
+                ctx,
+                &mut backdrop,
+                &mut enc,
+                &view,
+                picture,
+                &scene,
+                &mut time,
+            );
             let ids = &draw.targets.as_ref().expect("made").id_texture;
             let ids = crate::bench::encode_capture(&ctx.device, &mut enc, ids);
             ctx.queue.submit([enc.finish()]);
