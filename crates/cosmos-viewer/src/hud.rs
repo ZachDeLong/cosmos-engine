@@ -767,7 +767,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
     }
     let live = !clock.is_playback() && !clock.seeking();
     ui.label(RichText::new("Moons: number, mass m/M, orbit radius").color(DIM));
-    for m in clock.sim().shown_moons(0.0) {
+    for m in clock.sim().shown_moons(clock.tau()) {
         let orbit = match m.orbit(RING_PLANET_MASS) {
             Some((a, e)) if e < 0.02 => format!("{a:.4}"),
             Some((a, e)) => format!("{:.3} to {:.3}", a * (1.0 - e), a * (1.0 + e)),
@@ -1178,7 +1178,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     );
                 }
                 ui.label(
-                    RichText::new("Brightness shows how many tracers there are. Colours and shadows are decoration.")
+                    RichText::new("Brightness shows how many tracers there are. Colours, shadows, and the flash and debris when moons collide are decoration.")
                         .color(DIM)
                         .small(),
                 );
@@ -1222,7 +1222,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight and the stars are decoration: planet and moon are point masses. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the stars and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)

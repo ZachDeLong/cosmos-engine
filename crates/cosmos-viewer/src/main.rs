@@ -69,6 +69,7 @@ use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
+use cosmos_reference::moons;
 use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
 use sim::Clock;
 use std::future::Future;
@@ -99,9 +100,10 @@ pub fn process_ms() -> f64 {
 }
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
-/// Radii of the discs that stand for the planet and the moon.
-const PLANET_DISC: f32 = 0.30;
-const MOON_DISC: f32 = 0.022;
+/// Radii of the discs that stand for the planet and the ring's own moon,
+/// and where they touch.
+const PLANET_DISC: f32 = moons::PLANET_DISC as f32;
+const MOON_DISC: f32 = moons::MOON_DISC as f32;
 /// Light one tracer's sprite adds at brightness 1 and the default size: the
 /// sprite's falloff summed over its 1.25 px half-width.
 const SPRITE_LIGHT: f32 = 1.082 * 1.25 * 1.25;
@@ -797,7 +799,8 @@ impl Gfx {
         let paths: Vec<cosmos_core::Vec3> = if let Some(m) = sim.moons() {
             // They pull on each other, so their orbits keep changing.
             let gm = m.gm_central;
-            let each = m.list.iter();
+            let now = sim.shown_moons(self.clock.tau());
+            let each = now.iter();
             each.flat_map(|x| x.orbit_path(gm, ORBIT_POINTS)).collect()
         } else {
             if self.orbit_edits == sim.edits.len() {
@@ -843,7 +846,7 @@ impl Gfx {
             moon.map(|m| (m.id, m.r.y.atan2(m.r.x)))
         };
         let steps = self.clock.due(budget) as f64;
-        let now = angle(steps * self.clock.dt() + self.clock.tau());
+        let now = angle(steps * self.clock.dt() + self.clock.tau_after(budget));
         // In a new run nothing has been drawn yet.
         if let (Some((a, from)), Some((b, to))) = (self.followed.or_else(|| angle(0.0)), now)
             && a == b
@@ -856,7 +859,7 @@ impl Gfx {
     }
 
     /// This frame's view of a large ring, for the pass that draws it.
-    fn light_view(&self) -> cosmos_gpu::compact::View {
+    fn light_view(&self, tau: f64) -> cosmos_gpu::compact::View {
         let size = (self.config.width, self.config.height);
         let (vp, _, _) = self.camera.matrices(size.0 as f32 / size.1 as f32);
         cosmos_gpu::compact::View {
@@ -864,7 +867,7 @@ impl Gfx {
             eye: self.camera.eye().to_array(),
             planet_radius: PLANET_DISC,
             moon_radius: MOON_DISC,
-            tau: self.clock.tau(),
+            tau,
             size,
             radial: self.display.color_mode == 1,
             gain: self.display.color_gain,
@@ -1042,7 +1045,8 @@ impl Gfx {
             }
             if self.clock.sim().is_compact() {
                 // The sub-step and camera of this frame are settled by now.
-                self.clock.sim().want_image(self.light_view());
+                let tau = self.clock.tau_after(budget);
+                self.clock.sim().want_image(self.light_view(tau));
             }
             let due = self.clock.due(budget);
             if due > 0 && self.pending_physics.is_none() {
@@ -1152,6 +1156,11 @@ impl Gfx {
             (at, disc_radius(MOON_DISC, m.gm), [0.78, 0.78, 0.80])
         }));
         self.renderer.set_discs(&self.ctx.queue, &discs);
+        let impacts = self.clock.sim().shown_impacts(tau);
+        let impacts = impacts.map(|m| render::impact::scene(&m, tau));
+        self.renderer
+            .impacts
+            .set(&self.ctx.queue, &impacts.unwrap_or_default());
 
         // HUD.
         let raw = self.egui_state.take_egui_input(&self.window);
@@ -1232,7 +1241,7 @@ impl Gfx {
         // Bind the simulation's own buffers; this also submits pending compute.
         let sim = self.clock.sim();
         let bytes = sim.n as u64 * 16;
-        let handles = match sim.image(&self.ctx.client, self.light_view()) {
+        let handles = match sim.image(&self.ctx.client, self.light_view(tau)) {
             Some(image) => vec![image],
             None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
         };
