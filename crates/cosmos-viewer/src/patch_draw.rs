@@ -423,10 +423,20 @@ impl Look {
     }
 }
 
-/// Where the finer sun map is: its middle, and half its width. It covers what a
-/// camera at `eye` sees of the ring, up to `CLOSE` times as far away as the point
-/// it looks at, or as far as fits into a patch of side `side`. `None` if nothing
-/// in view is that close.
+/// The finer sun map.
+#[derive(Clone, Copy, Debug, Default)]
+struct Near {
+    at: Vec2,
+    /// Half its width.
+    half: f32,
+    /// Texels along one side.
+    texels: u32,
+}
+
+/// The finer sun map covers what a camera at `eye` sees of the ring, up to
+/// `CLOSE` times as far away as the point it looks at, or as far as fits into a
+/// patch of side `side`. `None` if the other map will do, or nothing in view is
+/// that close. A pixel is `pixel` wide at distance 1.
 fn near_map(
     eye: Vec3,
     right: Vec3,
@@ -434,7 +444,15 @@ fn near_map(
     tan: [f32; 2],
     middle: f32,
     side: f32,
-) -> Option<(Vec2, f32)> {
+    pixel: f32,
+) -> Option<Near> {
+    let wanted = SUN_TEXEL * pixel * middle;
+    let too_coarse = side / MAP as f32 / wanted;
+    if too_coarse <= 1.0 {
+        return None;
+    }
+    // It starts out as coarse as the other one, so that the change does not show.
+    let texel = wanted * (1.0 - 0.6 * ((too_coarse - 1.0) / 0.5).min(1.0));
     let ahead = up.cross(right);
     // Along the lower and the upper edge of the picture, and how far away the
     // ring's two sides are there.
@@ -470,7 +488,11 @@ fn near_map(
         most = fits;
     }
     let nearest = rays.iter().map(|r| r.1).fold(f32::MAX, f32::min);
-    (nearest < most).then(|| cover(most))
+    (nearest < most).then(|| {
+        let (at, half) = cover(most);
+        let texels = ((2.0 * half / texel) as u32).clamp(256, NEAR_MAP);
+        Near { at, half, texels }
+    })
 }
 
 /// Images that need about as many spheres.
@@ -764,8 +786,8 @@ impl PatchDraw {
         let offsets: Vec<_> = images.iter().map(|s| s.at.extend(first(s))).collect();
         ctx.queue.write_buffer(&self.images, 0, &words(&offsets));
 
-        let near = near_map(eye, right, up, [tan * aspect, tan], middle, side);
-        let (near_at, half) = near.unwrap_or_default();
+        let near = near_map(eye, right, up, [tan * aspect, tan], middle, side, pixel);
+        let near = near.unwrap_or_default();
         let texel = (SUN_TEXEL * pixel * middle).min(SUN_RADII);
         let sun_used = ((side / texel) as u32).clamp(256, MAP);
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
@@ -782,12 +804,12 @@ impl PatchDraw {
                 scene.shown.step_shift as f32,
                 size.0 as f32,
             ),
-            Vec4::new(near_at.x, near_at.y, half, size.1 as f32),
+            Vec4::new(near.at.x, near.at.y, near.half, size.1 as f32),
             Vec4::new(look.far.from, look.far.start, look.far.end, GLOW),
             Vec4::new(look.far.height, look.far.depth, 0.0, 0.0),
         ]);
         let mut frame = words(&frame);
-        let mut whole = vec![[n, scene.shown.m, sun_used, NEAR_MAP]];
+        let mut whole = vec![[n, scene.shown.m, sun_used, near.texels]];
         whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, 0]));
         frame.extend(whole.as_flattened().iter().flat_map(|k| k.to_le_bytes()));
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
@@ -820,10 +842,10 @@ impl PatchDraw {
             ..wgpu::Color::BLACK
         });
         let sides = if n <= EDGES { 4 } else { 1 };
-        let near_count = if half > 0.0 { n } else { 0 };
+        let near_count = if near.texels > 0 { n } else { 0 };
         for (map, used, pipe, count) in [
             (&self.sun_map, sun_used, &self.sun_pipe, sides * n),
-            (&self.near_map, NEAR_MAP, &self.near_pipe, near_count),
+            (&self.near_map, near.texels, &self.near_pipe, near_count),
         ] {
             if count == 0 {
                 continue;
@@ -1031,8 +1053,8 @@ mod tests {
             (0.75, 0.2, 0.16),
             (4.0, 1.5, 0.5),
             (2.0, -0.4, 0.3),
-            (0.52, 0.25, 2.0),
-            (0.55, 0.45, 3.0),
+            (0.52, 0.25, 1.2),
+            (0.55, 0.45, 1.9),
         ] {
             let mut cam = Camera::new();
             cam.now = Pose {
@@ -1044,8 +1066,10 @@ mod tests {
             let (_, right, up) = cam.matrices(1.78);
             let tan = (0.5 * cam.fov_y).tan();
             let (eye, middle) = (cam.eye() * UNIT, distance * UNIT);
-            let near = near_map(eye, right, up, [1.78 * tan, tan], middle, side);
-            let (at, half) = near.expect("the ring is close");
+            let near = near_map(eye, right, up, [1.78 * tan, tan], middle, side, tan / 540.0);
+            let Near { at, half, texels } = near.expect("the ring is close");
+            assert!((256..=NEAR_MAP).contains(&texels));
+            assert!(2.0 * half / texels as f32 <= 1.01 * side / MAP as f32);
             assert!(half <= 0.42 * side, "{half} at {distance}");
             // Larger ones have to stop short, but not of what is in front.
             let reach = if distance < 1.0 { CLOSE } else { 1.0 } * middle;
@@ -1066,10 +1090,16 @@ mod tests {
             }
             assert!(seen > 100, "{seen} points in view");
         }
-        // From far away it is of no use.
+        // From further away the other map is as fine.
         let up = Vec3::new(1.0, 0.0, 0.0);
-        let eye = Vec3::new(0.0, 0.0, 3000.0);
-        assert!(near_map(eye, Vec3::NEG_Y, up, [0.6, 0.34], 3000.0, side).is_none());
+        let near = |high: f32| {
+            let eye = Vec3::new(0.0, 0.0, high);
+            near_map(eye, Vec3::NEG_Y, up, [0.61, 0.344], high, side, 6.4e-4)
+        };
+        assert!(near(200.0).is_none());
+        let start = near(195.0).expect("just close enough");
+        let ratio = 2.0 * start.half / start.texels as f32 / (side / MAP as f32);
+        assert!((0.95..1.01).contains(&ratio), "{ratio} times as coarse");
     }
 
     /// Every sphere has a number of its own, there are no more than the GPU can
