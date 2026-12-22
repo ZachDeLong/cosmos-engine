@@ -1,0 +1,34 @@
+# cargo-about settings for the third-party notices of the Windows download
+# (scripts/package-windows.ps1). A new licence fails the packaging until
+# someone has read it and added it here.
+
+# In order of preference. Apache-2.0 comes first because its text is complete
+# as it stands: many crates offered under both licences ship no licence file,
+# and an MIT notice without its copyright line would be incomplete.
+accepted = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    # buildid. The source of the unchanged crate must be offered; the notices
+    # do that.
+    "MPL-2.0",
+    # The fonts egui embeds.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Declares only a licence file, which holds the Apache-2.0 notice.
+[cfg_block.clarify]
+license = "Apache-2.0"
+[[cfg_block.clarify.files]]
+path = "LICENSE"
+checksum = "408bbc4d10bdf74d8c9b74b64ea4910603257e24133da18edc4d16198e3b4010"
