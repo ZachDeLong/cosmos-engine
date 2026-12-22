@@ -883,6 +883,7 @@ version = "0.2.0"
 name = "cosmos-gpu"
 version = "0.2.0"
 dependencies = [
+ "ash",
  "cosmos-core",
  "cosmos-reference",
  "cubecl",

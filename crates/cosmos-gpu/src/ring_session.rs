@@ -256,8 +256,7 @@ pub fn memory_held(n: u64) -> u64 {
 }
 
 /// Free device bytes for a ring of `n` tracers beside what is in use, counted
-/// up to what it needs. `None` if it needs no check or none is possible. This
-/// allocates that much for a moment, so it is not for every frame.
+/// up to what it needs. `None` if it needs no check or none is possible.
 pub fn memory_for(ctx: &GpuContext, n: u64) -> Option<u64> {
     if n <= LARGE_RING as u64 {
         return None;

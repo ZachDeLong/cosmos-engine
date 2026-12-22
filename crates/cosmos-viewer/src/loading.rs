@@ -192,7 +192,6 @@ pub struct Loader {
     /// The last thread started. The next one waits until it has ended, because
     /// it holds graphics memory till then.
     thread: Option<JoinHandle<()>>,
-    room: Option<Receiver<u64>>,
     /// Started with the first large ring.
     rehearsal: Arc<OnceLock<Rehearsal>>,
     watch: Option<Watch>,
@@ -321,10 +320,10 @@ impl Loader {
         self.now.is_some()
     }
 
-    /// Whether kernels are being compiled that the window had better not ask
-    /// for yet.
+    /// Whether the kernels of large rings are compiled here, so that the window
+    /// need not do it ahead of their use.
     pub fn rehearses(&self) -> bool {
-        self.rehearsal.get().is_some_and(|r| !r.is_over())
+        self.rehearsal.get().is_some()
     }
 
     /// Count a frame that took this many seconds.
@@ -388,32 +387,6 @@ impl Loader {
             share: now.progress.share(),
             note: now.note(),
         })
-    }
-
-    /// Find out how much graphics memory a new ring of up to `n` tracers may
-    /// take in place of `shown`. [`Loader::found_room`] has it later.
-    pub fn find_room(&mut self, ctx: &GpuContext, shown: &Clock, n: usize) {
-        // The one on its way takes part of it, and asks for itself.
-        if self.is_loading() || self.room.is_some() {
-            return;
-        }
-        let (tell, room) = channel();
-        self.room = Some(room);
-        let (ctx, held) = (ctx.clone(), memory_held(shown.n as u64));
-        self.next(move || {
-            let free = memory_for(&ctx, n as u64);
-            let _ = tell.send(free.map_or(u64::MAX, |free| free + held));
-        });
-    }
-
-    pub fn found_room(&mut self) -> Option<u64> {
-        let found = match self.room.as_ref()?.try_recv() {
-            Ok(room) => Some(room),
-            Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => None,
-        };
-        self.room = None;
-        found
     }
 }
 
@@ -713,25 +686,5 @@ mod tests {
         for file in [good, bad] {
             std::fs::remove_file(file).unwrap();
         }
-    }
-
-    /// The list of counts asks once, and gets an answer in a later frame.
-    #[test]
-    fn room_is_found_without_waiting() {
-        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
-            return;
-        };
-        let clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
-        let mut loader = Loader::default();
-        loader.find_room(gpu, &clock, LARGE);
-        loader.find_room(gpu, &clock, LARGE);
-        let room = loop {
-            match loader.found_room() {
-                Some(room) => break room,
-                None => std::thread::sleep(Duration::from_millis(5)),
-            }
-        };
-        assert!(fits_memory(LARGE as u64, room).is_ok(), "{room}");
-        assert!(loader.found_room().is_none());
     }
 }

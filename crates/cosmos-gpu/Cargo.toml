@@ -19,6 +19,8 @@ cubecl-runtime = "=0.11.4"
 # For its stream ids (`loading`); cubecl itself uses it.
 cubecl-environment = { version = "=0.11.4", default-features = false, features = ["std"] }
 wgpu = { version = "=30.0.2", features = ["spirv", "counters"] }
+# To ask the driver for its memory budget; wgpu's own version.
+ash = { version = "=0.38.0", default-features = false }
 
 
 [features]

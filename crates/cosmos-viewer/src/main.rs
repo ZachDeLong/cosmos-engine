@@ -900,8 +900,8 @@ impl Gfx {
         let sim = self.clock.sim();
         let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
-        let wait = measured || self.loader.rehearses();
-        if *done <= cosmos_core::run4::MAX_MOONS && !wait {
+        let elsewhere = sim.is_compact() && self.loader.rehearses();
+        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !elsewhere {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
@@ -1271,9 +1271,6 @@ impl Gfx {
             (d.pos, orbit_path(planet, &m, d.mass), limit, text)
         });
         self.display.loading = self.loader.shown();
-        if let Some(room) = self.loader.found_room() {
-            self.display.room = Some(room);
-        }
         // Numbers help once there is more than one, unless the planet is in
         // front.
         let eye = self.camera.eye();
@@ -1510,9 +1507,10 @@ impl Gfx {
             self.opening = self.opening.filter(|_| actions.preset.is_none());
             self.queue(Job::Start(n, preset));
         }
-        if actions.find_room {
+        // A ring on its way takes part of it, and asks for itself.
+        if actions.find_room && !self.loader.is_loading() {
             let most = *hud::COUNTS.last().expect("counts");
-            self.loader.find_room(&self.ctx, &self.clock, most);
+            self.display.room = Some(self.clock.room(&self.ctx, most));
         }
         if actions.save_run {
             let path = sim::unused_path(&PathBuf::from(self.display.run_path.trim()));

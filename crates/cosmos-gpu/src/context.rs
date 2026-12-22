@@ -4,10 +4,10 @@
 //! given clones of those handles, so its compute buffers live on the same
 //! device the renderer draws with.
 
+use ash::vk;
 use cubecl::client::Client as CubeClient;
 use cubecl_runtime::runtime::Runtime as _;
 use cubecl_wgpu::{RuntimeOptions, WgpuDevice, WgpuRuntime, WgpuSetup};
-use std::sync::{Arc, OnceLock};
 
 pub type Client = CubeClient;
 
@@ -20,9 +20,6 @@ pub struct GpuContext {
     pub queue: wgpu::Queue,
     pub cube_device: WgpuDevice,
     pub client: Client,
-    /// Another device on the same card. It refuses to pass 95% of the driver's
-    /// memory budget. Kept, because making one holds up a window for a moment.
-    second: Arc<OnceLock<Option<WgpuSetup>>>,
 }
 
 #[derive(Debug)]
@@ -36,24 +33,6 @@ impl std::fmt::Display for GpuInitError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{self:?}")
     }
-}
-
-/// Count memory up to `want` bytes in pieces of 128 MiB. `take` takes up to
-/// `most` of it and says whether it could. It is asked for all that is missing,
-/// then for half of that, and so on, because giving many small pieces back
-/// holds up everyone else who uses the driver.
-fn fill(want: u64, most: u64, mut take: impl FnMut(u64) -> bool) -> u64 {
-    const PIECE: u64 = 128 << 20;
-    let missing = want.div_ceil(PIECE);
-    let (mut size, mut free) = (missing, 0);
-    while size > 0 && free < missing {
-        let now = size.min(missing - free).min((most / PIECE).max(1));
-        match take(now * PIECE) {
-            true => free += now,
-            false => size = now / 2,
-        }
-    }
-    free * PIECE
 }
 
 /// Adapter features minus anything marked experimental (those require an
@@ -138,52 +117,47 @@ impl GpuContext {
             queue: setup.queue,
             cube_device,
             client,
-            second: Arc::default(),
         })
     }
 
-    /// A context on another device of the same card, for work that this one's
-    /// users should not wait for. CubeCL never lets go of it, so one is enough.
+    /// A context on another device of the same card, for work that nobody who
+    /// uses this one should wait for. CubeCL never lets go of it, so one is
+    /// enough.
     pub fn aside(&self) -> Option<Self> {
-        Self::register(self.second()?.clone()).ok()
-    }
-
-    fn second(&self) -> Option<&WgpuSetup> {
-        let make = || {
-            let info = self.adapter.get_info();
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-            desc.backends = info.backend.into();
-            desc.memory_budget_thresholds.for_resource_creation = Some(95);
-            let instance = wgpu::Instance::new(desc);
-            let all = cubecl::future::block_on(instance.enumerate_adapters(info.backend.into()));
-            let same = |a: &wgpu::Adapter| {
-                let i = a.get_info();
-                (i.vendor, i.device) == (info.vendor, info.device)
-            };
-            let adapter = all.into_iter().find(same)?;
-            cubecl::future::block_on(open(instance, adapter)).ok()
-        };
-        self.second.get_or_init(make).as_ref()
+        let device = open(self.instance.clone(), self.adapter.clone());
+        Self::register(cubecl::future::block_on(device).ok()?).ok()
     }
 
     /// Device memory this process can still take, in bytes, counted up to
-    /// `want`; `None` if it cannot be found out. Buffers are created on a
-    /// separate device that refuses to pass 95% of the driver's budget, so the
-    /// device in use never meets an allocation it cannot serve.
+    /// `want`; `None` if the driver does not say. It stops at 95% of the budget
+    /// that the driver gives this process, so the device never meets an
+    /// allocation it cannot serve.
     pub fn free_memory(&self, want: u64) -> Option<u64> {
-        let device = &self.second()?.device;
-        let mut held = Vec::new();
-        let most = device.limits().max_buffer_size;
-        Some(fill(want, most, |size| {
-            let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-            held.push(device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("memory probe"),
-                size,
-                usage: wgpu::BufferUsages::STORAGE,
-                mapped_at_creation: false,
-            }));
-            cubecl::future::block_on(scope.pop()).is_none()
-        }))
+        // SAFETY: the driver is only asked, and nothing of wgpu's is changed or
+        // kept. The question is one that this driver knows.
+        #[allow(unsafe_code)]
+        let (heaps, budget) = unsafe {
+            let adapter = self.adapter.as_hal::<wgpu::hal::api::Vulkan>()?;
+            let instance = adapter.shared_instance();
+            let known = adapter.physical_device_capabilities();
+            if instance.instance_api_version() < vk::API_VERSION_1_1
+                || !known.supports_extension(ash::ext::memory_budget::NAME)
+            {
+                return None;
+            }
+            let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+            let mut all = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+            let card = adapter.raw_physical_device();
+            let raw = instance.raw_instance();
+            raw.get_physical_device_memory_properties2(card, &mut all);
+            (all.memory_properties, budget)
+        };
+        let own = |k: &usize| heaps.memory_heaps[*k].flags & vk::MemoryHeapFlags::DEVICE_LOCAL;
+        let k = (0..heaps.memory_heap_count as usize)
+            .filter(|k| !own(k).is_empty())
+            .max_by_key(|&k| heaps.memory_heaps[k].size)?;
+        let most = budget.heap_budget[k] / 100 * 95;
+        Some(most.saturating_sub(budget.heap_usage[k]).min(want))
     }
 
     /// Whether kernels may use native f64 (`SHADER_F64`).
@@ -197,32 +171,5 @@ impl GpuContext {
             "{} ({:?}, driver {} {})",
             i.name, i.backend, i.driver, i.driver_info
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fill;
-
-    /// The same answer as taking one piece after another until none is left.
-    #[test]
-    fn memory_is_counted_in_few_pieces() {
-        const PIECE: u64 = 128 << 20;
-        for most in [1, 7 * PIECE, 32 * PIECE, u64::MAX] {
-            for want in (0..60).map(|k| k * PIECE / 2 + k % 3) {
-                for all in 0..40 {
-                    let (mut left, mut asked) = (all, 0);
-                    let found = fill(want, most, |size| {
-                        assert!(size % PIECE == 0 && size <= most.max(PIECE));
-                        asked += 1;
-                        let fits = size / PIECE <= left;
-                        left -= if fits { size / PIECE } else { 0 };
-                        fits
-                    });
-                    assert_eq!(found, want.div_ceil(PIECE).min(all) * PIECE);
-                    assert!(most < u64::MAX || asked <= 11, "{asked}");
-                }
-            }
-        }
     }
 }

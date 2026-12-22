@@ -1,10 +1,10 @@
 //! Compiles the kernels of a large ring while another ring is on screen
 //! (docs/LOADING.md).
 //!
-//! The first time, a kernel takes up to 0.15 s to compile. The window waits for
-//! whatever its device compiles, so each kernel is compiled on another device
-//! before. The driver remembers it, and on the window's own device it then
-//! takes 5 to 30 ms.
+//! The first time on a computer, a kernel takes up to 0.15 s to compile, and
+//! the window waits for whatever its device compiles. So each is compiled on
+//! another device before. The driver remembers it, and on the window's own
+//! device it then takes 5 to 30 ms.
 
 use crate::compact::{CHUNK, View};
 use crate::context::GpuContext;
@@ -17,10 +17,7 @@ use cosmos_reference::moons::MAX_MOONS;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
-/// Between two kernels the window gets this long to itself.
-const PAUSE: Duration = Duration::from_millis(8);
 /// The parts of [`play`] that every ring needs, the others being for several
 /// moons.
 const FIRST: usize = 9;
@@ -34,36 +31,24 @@ pub struct Rehearsal {
 }
 
 impl Rehearsal {
-    /// For large rings on `ctx`, which must be used by the thread that calls
-    /// this or by one that shares its stream ([`crate::loading::spawn`]).
     pub fn start(ctx: &GpuContext) -> Self {
         let first = Arc::<OnceLock<()>>::default();
         let stop = Arc::<AtomicBool>::default();
         let (ctx, tell, told) = (ctx.clone(), Arc::clone(&first), Arc::clone(&stop));
-        let thread = crate::loading::spawn(move || {
+        let thread = std::thread::spawn(move || {
             // Whoever waits must not wait for ever if this fails.
             let _tell = Tell(&tell);
-            let mut rings: Vec<_> = [ctx.aside(), Some(ctx)]
-                .into_iter()
-                .flatten()
-                .filter_map(|ctx| {
-                    let made = ring_in(&ctx, 0, 64, CHUNK, 1, &Progress::default());
-                    made.ok().map(|(_, ring)| (ctx, ring))
-                })
-                .collect();
+            let Some(ctx) = ctx.aside() else { return };
+            let ring = ring_in(&ctx, 0, 64, CHUNK, 1, &Progress::default());
+            let Ok((_, mut ring)) = ring else { return };
             for part in 0..ALL {
                 if part == FIRST {
                     tell.get_or_init(|| ());
                 }
-                for (ctx, ring) in &mut rings {
-                    if told.load(Relaxed) {
-                        return;
-                    }
-                    // A failure would show again in the ring itself.
-                    let _ = play(ctx, ring, part);
-                    let _ = cubecl::future::block_on(ctx.client.sync());
+                if told.load(Relaxed) || play(&ctx, &mut ring, part).is_none() {
+                    return;
                 }
-                std::thread::sleep(PAUSE);
+                let _ = cubecl::future::block_on(ctx.client.sync());
             }
         });
         Self {
@@ -100,8 +85,8 @@ impl Drop for Tell<'_> {
     }
 }
 
-/// Let `ring` do one of the things that large rings do. Each needs about one
-/// new kernel.
+/// Let `ring` do one of the things that large rings do. Each needs one new
+/// kernel or a few small ones. `None` if it could not.
 fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
     let view = |tau| View {
         view_proj: [0.0; 16],

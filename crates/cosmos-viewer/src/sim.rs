@@ -24,6 +24,7 @@ use cosmos_gpu::loading::Progress;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory};
+use cosmos_gpu::ring_session::{memory_for, memory_held};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
@@ -376,6 +377,12 @@ impl Clock {
         new.timeline = new.run.replay().ok().map(|r| Timeline::new(&r));
         (new.preset, new.throw, new.speed) = (preset, chosen.throw, chosen.speed);
         Ok(new)
+    }
+
+    /// Device bytes for a new ring of up to `n` tracers in place of this one;
+    /// as good as unlimited if that cannot be found out.
+    pub fn room(&self, ctx: &GpuContext, n: usize) -> u64 {
+        memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + memory_held(self.n as u64))
     }
 
     /// Replace this run by a new live run of `n` tracers from `preset`. On an
