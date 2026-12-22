@@ -3,6 +3,7 @@
 //! xoshiro256** (Blackman & Vigna) seeded through SplitMix64. Owned here so
 //! that scenario output never changes because a dependency changed.
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rng {
     s: [u64; 4],
 }

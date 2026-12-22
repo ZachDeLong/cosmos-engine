@@ -1,6 +1,7 @@
 //! Heads-up display: telemetry and controls. Restrained dark styling;
 //! numbers in monospace; colour only where something needs attention.
 
+use crate::loading;
 use crate::opening::Guide;
 use crate::presets::PRESETS;
 use crate::render::Theme;
@@ -39,8 +40,8 @@ pub struct Display {
     pub room: Option<u64>,
     /// Why the last count asked for was refused.
     pub start_error: Option<String>,
-    /// Shown while something loads that stops the window for a while.
-    pub loading: Option<String>,
+    /// What is loading beside this run.
+    pub loading: Option<loading::Shown>,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
     /// The moon it was last set from.
@@ -169,6 +170,8 @@ pub struct Actions {
     pub close_compare: bool,
     pub export_report: bool,
     pub cancel_seek: bool,
+    pub cancel_loading: bool,
+    pub save_clip: bool,
     /// Open the ring patch.
     pub open_patch: bool,
 }
@@ -326,7 +329,12 @@ fn orbit_text(a: f64, e: f64) -> String {
 
 /// The line shown for the rest of a run once the moon has been moved, and
 /// its hover text.
-fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> (String, String) {
+pub fn moved_text(
+    sum: &Summary,
+    rule: CloseRule,
+    tracers: usize,
+    several: bool,
+) -> (String, String) {
     let moon = if several { "a moon" } else { "the moon" };
     let share = |count: u64| 100.0 * count as f64 / tracers.max(1) as f64;
     let hill = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
@@ -360,11 +368,11 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
                 format!(
                     "Since a moon was first moved or added, {} tracers have come within {hill} \
                      Hill radii of {moon}. They are tinted for the rest of the run (in the Density colours), \
-                     because this simulation does not resolve such close passes. Compared with a \
-                     finer method over 20 moon periods, it scattered them about a third too \
-                     weakly, and the ring's density was off by up to 10.5% in the worst radial \
-                     bin. {} of them are lost: their orbit failed or escaped, and they are no \
-                     longer drawn.",
+                     because this simulation does not resolve such close passes. {} of them are \
+                     lost: their orbit failed or escaped, and they are no longer drawn. In \
+                     reality almost all of those would stay. Compared with a much finer method \
+                     over 20 moon periods, the heaviest moon threw out up to 8% of the ring \
+                     instead of almost none, and more in longer runs.",
                     grouped(sum.marked_tracers),
                     grouped(sum.lost_tracers)
                 ),
@@ -383,7 +391,7 @@ const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
 
 /// Draw [`moved_text`] at the top of the screen, between the two top
 /// windows, also with the HUD hidden.
-fn moved_line(
+pub fn moved_line(
     ctx: &egui::Context,
     layout: Layout,
     show_hud: bool,
@@ -862,8 +870,8 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
     ui.checkbox(&mut d.follow, "Turn the view with the selected moon");
 }
 
-/// Say what is loading, over everything else and in the first frame.
-fn loading_box(ctx: &egui::Context, text: &str) {
+/// Say how far a seek is, over everything else.
+pub fn loading_box(ctx: &egui::Context, text: &str) {
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("loading"));
     let painter = ctx.layer_painter(layer);
     let font = egui::FontId::proportional(20.0);
@@ -888,7 +896,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let tick = clock.run.tick();
     let seek = clock.seek.as_ref();
     let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
-    if let Some(text) = d.loading.as_ref().or(seek.as_ref()) {
+    if let Some(loading) = &d.loading {
+        let line = d
+            .layout
+            .moved
+            .map_or(ctx.content_rect().top(), |r| r.bottom());
+        act.cancel_loading = loading::show(ctx, loading, line + MARGIN);
+    }
+    if let Some(text) = &seek {
         loading_box(ctx, text);
     }
     // Outside every panel, and drawn even with the HUD hidden.
@@ -1291,7 +1306,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -1813,6 +1828,8 @@ fn transport(
                 if ui.button("Go").clicked() {
                     act.seek = Some(d.goto_tick);
                 }
+                ui.separator();
+                crate::clip::button(ui, clock, act);
             });
 
             // Track.
@@ -2504,7 +2521,7 @@ mod tests {
             "Exploratory: 62% of the ring has passed close to the moon. Their exact paths are \
              not reliable."
         );
-        assert!(hover.contains("a third too weakly") && hover.contains(&grouped(1_234)));
+        assert!(hover.contains("instead of almost none") && hover.contains(&grouped(1_234)));
         let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000, false);
         assert!(line.contains("removed near the moon (20.5%)"), "{line}");
         let few = Summary {
