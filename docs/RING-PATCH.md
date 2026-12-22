@@ -99,6 +99,7 @@ Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0
 |---|---|---:|---:|
 | 60,000, wakes formed | On | 16.60 ms | 16.60 ms |
 | The same, not held to 60 a second | On | 3.2 ms | 14.4 ms |
+| 60,000, density 2 and Hill ratio 0.9, not held | On | 14.9 ms | 16.3 ms |
 | 250,000 | Off | 3.6 ms | 4.0 ms |
 | 1 million | Off | 5.9 ms | 6.5 ms |
 | 3 million | Off | 9.9 ms | 10.3 ms |
