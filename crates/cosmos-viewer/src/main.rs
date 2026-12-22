@@ -22,6 +22,8 @@
 //! `--patch` opens the ring patch (docs/RING-PATCH.md), `--patch-set KEY=VALUE`
 //! sets it up, `--patch-at SECOND:KEY=VALUE` changes it while it runs, and
 //! `--patch-unpaced` does not hold it to 60 frames a second;
+//! `--record FILE` records the window to a video as it runs (`record.rs`), and
+//! `--record-master` does so almost without loss, to be converted afterwards;
 //! `--script-moon FRAME:add,MASS,X,Y[,PX,PY]` adds a moon there, and
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
@@ -281,6 +283,7 @@ fn parse_args() -> Args {
         seconds: 10.0,
         views: Vec::new(),
         hud: false,
+        master: false,
         throws: Vec::new(),
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
@@ -415,6 +418,7 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--record-hud" => rec.hud = true,
+            "--record-master" => rec.master = true,
             "--record-throw" => {
                 let v = next(i);
                 let usage = "--record-throw SECOND:OUTWARD,FORWARD";
