@@ -767,6 +767,7 @@ fn sprites(ctx: &GpuContext, ring: &mut Ring, n: usize, pose: Pose) {
         color_gain: 1.0,
         exposure: 1.3,
         line: [0.0; 4],
+        light: 0.0,
     };
     let t = timed(ctx, 15, || {
         let mut e = ctx.device.create_command_encoder(&Default::default());
@@ -782,8 +783,7 @@ fn sprites(ctx: &GpuContext, ring: &mut Ring, n: usize, pose: Pose) {
             &tv,
             (W, H),
             &frame,
-            [bind(&pos), bind(&vel)],
-            n as u32,
+            render::RingSource::Sprites([bind(&pos), bind(&vel)], n as u32),
             false,
         );
         ctx.queue.submit([e.finish()]);

@@ -660,6 +660,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 let phys = st
                     .physics_ms_per_step
                     .map(|m| {
+                        if sim.is_compact() {
+                            let steps = clock.steps_last_frame;
+                            return format!("{m:.3} ms/step with drawing  ({steps} steps this frame)");
+                        }
                         format!(
                             "{:.3} ms/step  ({:.3} ns/tracer-step, {} steps this frame)",
                             m,
@@ -759,8 +763,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 row(&hv, ui, "Encounters", enc);
                 let bad = sum.newton_failures + sum.non_finite_tracers;
                 let num = mono(format!(
-                    "{} Newton failures, {} non-finite  (max {} iter)",
-                    sum.newton_failures, sum.non_finite_tracers, sum.newton_max
+                    "{} {}, {} non-finite  (max {} iter)",
+                    sum.newton_failures,
+                    // A large ring counts tracers, not solves.
+                    if sim.is_compact() { "failed tracers" } else { "Newton failures" },
+                    sum.non_finite_tracers,
+                    sum.newton_max
                 ));
                 row(
                     &hv,
@@ -896,7 +904,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 );
             }
             ui.add(egui::Slider::new(&mut d.intensity, 0.005..=0.5).logarithmic(true).text("brightness"));
-            ui.add(egui::Slider::new(&mut d.sprite_px, 0.75..=4.0).text("sprite px"));
+            ui.add_enabled(
+                !clock.sim().is_compact(),
+                egui::Slider::new(&mut d.sprite_px, 0.75..=4.0).text("sprite px"),
+            )
+            .on_disabled_hover_text(
+                "Above 1 million tracers each one lights its nearest pixels instead of being a sprite.",
+            );
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbit");
             ui.add_enabled(
@@ -1141,6 +1155,10 @@ fn comparison(
                     .color(DIM)
                     .small(),
                 );
+                if clock.n > cosmos_gpu::ring_session::LARGE_RING {
+                    ui.label("Limited to 1 million tracers.");
+                    return;
+                }
                 ui.horizontal(|ui| {
                     if ui.button("Compare with the no-moon control").clicked() {
                         act.open_compare = Some(false);
@@ -1748,7 +1766,7 @@ mod tests {
             }
             Err(e) => return eprintln!("SKIP: no Vulkan GPU available ({e})"),
         };
-        let mut clock = Clock::new(&gpu, 256, 7, None, None);
+        let mut clock = Clock::new(&gpu, 256, 7, None, None).unwrap();
         let st = Stats::default();
         for size in SIZES {
             let ctx = egui::Context::default();
@@ -1783,7 +1801,7 @@ mod tests {
             assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
             return;
         };
-        let mut clock = Clock::new(&gpu, 4096, 12, None, None);
+        let mut clock = Clock::new(&gpu, 4096, 12, None, None).unwrap();
         clock.run.frame(100).unwrap();
         // The widest telemetry row, and 1280x720 at 125% display scaling.
         let st = Stats {
@@ -1881,7 +1899,7 @@ mod tests {
             assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
             return;
         };
-        let mut clock = Clock::new(&gpu, 10_000, QUALIFIED_SEED, None, None);
+        let mut clock = Clock::new(&gpu, 10_000, QUALIFIED_SEED, None, None).unwrap();
         let mut d = Display {
             adapter: format!("a {QUALIFIED_GPU}"),
             ..Default::default()

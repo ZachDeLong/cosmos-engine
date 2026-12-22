@@ -39,4 +39,6 @@
 
 **So:** 50M at 60 fps looks reachable with compact, and 100M at 30 fps or more. Splitting alone gets 50M to about 35 fps.
 
+**What the build then showed.** The viewer at 50M averages 11.8–12.4 ms per frame at 1 period/s, inside the range measured here. It missed the 60 fps p95 limit in one of three trials at 5 periods/s ([results](../../docs/SCALE-PUSH.md#results-21-december-2026-rtx-5060-ti)). The one-stream ring and the check with moves, edits and marks, both missing above, are now done.
+
 **Reproduce.** `cargo run --release -p cosmos-viewer --example scale_ceiling -- --tracers 50000000 --same --sprites`

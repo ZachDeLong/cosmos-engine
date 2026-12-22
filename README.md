@@ -60,12 +60,15 @@ To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shade
 ```sh
 cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
+cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory, 8 s to load
 cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
 cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a saved run
 ```
 
 The controls are: drag to orbit the view, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Drag the moon to put it on a new circular orbit, let go while moving to throw it, or press Esc to cancel. This mode is exploratory: from then on, tracers that come within 3 Hill radii of the moon are tinted, because their exact paths are not reliable ([design](docs/MOON-THROW.md), ADR-038).
+
+Above 1 million tracers the viewer switches to a compact kernel with the same arithmetic and draws each tracer as light in the image. Accuracy is qualified up to 1 million only ([design and results](docs/SCALE-PUSH.md), ADR-039).
 
 Each live run records its moon edits, moon moves and step batches. The HUD's run-file box saves the run, opens a saved run for faithful replay and restarts a replay. A file that fails validation leaves the running experiment untouched. `cosmos-bench replay` checks a saved run headlessly in a fresh process. See [replay verification](docs/REPLAY-VERIFY.md).
 
@@ -89,3 +92,7 @@ cargo research run EXP-017    # lanes-f64
 - **Eccentric binary**: e = 0.5, compared against the analytic Kepler solution at every step.
 - **Plummer snapshot**: N = 1024, seed 20261217, Plummer softening ε = 1/128, Hénon units. Forces are checked between the pairwise sum and an independently ordered gather, and the net internal force is checked. This is a snapshot only, with no equilibrium claim.
 - **Ring fixture** (plan §3): a planet of mass 1, a moon of 10⁻⁵ at separation 1, and tracers between 0.55 and 0.85 at uniform surface density. A no-moon control is also available. Leapfrog is compared against RK4 at 4096 steps per inner-edge period.
+
+## License
+
+[MIT](LICENSE).

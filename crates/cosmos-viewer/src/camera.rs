@@ -104,6 +104,11 @@ impl Camera {
         (right, up, fwd)
     }
 
+    /// Where the camera is now.
+    pub fn eye(&self) -> Vec3 {
+        self.now.eye()
+    }
+
     /// (view-projection, camera right, camera up) for the current pose.
     pub fn matrices(&self, aspect: f32) -> (Mat4, Vec3, Vec3) {
         let eye = self.now.eye();

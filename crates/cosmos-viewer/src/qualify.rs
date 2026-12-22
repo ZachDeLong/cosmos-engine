@@ -26,6 +26,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub enum Workload {
     /// Live recorded run, nominal moon, no edits.
     Live,
+    /// Live recorded run at 5 moon periods per second (docs/SCALE-PUSH.md).
+    Live5,
     /// Faithful playback of a recorded run.
     Playback,
     /// Playback with the no-moon control in lockstep.
@@ -56,6 +58,7 @@ impl Workload {
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "live" => Self::Live,
+            "live5" => Self::Live5,
             "playback" => Self::Playback,
             "compare1" => Self::Compare1,
             "compare2" => Self::Compare2,
@@ -95,6 +98,7 @@ impl Workload {
     /// Requested speed in moon periods per wall second.
     pub fn speed(self) -> f64 {
         match self {
+            Self::Live5 => 5.0,
             Self::Stress100 => 100.0,
             Self::Stress300 => 300.0,
             _ => 1.0,
@@ -104,7 +108,7 @@ impl Workload {
     fn is_live(self) -> bool {
         matches!(
             self,
-            Self::Live | Self::Edited | Self::Stress100 | Self::Stress300
+            Self::Live | Self::Live5 | Self::Edited | Self::Stress100 | Self::Stress300
         )
     }
 }

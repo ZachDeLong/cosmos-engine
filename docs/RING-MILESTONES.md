@@ -11,13 +11,15 @@ Advance when the evidence is ready. Reorder or split the work when a new finding
 Zach's direction: **sandbox first.** The viewer is the product. `cosmos-bench` and the study records remain the research tool, in the same repo, on the same physics and run files. New physics is built when it makes the sandbox better.
 
 1. **Throw the moon.** Built 21 December 2026: forward orbits only, exploratory ([design and results](MOON-THROW.md), [ADR-038](../decisions/ADR-038.json)).
-2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch. [Design](SCALE-PUSH.md), waiting for approval, and [ceiling test](../research/notes/scale-ceiling.md).
+2. **Scale push.** Far more massless tracers on one desktop GPU. Aim for 50 million; 100 million is a stretch. Built 21 December 2026: about 80 fps on average at 50 million and 40 at 100 million, with one 50-million trial just over the 60 fps p95 limit ([design and results](SCALE-PUSH.md), [ADR-039](../decisions/ADR-039.json), [ceiling test](../research/notes/scale-ceiling.md)).
    - Split the work into several dispatches. One dispatch stops at about 8.4 million, and 10 million refuses to start.
    - Draw tracers straight into the image on the GPU instead of one sprite each, with brightness that adjusts to the count.
    - Cut memory per tracer, now about 108 bytes.
    - Run files stop at 16,777,216 tracers, so the format limit must rise.
    - Starting point: 8.38 million ran at about 60 fps, with 1.2 ms per physics step, 6.7 ms drawing and slowest frames of 40 to 70 ms. This was one rough try on an RTX 5060 Ti with other work running. It is not a qualified result.
 3. **Sandbox release.** A downloadable build, presets, clear limits on screen and the REBOUND comparison.
+   - Made bigger on 21 December 2026, because one ring and one moon is too little to play with. **Several moons are in the first release** (Zach). Also planned, pending a design: different starting rings, real-world presets and better visuals.
+   - Several moons change the physics code and the run files, so they need their own accuracy checks.
 4. **Collisions and self-gravity** in a small patch, with its own model, reference and particle count.
 
 The encounter solver stays parked until something needs it.

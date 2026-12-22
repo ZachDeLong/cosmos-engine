@@ -12,6 +12,7 @@
 //! on the GPU to one 32-byte record; the full state is never read back during
 //! normal operation.
 
+use crate::compact::{self, Compact, Pass, View};
 use crate::context::{Client, GpuContext};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
 use crate::wh::{
@@ -22,6 +23,7 @@ use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
 use cosmos_core::replay::CloseRule;
 use cosmos_core::scenario::Scenario;
+use cosmos_core::state::{State, Tracers};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -373,6 +375,7 @@ pub fn scatter_records(
 /// tracers.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Summary {
+    /// Failed solves. A large ring counts each failed tracer once.
     pub newton_failures: u64,
     pub failed_tracers: u64,
     pub non_finite_tracers: u64,
@@ -424,7 +427,7 @@ pub const FUSE_MAX_STEPS: u64 = 1024;
 /// Device copies of a ring's mutable buffers plus its CPU fields at one
 /// step (EXP-047 B tick-0 snapshot and C keyframes).
 pub struct Snapshot {
-    bufs: [Handle; 5],
+    bufs: Vec<Handle>,
     pub step: u64,
     pub two_body: TwoBody,
     pub edits: Vec<Edit>,
@@ -462,9 +465,93 @@ pub struct RingSim {
     aux: Option<Handle>,
     offs: Option<Handle>,
     trig: Option<Handle>,
+    /// The device state of a large ring (ADR-039). The buffers above are then
+    /// one-word stand-ins.
+    compact: Option<Compact>,
 }
 
 impl RingSim {
+    /// Like [`RingSim::new`] in the compact form for large rings (ADR-039):
+    /// the same states and closest approaches bit for bit in
+    /// [`compact::BYTES_PER_TRACER`] bytes per tracer, split into chunks of
+    /// `chunk` tracers, and drawn with [`RingSim::image`] instead of from
+    /// `out_pos` and `out_vel`.
+    pub fn new_compact(
+        ctx: &GpuContext,
+        sc: &Scenario,
+        dt: f64,
+        encounter_radius: f64,
+        chunk: usize,
+    ) -> Result<Self, GpuWhError> {
+        let client = &ctx.client;
+        let setup = |e| GpuWhError::Setup(format!("{e:?}"));
+        let bodies = State {
+            step: sc.state.step,
+            massive: sc.state.massive.clone(),
+            tracers: Tracers::default(),
+        };
+        let two_body = WhTracers::new(&bodies, &sc.force, dt)
+            .map_err(setup)?
+            .perturber
+            .ok_or_else(|| GpuWhError::Setup("ring viewer needs a moon".into()))?;
+        let (store, upload_bytes) = Compact::new(client, sc, dt, chunk)?;
+        let none = client.empty(4);
+        Ok(Self {
+            n: sc.state.tracers.len(),
+            dt,
+            step: 0,
+            two_body,
+            edits: Vec::new(),
+            encounter_radius,
+            close_rule: None,
+            dispatches: 0,
+            state: none.clone(),
+            params: none.clone(),
+            clock: none.clone(),
+            diag: none.clone(),
+            emin: none.clone(),
+            out_pos: none.clone(),
+            out_vel: none,
+            upload_bytes,
+            copy_bytes: 0,
+            kernel: None,
+            aux: None,
+            offs: None,
+            trig: None,
+            compact: Some(store),
+        })
+    }
+
+    /// Whether this is a large ring in the compact form.
+    pub fn is_compact(&self) -> bool {
+        self.compact.is_some()
+    }
+
+    fn pass(&self) -> Pass {
+        Pass {
+            two_body: self.two_body,
+            dt: self.dt,
+            start: self.step,
+            encounter_radius: self.encounter_radius,
+            rule: self.close_rule,
+            edits: self.edits.len(),
+        }
+    }
+
+    /// Large rings: ask the next stepping pass that ends a frame to draw `v`
+    /// as well, which costs less than a pass of its own.
+    pub fn want_image(&self, v: View) {
+        if let Some(c) = &self.compact {
+            c.want(v);
+        }
+    }
+
+    /// Large rings: the light counters of `v` at the present step (two planes
+    /// of u32; see `compact`). `None` for a plain ring.
+    pub fn image(&self, client: &Client, v: View) -> Option<Handle> {
+        let c = self.compact.as_ref()?;
+        Some(c.draw(client, &self.pass(), v))
+    }
     /// Upload `sc` (planet, one moon, planar tracers) and write the initial
     /// drawable positions. `dt` is the fixed physics step.
     pub fn new(
@@ -507,6 +594,7 @@ impl RingSim {
             aux: None,
             offs: None,
             trig: None,
+            compact: None,
         };
         // A zero-step dispatch writes the drawable outputs for step 0.
         sim.dispatch(client, 0);
@@ -561,6 +649,7 @@ impl RingSim {
             aux: Some(upload_f32(client, &vec![0f32; aux_len])),
             offs: Some(upload_u32(client, &vec![0u32; offs_len])),
             trig: Some(upload_f32(client, &init.trig)),
+            compact: None,
         };
         sim.dispatch(client, 0);
         Ok(sim)
@@ -570,6 +659,9 @@ impl RingSim {
     /// params, clock, diagnostics, encounter minimum, drawable outputs and
     /// any candidate extras.
     pub fn bytes_per_tracer(&self) -> usize {
+        if self.is_compact() {
+            return compact::BYTES_PER_TRACER;
+        }
         let base = 16 + 16 + 8 + DIAG_U * 4 + 4 + 32;
         base + self.kernel.map(|c| c.extra_bytes()).unwrap_or(0)
     }
@@ -663,6 +755,12 @@ impl RingSim {
         }
         let moon = self.moon_relative(self.time());
         let limit = self.encounter_radius;
+        if let Some(c) = &self.compact {
+            let at = [moon.x as f32, moon.y as f32];
+            c.reset_closest(client, at, self.step, limit as f32);
+            self.dispatches += c.chunk_count();
+            return;
+        }
         reset_closest::launch(
             client,
             CubeCount::Static((self.n as u32).div_ceil(CUBE), 1, 1),
@@ -724,6 +822,10 @@ impl RingSim {
     /// the last supported tick (EXP-050; `cosmos_core::replay::check_limit`).
     pub fn try_advance(&mut self, client: &Client, steps: u64) -> Result<(), GpuWhError> {
         self.check_request(steps)?;
+        if self.is_compact() {
+            self.run_compact(client, &[steps], true);
+            return Ok(());
+        }
         let mut left = steps;
         while left > 0 {
             let lo = self.step % (1 << 32);
@@ -738,6 +840,22 @@ impl RingSim {
         Ok(())
     }
 
+    /// Step a large ring through `batches`, which includes the rule for close
+    /// tracers. The step clock's limit keeps every tick below 2³².
+    fn run_compact(&mut self, client: &Client, batches: &[u64], may_draw: bool) {
+        let pass = self.pass();
+        let Some(c) = &self.compact else { return };
+        let (bytes, dispatches) = c.run(client, &pass, batches, may_draw);
+        self.upload_bytes += bytes;
+        self.dispatches += dispatches;
+        self.step += batches.iter().sum::<u64>();
+    }
+
+    /// For the harnesses that work on a plain ring's own buffers.
+    fn assert_plain(&self) {
+        assert!(!self.is_compact(), "not available for large rings");
+    }
+
     /// EXP-050: validate a whole request of `total` steps from the current
     /// step before any of it runs.
     fn check_request(&self, total: u64) -> Result<u64, GpuWhError> {
@@ -746,6 +864,7 @@ impl RingSim {
     }
 
     fn dispatch(&mut self, client: &Client, steps: u64) {
+        self.assert_plain();
         let n = self.n as u32;
         let k0 = self.step;
         let k1 = k0 + steps;
@@ -874,6 +993,11 @@ impl RingSim {
     }
 
     fn run_batches(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
+        if self.is_compact() {
+            // One window, fused, drawn at most once, whatever the mode.
+            self.run_compact(client, batches, draw_last);
+            return;
+        }
         if mode == ReplayMode::default() || self.kernel.is_some() {
             for &b in batches {
                 self.advance(client, b);
@@ -914,6 +1038,7 @@ impl RingSim {
     /// fresh-per-group windows safe as well.
     #[doc(hidden)]
     pub fn advance_in_place_window(&mut self, client: &Client, batches: &[u64]) {
+        self.assert_plain();
         let max = batches.iter().max().copied().unwrap_or(0) as usize + 1;
         let buf = client.empty(max * 16);
         for &b in batches {
@@ -1032,6 +1157,11 @@ impl RingSim {
     }
 
     fn copy(&mut self, client: &Client, src: &Handle, dst: &Handle, words: usize) {
+        if self.is_compact() {
+            compact::copy(client, src, dst, words);
+            self.copy_bytes += words as u64 * 4;
+            return;
+        }
         copy_words::launch(
             client,
             CubeCount::Static((words as u32).div_ceil(WORD_CUBE), 1, 1),
@@ -1044,8 +1174,24 @@ impl RingSim {
     }
 
     /// Word counts of the mutable buffers a [`Snapshot`] holds.
-    fn snapshot_words(&self) -> [usize; 5] {
-        [self.n * 4, self.n * DIAG_U, self.n, self.n * 4, self.n * 4]
+    fn snapshot_words(&self) -> Vec<usize> {
+        self.changing().into_iter().map(|(_, w)| w).collect()
+    }
+
+    /// The mutable buffers: state, diagnostics, encounter minimum and drawable
+    /// outputs, or for a large ring each chunk's state, encounter minimum and
+    /// packed diagnostics.
+    fn changing(&self) -> Vec<(Handle, usize)> {
+        if let Some(c) = &self.compact {
+            return c.changing();
+        }
+        vec![
+            (self.state.clone(), self.n * 4),
+            (self.diag.clone(), self.n * DIAG_U),
+            (self.emin.clone(), self.n),
+            (self.out_pos.clone(), self.n * 4),
+            (self.out_vel.clone(), self.n * 4),
+        ]
     }
 
     /// Copy every mutable buffer (state, diagnostics, encounter minimum,
@@ -1056,17 +1202,11 @@ impl RingSim {
         if self.kernel.is_some() {
             return None;
         }
-        let w = self.snapshot_words();
-        let bufs: [Handle; 5] = std::array::from_fn(|k| client.empty(w[k] * 4));
-        let srcs = [
-            self.state.clone(),
-            self.diag.clone(),
-            self.emin.clone(),
-            self.out_pos.clone(),
-            self.out_vel.clone(),
-        ];
-        for k in 0..5 {
-            self.copy(client, &srcs[k], &bufs[k], w[k]);
+        let mut bufs = Vec::new();
+        for (src, words) in self.changing() {
+            let to = client.empty(words * 4);
+            self.copy(client, &src, &to, words);
+            bufs.push(to);
         }
         Some(Snapshot {
             bufs,
@@ -1081,16 +1221,13 @@ impl RingSim {
     /// Restore a [`Snapshot`] of this ring by device copies. Counters
     /// (dispatches, uploads, copies) keep counting.
     pub fn restore(&mut self, client: &Client, s: &Snapshot) {
-        let w = self.snapshot_words();
-        let dsts = [
-            self.state.clone(),
-            self.diag.clone(),
-            self.emin.clone(),
-            self.out_pos.clone(),
-            self.out_vel.clone(),
-        ];
-        for k in 0..5 {
-            self.copy(client, &s.bufs[k], &dsts[k], w[k]);
+        let live = self.changing();
+        assert_eq!(live.len(), s.bufs.len(), "a snapshot of another ring");
+        for (from, (to, words)) in s.bufs.iter().zip(&live) {
+            self.copy(client, from, to, *words);
+        }
+        if let Some(c) = &self.compact {
+            c.forget_image();
         }
         self.step = s.step;
         self.two_body = s.two_body;
@@ -1114,13 +1251,7 @@ impl RingSim {
     /// [`RingSim::checksum`] of the ring's live buffers (equal to a
     /// snapshot's checksum exactly when their words are equal).
     pub fn checksum_live(&self, client: &Client) -> u64 {
-        let live = [
-            self.state.clone(),
-            self.diag.clone(),
-            self.emin.clone(),
-            self.out_pos.clone(),
-            self.out_vel.clone(),
-        ];
+        let live: Vec<Handle> = self.changing().into_iter().map(|(h, _)| h).collect();
         self.checksum_of(client, &live)
     }
 
@@ -1140,10 +1271,10 @@ impl RingSim {
         );
     }
 
-    fn checksum_of(&self, client: &Client, bufs: &[Handle; 5]) -> u64 {
+    fn checksum_of(&self, client: &Client, bufs: &[Handle]) -> u64 {
         let w = self.snapshot_words();
         let mut h = cosmos_core::hash::StableHasher::default();
-        for k in 0..5 {
+        for k in 0..w.len() {
             let sums = upload_u32(client, &[0u32, 0u32]);
             let groups = (w[k] as u32).div_ceil(WORD_CUBE).min(256);
             let stride = groups * WORD_CUBE;
@@ -1165,6 +1296,33 @@ impl RingSim {
 
     /// Reduce diagnostics on the GPU and read back one 32-byte record.
     pub fn summary(&self, client: &Client) -> Summary {
+        if let Some(c) = &self.compact {
+            let t = c.totals(client);
+            let of = |rule, count| {
+                if self.close_rule == Some(rule) {
+                    count
+                } else {
+                    0
+                }
+            };
+            return Summary {
+                newton_failures: t.failed,
+                failed_tracers: t.failed,
+                non_finite_tracers: t.non_finite,
+                encounter_steps: t.encounter_steps,
+                encounter_tracers: t.met,
+                newton_max: t.newton_max,
+                min_moon_distance: if t.closest == f32::MAX {
+                    f64::INFINITY
+                } else {
+                    t.closest as f64
+                },
+                close_rule: self.close_rule,
+                removed_tracers: of(CloseRule::Remove, t.marked),
+                marked_tracers: of(CloseRule::Mark, t.marked),
+                lost_tracers: of(CloseRule::Mark, t.lost),
+            };
+        }
         let count = self.n as u32;
         let rec = client.empty(self.n * 32);
         diag_records::launch(
@@ -1236,6 +1394,7 @@ impl RingSim {
     /// of the moon at the current step, and read back their count and
     /// indices (EXP-037 P3/P4). This read is the per-step synchronization.
     pub fn flag_compact(&self, client: &Client, r_flag: f64, n: usize) -> Vec<u32> {
+        self.assert_plain();
         let m = self.moon_relative(self.time());
         let moon = upload_f32(client, &[m.x as f32, m.y as f32]);
         let count = upload_u32(client, &[0u32]);
@@ -1262,6 +1421,7 @@ impl RingSim {
     /// Gather the records of `idx` and read them back: (16 f32, 2 u32) per
     /// tracer.
     pub fn gather(&self, client: &Client, idx: &[u32]) -> (Vec<f32>, Vec<u32>) {
+        self.assert_plain();
         let k = idx.len();
         if k == 0 {
             return (Vec::new(), Vec::new());
@@ -1289,6 +1449,7 @@ impl RingSim {
     /// Upload records for `idx` and scatter them into the tracer state,
     /// then wait for the device.
     pub fn scatter(&self, client: &Client, idx: &[u32], f: &[f32], u: &[u32]) {
+        self.assert_plain();
         let k = idx.len();
         if k == 0 {
             return;
@@ -1314,32 +1475,43 @@ impl RingSim {
     /// Polynomial-range fallbacks summed over tracers (candidate X-D only;
     /// reads the full diagnostics buffer, validation only).
     pub fn fallbacks(&self, client: &Client) -> u64 {
+        self.assert_plain();
         let d = read_u32(client, &self.diag, self.n * DIAG_U);
         d.chunks(DIAG_U).map(|c| c[6] as u64).sum()
     }
 
-    pub(crate) fn state_handle(&self) -> &Handle {
-        &self.state
-    }
-
-    pub(crate) fn params_handle(&self) -> &Handle {
-        &self.params
+    /// State and parameter buffers with their tracer counts, in order: one
+    /// entry, or one per chunk of a large ring.
+    pub(crate) fn parts(&self) -> Vec<(&Handle, &Handle, usize)> {
+        match &self.compact {
+            Some(c) => c.parts().collect(),
+            None => vec![(&self.state, &self.params, self.n)],
+        }
     }
 
     /// Per-tracer parameters (r₀, v_c, h, 0) (validation only).
     pub fn read_params(&self, client: &Client) -> Vec<[f32; 4]> {
+        if let Some(c) = &self.compact {
+            return c.read_params(client);
+        }
         let s = read_f32(client, &self.params, self.n * 4);
         s.as_chunks::<4>().0.to_vec()
     }
 
     /// Raw polar state (δr, u, w, φ) per tracer (validation only).
     pub fn read_state(&self, client: &Client) -> Vec<[f32; 4]> {
+        if let Some(c) = &self.compact {
+            return c.read_state(client);
+        }
         let s = read_f32(client, &self.state, self.n * 4);
         s.as_chunks::<4>().0.to_vec()
     }
 
     /// Full drawable state (validation only — never on the render path).
     pub fn read_outputs(&self, client: &Client) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
+        if let Some(c) = &self.compact {
+            return c.read_outputs(client, &self.pass());
+        }
         let p = read_f32(client, &self.out_pos, self.n * 4);
         let v = read_f32(client, &self.out_vel, self.n * 4);
         (p.as_chunks::<4>().0.to_vec(), v.as_chunks::<4>().0.to_vec())
@@ -1352,6 +1524,9 @@ impl RingSim {
     /// (1), or marked (1) or lost (2).
     /// Blocking readback; verification and instrumentation only.
     pub fn read_diag(&self, client: &Client) -> Vec<u32> {
+        if let Some(c) = &self.compact {
+            return c.read_diag(client);
+        }
         read_u32(client, &self.diag, self.n * DIAG_U)
     }
 
@@ -1367,11 +1542,16 @@ impl RingSim {
         );
         assert!(s0 <= cosmos_core::replay::LAST_SUPPORTED_TICK);
         self.step = s0;
-        self.dispatch(client, 0);
+        if !self.is_compact() {
+            self.dispatch(client, 0);
+        }
     }
 
     /// Per-tracer closest approach to the moon (blocking readback).
     pub fn read_enc_min(&self, client: &Client) -> Vec<f32> {
+        if let Some(c) = &self.compact {
+            return c.read_enc_min(client);
+        }
         read_f32(client, &self.emin, self.n)
     }
 }

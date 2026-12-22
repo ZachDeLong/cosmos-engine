@@ -9,6 +9,7 @@
 //! within which tracers are marked (ADR-038), or removed when a format 2
 //! record is replayed (ADR-037).
 
+use crate::compact;
 use crate::context::{Client, GpuContext};
 use crate::ring::{FUSE_MAX_STEPS, ReplayMode, RingSim, Snapshot};
 use crate::wh::CUBE;
@@ -225,6 +226,42 @@ pub fn default_candidates() -> SeekCandidates {
     DEFAULT_CANDIDATES.get().copied().unwrap_or_default()
 }
 
+/// Most tracers a ring keeps in the plain form: the accuracy qualification
+/// (EXP-044) ends here, and up to here nothing about a run changes.
+pub const LARGE_RING: usize = 1_000_000;
+
+/// Device bytes a large ring needs beyond its tracers: the upload of one
+/// chunk, the image and the scene.
+const LARGE_RING_SPARE: u64 = 640 << 20;
+
+/// Refuse a large ring of `n` tracers, with its saved starting point, if the
+/// device has no room for it, and say how many would fit.
+fn check_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
+    let each = (compact::BYTES_PER_TRACER + compact::SNAPSHOT_BYTES_PER_TRACER) as u64;
+    let need = n * each + LARGE_RING_SPARE;
+    // Buffers of rings already dropped may still be held for reuse.
+    let _ = ctx.client.memory_cleanup();
+    let Some(free) = ctx.free_memory(need) else {
+        return Ok(());
+    };
+    if free >= need {
+        return Ok(());
+    }
+    let gb = |b: u64| b as f64 / 1e9;
+    let fits = free.saturating_sub(LARGE_RING_SPARE) / each / 1_000_000;
+    let advice = if fits > 1 {
+        format!("Try {fits} million or fewer.")
+    } else {
+        "Try 1 million.".into()
+    };
+    Err(GpuRingError(format!(
+        "not enough graphics memory for {:.1} million tracers: they need {:.1} GB and about {:.1} GB is free. {advice}",
+        n as f64 / 1e6,
+        gb(need),
+        gb(free),
+    )))
+}
+
 /// A [`RingSim`] driven through a [`cosmos_core::session::Session`].
 pub struct GpuRing {
     pub sim: RingSim,
@@ -424,7 +461,75 @@ impl GpuRing {
     /// Upload `sc` with fixed step `dt`. The encounter radius starts at
     /// `hill_factor` Hill radii of the initial moon at its orbital radius.
     /// `kernel` selects a candidate kernel (`None` = frozen `wh_polar`).
+    ///
+    /// Above [`LARGE_RING`] tracers the frozen kernel's compact twin takes over
+    /// (ADR-039), with the same states bit for bit, if the device has room.
     pub fn new(
+        ctx: &GpuContext,
+        sc: &Scenario,
+        dt: f64,
+        hill_factor: f64,
+        kernel: Option<XCfg>,
+    ) -> Result<Self, GpuRingError> {
+        if kernel.is_none() && sc.state.tracers.len() > LARGE_RING {
+            return Self::compact(ctx, sc, dt, hill_factor, compact::CHUNK);
+        }
+        Self::plain(ctx, sc, dt, hill_factor, kernel)
+    }
+
+    /// A ring in the compact form whatever its size, in chunks of `chunk`
+    /// tracers.
+    pub fn compact(
+        ctx: &GpuContext,
+        sc: &Scenario,
+        dt: f64,
+        hill_factor: f64,
+        chunk: usize,
+    ) -> Result<Self, GpuRingError> {
+        let n = sc.state.tracers.len() as u64;
+        if n == 0 {
+            return Err(GpuRingError("a ring needs at least one tracer".into()));
+        }
+        let radius = Self::first_radius(sc, hill_factor)?;
+        check_memory(ctx, n)?;
+        let sim = RingSim::new_compact(ctx, sc, dt, radius, chunk)
+            .map_err(|e| GpuRingError(format!("ring setup: {e:?}")))?;
+        Ok(Self::with_sim(ctx, sc, hill_factor, sim))
+    }
+
+    /// The encounter radius of the initial moon.
+    fn first_radius(sc: &Scenario, hill_factor: f64) -> Result<f64, GpuRingError> {
+        let massive = &sc.state.massive;
+        if massive.len() != 2 {
+            return Err(GpuRingError(
+                "the ring run needs a planet and a moon".into(),
+            ));
+        }
+        let gm = sc.force.g() * massive.mass[1];
+        Ok(hill_factor * hill_radius(gm, RING_MOON_A))
+    }
+
+    fn with_sim(ctx: &GpuContext, sc: &Scenario, hill_factor: f64, sim: RingSim) -> Self {
+        let n = sim.n as u64;
+        Self {
+            analytic_upload_bytes: if sim.is_compact() {
+                compact::expected_setup_bytes(n)
+            } else {
+                expected_setup_bytes(n)
+            },
+            sim,
+            client: ctx.client.clone(),
+            hill_factor,
+            g: sc.force.g(),
+            mode: ReplayMode::default(),
+            tick0: None,
+            keyframes: None,
+        }
+    }
+
+    /// [`GpuRing::new`] with the plain buffers at any size one dispatch can
+    /// step.
+    pub fn plain(
         ctx: &GpuContext,
         sc: &Scenario,
         dt: f64,
@@ -439,14 +544,7 @@ impl GpuRing {
                 "{n} tracers need {groups} workgroups; this device allows 1 to {limit}"
             )));
         }
-        let massive = &sc.state.massive;
-        if massive.len() != 2 {
-            return Err(GpuRingError(
-                "the ring run needs a planet and a moon".into(),
-            ));
-        }
-        let g = sc.force.g();
-        let radius = hill_factor * hill_radius(g * massive.mass[1], RING_MOON_A);
+        let radius = Self::first_radius(sc, hill_factor)?;
         let sim = match kernel {
             Some(k) if !k.valid() => {
                 return Err(GpuRingError(format!("invalid candidate kernel {k:?}")));
@@ -455,16 +553,7 @@ impl GpuRing {
             None => RingSim::new(ctx, sc, dt, radius),
         }
         .map_err(|e| GpuRingError(format!("ring setup: {e:?}")))?;
-        Ok(Self {
-            sim,
-            client: ctx.client.clone(),
-            hill_factor,
-            g,
-            mode: ReplayMode::default(),
-            tick0: None,
-            keyframes: None,
-            analytic_upload_bytes: expected_setup_bytes(n),
-        })
+        Ok(Self::with_sim(ctx, sc, hill_factor, sim))
     }
 
     /// Apply seek candidates to a ring at tick 0: its replay mode, and for B
@@ -602,6 +691,14 @@ impl GpuRing {
         }
     }
 
+    /// The bytes stepping `batches` should upload, by the analytic model.
+    fn uploads(&self, start: u64, batches: &[u64], mode: ReplayMode) -> u64 {
+        if self.sim.is_compact() {
+            return compact::expected_upload_bytes(batches);
+        }
+        expected_upload_bytes(start, batches, mode)
+    }
+
     pub fn client(&self) -> &Client {
         &self.client
     }
@@ -617,7 +714,9 @@ impl GpuRing {
         }
         self.sim.place_for_validation(&self.client, s0);
         // The zero-step refresh uploads one ephemeris entry.
-        self.analytic_upload_bytes += 16;
+        if !self.sim.is_compact() {
+            self.analytic_upload_bytes += 16;
+        }
         if self.tick0.is_some() {
             self.tick0 = self.sim.snapshot(&self.client);
         }
@@ -635,7 +734,7 @@ impl RingBackend for GpuRing {
         self.sim
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
-        self.analytic_upload_bytes += expected_upload_bytes(start, &[steps], ReplayMode::default());
+        self.analytic_upload_bytes += self.uploads(start, &[steps], ReplayMode::default());
         Ok(())
     }
 
@@ -646,7 +745,7 @@ impl RingBackend for GpuRing {
         self.sim
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
-        self.analytic_upload_bytes += expected_upload_bytes(start, batches, self.mode);
+        self.analytic_upload_bytes += self.uploads(start, batches, self.mode);
         Ok(())
     }
 

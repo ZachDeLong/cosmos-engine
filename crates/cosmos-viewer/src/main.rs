@@ -53,7 +53,8 @@ use camera::Camera;
 use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::render::SharedAllocation;
-use render::{FrameUniform, ORBIT_POINTS, Renderer};
+use cosmos_gpu::ring_session::LARGE_RING;
+use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource};
 use sim::Clock;
 use std::future::Future;
 use std::path::PathBuf;
@@ -80,6 +81,12 @@ pub fn process_ms() -> f64 {
 }
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
+/// Radii of the discs that stand for the planet and the moon.
+const PLANET_DISC: f32 = 0.26;
+const MOON_DISC: f32 = 0.022;
+/// Light one tracer's sprite adds at brightness 1 and the default size: the
+/// sprite's falloff summed over its 1.25 px half-width.
+const SPRITE_LIGHT: f32 = 1.082 * 1.25 * 1.25;
 
 /// The moon being dragged (ADR-037, ADR-038). The run is paused meanwhile.
 #[derive(Clone, Debug)]
@@ -436,6 +443,8 @@ struct Gfx {
     stats: hud::Stats,
     frame_times: std::collections::VecDeque<f64>,
     last_frame: Instant,
+    /// The last frame a large ring submitted.
+    in_flight: Option<wgpu::SubmissionIndex>,
     frames: u64,
     pending_physics: Option<(PhysicsTiming, u64)>,
     last_summary: Instant,
@@ -549,7 +558,7 @@ impl App {
             }
             None => {
                 eprintln!("building {} tracers…", self.args.tracers);
-                Clock::new(
+                let run = Clock::new(
                     &ctx,
                     self.args.tracers,
                     SEED,
@@ -557,7 +566,14 @@ impl App {
                     self.args
                         .encounter_bench
                         .then_some(UNRECORDED_ENCOUNTER_BENCH),
-                )
+                );
+                match run {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("cannot start: {e}");
+                        std::process::exit(2);
+                    }
+                }
             }
         };
         let mut clock = clock;
@@ -624,6 +640,7 @@ impl App {
             stats,
             frame_times: Default::default(),
             last_frame: Instant::now(),
+            in_flight: None,
             frames: 0,
             pending_physics: None,
             last_summary: Instant::now(),
@@ -673,6 +690,22 @@ impl Gfx {
         self.renderer.set_orbit(&self.ctx.queue, &pts);
     }
 
+    /// This frame's view of a large ring, for the pass that draws it.
+    fn light_view(&self) -> cosmos_gpu::compact::View {
+        let size = (self.config.width, self.config.height);
+        let (vp, _, _) = self.camera.matrices(size.0 as f32 / size.1 as f32);
+        cosmos_gpu::compact::View {
+            view_proj: vp.to_cols_array(),
+            eye: self.camera.eye().to_array(),
+            planet_radius: PLANET_DISC,
+            moon_radius: MOON_DISC,
+            tau: self.clock.tau(),
+            size,
+            radial: self.display.color_mode == 1,
+            gain: self.display.color_gain,
+        }
+    }
+
     fn frame_stats(&mut self, real_dt: f64) {
         self.frame_times.push_back(real_dt * 1e3);
         while self.frame_times.len() > 240 {
@@ -689,6 +722,15 @@ impl Gfx {
     }
 
     fn redraw(&mut self, el: &ActiveEventLoop, args: &Args) {
+        // A large ring's frame is mostly GPU time. Queuing several and then
+        // waiting for all of them shows as a few quick frames and a long one,
+        // so the next frame starts when the last one is done.
+        if let Some(index) = self.in_flight.take() {
+            let _ = self.ctx.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(index),
+                timeout: None,
+            });
+        }
         let now = Instant::now();
         let dispatches0 = self.clock.dispatches();
         let real_dt = (now - self.last_frame).as_secs_f64();
@@ -782,6 +824,10 @@ impl Gfx {
             e.physics(&self.ctx, &mut ring.sim)
         } else {
             let budget = self.clock.plan(real_dt);
+            if self.clock.sim().is_compact() {
+                // The sub-step and camera of this frame are settled by now.
+                self.clock.sim().want_image(self.light_view());
+            }
             let due = self.clock.due(budget);
             if due > 0 && self.pending_physics.is_none() {
                 let clock = &mut self.clock;
@@ -878,14 +924,17 @@ impl Gfx {
             color_gain: d.color_gain,
             exposure: d.exposure,
             line: [0.45, 0.55, 0.75, 0.35],
+            light: d.intensity * SPRITE_LIGHT * (self.window.scale_factor() as f32).powi(2)
+                / (self.clock.n as f32 * 1e-6)
+                / cosmos_gpu::compact::UNITS as f32,
         };
         self.renderer.set_discs(
             &self.ctx.queue,
             &[
-                ([0.0, 0.0, 0.0], 0.26, [0.50, 0.46, 0.41]),
+                ([0.0, 0.0, 0.0], PLANET_DISC, [0.50, 0.46, 0.41]),
                 (
                     [moon.x as f32, moon.y as f32, moon.z as f32],
-                    0.022,
+                    MOON_DISC,
                     [0.78, 0.78, 0.80],
                 ),
             ],
@@ -946,9 +995,23 @@ impl Gfx {
         };
 
         // Bind the simulation's own buffers; this also submits pending compute.
-        let n = self.clock.sim().n;
-        let pos = SharedAllocation::of_handle(&self.ctx, &self.clock.sim().out_pos);
-        let vel = SharedAllocation::of_handle(&self.ctx, &self.clock.sim().out_vel);
+        let sim = self.clock.sim();
+        let bytes = sim.n as u64 * 16;
+        let handles = match sim.image(&self.ctx.client, self.light_view()) {
+            Some(image) => vec![image],
+            None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+        };
+        let shared: Vec<_> = handles
+            .iter()
+            .map(|h| SharedAllocation::of_handle(&self.ctx, h))
+            .collect();
+        let ring = match &shared[..] {
+            [pos, vel] => {
+                RingSource::Sprites([pos.binding(bytes), vel.binding(bytes)], sim.n as u32)
+            }
+            // Two planes of u32.
+            rest => RingSource::Light(rest[0].binding(size.0 as u64 * size.1 as u64 * 8)),
+        };
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
         self.renderer.encode(
             &self.ctx.device,
@@ -957,8 +1020,7 @@ impl Gfx {
             &view,
             size,
             &frame,
-            [pos.binding(n as u64 * 16), vel.binding(n as u64 * 16)],
-            n as u32,
+            ring,
             self.display.show_orbit,
         );
         self.egui_renderer.update_buffers(
@@ -1001,7 +1063,8 @@ impl Gfx {
                     bench::encode_capture(&self.ctx.device, &mut enc, &tex.texture),
                 )
             });
-        self.ctx.queue.submit([enc.finish()]);
+        let submitted = self.ctx.queue.submit([enc.finish()]);
+        self.in_flight = self.clock.sim().is_compact().then_some(submitted);
         self.renderer.after_submit();
         if let Some(ms) = self.renderer.gpu_render_ms {
             self.stats.render_ms = Some(ms);
@@ -1023,7 +1086,7 @@ impl Gfx {
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
-        drop((pos, vel));
+        drop(shared);
         self.window.pre_present_notify();
         self.ctx.queue.present(tex);
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
@@ -1488,13 +1551,17 @@ impl Gfx {
     /// Reset: a new live run of the same fixture (a new record).
     fn reset_run(&mut self) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
-        self.clock = Clock::new(
-            &self.ctx,
-            self.clock.n,
-            self.clock.seed,
-            self.clock.kernel,
-            unrecorded,
-        );
+        let (n, seed, kernel) = (self.clock.n, self.clock.seed, self.clock.kernel);
+        let start = |n| Clock::new(&self.ctx, n, seed, kernel, unrecorded);
+        if n > LARGE_RING && unrecorded.is_none() {
+            // Two large rings may not fit: let the old one go first. The small
+            // one stays if there turns out to be no room.
+            self.clock = start(LARGE_RING).expect("ring setup");
+        }
+        match start(n) {
+            Ok(c) => self.clock = c,
+            Err(e) => self.clock.error = Some(e),
+        }
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;

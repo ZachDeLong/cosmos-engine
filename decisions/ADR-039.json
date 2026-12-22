@@ -1,0 +1,23 @@
+{
+  "id": "ADR-039",
+  "title": "Run rings above 1 million tracers with a compact kernel that draws light into the image",
+  "date": "2026-12-21",
+  "status": "accepted",
+  "summary": "Rings above 1,000,000 tracers are split into pieces of 8 million and stepped by a second kernel with the same arithmetic as wh_polar. It packs the warning counters into 4 bytes, uses 48 instead of 108 bytes per tracer, and adds each tracer to the image as light in the same pass instead of drawing a sprite. Run files may hold up to 134,217,728 tracers. Above 1 million the viewer limits physics work per frame, so simulated time slows down under load, and side-by-side comparison and sprite size are off. A ring that does not fit in GPU memory is refused with a smaller suggested count. At 1 million and below nothing changes, and wh_polar and the default solver are untouched. Zach approved the design (docs/SCALE-PUSH.md) on 21 December 2026; Claude wrote and built it.",
+  "rationale": "The ceiling test found that moving data, not physics, sets the frame time: with wh_polar, 0 and 4 steps cost the same. The compact kernel moves less than half as much and took 9 to 13 ms at 50M where the old way took 71. At 10M it equals wh_polar bit for bit through a drag, a throw and a mass edit, including marks and losses. A 50M run with a throw replays to the same state in a fresh process and after seeking back. In the viewer 50M averages 11.8 to 14.4 ms per frame and 100M averages 23 to 25 ms at 1 period/s.",
+  "alternatives": "Only split today's kernel and sprites into pieces, about 71 ms at 50M. Keep wh_polar and add a separate light pass, about 28 ms at 50M. Replace wh_polar at every size, which would reopen its accuracy qualification for no gain at 1M.",
+  "limits": "No accuracy claim above 1 million tracers. The frame-time check failed at 50M: one of three trials at 5 periods/s had a p95 of 16.9 ms against 16.7, so 25M is the largest size that passed every trial. Trials of one size differed by up to 35% for an unknown reason. One GPU and driver. Total solver iterations and the first warned step are not kept per tracer. Seeking back at 50M takes about 13 seconds per 100 moon periods. Builds from before this decision refuse files above 16,777,216 tracers.",
+  "revisit": "If the compact kernel ever differs from wh_polar by one bit, if another GPU maker's hardware behaves differently, or if a later change makes 50M pass every frame-time trial.",
+  "depends_on": [
+    "ADR-014",
+    "ADR-035",
+    "ADR-036",
+    "ADR-037",
+    "ADR-038"
+  ],
+  "evidence": [
+    "research/notes/scale-ceiling.md",
+    "crates/cosmos-viewer/examples/scale_ceiling.rs"
+  ],
+  "commits": []
+}

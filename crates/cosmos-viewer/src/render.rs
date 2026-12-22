@@ -1,6 +1,8 @@
 //! Scene renderer. Every pipeline uses the Rust-GPU shaders in
 //! `shaders/cosmos-draw`; ring sprites read the simulation's own storage
-//! buffers each frame (no copy, no read-back).
+//! buffers each frame (no copy, no read-back). A large ring has drawn itself
+//! into an image of counters instead (`cosmos_gpu::compact`), which is added
+//! to the scene.
 //!
 //! Passes: HDR scene (planet and moon impostors with depth, moon orbit,
 //! additive ring sprites) → tone map to the surface → HUD. GPU time for the
@@ -31,6 +33,16 @@ pub struct FrameUniform {
     pub color_gain: f32,
     pub exposure: f32,
     pub line: [f32; 4],
+    /// Light per counter unit of a large ring's image.
+    pub light: f32,
+}
+
+/// What the ring is drawn from.
+pub enum RingSource<'a> {
+    /// Position and velocity buffers and the tracer count: one sprite each.
+    Sprites([wgpu::BufferBinding<'a>; 2], u32),
+    /// The light counters of a large ring, already drawn for this view.
+    Light(wgpu::BufferBinding<'a>),
 }
 
 impl FrameUniform {
@@ -47,7 +59,7 @@ impl FrameUniform {
             self.exposure,
         ]);
         f.extend_from_slice(&self.line);
-        f.extend_from_slice(&[0.0; 4]);
+        f.extend_from_slice(&[self.light, 0.0, 0.0, 0.0]);
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 }
@@ -80,6 +92,8 @@ pub struct Renderer {
     orbit: wgpu::Buffer,
     ring_layout: wgpu::BindGroupLayout,
     ring_pipe: wgpu::RenderPipeline,
+    light_layout: wgpu::BindGroupLayout,
+    light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
     disc_pipe: wgpu::RenderPipeline,
     line_bind: wgpu::BindGroup,
@@ -210,6 +224,16 @@ impl Renderer {
             label: Some("storage+frame"),
             entries: &[storage_entry(0), uniform_entry()],
         });
+        let light_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ring light"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ..storage_entry(0)
+                },
+                uniform_entry(),
+            ],
+        });
         let tone_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("tone"),
             entries: &[
@@ -251,6 +275,18 @@ impl Renderer {
             Some(additive),
             tri,
             Some((false, wgpu::CompareFunction::LessEqual)),
+        );
+        // The planet and moon were left out where they hide the ring.
+        let light_pipe = pipeline(
+            device,
+            &module,
+            &light_layout,
+            "tone_vs",
+            "light_fs",
+            HDR_FORMAT,
+            Some(additive),
+            tri,
+            Some((false, wgpu::CompareFunction::Always)),
         );
         let disc_pipe = pipeline(
             device,
@@ -342,6 +378,8 @@ impl Renderer {
             orbit,
             ring_layout,
             ring_pipe,
+            light_layout,
+            light_pipe,
             disc_bind,
             disc_pipe,
             line_bind,
@@ -435,7 +473,7 @@ impl Renderer {
     }
 
     /// Encode the scene and tone map into `surface_view`. `ring` binds the
-    /// simulation's position and velocity buffers at their offsets.
+    /// simulation's own buffers at their offsets.
     #[allow(clippy::too_many_arguments)]
     pub fn encode(
         &mut self,
@@ -445,29 +483,30 @@ impl Renderer {
         surface_view: &wgpu::TextureView,
         size: (u32, u32),
         frame: &FrameUniform,
-        ring: [wgpu::BufferBinding<'_>; 2],
-        n: u32,
+        ring: RingSource<'_>,
         show_orbit: bool,
     ) {
         self.ensure_targets(device, size);
         queue.write_buffer(&self.uniform, 0, &frame.bytes());
+        let (layout, pipe, buffers, draw) = match ring {
+            RingSource::Sprites(b, n) => (&self.ring_layout, &self.ring_pipe, b.to_vec(), (6, n)),
+            RingSource::Light(b) => (&self.light_layout, &self.light_pipe, vec![b], (3, 1)),
+        };
+        let mut entries: Vec<_> = (0..)
+            .zip(buffers)
+            .map(|(binding, b)| wgpu::BindGroupEntry {
+                binding,
+                resource: wgpu::BindingResource::Buffer(b),
+            })
+            .collect();
+        entries.push(wgpu::BindGroupEntry {
+            binding: 2,
+            resource: self.uniform.as_entire_binding(),
+        });
         let ring_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ring"),
-            layout: &self.ring_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Buffer(ring[0].clone()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Buffer(ring[1].clone()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: self.uniform.as_entire_binding(),
-                },
-            ],
+            layout,
+            entries: &entries,
         });
         let t = self.targets.as_ref().unwrap();
         let ts = |begin: bool| {
@@ -516,9 +555,9 @@ impl Renderer {
                 pass.set_bind_group(0, &self.line_bind, &[]);
                 pass.draw(0..ORBIT_POINTS as u32, 0..1);
             }
-            pass.set_pipeline(&self.ring_pipe);
+            pass.set_pipeline(pipe);
             pass.set_bind_group(0, &ring_bind, &[]);
-            pass.draw(0..6, 0..n);
+            pass.draw(0..draw.0, 0..draw.1);
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

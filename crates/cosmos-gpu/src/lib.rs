@@ -13,6 +13,7 @@
 //!
 //! The CPU f64 reference in `cosmos-reference` stays the ground truth.
 
+pub mod compact;
 pub mod context;
 pub mod kernels;
 pub mod lab;

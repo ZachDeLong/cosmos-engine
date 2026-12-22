@@ -45,7 +45,8 @@ pub struct Frame {
     pub p1: Vec4,
     /// Orbit line colour (rgb, alpha as intensity).
     pub line: Vec4,
-    pub reserved: Vec4,
+    /// (light per counter unit of a large ring, 0, 0, 0)
+    pub light: Vec4,
 }
 
 const QUAD: [Vec2; 6] = [
@@ -134,6 +135,30 @@ pub fn ring_vs(
 pub fn ring_fs(uv: Vec2, color: Vec4, out: &mut Vec4) {
     let falloff = (-2.8 * uv.dot(uv)).exp();
     *out = (color.truncate() * falloff).extend(0.0);
+}
+
+/// A large ring's light (ADR-039), drawn as a full-screen triangle over the
+/// scene. `image` holds two planes of counters, one per pixel each: by density
+/// the light of unmarked and marked tracers; by radial velocity all light, and
+/// light times its place on the colour scale, 0 to 32.
+#[spirv(fragment)]
+pub fn light_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] image: &[u32],
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
+    out: &mut Vec4,
+) {
+    let row = frame.p0.x as u32;
+    let plane = row * frame.p0.y as u32;
+    let i = at.y as u32 * row + at.x as u32;
+    let first = image[i as usize] as f32;
+    let second = image[(i + plane) as usize] as f32;
+    let mut rgb = Vec3::new(0.86, 0.89, 1.0) * first + Vec3::new(1.0, 0.56, 0.30) * second;
+    if frame.p1.y > 0.5 {
+        let t = second / first.max(1.0) / 16.0 - 1.0;
+        rgb = diverging(t) * first;
+    }
+    *out = (rgb * frame.light.x).extend(0.0);
 }
 
 /// Sphere impostors for the planet and moon. `discs[2i]` = (centre, radius),

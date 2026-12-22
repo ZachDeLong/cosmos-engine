@@ -102,7 +102,7 @@ pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Encounter radius of the standard ring run, in moon Hill radii.
 pub const ENCOUNTER_HILL_FACTOR: f64 = 3.0;
 /// Largest tracer count accepted before regenerating a fixture.
-pub const MAX_TRACERS: u64 = 1 << 24;
+pub const MAX_TRACERS: u64 = 1 << 27;
 /// Largest number of events in one record.
 pub const MAX_EVENTS: u64 = 1 << 24;
 /// Largest receipt field, in bytes.

@@ -19,7 +19,7 @@ use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
-use cosmos_gpu::ring_session::{GpuRing, GpuRingError};
+use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
@@ -32,6 +32,21 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
+/// The same for a large ring, in tracer-steps: about 30 ms of a frame on an
+/// RTX 5060 Ti (research/notes/scale-ceiling.md). Past it simulated time slows
+/// down, as it does past [`STEP_BUDGET`], instead of the frame rate collapsing.
+const LARGE_STEP_BUDGET: u64 = 600_000_000;
+/// Seek frames of a large ring do this many times the usual work, because
+/// their fixed cost of drawing is high and nobody steers during a seek.
+const LARGE_SEEK_WORK: u64 = 3;
+
+/// Most physics steps dispatched in one frame for `n` tracers.
+pub fn step_budget(n: usize) -> u64 {
+    if n <= LARGE_RING {
+        return STEP_BUDGET;
+    }
+    (LARGE_STEP_BUDGET / n as u64).clamp(1, STEP_BUDGET)
+}
 // Seek budgets (incumbent and EXP-047 candidates) live in
 // `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
 // headless `cosmos-bench seek-verify`. The incumbent's: 400M tracer-steps a
@@ -160,21 +175,26 @@ fn receipt(ctx: &GpuContext) -> Receipt {
 impl Clock {
     /// A fresh live run of the standard ring. It records unless `unrecorded`
     /// gives a reason, a candidate kernel is selected, or the tracer count is
-    /// outside the record's limits.
+    /// outside the record's limits. Refused if the GPU has no room for it.
     pub fn new(
         ctx: &GpuContext,
         n: usize,
         seed: u64,
         kernel: Option<XCfg>,
         unrecorded: Option<&'static str>,
-    ) -> Self {
+    ) -> Result<Self, String> {
         let (header, sc) = match Header::ring_scenario(seed, n as u64) {
             Ok((h, sc)) => (Some(h), sc),
             Err(_) => (None, scenario::ring_fixture(n, seed, true)),
         };
         let dt = sc.period / STEPS_PER_INNER_ORBIT;
         let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
-        let ring = GpuRing::new(ctx, &sc, dt, factor, kernel).expect("ring setup");
+        // The encounter benchmark works on a plain ring's own buffers.
+        let build = match unrecorded {
+            Some(_) => GpuRing::plain,
+            None => GpuRing::new,
+        };
+        let ring = build(ctx, &sc, dt, factor, kernel).map_err(|e| e.to_string())?;
         let reason = unrecorded
             .or(kernel.map(|_| "candidate kernels are not part of the run record"))
             .or(header
@@ -188,7 +208,7 @@ impl Clock {
                 reason.unwrap_or("unrecorded"),
             ),
         };
-        Self::with_run(run, n, seed, kernel, None)
+        Ok(Self::with_run(run, n, seed, kernel, None))
     }
 
     fn with_run(
@@ -371,9 +391,10 @@ impl Clock {
         self.owed += real_dt.min(0.25) * self.speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
-        self.limited = steps > STEP_BUDGET;
+        let most = step_budget(self.n);
+        self.limited = steps > most;
         if self.limited {
-            steps = STEP_BUDGET;
+            steps = most;
             // Drop the debt beyond one step: simulated time slows instead.
             self.owed = steps as f64 * dt + dt * 0.999;
         }
@@ -418,7 +439,11 @@ impl Clock {
             .compare
             .as_ref()
             .map_or(0, |c| 1 + c.unedited.is_some() as u64);
-        cosmos_gpu::ring_session::default_candidates().budget(self.n, rings)
+        let mut b = cosmos_gpu::ring_session::default_candidates().budget(self.n, rings);
+        if self.sim().is_compact() {
+            b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
+        }
+        b
     }
 
     /// Start a seek to tick `k` of the replayed record: it lands on the last
@@ -516,6 +541,9 @@ impl Clock {
         };
         if let Some(why) = self.run.halted() {
             return Err(format!("cannot compare a stopped run: {why}"));
+        }
+        if self.n > LARGE_RING {
+            return Err("the comparison is limited to 1 million tracers".into());
         }
         let replay = Arc::clone(player.replay());
         let tick = self.run.tick();
@@ -917,4 +945,19 @@ fn build_for_record(
 ) -> Result<GpuRing, GpuRingError> {
     cosmos_reference::replay::preflight(r, &sc).map_err(GpuRingError)?;
     GpuRing::for_record(ctx, r.header(), &sc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_large_rings_get_a_smaller_step_budget() {
+        for n in [1, 10_000, LARGE_RING] {
+            assert_eq!(step_budget(n), STEP_BUDGET);
+        }
+        assert_eq!(step_budget(LARGE_RING + 1), 599);
+        assert_eq!(step_budget(50_000_000), 12);
+        assert_eq!(step_budget(usize::MAX), 1);
+    }
 }

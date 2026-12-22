@@ -179,36 +179,40 @@ impl Profiler {
     /// batching); returns the 303-counter buffer.
     pub fn launch(&self, client: &Client, sim: &RingSim) -> Result<Handle, ProfileError> {
         Self::check(sim)?;
-        let n = sim.n as u32;
         let hist = upload_u32(client, &[0u32; COUNTERS]);
-        radial_hist::launch(
-            client,
-            CubeCount::Static(n.div_ceil(HIST_CUBE), 1, 1),
-            CubeDim::new_1d(HIST_CUBE),
-            arg(sim.state_handle(), sim.n * 4),
-            arg(sim.params_handle(), sim.n * 4),
-            arg(&self.thr, EDGES),
-            arg(&hist, COUNTERS),
-            n,
-        );
+        for (state, params, n) in sim.parts() {
+            radial_hist::launch(
+                client,
+                CubeCount::Static((n as u32).div_ceil(HIST_CUBE), 1, 1),
+                CubeDim::new_1d(HIST_CUBE),
+                arg(state, n * 4),
+                arg(params, n * 4),
+                arg(&self.thr, EDGES),
+                arg(&hist, COUNTERS),
+                n as u32,
+            );
+        }
         Ok(hist)
     }
 
     /// Validation only: per-tracer slots (reads back N u32).
     pub fn slots(&self, client: &Client, sim: &RingSim) -> Result<Vec<u32>, ProfileError> {
         Self::check(sim)?;
-        let n = sim.n as u32;
-        let out = client.empty(sim.n * 4);
-        radial_slots::launch(
-            client,
-            CubeCount::Static(n.div_ceil(HIST_CUBE), 1, 1),
-            CubeDim::new_1d(HIST_CUBE),
-            arg(sim.state_handle(), sim.n * 4),
-            arg(sim.params_handle(), sim.n * 4),
-            arg(&self.thr, EDGES),
-            arg(&out, sim.n),
-            n,
-        );
-        Ok(read_u32(client, &out, sim.n))
+        let mut slots = Vec::with_capacity(sim.n);
+        for (state, params, n) in sim.parts() {
+            let out = client.empty(n * 4);
+            radial_slots::launch(
+                client,
+                CubeCount::Static((n as u32).div_ceil(HIST_CUBE), 1, 1),
+                CubeDim::new_1d(HIST_CUBE),
+                arg(state, n * 4),
+                arg(params, n * 4),
+                arg(&self.thr, EDGES),
+                arg(&out, n),
+                n as u32,
+            );
+            slots.extend(read_u32(client, &out, n));
+        }
+        Ok(slots)
     }
 }

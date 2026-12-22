@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 37 records
+### [Architecture decisions](#architecture-decisions), 38 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -92,6 +92,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-036](#adr-036) · **accepted** · Match research process to what the result is used for
 - [ADR-037](#adr-037) · **superseded** · Allow moon dragging as a labelled exploratory mode
 - [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
+- [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1546,7 +1547,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-007](#adr-007) · [ASM-004](#asm-004) · [EXP-029](#exp-029)
 
-**Used by** [ADR-015](#adr-015) · [ADR-025](#adr-025) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
+**Used by** [ADR-015](#adr-015) · [ADR-025](#adr-025) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
 **Git** `1754b4c291`
 
@@ -1952,7 +1953,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-048](#exp-048) · [EXP-050](#exp-050) · [ADR-009](#adr-009) · [ADR-033](#adr-033)
 
-**Used by** [ADR-036](#adr-036)
+**Used by** [ADR-036](#adr-036) · [ADR-039](#adr-039)
 
 **Evidence** [phase-wrap-guard-protocol.md](../docs/validation/phase-wrap-guard-protocol.md) · [phase-wrap-guard-deviations.md](../docs/validation/phase-wrap-guard-deviations.md) · [phase-wrap-guard-results.md](../docs/validation/phase-wrap-guard-results.md) · [phase-wrap-guard-addendum-1.md](../docs/validation/phase-wrap-guard-addendum-1.md) · [phase-wrap-guard-addendum-1-deviations.md](../docs/validation/phase-wrap-guard-addendum-1-deviations.md) · [phase-wrap-guard-addendum-1-results.md](../docs/validation/phase-wrap-guard-addendum-1-results.md) · [phase-wrap-guard-adr-035-draft.md](../docs/validation/phase-wrap-guard-adr-035-draft.md) · [check.json](../research/archive/EXP-050/run1/check.json) · [check.json](../research/archive/EXP-050/run2-addendum1/check.json) · [phase-wrap-defect.md](../docs/validation/phase-wrap-defect.md)
 
@@ -1974,7 +1975,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
 ### ADR-037
 
@@ -1992,7 +1993,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Used by** [ADR-038](#adr-038)
+**Used by** [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
 **Evidence** [moon-in-ring.md](../research/notes/moon-in-ring.md) · [moon-in-ring.py](../research/notes/moon-in-ring.py)
 
@@ -2012,7 +2013,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
+**Used by** [ADR-039](#adr-039)
+
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
+
+### ADR-039
+
+**Run rings above 1 million tracers with a compact kernel that draws light into the image** · 2026-12-21 · accepted · [record](../decisions/ADR-039.json)
+
+**Decision** Rings above 1,000,000 tracers are split into pieces of 8 million and stepped by a second kernel with the same arithmetic as wh_polar. It packs the warning counters into 4 bytes, uses 48 instead of 108 bytes per tracer, and adds each tracer to the image as light in the same pass instead of drawing a sprite. Run files may hold up to 134,217,728 tracers. Above 1 million the viewer limits physics work per frame, so simulated time slows down under load, and side-by-side comparison and sprite size are off. A ring that does not fit in GPU memory is refused with a smaller suggested count. At 1 million and below nothing changes, and wh_polar and the default solver are untouched. Zach approved the design (docs/SCALE-PUSH.md) on 21 December 2026; Claude wrote and built it.
+
+**Why** The ceiling test found that moving data, not physics, sets the frame time: with wh_polar, 0 and 4 steps cost the same. The compact kernel moves less than half as much and took 9 to 13 ms at 50M where the old way took 71. At 10M it equals wh_polar bit for bit through a drag, a throw and a mass edit, including marks and losses. A 50M run with a throw replays to the same state in a fresh process and after seeking back. In the viewer 50M averages 11.8 to 14.4 ms per frame and 100M averages 23 to 25 ms at 1 period/s.
+
+**Alternatives** Only split today's kernel and sprites into pieces, about 71 ms at 50M. Keep wh_polar and add a separate light pass, about 28 ms at 50M. Replace wh_polar at every size, which would reopen its accuracy qualification for no gain at 1M.
+
+**Limits** No accuracy claim above 1 million tracers. The frame-time check failed at 50M: one of three trials at 5 periods/s had a p95 of 16.9 ms against 16.7, so 25M is the largest size that passed every trial. Trials of one size differed by up to 35% for an unknown reason. One GPU and driver. Total solver iterations and the first warned step are not kept per tracer. Seeking back at 50M takes about 13 seconds per 100 moon periods. Builds from before this decision refuse files above 16,777,216 tracers.
+
+**Revisit** If the compact kernel ever differs from wh_polar by one bit, if another GPU maker's hardware behaves differently, or if a later change makes 50M pass every frame-time trial.
+
+**Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
+
+**Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
 ## Assumptions
 

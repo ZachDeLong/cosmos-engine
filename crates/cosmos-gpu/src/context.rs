@@ -109,6 +109,47 @@ impl GpuContext {
         })
     }
 
+    /// Device memory this process can still take, in bytes, counted up to
+    /// `want`; `None` if it cannot be found out. Buffers are created on a
+    /// separate device that refuses to pass 95% of the driver's budget, so the
+    /// device in use never meets an allocation it cannot serve.
+    pub fn free_memory(&self, want: u64) -> Option<u64> {
+        const PIECE: u64 = 128 << 20;
+        let info = self.adapter.get_info();
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        desc.backends = info.backend.into();
+        desc.memory_budget_thresholds.for_resource_creation = Some(95);
+        let instance = wgpu::Instance::new(desc);
+        let adapters = cubecl::future::block_on(instance.enumerate_adapters(info.backend.into()));
+        let same = |a: &wgpu::Adapter| {
+            let i = a.get_info();
+            (i.vendor, i.device) == (info.vendor, info.device)
+        };
+        let adapter = adapters.into_iter().find(same)?;
+        let request = adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: adapter.limits(),
+            ..Default::default()
+        });
+        let (device, _queue) = cubecl::future::block_on(request).ok()?;
+        let mut held = Vec::new();
+        let mut free = 0;
+        while free < want {
+            let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("memory probe"),
+                size: PIECE,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            });
+            if cubecl::future::block_on(scope.pop()).is_some() {
+                break;
+            }
+            held.push(buffer);
+            free += PIECE;
+        }
+        Some(free)
+    }
+
     /// Whether kernels may use native f64 (`SHADER_F64`).
     pub fn has_f64(&self) -> bool {
         self.adapter.features().contains(wgpu::Features::SHADER_F64)

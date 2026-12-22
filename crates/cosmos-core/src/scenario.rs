@@ -245,7 +245,12 @@ pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f
         (Vec3::ZERO, Vec3::ZERO)
     };
 
-    let mut tracers = Tracers::default();
+    // Sized once: growing would briefly need twice the memory at 50M.
+    let mut tracers = Tracers {
+        id: Vec::with_capacity(n_tracers),
+        pos: Vec::with_capacity(n_tracers),
+        vel: Vec::with_capacity(n_tracers),
+    };
     let r0s = RING_R_MIN * RING_R_MIN;
     let r1s = RING_R_MAX * RING_R_MAX;
     for k in 0..n_tracers {
