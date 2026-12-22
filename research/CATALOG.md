@@ -93,7 +93,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-037](#adr-037) · **superseded** · Allow moon dragging as a labelled exploratory mode
 - [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
 - [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
-- [ADR-040](#adr-040) · **deferred** · Proposed: up to eight moons that pull on each other and merge on contact
+- [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2040,17 +2040,17 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-040
 
-**Proposed: up to eight moons that pull on each other and merge on contact** · 2026-12-21 · deferred · [record](../decisions/ADR-040.json)
+**Up to eight moons that pull on each other and merge on contact** · 2026-12-21 · accepted · [record](../decisions/ADR-040.json)
 
-**Decision** Proposal, waiting for Zach. Nothing here is adopted, and the viewer does not use it. A run could hold up to eight moons. They pull on each other, moved in f64 on the CPU by an adaptive Störmer rule with Bulirsch-Stoer extrapolation. Moons that touch merge, keeping mass and momentum; a moon that reaches the planet or escapes is removed. A second GPU kernel, wh_moons, steps the tracers with the compact kernel's arithmetic and a loop over the moons. A tracer within 3 Hill radii of any moon is marked, as in ADR-038. Runs that ever have a second moon would use run-file format 4; formats 1 to 3 and one-moon runs stay as they are. wh_polar and the default solver are unchanged. The design is docs/SEVERAL-MOONS.md.
+**Decision** A run can hold up to eight moons. They pull on each other, moved in f64 on the CPU by an adaptive Störmer rule with Bulirsch-Stoer extrapolation. Moons that touch merge, keeping mass and momentum; a moon that reaches the planet or escapes is removed. A second GPU kernel, wh_moons, steps the tracers with the compact kernel's arithmetic and a loop over the moons. A tracer within 3 Hill radii of any moon is marked, as in ADR-038. Runs that ever have a second moon use run-file format 4; formats 1 to 3 and one-moon runs stay as they are. wh_polar and the default solver are unchanged. The Cassini Division and shepherd presets are left out until tracers can collide. Zach approved the design (docs/SEVERAL-MOONS.md) on 21 December 2026; Claude wrote and built it.
 
 **Why** Leaving out the pull between moons puts them 2% of their orbit out of place in 100 periods and gets shared orbits wrong. The mover stays within 3e-10 of REBOUND over 100 periods and handles close passes. Outside 3 Hill radii the tracers' error was at most 0.5% of the real effect with one to eight moons. With one moon the new kernel gives the shipped kernel's state bit for bit. Each extra moon adds about a fifth to a quarter of a physics step, and little to a 50M frame at one step per frame.
 
 **Alternatives** Moons that ignore each other: simpler, but visibly wrong. Move the moons with the tracers' own method: fails in close passes. Move them on the GPU in f32: close passes amplify rounding, so replays would depend on the driver. Bounce or break up moons on contact: needs physics and choices we cannot check. Two moons only: cheaper, and less to play with.
 
-**Limits** Prototype. No accuracy claim. Tracers were checked for 20 periods, one seed. Same moon bits on another machine are expected, not tested. One GPU. The mover was tuned after it missed its first check by 10%. No viewer controls, recording, seeking or sprites. A Cassini Division or shepherded ring comes out wrong, because tracers do not collide.
+**Limits** No accuracy claim. Tracers were checked for 20 periods, one seed. Same moon bits on another machine are expected, not tested. One GPU. The mover was tuned after it missed its first check by 10%. A Cassini Division or shepherded ring comes out wrong, because tracers do not collide.
 
-**Revisit** When Zach approves, changes or rejects the design. Also if collisions between tracers are built, which would open the presets left out here.
+**Revisit** If people read the marked paths as predictions, or if collisions between tracers are built, which would open the presets left out here.
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 

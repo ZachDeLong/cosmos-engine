@@ -1,6 +1,6 @@
 # Several moons in the sandbox
 
-Design · 21 December 2026 · Claude · **Proposed. Not adopted, and not in the viewer.** Tier 2 work ([ADR-040](../decisions/ADR-040.json), [note with all numbers](../research/notes/several-moons.md)).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026.** Tier 2 work ([ADR-040](../decisions/ADR-040.json), [note with all numbers](../research/notes/several-moons.md)).
 
 **Goal.** Add moons to the ring, drag and throw each one, watch them disturb each other and the ring, then save and replay it exactly.
 
@@ -83,7 +83,7 @@ The prototype is a separate module. The shipped reader still refuses version 4.
 
 Adding, choosing and removing moons in the viewer; recording, seeking and keyframes for format 4; drawing sprites at 1M and below (the prototype only uses the large-ring layout, which draws light); hiding tracers behind moons other than the first; resonance guides per moon.
 
-## Done when, if approved
+## Done when
 
 1. One-moon runs and format 1 to 3 files end in the same state as on `main`.
 2. A 1M and a 50M run with adds, throws, a mass edit and a merger replay to the same state in a fresh process and after seeking back.
@@ -91,7 +91,9 @@ Adding, choosing and removing moons in the viewer; recording, seeking and keyfra
 4. p95 frame time is under 16.7 ms at 1M with eight moons at 20 periods/s. I report what 50M reaches.
 5. Zach plays with it and says it is fun.
 
-## Decisions for Zach
+## Decisions
 
-1. **Moons that pull on each other, up to eight, and merge on contact?** I recommend yes.
-2. **Leave out the Cassini Division and shepherd presets until tracers can collide?** I recommend yes. The alternative is to show them labelled "this is what is missing without collisions".
+Zach approved both on 21 December 2026.
+
+1. **Moons that pull on each other, up to eight, and merge on contact.**
+2. **No Cassini Division or shepherd presets until tracers can collide.** The alternative was to show them labelled "this is what is missing without collisions".
