@@ -17,6 +17,11 @@
 //! `--script-move FRAME:X,Y` places the moon there as a drag would (ADR-037),
 //! and `--script-move FRAME:X,Y,PX,PY` throws it from there with the velocity
 //! (PX, PY) added to the circular one (ADR-038);
+//! `--preset K` starts from the K-th preset of the Controls panel, and
+//! `--follow-moon` turns the view with the first moon;
+//! `--script-moon FRAME:add,MASS,X,Y[,PX,PY]` adds a moon there, and
+//! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
+//! its number, the first being 0 (ADR-040);
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
 //! would; `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
@@ -50,14 +55,18 @@ mod fatal;
 mod flick;
 mod guides;
 mod hud;
+mod presets;
 mod qualify;
 mod record;
 mod render;
 mod sim;
+#[cfg(test)]
+mod test_gpu;
 
 use camera::Camera;
 use cosmos_core::replay::{CloseRule, MoonMove};
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::compact::disc_radius;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
 use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
@@ -100,6 +109,9 @@ const SPRITE_LIGHT: f32 = 1.082 * 1.25 * 1.25;
 /// The moon being dragged (ADR-037, ADR-038). The run is paused meanwhile.
 #[derive(Clone, Debug)]
 struct Drag {
+    /// Which moon, and its mass.
+    id: u32,
+    mass: f64,
     /// Where the moon would be put.
     pos: [f64; 2],
     /// Moon minus pointer in the ring plane, so the moon does not jump.
@@ -119,21 +131,12 @@ fn flick_time() -> f64 {
 }
 
 /// Points on a move's orbit, closed.
-fn orbit_path(two_body: &cosmos_reference::wh::TwoBody, m: &MoonMove) -> Vec<[f64; 2]> {
-    const POINTS: usize = 256;
+fn orbit_path(planet: f64, m: &MoonMove, mass: f64) -> Vec<[f64; 2]> {
+    const POINTS: usize = 257;
     let [r, v] = [m.pos, m.vel].map(|q| cosmos_core::Vec3::new(q[0], q[1], 0.0));
-    // A valid move is a bound orbit; an empty path draws nothing.
-    let Ok(tb) = two_body.with_relative(0.0, r, v) else {
-        return Vec::new();
-    };
-    let period = tb.orbit.period();
-    (0..=POINTS)
-        .filter_map(|i| {
-            tb.relative(period * (i % POINTS) as f64 / POINTS as f64)
-                .ok()
-        })
-        .map(|p| [p.x, p.y])
-        .collect()
+    let (id, gm) = (0, mass);
+    let path = cosmos_reference::moons::Moon { id, gm, r, v }.orbit_path(planet, POINTS);
+    path.iter().map(|p| [p.x, p.y]).collect()
 }
 
 /// `p` moved radially into the range of orbits a move accepts.
@@ -169,6 +172,10 @@ pub struct Args {
     pub radial: bool,
     /// Ring colours by density.
     pub theme: Theme,
+    /// Start from this preset, a place in [`presets::PRESETS`].
+    pub preset: usize,
+    /// Turn the view with the first moon, also without a preset that does.
+    pub follow: bool,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -181,6 +188,8 @@ pub struct Args {
     pub script_edits: Vec<(u64, f64)>,
     /// Scripted moon moves: (frame, planet-centred position, push).
     pub script_moves: Vec<(u64, [f64; 2], [f64; 2])>,
+    /// Scripted changes of the moons: (frame, change).
+    pub script_moons: Vec<(u64, sim::MoonChange)>,
     /// Save the run here when the viewer exits.
     pub save_on_exit: Option<PathBuf>,
     /// Initial speed in moon periods per second.
@@ -222,12 +231,15 @@ fn parse_args() -> Args {
         screenshot_after: 240,
         radial: false,
         theme: Theme::default(),
+        preset: 0,
+        follow: false,
         kernel: None,
         replay: None,
         run_file: None,
         frames: None,
         script_edits: Vec::new(),
         script_moves: Vec::new(),
+        script_moons: Vec::new(),
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
@@ -305,6 +317,13 @@ fn parse_args() -> Args {
                 a.theme = Theme::parse(&next(i)).expect("--theme saturn|ice|grey");
                 i += 1;
             }
+            "--preset" => {
+                let k = next(i).parse().ok();
+                let k = k.filter(|k| (1..presets::PRESETS.len()).contains(k));
+                a.preset = k.expect("--preset NUMBER, from 1");
+                i += 1;
+            }
+            "--follow-moon" => a.follow = true,
             "--replay" => {
                 a.replay = Some(PathBuf::from(next(i)));
                 i += 1;
@@ -333,6 +352,16 @@ fn parse_args() -> Args {
                     _ => panic!("{usage}"),
                 };
                 a.script_moves.push((f.parse().expect(usage), pos, push));
+                i += 1;
+            }
+            "--script-moon" => {
+                let v = next(i);
+                let parse = || {
+                    let (f, c) = v.split_once(':')?;
+                    Some((f.parse().ok()?, sim::MoonChange::parse(c)?))
+                };
+                let usage = || panic!("--script-moon {}", sim::MoonChange::USAGE);
+                a.script_moons.push(parse().unwrap_or_else(usage));
                 i += 1;
             }
             "--script-seek" => {
@@ -499,6 +528,8 @@ struct Gfx {
     display: hud::Display,
     stats: hud::Stats,
     frame_times: std::collections::VecDeque<f64>,
+    /// Every frame of a `--frames` run after the first [`SETTLE`].
+    all_frame_times: Vec<f64>,
     last_frame: Instant,
     /// The last frame a large ring submitted.
     in_flight: Option<wgpu::SubmissionIndex>,
@@ -507,6 +538,10 @@ struct Gfx {
     last_summary: Instant,
     speed_window: (Instant, f64),
     orbit_edits: usize,
+    /// The moon the view turns with, and where it was in the last frame.
+    followed: Option<(u32, f64)>,
+    /// How many moons the kernels are ready for: plain rings, large rings.
+    prepared: [usize; 2],
     mouse: (f64, f64),
     buttons: (bool, bool),
     drag: Option<Drag>,
@@ -527,9 +562,14 @@ struct Gfx {
     finished: bool,
 }
 
+/// Frames at the start of a `--frames` run left out of its statistics: they
+/// load the ring and compile kernels.
+const SETTLE: u64 = 300;
+
 /// Work that stops the window while it loads a ring.
 enum Job {
-    Start(usize),
+    /// With this many tracers, from this preset.
+    Start(usize, usize),
     Open(PathBuf),
     RestartReplay,
 }
@@ -635,6 +675,7 @@ impl App {
                     self.args
                         .encounter_bench
                         .then_some(UNRECORDED_ENCOUNTER_BENCH),
+                    self.args.preset,
                 );
                 match run {
                     Ok(c) => c,
@@ -643,6 +684,7 @@ impl App {
             }
         };
         let mut clock = clock;
+        let clock_preset = clock.preset;
         let clock_build_ms = built.elapsed().as_secs_f64() * 1e3;
         if let Some(v) = self.args.speed {
             clock.speed = v;
@@ -692,6 +734,7 @@ impl App {
             display: hud::Display {
                 color_mode: self.args.radial as u32,
                 theme: self.args.theme,
+                follow: self.args.follow || presets::PRESETS[clock_preset].follow,
                 run_path: self
                     .args
                     .run_file
@@ -710,6 +753,7 @@ impl App {
             },
             stats,
             frame_times: Default::default(),
+            all_frame_times: Vec::new(),
             last_frame: Instant::now(),
             in_flight: None,
             frames: 0,
@@ -717,6 +761,8 @@ impl App {
             last_summary: Instant::now(),
             speed_window: (Instant::now(), 0.0),
             orbit_edits: usize::MAX,
+            followed: None,
+            prepared: [0; 2],
             mouse: (0.0, 0.0),
             buttons: (false, false),
             drag: None,
@@ -747,20 +793,66 @@ impl Gfx {
     }
 
     fn update_orbit(&mut self) {
-        if self.orbit_edits == self.clock.sim().edits.len() {
-            return;
-        }
-        self.orbit_edits = self.clock.sim().edits.len();
-        let tb = self.clock.sim().two_body;
-        let period = tb.orbit.period();
-        let pts: Vec<[f32; 3]> = (0..ORBIT_POINTS)
-            .map(|i| {
-                let t = tb.epoch + period * i as f64 / (ORBIT_POINTS - 1) as f64;
-                let r = tb.relative(t).expect("orbit");
-                [r.x as f32, r.y as f32, r.z as f32]
-            })
+        let sim = self.clock.sim();
+        let paths: Vec<cosmos_core::Vec3> = if let Some(m) = sim.moons() {
+            // They pull on each other, so their orbits keep changing.
+            let gm = m.gm_central;
+            let each = m.list.iter();
+            each.flat_map(|x| x.orbit_path(gm, ORBIT_POINTS)).collect()
+        } else {
+            if self.orbit_edits == sim.edits.len() {
+                return;
+            }
+            let tb = sim.two_body;
+            let step = tb.orbit.period() / (ORBIT_POINTS - 1) as f64;
+            let at = |i| tb.relative(tb.epoch + step * i as f64).expect("orbit");
+            (0..ORBIT_POINTS).map(at).collect()
+        };
+        // A run with several moons may be followed by one with one.
+        self.orbit_edits = match sim.moons() {
+            Some(_) => usize::MAX,
+            None => sim.edits.len(),
+        };
+        let paths: Vec<[f32; 3]> = paths
+            .iter()
+            .map(|r| [r.x as f32, r.y as f32, r.z as f32])
             .collect();
-        self.renderer.set_orbit(&self.ctx.queue, &pts);
+        self.renderer.set_orbit(&self.ctx.queue, &paths);
+    }
+
+    /// Compile the kernels for several moons in the first frames of a ring, so
+    /// that adding a moon later does not stall one. Writes nothing.
+    fn prepare_moons(&mut self) {
+        let sim = self.clock.sim();
+        let done = &mut self.prepared[sim.is_compact() as usize];
+        let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
+        if *done <= cosmos_core::run4::MAX_MOONS && !measured {
+            sim.prepare_moons(&self.ctx.client, *done);
+            *done += 1;
+        }
+    }
+
+    /// Turn the view as far as the selected moon has gone round since the last
+    /// frame. The user can still turn it further. This frame's `budget` is
+    /// still to be stepped, and a large ring needs its view before that.
+    fn follow_moon(&mut self, budget: u64) {
+        let id = self.clock.selected().map(|m| m.id);
+        let angle = |ahead: f64| {
+            let all = self.clock.sim().shown_moons(ahead);
+            let moon = all.iter().find(|m| Some(m.id) == id);
+            moon.map(|m| (m.id, m.r.y.atan2(m.r.x)))
+        };
+        let steps = self.clock.due(budget) as f64;
+        let now = angle(steps * self.clock.dt() + self.clock.tau());
+        // In a new run nothing has been drawn yet.
+        if let (Some((a, from)), Some((b, to))) = (self.followed.or_else(|| angle(0.0)), now)
+            && a == b
+            && self.display.follow
+        {
+            let turn = self.camera.turn as f64 + to - from;
+            self.camera.turn = turn.rem_euclid(std::f64::consts::TAU) as f32;
+        }
+        self.followed = now;
     }
 
     /// This frame's view of a large ring, for the pass that draws it.
@@ -811,6 +903,9 @@ impl Gfx {
         self.frames += 1;
         if self.frames > 2 {
             self.frame_stats(real_dt);
+            if args.frames.is_some() && self.frames > SETTLE {
+                self.all_frame_times.push(real_dt * 1e3);
+            }
         }
         if self.frames == RECORD_FROM
             && let Some(plan) = args.record.clone()
@@ -822,8 +917,11 @@ impl Gfx {
             }
         } else if let Some(r) = self.record.as_mut() {
             let throw = r.tick(real_dt);
-            let sim = self.clock.sim();
-            let at = sim.moon_relative(sim.time() + self.clock.tau());
+            // It follows and throws the first moon.
+            let moons = self.clock.sim().shown_moons(self.clock.tau());
+            let (id, gm, at) = moons
+                .first()
+                .map_or((0, 0.0, cosmos_core::Vec3::ZERO), |m| (m.id, m.gm, m.r));
             if let Some([yaw, pitch, distance, follow]) = r.view() {
                 self.camera.goal = camera::Pose {
                     target: glam::Vec3::new(at.x as f32, at.y as f32, 0.0) * follow,
@@ -833,14 +931,18 @@ impl Gfx {
                 };
                 self.camera.now = self.camera.goal;
             }
-            if let Some((outward, forward)) = throw {
+            if let Some((outward, forward)) = throw
+                && !moons.is_empty()
+            {
                 let radius = at.x.hypot(at.y);
-                let v = (self.clock.run.moon_mass() + 1.0).sqrt() / (radius * radius.sqrt());
+                let v = (gm + 1.0).sqrt() / (radius * radius.sqrt());
                 let push = [
                     v * (outward * at.x - forward * at.y),
                     v * (outward * at.y + forward * at.x),
                 ];
-                self.clock.pending_move = Some(([at.x, at.y], push));
+                let pos = [at.x, at.y];
+                let throw = sim::MoonChange::Throw { id, pos, push };
+                self.clock.pending_moons.push(throw);
             }
         }
         // Scripted edits enter exactly like the HUD's Apply button.
@@ -851,7 +953,13 @@ impl Gfx {
         }
         for &(f, pos, push) in &args.script_moves {
             if f == self.frames {
-                self.clock.pending_move = Some((pos, push));
+                let throw = sim::MoonChange::Throw { id: 0, pos, push };
+                self.clock.pending_moons.push(throw);
+            }
+        }
+        for &(f, change) in &args.script_moons {
+            if f == self.frames {
+                self.clock.pending_moons.push(change);
             }
         }
 
@@ -913,6 +1021,7 @@ impl Gfx {
             }
         }
         self.camera.update(real_dt as f32);
+        self.prepare_moons();
 
         // Physics: whole steps only, fixed dt; timing sampled without blocking.
         // Every step and edit goes through the clock's run, which records it
@@ -928,6 +1037,9 @@ impl Gfx {
             e.physics(&self.ctx, &mut ring.sim)
         } else {
             let budget = self.clock.plan(real_dt);
+            if self.record.is_none() {
+                self.follow_moon(budget);
+            }
             if self.clock.sim().is_compact() {
                 // The sub-step and camera of this frame are settled by now.
                 self.clock.sim().want_image(self.light_view());
@@ -1010,10 +1122,9 @@ impl Gfx {
         let view = tex.texture.create_view(&Default::default());
         let size = (self.config.width, self.config.height);
 
-        // Scene uniforms; the moon marker sits at the displayed time.
+        // Scene uniforms; the moons sit where they are at the displayed time.
         let tau = self.clock.tau();
-        let t_disp = self.clock.sim().time() + tau;
-        let moon = self.clock.sim().moon_relative(t_disp);
+        let moons = self.clock.sim().shown_moons(tau);
         let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
         let d = &self.display;
         let frame = FrameUniform {
@@ -1033,51 +1144,68 @@ impl Gfx {
                 / cosmos_gpu::compact::UNITS as f32,
         };
         self.renderer.theme = d.theme;
-        self.renderer.set_discs(
-            &self.ctx.queue,
-            &[
-                ([0.0, 0.0, 0.0], PLANET_DISC, [0.50, 0.46, 0.41]),
-                (
-                    [moon.x as f32, moon.y as f32, moon.z as f32],
-                    MOON_DISC,
-                    [0.78, 0.78, 0.80],
-                ),
-            ],
-        );
+        self.renderer.tint = d.tint;
+        self.renderer.turn = self.camera.turn;
+        let mut discs = vec![([0.0; 3], PLANET_DISC, [0.50, 0.46, 0.41])];
+        discs.extend(moons.iter().map(|m| {
+            let at = [m.r.x as f32, m.r.y as f32, m.r.z as f32];
+            (at, disc_radius(MOON_DISC, m.gm), [0.78, 0.78, 0.80])
+        }));
+        self.renderer.set_discs(&self.ctx.queue, &discs);
 
         // HUD.
         let raw = self.egui_state.take_egui_input(&self.window);
         let mut actions = hud::Actions::default();
-        let (dt, moon_mass) = (self.clock.dt(), self.clock.run.moon_mass());
+        let (dt, moon_mass) = (self.clock.dt(), self.clock.moon_mass());
         let edits = self.clock.sim().edits.len();
         let moved = self.clock.moved_orbit();
         let drag = self.drag.as_ref().filter(|d| d.started).map(|d| {
-            let push = d.flick.push(flick_time(), d.pos, moon_mass);
-            let m = MoonMove::thrown(0, d.pos, push, moon_mass);
-            let sim = self.clock.sim();
-            let (a, e) = m.shape(moon_mass).unwrap_or((m.radius(), 0.0));
+            let push = d.flick.push(flick_time(), d.pos, d.mass);
+            let m = MoonMove::thrown(0, d.pos, push, d.mass);
+            let planet = self.clock.sim().two_body.gm_central;
+            let (a, e) = m.shape(d.mass).unwrap_or((m.radius(), 0.0));
             let far = m.close.hill_distance(m.radius(), a, e);
             let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
-            let limit = factor * sim::hill_radius(sim.moon_gm(), far);
-            let text = hud::drag_text(&m, moon_mass, limit);
-            (d.pos, orbit_path(&sim.two_body, &m), limit, text)
+            let limit = factor * sim::hill_radius(d.mass, far);
+            let text = hud::drag_text(&m, d.mass, limit);
+            (d.pos, orbit_path(planet, &m, d.mass), limit, text)
         });
         // This frame says what is loading, and the work follows it.
         let job = self.job.take();
+        // Numbers help once there is more than one, unless the planet is in
+        // front.
+        let eye = self.camera.eye();
+        let selected = self.clock.selected().map(|m| m.id);
+        let named = |m: &&cosmos_reference::moons::Moon| {
+            let at = glam::Vec3::new(m.r.x as f32, m.r.y as f32, 0.0);
+            let near = (-eye.dot(at - eye) / (at - eye).length_squared()).clamp(0.0, 1.0);
+            eye.lerp(at, near).length() > PLANET_DISC
+        };
+        let show = moons.len() > 1 && self.display.show_orbit && self.display.show_hud;
+        let names: Vec<_> = moons
+            .iter()
+            .filter(|m| show && named(m))
+            .map(|m| {
+                let at = [m.r.x as f32, m.r.y as f32];
+                let size = disc_radius(MOON_DISC, m.gm);
+                (format!("{}", m.id + 1), at, size, Some(m.id) == selected)
+            })
+            .collect();
         let grabbable = self.drag.is_none() && self.drag_from_pointer().is_some();
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
-            if self.display.show_guides {
-                let px = (size.0 as f32, size.1 as f32);
-                let aliases = self.display.show_aliases;
-                let screen = ui.ctx().content_rect();
-                let clip = self.display.layout.timeline.map(|t| {
+            let px = (size.0 as f32, size.1 as f32);
+            let screen = ui.ctx().content_rect();
+            let clip =
+                self.display.layout.timeline.map(|t| {
                     egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, t.top()))
                 });
+            if self.display.show_guides {
+                let aliases = self.display.show_aliases;
                 self.guides
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
             }
+            guides::paint_names(ui.ctx(), &names, vp, px, clip);
             if let Some((pos, orbit, limit, text)) = &drag {
-                let px = (size.0 as f32, size.1 as f32);
                 guides::paint_drag(ui.ctx(), *pos, orbit, *limit, text, vp, px);
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else if grabbable && !ui.ctx().is_pointer_over_egui() {
@@ -1267,8 +1395,10 @@ impl Gfx {
         if let Some(job) = job {
             self.run_job(job);
         }
-        if let Some(n) = actions.start {
-            self.queue(Job::Start(n));
+        if actions.start.is_some() || actions.preset.is_some() {
+            let n = actions.start.unwrap_or(self.clock.n);
+            let preset = actions.preset.unwrap_or(self.clock.preset);
+            self.queue(Job::Start(n, preset));
         }
         if actions.find_room {
             let most = *hud::COUNTS.last().expect("counts");
@@ -1386,23 +1516,16 @@ impl Gfx {
         let summary = self.clock.sim().summary(&client);
         let mut digests = vec![Digest {
             run: "primary",
-            digest: format!(
-                "{:#018x}",
-                state_digest(
-                    &self.clock.sim().read_state(&client),
-                    self.clock.sim().moon_gm()
-                )
-            ),
+            digest: format!("{:#018x}", state_digest(&client, self.clock.sim())),
             tick: self.clock.run.tick(),
         }];
         if let Some(c) = &self.clock.compare {
             let runs = std::iter::once(("control", &c.control))
                 .chain(c.unedited.as_ref().map(|u| ("unedited", u)));
             for (name, s) in runs {
-                let st = s.backend().sim.read_state(&client);
                 digests.push(Digest {
                     run: name,
-                    digest: format!("{:#018x}", state_digest(&st, s.backend().sim.moon_gm())),
+                    digest: format!("{:#018x}", state_digest(&client, &s.backend().sim)),
                     tick: s.tick(),
                 });
             }
@@ -1589,12 +1712,19 @@ impl Gfx {
             // One validation readback at exit (never per frame): lets
             // scripted runs at different speeds be compared bit for bit.
             let sim = self.clock.sim();
-            let state = sim.read_state(&self.ctx.client);
             eprintln!(
-                "final state digest {:#018x} at tick {} (raw tracer state bits and moon mass)",
-                state_digest(&state, sim.moon_gm()),
+                "final state digest {:#018x} at tick {} (raw tracer state bits and moons)",
+                state_digest(&self.ctx.client, sim),
                 self.clock.run.tick()
             );
+            if let Some(moons) = sim.moons() {
+                let each = moons.list.iter().map(|m| (m.id, m.gm));
+                eprintln!(
+                    "moons (number, mass): {:?}; last to end: {:?}",
+                    each.collect::<Vec<_>>(),
+                    self.clock.run.backend().last_ended
+                );
+            }
             let sum = sim.summary(&self.ctx.client);
             match sum.close_rule {
                 None => {}
@@ -1603,7 +1733,7 @@ impl Gfx {
                     sum.removed_tracers, sim.n
                 ),
                 Some(CloseRule::Mark) => eprintln!(
-                    "[exploratory] passed close to the moved moon: {} of {} tracers, {} of them lost",
+                    "[exploratory] passed close to a moon: {} of {} tracers, {} of them lost",
                     sum.marked_tracers, sim.n, sum.lost_tracers
                 ),
             }
@@ -1621,6 +1751,19 @@ impl Gfx {
                 self.stats.frame_ms_p99,
                 self.frame_times.len()
             );
+            let mut v = std::mem::take(&mut self.all_frame_times);
+            v.sort_by(f64::total_cmp);
+            if let Some(worst) = v.last() {
+                let q = |p: f64| v[(v.len() as f64 * p) as usize];
+                eprintln!(
+                    "after the first {SETTLE} frames: median {:.2} ms, p95 {:.2}, p99 {:.2}, longest {worst:.2} over {} frames, {:.2} periods/s",
+                    q(0.5),
+                    q(0.95),
+                    q(0.99),
+                    v.len(),
+                    self.stats.actual_speed
+                );
+            }
             if let Some(c) = &self.clock.compare {
                 if let Some(e) = &c.error {
                     eprintln!("comparison error: {e}");
@@ -1629,10 +1772,9 @@ impl Gfx {
                 let runs = std::iter::once(("control", &c.control))
                     .chain(c.unedited.as_ref().map(|u| ("unedited", u)));
                 for (name, s) in runs {
-                    let st = s.backend().sim.read_state(&self.ctx.client);
                     eprintln!(
                         "{name} digest {:#018x} at tick {}",
-                        state_digest(&st, s.backend().sim.moon_gm()),
+                        state_digest(&self.ctx.client, &s.backend().sim),
                         s.tick()
                     );
                 }
@@ -1685,7 +1827,7 @@ impl Gfx {
     fn queue(&mut self, job: Job) {
         let count = |n| format!("Loading {} particles…", hud::count_text(n));
         let text = match &job {
-            Job::Start(n) if *n > LARGE_RING => count(*n),
+            Job::Start(n, _) if *n > LARGE_RING => count(*n),
             Job::RestartReplay if self.clock.n > LARGE_RING => count(self.clock.n),
             // Its size is known only once it is read.
             Job::Open(path) => format!("Loading {}…", path.display()),
@@ -1697,7 +1839,7 @@ impl Gfx {
 
     fn run_job(&mut self, job: Job) {
         match job {
-            Job::Start(n) => self.start_run(n),
+            Job::Start(n, preset) => self.start_run(n, preset),
             Job::Open(path) => match Clock::open(&self.ctx, &path) {
                 Ok(c) => {
                     self.display.file_status =
@@ -1719,9 +1861,13 @@ impl Gfx {
     }
 
     /// A new live run of the same fixture (a new record) with `n` tracers.
-    fn start_run(&mut self, n: usize) {
+    fn start_run(&mut self, n: usize, preset: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
-        self.display.start_error = self.clock.restart(&self.ctx, n, unrecorded).err();
+        self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
+        self.display.follow = presets::PRESETS[self.clock.preset].follow;
+        self.display.ratio_of = None;
+        self.camera.turn = 0.0;
+        self.followed = None;
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
@@ -1754,16 +1900,22 @@ impl Gfx {
         if !self.clock.can_move_moon() || self.enc.is_some() || self.qualify.is_some() {
             return None;
         }
-        let sim = self.clock.sim();
-        let moon = sim.moon_relative(sim.time() + self.clock.tau());
         let (vp, size) = self.view();
-        let at = guides::project(vp, moon.x as f32, moon.y as f32, size, 1.0)?;
-        let away = (at.x as f64 - self.mouse.0).hypot(at.y as f64 - self.mouse.1);
+        let away = |m: &cosmos_reference::moons::Moon| {
+            let at = guides::project(vp, m.r.x as f32, m.r.y as f32, size, 1.0)?;
+            Some((at.x as f64 - self.mouse.0).hypot(at.y as f64 - self.mouse.1))
+        };
+        let moons = self.clock.sim().shown_moons(self.clock.tau());
+        let near = moons.iter().filter_map(|m| Some((away(m)?, m)));
+        let (away, moon) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
         if away > GRAB_POINTS * self.window.scale_factor() {
             return None;
         }
         let p = camera::ring_plane(vp, self.mouse, size)?;
+        let (id, mass, moon) = (moon.id, moon.gm, moon.r);
         Some(Drag {
+            id,
+            mass,
             pos: [moon.x, moon.y],
             offset: [moon.x - p[0], moon.y - p[1]],
             from: self.mouse,
@@ -1797,9 +1949,10 @@ impl Gfx {
         if let Some(d) = self.drag.take() {
             self.clock.paused = d.was_paused;
             if put && d.started {
-                let mass = self.clock.run.moon_mass();
-                let push = d.flick.push(flick_time(), d.pos, mass);
-                self.clock.pending_move = Some((d.pos, push));
+                let push = d.flick.push(flick_time(), d.pos, d.mass);
+                let (id, pos) = (d.id, d.pos);
+                let throw = sim::MoonChange::Throw { id, pos, push };
+                self.clock.pending_moons.push(throw);
             }
         }
     }
@@ -1815,7 +1968,8 @@ impl Gfx {
                     MouseButton::Left if self.drag.is_some() => self.end_drag(up),
                     MouseButton::Left if down => {
                         self.drag = self.drag_from_pointer();
-                        if self.drag.is_some() {
+                        if let Some(d) = &self.drag {
+                            self.clock.selected = d.id;
                             self.clock.paused = true;
                         } else {
                             self.buttons.0 = true;
@@ -1858,12 +2012,19 @@ impl Gfx {
                         self.clock.cancel_seek();
                     }
                     Key::Character(c) => match c.as_str() {
-                        "r" | "R" => self.queue(Job::Start(self.clock.n)),
+                        "r" | "R" => self.queue(Job::Start(self.clock.n, self.clock.preset)),
                         "c" | "C" => self.camera.reset(),
                         "[" => self.clock.speed = (self.clock.speed / 2.0).max(0.01),
                         "]" => self.clock.speed = (self.clock.speed * 2.0).min(300.0),
                         "m" | "M" => self.display.color_mode ^= 1,
                         "h" | "H" => self.display.show_hud = !self.display.show_hud,
+                        "a" | "A" if self.clock.can_add_moon() => {
+                            let mass = self.display.moon_ratio;
+                            self.clock
+                                .add_moon(mass * cosmos_core::scenario::RING_PLANET_MASS);
+                        }
+                        "t" | "T" => self.display.tint = !self.display.tint,
+                        "f" | "F" => self.display.follow = !self.display.follow,
                         "o" | "O" => self.display.show_orbit = !self.display.show_orbit,
                         _ => {}
                     },
@@ -1915,20 +2076,30 @@ impl ApplicationHandler for App {
     }
 }
 
-/// FNV-1a over the exact bits of the GPU tracer state and the moon mass.
-fn state_digest(state: &[[f32; 4]], moon_gm: f64) -> u64 {
+/// FNV-1a over the exact bits of the GPU tracer state and the moon mass, or
+/// everything about each moon once there may be several.
+fn state_digest(client: &cosmos_gpu::context::Client, sim: &cosmos_gpu::ring::RingSim) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut eat = |bytes: &[u8]| {
         for &b in bytes {
             h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
         }
     };
-    for s in state {
+    for s in sim.read_state(client) {
         for x in s {
             eat(&x.to_bits().to_le_bytes());
         }
     }
-    eat(&moon_gm.to_bits().to_le_bytes());
+    let Some(moons) = sim.moons() else {
+        eat(&sim.moon_gm().to_bits().to_le_bytes());
+        return h;
+    };
+    for m in &moons.list {
+        eat(&m.id.to_le_bytes());
+        for x in [m.gm, m.r.x, m.r.y, m.v.x, m.v.y] {
+            eat(&x.to_bits().to_le_bytes());
+        }
+    }
     h
 }
 

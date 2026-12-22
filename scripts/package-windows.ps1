@@ -180,7 +180,16 @@ foreach ($pair in @(@('LICENSE', 'LICENSE.txt'), @('docs\PLAYING.md', 'PLAYING.t
 }
 [IO.File]::WriteAllText((Join-Path $Stage 'THIRD-PARTY-NOTICES.txt'), $n.ToString(), $utf8)
 Copy-Item (Join-Path $Sysroot 'share\doc\rust\COPYRIGHT-library.html') (Join-Path $Stage 'RUST-LIBRARY-NOTICES.html')
-Compress-Archive -Path $Stage -DestinationPath $Zip
+# Compress-Archive in Windows PowerShell writes backslashes in the names, which
+# the zip format does not allow.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::Open($Zip, 'Create')
+try {
+    foreach ($file in Get-ChildItem $Stage -File) {
+        $entry = "$(Split-Path $Stage -Leaf)/$($file.Name)"
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry)
+    }
+} finally { $archive.Dispose() }
 
 $hash = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower()
 Write-Host "`n$Zip`n$((Get-Item $Zip).Length) bytes, SHA-256 $hash"

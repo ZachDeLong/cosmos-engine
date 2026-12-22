@@ -1,0 +1,23 @@
+{
+  "id": "ADR-042",
+  "title": "A separate ring patch where particles collide and attract",
+  "date": "2026-12-21",
+  "status": "accepted",
+  "summary": "The ring patch is a mode of its own: a small square of ring that orbits with the planet (a shearing sheet), with edges that wrap and slide. Particles are hard spheres of one size that keep a fixed share of their speed in a bounce. All contacts of a step are resolved at once, at 500 steps per orbit, and neighbours come from a flat grid sorted every step in a fixed order. Gravity is a direct sum over all pairs first, and a mesh with near pairs added by hand later. It has its own kernels in patch.rs. wh_polar, the big ring's kernels and the default solver are unchanged. Zach approved the design (docs/RING-PATCH.md) on 21 December 2026; Claude wrote and built it.",
+  "rationale": "Every ring simulation opened for the design uses this frame, and motion between collisions has an exact formula, so long steps are safe. Without gravity the GPU is within 0.1% of the CPU model and 3.5% of the published dispersion and viscosity, repeats bit for bit, and steps 1 million particles in under 1 ms. With gravity, the same wakes form as in the CPU model, their angles are within 5 degrees of the published ones, and 65,000 particles fit in 12 ms. Gravity is about 99% of that step, so sorting and contacts are not what limits the size. Files that are still changing are not sealed: the design (docs/RING-PATCH.md), the notes research/notes/ring-patch.md and ring-patch-gravity.md, the CPU model research/notes/ring-patch.rs, and crates/cosmos-gpu/src/patch.rs with its tests and example, all as of commit 81e4ed6bfa57916a84323055a3d63ca0441d11f5. The gravity results in the note were added right after it.",
+  "alternatives": "Collisions in the big ring: its 50 million particles ignore each other and have no size or mass, so this would be a different and much slower simulation. Springs instead of hard spheres: needed 8,000 steps per orbit; 2,000 failed. One contact at a time, as published codes do: hard on a GPU, and agrees within about 1% at 500 steps. Splitting a push between a particle's contacts: dense patches came out up to 81% too cold. 200 steps per orbit: about 10% low in viscosity, fine for a fast mode. A tree for gravity: harder on a GPU, with little gain in a thin, evenly filled patch. The mesh first: more particles, but no simple sum on the GPU to check it against.",
+  "limits": "No accuracy claim. The comparison of wakes with the CPU model is still open: three of its four seeds were in, with every measure inside its limit so far. The published wake spacing does not pass by the rule set for it, on the GPU or in the three CPU seeds. The pull misses its rounding limit for a few particles with a partner exactly half a patch away, where rounding picks one of two equal images. Without a push, resting particles in wakes can sink almost fully into each other. One card and driver, 20 orbits, one particle size, no friction or spin. The GPU copies the CPU model's formulas, so their agreement is not independent evidence.",
+  "revisit": "If the wake tests fail at 500 steps, all-at-once contacts drift from one-at-a-time in dense clumps, or sorting takes more than half the frame. For gravity: when more than about 60,000 particles are wanted at 60 fps, move to the mesh.",
+  "depends_on": [
+    "ADR-006",
+    "ADR-019",
+    "ADR-031",
+    "ADR-036"
+  ],
+  "evidence": [
+    "research/notes/ring-patch-gpu.md",
+    "research/notes/ring-patch-gpu-results.txt",
+    "research/notes/ring-patch-gravity-results.txt"
+  ],
+  "commits": []
+}

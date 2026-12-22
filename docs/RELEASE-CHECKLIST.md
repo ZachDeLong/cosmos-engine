@@ -19,6 +19,7 @@ For Zach, in order. State of GitHub as of 21 December 2026.
 ## Build and try
 
 - [ ] Merge, then run the usual checks on `main` (see [AGENTS.md](../AGENTS.md)).
+- [ ] Run the GPU tests with `COSMOS_REQUIRE_GPU=1`, so that none is skipped, and the two long ones that are ignored by default: `cargo test --release -p cosmos-gpu --test compact -- --ignored`.
 - [ ] With a clean working tree, build the zip into `target\package`:
 
   ```powershell

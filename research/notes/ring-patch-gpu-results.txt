@@ -1,0 +1,64 @@
+# Raw output behind ring-patch-gpu.md, 21 December 2026, code 52bd973, RTX 5060 Ti. Exploratory.
+# CPU model (ring-patch.rs, f64, one thread each), same starting particles, value~standard error
+contact=Together tau=0.5 size=792.6655 n=100000 steps=500 eps=0.5 seed=1 real=64 c2=2.7811~0.0020 Wxx=4.7489~0.0038 Wyy=1.4702~0.0010 Wzz=2.1243~0.0013 Wxy=0.6749~0.0006 nu=0.8065~0.0005 FF0=0.1390~0.0000 overlap=0.0002~0.0000 halves=2.783/2.779 rate=4.85 shared=0.0283 deepest=0.229 seconds=1033.7
+contact=Together tau=1.5 size=457.6456 n=100000 steps=500 eps=0.5 seed=1 real=64 c2=1.3390~0.0004 Wxx=1.8787~0.0006 Wyy=1.0318~0.0003 Wzz=1.1066~0.0004 Wxy=0.5085~0.0002 nu=1.5737~0.0004 FF0=0.3442~0.0001 overlap=0.0007~0.0000 halves=1.338/1.340 rate=18.75 shared=0.1130 deepest=0.142 seconds=1165.0
+
+# GPU, holding the shared GPU turn, 20:03:10
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# tau=0.5 n=100000 size=792.6655 steps=500 settle=50 orbits=50
+pairs at the start shift=0.000: cpu 35841 gpu 35841 across the sliding edge 42 different 0
+pairs at the start shift=245.726: cpu 35839 gpu 35839 across the sliding edge 40 different 0
+pairs at the start shift=396.333: cpu 35832 gpu 35832 across the sliding edge 33 different 0
+pairs at the start shift=792.658: cpu 35841 gpu 35841 across the sliding edge 42 different 0
+physics c2=2.7827~0.0023 nu=0.8067~0.0006 Wxx=4.7512~0.0042 Wyy=1.4709~0.0012 Wzz=2.1260~0.0017 Wxy=0.6751~0.0006 rate=4.8521~0.0016 halves=2.7840/2.7814
+first run took 7.4 s
+second run after 50000 steps: same bits true
+pairs settled shift=0.000: cpu 1517 gpu 1517 across the sliding edge 46 different 0
+pairs settled shift=245.726: cpu 1507 gpu 1507 across the sliding edge 36 different 0
+pairs settled shift=396.333: cpu 1519 gpu 1519 across the sliding edge 48 different 0
+pairs settled shift=792.658: cpu 1517 gpu 1517 across the sliding edge 46 different 0
+pairs settled shift=378.732: cpu 1473 gpu 1473 across the sliding edge 2 different 0
+different pairs in all: 0
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# tau=1.5 n=100000 size=457.6456 steps=500 settle=50 orbits=50
+pairs at the start shift=0.000: cpu 107274 gpu 107274 across the sliding edge 176 different 0
+pairs at the start shift=141.870: cpu 107294 gpu 107294 across the sliding edge 196 different 0
+pairs at the start shift=228.823: cpu 107243 gpu 107243 across the sliding edge 145 different 0
+pairs at the start shift=457.641: cpu 107274 gpu 107274 across the sliding edge 176 different 0
+physics c2=1.3389~0.0003 nu=1.5729~0.0002 Wxx=1.8789~0.0006 Wyy=1.0313~0.0003 Wzz=1.1065~0.0003 Wxy=0.5082~0.0003 rate=18.7444~0.0026 halves=1.3387/1.3392
+first run took 5.9 s
+second run after 50000 steps: same bits true
+pairs settled shift=0.000: cpu 6450 gpu 6450 across the sliding edge 200 different 0
+pairs settled shift=141.870: cpu 6429 gpu 6429 across the sliding edge 179 different 0
+pairs settled shift=228.823: cpu 6433 gpu 6433 across the sliding edge 183 different 0
+pairs settled shift=457.641: cpu 6448 gpu 6448 across the sliding edge 198 different 0
+pairs settled shift=218.661: cpu 6266 gpu 6266 across the sliding edge 16 different 0
+different pairs in all: 0
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+time tau=0.5 n=100000: 0.095 ms per step (best 0.085, worst 0.134 of 20 batches of 100), GPU clock 0.095, c2=2.818 | move and count 0.005, sum counts 0.002, place 0.002, reorder 0.004, contacts 0.008
+time tau=0.5 n=300000: 0.139 ms per step (best 0.107, worst 0.180 of 20 batches of 100), GPU clock 0.136, c2=2.801 | move and count 0.014, sum counts 0.014, place 0.004, reorder 0.013, contacts 0.027
+time tau=0.5 n=1000000: 0.810 ms per step (best 0.764, worst 0.925 of 20 batches of 100), GPU clock 0.790, c2=2.787 | move and count 0.206, sum counts 0.051, place 0.017, reorder 0.169, contacts 0.126
+time tau=0.5 n=3000000: 2.657 ms per step (best 2.027, worst 3.023 of 20 batches of 100), GPU clock 2.011, c2=2.788 | move and count 0.683, sum counts 0.160, place 0.105, reorder 0.604, contacts 0.396
+time tau=0.5 n=8000000: 7.132 ms per step (best 6.092, worst 7.766 of 20 batches of 100), GPU clock 7.216, c2=2.790 | move and count 1.969, sum counts 0.506, place 0.348, reorder 1.790, contacts 1.182
+time tau=0.5 n=16000000: 11.933 ms per step (best 11.373, worst 13.107 of 20 batches of 100), GPU clock 11.704, c2=2.788 | move and count 3.727, sum counts 1.042, place 0.709, reorder 3.371, contacts 2.176
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+time tau=1.5 n=100000: 0.060 ms per step (best 0.055, worst 0.064 of 20 batches of 100), GPU clock 0.067, c2=1.340 | move and count 0.005, sum counts 0.002, place 0.002, reorder 0.004, contacts 0.011
+time tau=1.5 n=300000: 0.095 ms per step (best 0.090, worst 0.102 of 20 batches of 100), GPU clock 0.088, c2=1.339 | move and count 0.014, sum counts 0.002, place 0.004, reorder 0.012, contacts 0.037
+time tau=1.5 n=1000000: 0.595 ms per step (best 0.589, worst 0.604 of 20 batches of 100), GPU clock 0.581, c2=1.339 | move and count 0.184, sum counts 0.017, place 0.015, reorder 0.163, contacts 0.145
+time tau=1.5 n=3000000: 1.881 ms per step (best 1.865, worst 1.912 of 20 batches of 100), GPU clock 1.839, c2=1.339 | move and count 0.597, sum counts 0.056, place 0.072, reorder 0.581, contacts 0.420
+time tau=1.5 n=8000000: 4.977 ms per step (best 4.966, worst 5.588 of 20 batches of 100), GPU clock 5.529, c2=1.339 | move and count 1.640, sum counts 0.148, place 0.264, reorder 1.587, contacts 1.086
+time tau=1.5 n=16000000: 11.559 ms per step (best 10.978, worst 12.717 of 20 batches of 100), GPU clock 12.073, c2=1.339 | move and count 3.520, sum counts 0.326, place 0.549, reorder 3.383, contacts 2.414
+
+# Timing, an earlier run of the same kernels (before 52bd973), while the CPU model used two cores
+time tau=0.5 n=100000: 0.057 ms per step (best 0.046, worst 0.083 of 20 batches of 100), GPU clock 0.047, c2=2.818 | move and count 0.005, sum counts 0.002, place 0.002, reorder 0.004, contacts 0.008
+time tau=0.5 n=300000: 0.124 ms per step (best 0.093, worst 0.143 of 20 batches of 100), GPU clock 0.082, c2=2.801 | move and count 0.014, sum counts 0.013, place 0.004, reorder 0.012, contacts 0.027
+time tau=0.5 n=1000000: 0.814 ms per step (best 0.772, worst 0.858 of 20 batches of 100), GPU clock 0.767, c2=2.787 | move and count 0.209, sum counts 0.051, place 0.017, reorder 0.169, contacts 0.127
+time tau=0.5 n=3000000: 2.603 ms per step (best 2.538, worst 2.656 of 20 batches of 100), GPU clock 2.557, c2=2.788 | move and count 0.673, sum counts 0.161, place 0.106, reorder 0.610, contacts 0.400
+time tau=0.5 n=8000000: 7.038 ms per step (best 5.708, worst 7.141 of 20 batches of 100), GPU clock 6.924, c2=2.790 | move and count 1.829, sum counts 0.506, place 0.352, reorder 1.898, contacts 1.087
+time tau=0.5 n=16000000: 13.971 ms per step (best 11.431, worst 14.494 of 20 batches of 100), GPU clock 12.742, c2=2.788 | move and count 4.357, sum counts 1.057, place 0.715, reorder 3.709, contacts 2.186
+time tau=1.5 n=100000: 0.055 ms per step (best 0.043, worst 0.076 of 20 batches of 100), GPU clock 0.073, c2=1.340 | move and count 0.005, sum counts 0.002, place 0.002, reorder 0.004, contacts 0.011
+time tau=1.5 n=300000: 0.127 ms per step (best 0.093, worst 0.136 of 20 batches of 100), GPU clock 0.111, c2=1.339 | move and count 0.013, sum counts 0.002, place 0.004, reorder 0.012, contacts 0.036
+time tau=1.5 n=1000000: 0.727 ms per step (best 0.707, worst 0.752 of 20 batches of 100), GPU clock 0.686, c2=1.339 | move and count 0.185, sum counts 0.017, place 0.014, reorder 0.159, contacts 0.144
+time tau=1.5 n=3000000: 2.383 ms per step (best 1.988, worst 2.509 of 20 batches of 100), GPU clock 2.371, c2=1.339 | move and count 0.605, sum counts 0.056, place 0.074, reorder 0.589, contacts 0.454
+time tau=1.5 n=8000000: 6.295 ms per step (best 5.116, worst 6.415 of 20 batches of 100), GPU clock 6.219, c2=1.339 | move and count 1.645, sum counts 0.146, place 0.267, reorder 1.598, contacts 1.191
+time tau=1.5 n=16000000: 12.689 ms per step (best 9.873, worst 12.815 of 20 batches of 100), GPU clock 12.755, c2=1.339 | move and count 3.596, sum counts 0.330, place 0.557, reorder 3.437, contacts 2.512
