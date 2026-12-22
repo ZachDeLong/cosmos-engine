@@ -16,6 +16,7 @@
 use crate::GpuContext;
 use crate::compact::{CAM, Chunk, Compact, View, add_light, groups, plan};
 use crate::context::Client;
+use crate::packing::{Orbit, orbit_at};
 use crate::ring::Snapshot;
 use crate::ring_session::{GpuRing, GpuRingError};
 use crate::wh::{CUBE, DIAG_U, MAX_NEWTON, arg, closest2, turn_angle, upload_f32, upload_u32};
@@ -39,11 +40,11 @@ const ROW: usize = 5;
 /// `near`: smallest (distance / marking distance)² to any moon. `flags` as in
 /// the compact kernel, bits 9–31 counting steps with `near` under 1. With
 /// `marking`, such a tracer is marked, and lost once its orbit fails.
-#[cube(launch)]
+#[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn wh_moons(
     state: &mut [f32],
-    params: &[f32],
+    params: &[u32],
     clock: &[u32],
     moons: &[f32],
     flags: &mut [u32],
@@ -60,6 +61,7 @@ fn wh_moons(
     nan: f32,
     #[comptime] nm: u32,
     #[comptime] marking: bool,
+    #[comptime] orbits: bool,
     #[comptime] draw: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
@@ -69,19 +71,21 @@ fn wh_moons(
         let mut u = state[b + 1];
         let mut w = state[b + 2];
         let mut ph = state[b + 3];
-        let r0 = params[b];
-        let vc = params[b + 1];
-        let h = params[b + 2];
-        let cb = (i * 2) as usize;
-        let turn0 = clock[cb];
-        let rate = clock[cb + 1];
+        let Orbit {
+            r0,
+            vc,
+            h,
+            turn0,
+            rate,
+        } = orbit_at(params, clock, i, orbits);
         let packed = flags[i as usize];
         let mut it_max = packed & 31u32;
         let mut failed = (packed >> 5u32) & 1u32;
         let mut nonfinite = (packed >> 6u32) & 1u32;
         let mut mark = (packed >> 7u32) & 3u32;
         let mut met = packed >> 9u32;
-        let mut nmin = near[i as usize];
+        let nearest = near[i as usize];
+        let mut nmin = nearest;
         let stride = nm * 5u32;
 
         let mut kb0 = k0;
@@ -141,17 +145,17 @@ fn wh_moons(
                 let mut conv = false;
                 if ok {
                     for _ in 0..MAX_NEWTON {
-                        if !conv {
-                            let sn = f32::sin(h + dz);
-                            let cs = f32::cos(h + dz);
-                            let delta = (dz - dm - ec * sn + es * (1.0f32 - cs))
-                                / (1.0f32 - ec * cs + es * sn);
-                            dz -= delta;
-                            iters += 1;
-                            if f32::abs(delta) <= 4.0f32 * 1.1920929e-7f32 * (1.0f32 + f32::abs(dz))
-                            {
-                                conv = true;
-                            }
+                        let sn = f32::sin(h + dz);
+                        let cs = f32::cos(h + dz);
+                        let delta =
+                            (dz - dm - ec * sn + es * (1.0f32 - cs)) / (1.0f32 - ec * cs + es * sn);
+                        dz -= delta;
+                        iters += 1;
+                        if f32::abs(delta) <= 4.0f32 * 1.1920929e-7f32 * (1.0f32 + f32::abs(dz)) {
+                            conv = true;
+                        }
+                        if conv {
+                            break;
                         }
                     }
                 }
@@ -255,12 +259,16 @@ fn wh_moons(
         state[b + 1] = u;
         state[b + 2] = w;
         state[b + 3] = ph;
-        flags[i as usize] =
-            it_max + (failed << 5u32) + (nonfinite << 6u32) + (mark << 7u32) + (met << 9u32);
-        near[i as usize] = nmin;
+        let now = it_max + (failed << 5u32) + (nonfinite << 6u32) + (mark << 7u32) + (met << 9u32);
+        if now != packed {
+            flags[i as usize] = now;
+        }
+        if nmin != nearest {
+            near[i as usize] = nmin;
+        }
         if comptime![draw] {
             let th = turn_angle(turn0 + kb0 * rate) + ph;
-            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark, 0u32);
+            add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark);
         }
     }
 }
@@ -414,7 +422,7 @@ impl Several {
                 state: p.state.clone(),
                 params: p.params.clone(),
                 clock: p.clock.clone(),
-                packed: None,
+                packed: false,
                 emin: p.emin.clone(),
                 flags,
             };
@@ -520,30 +528,37 @@ impl Several {
             for (d, &(first, nb, steps)) in plan.iter().enumerate() {
                 let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
                 let (cam, image, words) = onto.unwrap_or(&none);
-                wh_moons::launch(
-                    client,
-                    groups(c.n, CUBE),
-                    CubeDim::new_1d(CUBE),
-                    arg(&c.state, c.n * 4),
-                    arg(&c.params, c.n * 4),
-                    arg(&c.clock, c.n * 2),
-                    arg(&moons, rows.len()),
-                    arg(&c.flags, c.n),
-                    arg(&c.emin, c.n),
-                    arg(&ends_h, ends.len()),
-                    arg(cam, CAM),
-                    arg(image, *words),
-                    c.n as u32,
-                    k0 as u32,
-                    first as u32,
-                    nb as u32,
-                    from.step as u32,
-                    from.dt as f32,
-                    f32::NAN,
-                    nm as u32,
-                    self.marking,
-                    onto.is_some(),
-                );
+                let (params, clock) = c.orbits();
+                // SAFETY: as in [`Compact::run`], with a row for every moon and
+                // each step from the first to the last.
+                #[allow(unsafe_code)]
+                unsafe {
+                    wh_moons::launch_unchecked(
+                        client,
+                        groups(c.n, CUBE),
+                        CubeDim::new_1d(CUBE),
+                        arg(&c.state, c.n * 4),
+                        params,
+                        clock,
+                        arg(&moons, rows.len()),
+                        arg(&c.flags, c.n),
+                        arg(&c.emin, c.n),
+                        arg(&ends_h, ends.len()),
+                        arg(cam, CAM),
+                        arg(image, *words),
+                        c.n as u32,
+                        k0 as u32,
+                        first as u32,
+                        nb as u32,
+                        from.step as u32,
+                        from.dt as f32,
+                        f32::NAN,
+                        nm as u32,
+                        self.marking,
+                        c.packed,
+                        onto.is_some(),
+                    );
+                }
                 k0 += steps;
                 dispatches += 1;
             }
@@ -581,30 +596,36 @@ pub(crate) fn prepare(client: &Client, chunk: &Chunk, moons: usize, draw: bool) 
     let floats = || client.empty(CAM * 4);
     let (rows, cam) = (floats(), floats());
     let (ends, image) = (client.empty(4), client.empty(4));
-    wh_moons::launch(
-        client,
-        CubeCount::Static(1, 1, 1),
-        CubeDim::new_1d(CUBE),
-        arg(&c.state, c.n * 4),
-        arg(&c.params, c.n * 4),
-        arg(&c.clock, c.n * 2),
-        arg(&rows, CAM),
-        arg(&c.flags, c.n),
-        arg(&c.emin, c.n),
-        arg(&ends, 1),
-        arg(&cam, CAM),
-        arg(&image, 1),
-        0,
-        0,
-        0,
-        0,
-        0,
-        0.0,
-        f32::NAN,
-        moons as u32,
-        true,
-        draw,
-    );
+    let (params, clock) = c.orbits();
+    // SAFETY: over no tracers the kernel reads and writes nothing.
+    #[allow(unsafe_code)]
+    unsafe {
+        wh_moons::launch_unchecked(
+            client,
+            CubeCount::Static(1, 1, 1),
+            CubeDim::new_1d(CUBE),
+            arg(&c.state, c.n * 4),
+            params,
+            clock,
+            arg(&rows, CAM),
+            arg(&c.flags, c.n),
+            arg(&c.emin, c.n),
+            arg(&ends, 1),
+            arg(&cam, CAM),
+            arg(&image, 1),
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.0,
+            f32::NAN,
+            moons as u32,
+            true,
+            c.packed,
+            draw,
+        );
+    }
 }
 
 /// A large ring that starts with any moons, for the timings in

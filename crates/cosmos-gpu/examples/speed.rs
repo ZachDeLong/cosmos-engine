@@ -1,10 +1,17 @@
-//! Times versions of the large-ring kernel against each other.
-//! `speed TRACERS ROUNDS TUNE...`
+//! Times a large ring's step and drawing, and sums up all it writes
+//! (docs/OPTIMIZATION.md).
+//!
+//! ```text
+//! cargo run --release -p cosmos-gpu --example speed -- 50000000 8
+//! ```
+//!
+//! Build it in two versions of the code and run them in turn: the sums must be
+//! the same. Times are whole calls, from the first command to an idle GPU.
+
 use cosmos_core::replay::Header;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::{CHUNK, TUNE, View};
+use cosmos_gpu::compact::{CHUNK, View};
 use cosmos_gpu::moons::MoonRing;
-use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 
 /// The ring at 1080p, seen from `tilt` (0 above) at a scale of `zoom`.
@@ -32,71 +39,73 @@ fn hash(words: impl Iterator<Item = u32>) -> u64 {
 
 fn main() {
     let ctx = GpuContext::new().expect("GPU");
-    let a: Vec<u64> = std::env::args().skip(1).map(|x| x.parse().unwrap()).collect();
-    let (n, rounds, tunes) = (a[0], a[1], &a[2..]);
+    let args = std::env::args().skip(1);
+    let args: Vec<u64> = args.map(|x| x.parse().expect("a number")).collect();
+    let [n, rounds] = args[..] else {
+        panic!("speed TRACERS ROUNDS");
+    };
     println!("{}, {n} tracers, {rounds} rounds", ctx.adapter_summary());
     let (h, sc) = Header::ring_scenario(12, n).expect("ring");
     let mut ring = MoonRing::new(&ctx, &sc, h.dt, CHUNK).expect("ring");
     drop(sc);
-    ring.advance(&[400], None).unwrap();
+    ring.advance(&[400], None).expect("advance");
     let start = ring.save().expect("snapshot");
     let client = ctx.client.clone();
     let sync = || cubecl::future::block_on(client.sync()).expect("sync");
-    let names = ["1 step", "1 + draw", "draw", "4 + draw", "12 + draw", "1 + draw, tilted", "1 + draw, close"];
-    let mut ms = vec![vec![Vec::new(); names.len()]; tunes.len()];
-    let mut sums = vec![Vec::new(); tunes.len()];
+    let above = |tau| view(0.0, 1.0, tau);
+    type View1 = fn(f64) -> View;
+    // Name, steps, and what to draw.
+    let cases: [(&str, u64, Option<View1>); 7] = [
+        ("1 step", 1, None),
+        ("1 + draw", 1, Some(above)),
+        ("draw", 0, Some(above)),
+        ("4 + draw", 4, Some(above)),
+        ("12 + draw", 12, Some(above)),
+        ("1, tilted", 1, Some(|tau| view(1.2, 1.0, tau))),
+        ("1, close", 1, Some(|tau| view(0.6, 4.0, tau))),
+    ];
+    let mut ms = vec![Vec::new(); cases.len()];
+    let mut seen = Vec::new();
     for round in 0..=rounds {
-        for v in 0..tunes.len() {
-            // Each version leads in turn.
-            let v = (v + round as usize) % tunes.len();
-            TUNE.store(tunes[v] as u32, Relaxed);
-            ring.restore(&start);
-            ring.advance(&[8], Some(view(0.0, 1.0, 0.0))).unwrap();
+        ring.restore(&start);
+        ring.advance(&[8], Some(above(0.0))).expect("advance");
+        sync();
+        for (k, (_, steps, look)) in cases.iter().enumerate() {
+            let look = look.map(|v| v(1e-4 * (k + 1) as f64));
+            let t = Instant::now();
+            match (steps, look) {
+                (0, Some(v)) => drop(ring.ring.sim.image(&client, v)),
+                (steps, look) => drop(ring.advance(&[*steps], look).expect("advance")),
+            }
             sync();
-            for k in 0..names.len() {
-                let tau = 1e-4 * (k + 1) as f64;
-                let t = Instant::now();
-                match k {
-                    0 => drop(ring.advance(&[1], None).unwrap()),
-                    1 => drop(ring.advance(&[1], Some(view(0.0, 1.0, tau))).unwrap()),
-                    2 => drop(ring.ring.sim.image(&client, view(0.0, 1.0, tau))),
-                    3 => drop(ring.advance(&[4], Some(view(0.0, 1.0, tau))).unwrap()),
-                    4 => drop(ring.advance(&[12], Some(view(0.0, 1.0, tau))).unwrap()),
-                    5 => drop(ring.advance(&[1], Some(view(1.2, 1.0, tau))).unwrap()),
-                    _ => drop(ring.advance(&[1], Some(view(0.6, 4.0, tau))).unwrap()),
-                }
-                sync();
-                let t = t.elapsed().as_secs_f64() * 1e3;
-                if round > 0 {
-                    ms[v][k].push(t);
-                } else if k > 0 {
-                    let (image, _) = ring.image().unwrap();
-                    let b = client.read_one(image).unwrap();
-                    let two = &b[..1920 * 1080 * 8];
-                    sums[v].push(hash(two.as_chunks::<4>().0.iter().map(|x| u32::from_le_bytes(*x))));
-                }
+            let t = t.elapsed().as_secs_f64() * 1e3;
+            if round > 0 {
+                ms[k].push(t);
+            } else if look.is_some() {
+                let (image, _) = ring.image().expect("drawn");
+                let bytes = client.read_one(image).expect("read");
+                let words = bytes.as_chunks::<4>().0.iter();
+                seen.push(hash(words.map(|x| u32::from_le_bytes(*x))));
             }
-            if round == 0 {
-                let s = ring.ring.sim.read_state(&client);
-                sums[v].push(hash(s.iter().flatten().map(|x| x.to_bits())));
-                sums[v].push(hash(ring.ring.sim.read_diag(&client).into_iter()));
-                let same = sums[v] == sums[0];
-                println!("tune {:2}: {} {:016x}", tunes[v], if same { "same bits" } else { "DIFFERS" }, sums[v][6]);
-                if !same {
-                    println!("{:x?}\n{:x?}", sums[v], sums[0]);
-                }
-            }
+        }
+        if round == 0 {
+            let sim = &ring.ring.sim;
+            let state = sim.read_state(&client);
+            seen.push(hash(state.iter().flatten().map(|x| x.to_bits())));
+            seen.push(hash(sim.read_diag(&client).into_iter()));
+            seen.push(hash(
+                sim.read_enc_min(&client).into_iter().map(f32::to_bits),
+            ));
+            let all = seen.iter().flat_map(|x| [*x as u32, (*x >> 32) as u32]);
+            println!("pictures, states and warnings: {:016x}", hash(all));
         }
     }
-    print!("{:>8}", "tune");
-    names.iter().for_each(|x| print!("{x:>18}"));
-    println!();
-    for (v, row) in ms.iter_mut().enumerate() {
-        print!("{:8}", tunes[v]);
-        for x in row {
-            x.sort_by(f64::total_cmp);
-            print!("{:>18}", format!("{:.2} / {:.2}", x[0], x[x.len() / 2]));
-        }
-        println!();
+    for ((name, ..), x) in cases.iter().zip(&mut ms) {
+        x.sort_by(f64::total_cmp);
+        println!(
+            "{name:>10} {:7.2} least {:7.2} median",
+            x[0],
+            x[x.len() / 2]
+        );
     }
 }

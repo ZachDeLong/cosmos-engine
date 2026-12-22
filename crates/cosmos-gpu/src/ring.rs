@@ -866,7 +866,7 @@ impl RingSim {
             state: self.state.clone(),
             params: self.params.clone(),
             clock: self.clock.clone(),
-            packed: None,
+            packed: false,
             emin: self.emin.clone(),
             flags: client.empty(self.n * 4),
         };
@@ -1705,12 +1705,12 @@ impl RingSim {
         d.chunks(DIAG_U).map(|c| c[6] as u64).sum()
     }
 
-    /// State and parameter buffers with their tracer counts, in order: one
-    /// entry, or one per chunk of a large ring.
-    pub(crate) fn parts(&self) -> Vec<(&Handle, &Handle, usize)> {
+    /// Do `each` for the state and parameter buffers with their tracer count,
+    /// in order: once, or for each chunk of a large ring.
+    pub(crate) fn for_parts(&self, client: &Client, mut each: impl FnMut(&Handle, &Handle, usize)) {
         match &self.compact {
-            Some(c) => c.parts().collect(),
-            None => vec![(&self.state, &self.params, self.n)],
+            Some(c) => c.for_parts(client, each),
+            None => each(&self.state, &self.params, self.n),
         }
     }
 
