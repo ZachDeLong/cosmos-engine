@@ -100,6 +100,26 @@ pub struct Seek {
     pub started: std::time::Instant,
     pub frames: u64,
     pub steps: u64,
+    /// The tick it started from.
+    pub from: u64,
+}
+
+impl Seek {
+    /// How far a seek that takes a while has come, at `tick` after `seconds`.
+    pub fn progress(&self, tick: u64, seconds: f64) -> Option<String> {
+        if seconds < 0.5 {
+            return None;
+        }
+        let all = self.landing.tick.saturating_sub(self.from).max(1);
+        let done = (tick.saturating_sub(self.from) as f64 / all as f64).min(1.0);
+        let mut text = format!("Going to step {}: {:.0}%", self.landing.tick, 100.0 * done);
+        // Too early to tell before that.
+        if done > 0.03 && seconds > 1.0 {
+            let left = (seconds * (1.0 - done) / done).ceil();
+            text.push_str(&format!(", about {left} s left"));
+        }
+        Some(text + ". Esc stops here.")
+    }
 }
 
 /// A change of the moons, made at the next step boundary. Positions are
@@ -196,6 +216,8 @@ pub struct Clock {
     pub steps_last_frame: u64,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
+    /// Why a replay may differ from the run it was recorded from.
+    pub may_differ: Option<String>,
     /// Last refused edit or failed step, for the HUD.
     pub error: Option<String>,
     /// The simulation limit was reached at this tick (EXP-050): the run is
@@ -242,6 +264,17 @@ pub struct SyncStats {
     pub readback_bytes: u64,
 }
 
+/// The source revision this program was built from (`build.rs`), with "-dirty"
+/// if there were uncommitted changes, or "unknown" if git could not say.
+const REVISION: &str = env!("COSMOS_REVISION");
+
+/// The same for benchmark reports: the full commit, and whether there were
+/// uncommitted changes.
+pub fn built_from() -> (String, bool) {
+    let commit = env!("COSMOS_COMMIT").to_string();
+    (commit, REVISION.ends_with("-dirty"))
+}
+
 /// Where this build ran: revision, adapter and driver. Informational.
 fn receipt(ctx: &GpuContext) -> Receipt {
     let clip = |mut s: String| {
@@ -255,21 +288,31 @@ fn receipt(ctx: &GpuContext) -> Receipt {
         }
         s
     };
-    let revision = std::process::Command::new("git")
-        .args(["describe", "--always", "--dirty", "--abbrev=12"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".into());
     let info = ctx.adapter.get_info();
     Receipt {
-        revision: clip(format!("{revision} (cosmos-viewer)")),
+        revision: clip(format!("{REVISION} (cosmos-viewer)")),
         backend: clip(format!("{} ({:?})", info.name, info.backend)),
         driver: clip(format!("{} {}", info.driver, info.driver_info)),
     }
+}
+
+/// What to say about a run made by `made` and replayed by `here`, if it may
+/// not play back exactly. That is only promised for the same build on the same
+/// graphics card and driver.
+fn may_differ(made: &Receipt, here: &Receipt) -> Option<String> {
+    // Two builds of unknown source, or of a changed one, need not be the same.
+    let vague = here.revision.starts_with("unknown") || here.revision.contains("-dirty");
+    let build = match made.revision == here.revision {
+        false => Some("a different build"),
+        true => vague.then_some("an unidentified build"),
+    };
+    let card = (made.backend != here.backend).then_some("a different graphics card");
+    let driver = (made.driver != here.driver).then_some("a different driver");
+    let with: Vec<&str> = [build, card, driver].into_iter().flatten().collect();
+    (!with.is_empty()).then(|| {
+        let with = with.join(", ");
+        format!("Recorded with {with}. It may not play back exactly.")
+    })
 }
 
 impl Clock {
@@ -397,6 +440,7 @@ impl Clock {
             steps_last_frame: 0,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
+            may_differ: None,
             error: None,
             limit_reached: None,
             seek: None,
@@ -437,7 +481,10 @@ impl Clock {
         check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
         let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
             .map_err(|e| format!("{shown}: {e}"))?;
-        Ok(Self::from_playback(run, Some(path.to_path_buf())))
+        let mut new = Self::from_playback(run, Some(path.to_path_buf()));
+        let made = new.run.player().expect("playback").replay().receipt();
+        new.may_differ = may_differ(made, &receipt(ctx));
+        Ok(new)
     }
 
     /// Start the current replay again from tick zero (a seek is a replay
@@ -446,7 +493,10 @@ impl Clock {
         let replay = Arc::clone(self.run.player()?.replay());
         Some(
             Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map(|run| Self::from_playback(run, self.source.clone()))
+                .map(|run| Self {
+                    may_differ: self.may_differ.clone(),
+                    ..Self::from_playback(run, self.source.clone())
+                })
                 .map_err(|e| e.to_string()),
         )
     }
@@ -464,7 +514,11 @@ impl Clock {
     /// it, then renamed). Returns a confirmation for the HUD.
     pub fn save(&self, path: &Path) -> Result<String, String> {
         let shown = path.display();
-        let replay = self.run.replay().map_err(|e| e.to_string())?;
+        let mut replay = self.run.replay().map_err(|e| e.to_string())?;
+        if !self.is_playback() {
+            // A replayed file is written back as it was.
+            replay.add_checksum();
+        }
         let bytes = replay.encode();
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)
@@ -789,6 +843,7 @@ impl Clock {
             started: std::time::Instant::now(),
             frames: 0,
             steps: 0,
+            from: self.last_seek_source.unwrap_or(0),
         });
         self.last_landing = None;
         self.last_seek_cancelled = false;
@@ -1239,6 +1294,116 @@ fn build_for_record(
 mod tests {
     use super::*;
     use cosmos_core::Vec3;
+
+    /// Cargo builds this again after every commit, so the revision is never an
+    /// old one. (Outside a repository there is nothing to compare with.)
+    #[test]
+    fn the_revision_is_that_of_the_source() {
+        let git = std::process::Command::new("git")
+            .args(["describe", "--always", "--abbrev=12"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output();
+        let now = git.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        if let Ok(now) = now
+            && REVISION != "unknown"
+        {
+            assert_eq!(REVISION.trim_end_matches("-dirty"), now);
+            let (commit, dirty) = built_from();
+            assert!(commit.len() >= 40 && dirty == (REVISION != now), "{commit}");
+        }
+    }
+
+    #[test]
+    fn a_run_from_elsewhere_may_not_play_back_exactly() {
+        let here = Receipt {
+            revision: "0123456789ab (cosmos-viewer)".into(),
+            backend: "Card A (Vulkan)".into(),
+            driver: "Maker 1.0".into(),
+        };
+        assert_eq!(may_differ(&here, &here), None);
+        let says = |made: &Receipt, here: &Receipt, what: &str| {
+            let text = may_differ(made, here).unwrap();
+            assert!(text.contains(&format!("with {what}. ")), "{text}");
+        };
+        let mut made = here.clone();
+        made.driver = "Maker 1.1".into();
+        says(&made, &here, "a different driver");
+        made.backend = "Card B (Vulkan)".into();
+        says(
+            &made,
+            &here,
+            "a different graphics card, a different driver",
+        );
+        // What v0.1.0 wrote.
+        made.revision = "unknown (cosmos-viewer)".into();
+        says(
+            &made,
+            &here,
+            "a different build, a different graphics card, a different driver",
+        );
+        // The same name, but not surely the same program.
+        for name in ["unknown", "0123456789ab-dirty"] {
+            let vague = Receipt {
+                revision: format!("{name} (cosmos-viewer)"),
+                ..here.clone()
+            };
+            says(&vague, &vague, "an unidentified build");
+        }
+    }
+
+    /// The warning comes with the opened file, is kept when it starts again,
+    /// and does not stop the replay.
+    #[test]
+    fn a_file_from_elsewhere_opens_with_a_warning() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let path = std::env::temp_dir().join(format!("cosmos-elsewhere-{}", std::process::id()));
+        let mut live = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        live.run.frame(3).unwrap();
+        let run = live.run.replay().unwrap();
+        for driver in [receipt(gpu).driver, "another".into()] {
+            let other = driver == "another";
+            let by = Receipt {
+                driver,
+                ..receipt(gpu)
+            };
+            let file = Replay::new(*run.header(), run.events().to_vec(), by).unwrap();
+            std::fs::write(&path, file.encode()).unwrap();
+            let mut clock = Clock::open(gpu, &path).unwrap();
+            let warned = |c: &Clock| c.may_differ.as_ref().is_some_and(|t| t.contains("driver"));
+            assert_eq!(warned(&clock), other, "{:?}", clock.may_differ);
+            clock.run.frame(3).unwrap();
+            assert_eq!(clock.run.tick(), 3);
+            let again = clock.restart_replay(gpu).unwrap().unwrap();
+            assert_eq!(again.may_differ, clock.may_differ);
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(live.may_differ, None);
+    }
+
+    #[test]
+    fn a_long_seek_says_how_far_it_is() {
+        let landing = Landing {
+            requested: 505,
+            tick: 500,
+        };
+        let seek = Seek {
+            landing,
+            resume: false,
+            restarted: false,
+            started: std::time::Instant::now(),
+            frames: 0,
+            steps: 0,
+            from: 100,
+        };
+        assert_eq!(seek.progress(300, 0.4), None, "over before it can be read");
+        let text = |tick, seconds| seek.progress(tick, seconds).unwrap();
+        assert_eq!(text(100, 9.0), "Going to step 500: 0%. Esc stops here.");
+        let half = "Going to step 500: 50%, about 6 s left. Esc stops here.";
+        assert_eq!(text(300, 6.0), half);
+        assert!(text(500, 12.0).contains("100%, about 0 s left"));
+    }
 
     #[test]
     fn scripted_moon_changes_parse() {

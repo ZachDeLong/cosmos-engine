@@ -1535,14 +1535,7 @@ impl Gfx {
             replay_finished: Option<bool>,
         }
         let q = self.qualify.take().expect("qualify");
-        let git = |a: &[&str]| {
-            std::process::Command::new("git")
-                .args(a)
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default()
-        };
+        let (git_commit, git_dirty) = sim::built_from();
         let client = self.ctx.client.clone();
         let summary = self.clock.sim().summary(&client);
         let mut digests = vec![Digest {
@@ -1590,8 +1583,8 @@ impl Gfx {
             trial_s: q.plan.trial_s,
             measured_s: q.measured_s(),
             window_unix_ms: q.window_unix_ms(),
-            git_commit: git(&["rev-parse", "HEAD"]),
-            git_dirty: !git(&["status", "--porcelain", "--untracked-files=no"]).is_empty(),
+            git_commit,
+            git_dirty,
             adapter: self.ctx.adapter_summary(),
             present_mode: self.stats.present_mode.clone(),
             surface: self.stats.surface,
