@@ -169,6 +169,7 @@ fn buttons_and_track(
     if ui.button(label).clicked() {
         clock.toggle_pause();
     }
+    crate::clip::button(ui, clock, act);
     let (tick, end) = (clock.run.tick(), tl.final_tick);
     let text = match clock.looking_back() {
         true => format!(

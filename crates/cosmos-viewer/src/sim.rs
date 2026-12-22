@@ -12,20 +12,21 @@
 //! `tau` never enter the record.
 
 use crate::compare::Comparison;
+use crate::loading;
 use crate::presets::{self, PRESETS};
-use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
+use cosmos_core::replay::{MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
 use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, THROW_E_MAX};
 use cosmos_core::run4::MAX_MOONS;
-use cosmos_core::scenario;
 use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::loading::Progress;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{
-    GpuRing, GpuRingError, LARGE_RING, check_memory, check_solid_memory, fits_memory,
+    GpuRing, GpuRingError, LARGE_RING, check_memory, check_solid_memory,
 };
-use cosmos_gpu::ring_session::{memory_for, memory_held};
+use cosmos_gpu::ring_session::{memory_for, memory_held, solid_memory};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
@@ -47,10 +48,6 @@ const LARGE_STEP_BUDGET: u64 = 600_000_000;
 /// their fixed cost of drawing is high and nobody steers during a seek.
 const LARGE_SEEK_WORK: u64 = 3;
 
-/// Ordinary memory for building a ring, at its peak (docs/SCALE-PUSH.md: about
-/// 2.6 GB at 50 million tracers), with some to spare.
-const HOST_BYTES_PER_TRACER: usize = 64;
-
 /// Up to this many periods a second a large ring with solid moons is drawn step
 /// by step in between, at any speed if it is not large.
 const FINE_SPEED: f64 = 0.3;
@@ -58,7 +55,7 @@ const FINE_SPEED: f64 = 0.3;
 /// Most steps a replay draws past its present state while it waits for a
 /// recorded batch. The moons are exact that far ahead
 /// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
-const MOST_AHEAD: f64 = 15.9;
+pub const MOST_AHEAD: f64 = 15.9;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
@@ -341,19 +338,25 @@ impl Clock {
         unrecorded: Option<&'static str>,
         preset: usize,
     ) -> Result<Self, String> {
+        if kernel.is_none() && unrecorded.is_none() {
+            check_memory(ctx, n as u64).map_err(|e| e.to_string())?;
+        }
+        let progress = Progress::default();
+        Self::make(ctx, n, seed, kernel, unrecorded, preset, &progress)
+    }
+
+    /// [`Clock::new`] for a caller that knows that there is room.
+    pub fn make(
+        ctx: &GpuContext,
+        n: usize,
+        seed: u64,
+        kernel: Option<XCfg>,
+        unrecorded: Option<&'static str>,
+        preset: usize,
+        progress: &Progress,
+    ) -> Result<Self, String> {
         let chosen = &PRESETS[preset];
-        let (header, sc) = match Header::ring_scenario(seed, n as u64) {
-            Ok((h, sc)) => (Some(h), sc),
-            Err(_) => (None, scenario::ring_fixture(n, seed, true)),
-        };
-        let dt = sc.period / STEPS_PER_INNER_ORBIT;
-        let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
-        // The encounter benchmark works on a plain ring's own buffers.
-        let build = match unrecorded {
-            Some(_) => GpuRing::plain,
-            None => GpuRing::new,
-        };
-        let ring = build(ctx, &sc, dt, factor, kernel).map_err(|e| e.to_string())?;
+        let (header, sc, ring) = loading::fixture(ctx, n, seed, kernel, unrecorded, progress)?;
         let reason = unrecorded
             .or(kernel.map(|_| "candidate kernels are not part of the run record"))
             .or(header
@@ -385,15 +388,25 @@ impl Clock {
     }
 
     /// Device bytes for a new ring of up to `n` tracers in place of this one;
-    /// as good as unlimited if that cannot be found out. Slow: see
-    /// [`memory_for`].
+    /// as good as unlimited if that cannot be found out.
     pub fn room(&self, ctx: &GpuContext, n: usize) -> u64 {
-        memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + memory_held(self.n as u64))
+        memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + self.held())
     }
 
-    /// Replace this run by a new live run of `n` tracers from `preset`. On an error a run is
-    /// still there: this one, or one of [`LARGE_RING`] tracers if this one had
-    /// to make room first.
+    /// Device bytes that dropping this run gives back. Only a large ring counts.
+    pub fn held(&self) -> u64 {
+        let n = self.n as u64;
+        let solid = if self.run.is_solid() {
+            solid_memory(n)
+        } else {
+            0
+        };
+        memory_held(n) + solid
+    }
+
+    /// Replace this run by a new live run of `n` tracers from `preset`. On an
+    /// error this one stays. The window leaves large rings to [`loading`] and
+    /// goes on meanwhile.
     pub fn restart(
         &mut self,
         ctx: &GpuContext,
@@ -401,31 +414,7 @@ impl Clock {
         preset: usize,
         unrecorded: Option<&'static str>,
     ) -> Result<(), String> {
-        let (seed, kernel) = (self.seed, self.kernel);
-        let start = |n| Self::new(ctx, n, seed, kernel, unrecorded, preset);
-        if n > self.n && n > LARGE_RING {
-            fits_memory(n as u64, self.room(ctx, n)).map_err(|e| e.to_string())?;
-            // Running out of ordinary memory would end the program.
-            let host = n.saturating_mul(HOST_BYTES_PER_TRACER);
-            if Vec::<u8>::new().try_reserve_exact(host).is_err() {
-                return Err(format!(
-                    "not enough memory: building this ring takes about {:.1} GB for a moment",
-                    host as f64 / 1e9
-                ));
-            }
-        }
-        // Two large rings may not fit, so the old one goes first.
-        let swap = n.min(self.n) > LARGE_RING && unrecorded.is_none();
-        if swap {
-            *self = start(LARGE_RING)?;
-        }
-        *self = start(n).map_err(|e| {
-            if swap {
-                format!("{e} Continuing with 1 million.")
-            } else {
-                e
-            }
-        })?;
+        *self = Self::new(ctx, n, self.seed, self.kernel, unrecorded, preset)?;
         Ok(())
     }
 
@@ -486,6 +475,21 @@ impl Clock {
     /// room for is refused before its fixture takes up main memory.
     /// Returns a new clock; on error nothing is changed.
     pub fn open(ctx: &GpuContext, path: &Path) -> Result<Self, String> {
+        let room = |n, solid| {
+            let free = memory_for(ctx, n);
+            free.map_or(Ok(()), |free| loading::fits(n, solid, free))
+        };
+        Self::open_with(ctx, path, room, &Progress::default())
+    }
+
+    /// [`Clock::open`], where `room` sees to it that there is room for so many
+    /// tracers, with solid moons or not.
+    pub fn open_with(
+        ctx: &GpuContext,
+        path: &Path,
+        room: impl FnOnce(u64, bool) -> Result<(), String>,
+        progress: &Progress,
+    ) -> Result<Self, String> {
         let shown = path.display();
         let len = std::fs::metadata(path)
             .map_err(|e| format!("cannot open {shown}: {e}"))?
@@ -497,13 +501,10 @@ impl Clock {
         }
         let bytes = std::fs::read(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
         let replay = Replay::decode(&bytes).map_err(|e| format!("{shown}: {e}"))?;
-        check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
-        if replay.several().is_some_and(|s| s.solid) {
-            check_solid_memory(ctx, replay.header().tracers)
-                .map_err(|e| format!("{shown}: {e}"))?;
-        }
-        let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
-            .map_err(|e| format!("{shown}: {e}"))?;
+        let solid = replay.several().is_some_and(|s| s.solid);
+        room(replay.header().tracers, solid).map_err(|e| format!("{shown}: {e}"))?;
+        let run =
+            loading::play(ctx, Arc::new(replay), progress).map_err(|e| format!("{shown}: {e}"))?;
         let mut new = Self::from_playback(run, Some(path.to_path_buf()));
         let made = new.run.player().expect("playback").replay().receipt();
         new.may_differ = may_differ(made, &receipt(ctx));
@@ -513,15 +514,22 @@ impl Clock {
     /// Start the current replay again from tick zero (a seek is a replay
     /// from the fixture). `None` when this is not a playback.
     pub fn restart_replay(&self, ctx: &GpuContext) -> Option<Result<Self, String>> {
+        Some(self.again()?(ctx, &Progress::default()))
+    }
+
+    /// What [`Clock::restart_replay`] does, to be done on another thread.
+    pub fn again(
+        &self,
+    ) -> Option<impl FnOnce(&GpuContext, &Progress) -> Result<Self, String> + Send + use<>> {
         let replay = Arc::clone(self.run.player()?.replay());
-        Some(
-            Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map(|run| Self {
-                    may_differ: self.may_differ.clone(),
-                    ..Self::from_playback(run, self.source.clone())
-                })
-                .map_err(|e| e.to_string()),
-        )
+        let (source, may_differ) = (self.source.clone(), self.may_differ.clone());
+        Some(move |ctx: &GpuContext, progress: &Progress| {
+            let run = loading::play(ctx, replay, progress)?;
+            Ok(Self {
+                may_differ,
+                ..Self::from_playback(run, source)
+            })
+        })
     }
 
     fn from_playback(run: Session<GpuRing>, source: Option<PathBuf>) -> Self {
@@ -757,8 +765,7 @@ impl Clock {
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
         self.owed += real_dt.min(0.25) * speed * moon_period();
-        // A step then lasts five frames or more.
-        sim.draw_finely(self.n <= LARGE_RING || speed <= FINE_SPEED);
+        self.sim().draw_finely(self.finely(speed));
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
         let most = step_budget(self.n, self.moon_count());
@@ -1297,18 +1304,28 @@ impl Clock {
         self.tau_after(0)
     }
 
+    /// The most steps to draw past the present one. What splashes is worked out
+    /// for the coming step only.
+    pub fn most_ahead(&self) -> f64 {
+        match self.sim().splashes() {
+            true => 0.999,
+            false => MOST_AHEAD,
+        }
+    }
+
+    /// Whether what happens near solid moons is drawn within a step at this
+    /// speed. At [`FINE_SPEED`] a step lasts five frames or more.
+    pub fn finely(&self, speed: f64) -> bool {
+        self.n <= LARGE_RING || speed <= FINE_SPEED
+    }
+
     /// What [`Clock::tau`] will be once [`Clock::step`] has had this budget.
     /// Live it is under one step. A replay waits for whole recorded batches, so
     /// there it may be several.
     pub fn tau_after(&self, budget: u64) -> f64 {
         let dt = self.dt();
         let part = self.owed.clamp(0.0, dt * 0.999);
-        // What splashes is worked out for the coming step only.
-        let most = if self.sim().splashes() {
-            0.999
-        } else {
-            MOST_AHEAD
-        };
+        let most = self.most_ahead();
         match self.run.player() {
             Some(_) if self.seek.is_some() => 0.0,
             Some(p) => p
@@ -1379,7 +1396,7 @@ pub fn unused_path(path: &Path) -> PathBuf {
         .expect("an unused name")
 }
 
-fn build_for_record(
+pub(crate) fn build_for_record(
     ctx: &GpuContext,
     r: &cosmos_core::replay::Replay,
     sc: cosmos_core::scenario::Scenario,

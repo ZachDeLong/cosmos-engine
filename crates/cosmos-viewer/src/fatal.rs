@@ -28,6 +28,10 @@ pub fn show_panics() {
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             default(info);
+            // The window stays with the ring it has, and says so.
+            if std::thread::current().name() == Some(cosmos_gpu::loading::THREAD) {
+                return;
+            }
             SHOWN.call_once(|| {
                 show(&format!(
                     "Cosmos Engine has to close because of an error. \

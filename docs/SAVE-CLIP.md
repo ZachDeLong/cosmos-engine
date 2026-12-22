@@ -1,23 +1,44 @@
-# A "Save clip" button without ffmpeg
+# Saving a clip
 
-A note, not a plan. Nothing here is built or tried.
+**Save clip** on the timeline, or **V**, writes the last 15 seconds of a run to the player's Videos folder as an MP4: H.264, 1920 x 1080, 60 pictures a second, about 10 Mbit/s. After going back on the timeline it takes the 15 seconds from there on, at the present speed. No ffmpeg is needed. The code is in `clip.rs` (what to draw, and the button) and `mp4.rs` (the video).
 
-`--record` pipes pictures to `ffmpeg`, which a player does not have. Windows can write the same MP4 by itself: Media Foundation has an H.264 encoder and an MP4 writer behind one interface, the [Sink Writer](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--using-the-sink-writer-to-encode-video). It takes plain pictures, converts their colours and, if asked, uses the graphics card's encoder.
+## How it works
 
-**How it could work.** The button is **Save the last 15 seconds**, pressed after something good has happened. The run is recorded anyway, so the program only has to remember the camera and the clock of the last 15 seconds, a few kilobytes. It then goes back in the run as the timeline does, draws those seconds again at an even 60 pictures a second, hands them to Windows, and returns to where the player was. Nothing is captured while playing, so playing costs nothing, and the clip is smooth even if the screen was not. It says how far it is, and Esc cancels. The file goes beside the saved runs.
+1. **Nothing is captured while playing.** After every frame the viewer notes which of the run's events had happened, the time past the last step, and the camera: about 100 bytes, kept for 15 seconds of play. Pauses are left out.
+2. **The run goes back** in its own record, as the timeline does (ADR-041), to before the first picture.
+3. **Every sixtieth of a second is drawn again** into a picture of the clip's own size, with the same code that draws the window. Particles and moons are where they were on screen, and a throw comes at the same moment. If the screen was slow or uneven, the clip is not. The line that says "Exploratory" is in the picture; panels, orbit numbers and hints are not.
+4. **The run returns** to where it was, and goes on or stays paused as before.
+5. **Windows' own encoder** makes the video on another thread, in memory. The file is written when it is whole, under a name that is still free.
 
-**What it would add.**
+The window can be resized, covered or minimised meanwhile. Esc stops the clip, and closing the program ends at once; neither leaves a file. If the disk is full, the folder cannot be written to or there is no encoder, a line on screen says so and the run is as it was.
 
-- *Dependencies:* none that are not in the build already. `windows` 0.62 comes with wgpu; it needs its Media Foundation parts switched on. No DLL to ship and no licence to add. The program should grow by well under a megabyte.
-- *Code:* about 300 lines: the writer behind what `record.rs` does now, the remembered camera, the button. Two to three days with testing. The COM calls are `unsafe`, so they belong in one small file.
-- *Waiting:* the way back plus the drawing. At 1 million particles probably a few seconds. At 50 million going back alone takes as long as the timeline does.
+## What it takes
 
-**What could go wrong.**
+On an RTX 5060 Ti and a Ryzen 7 9700X, 22 December 2026, at 1080p, three trials each unless noted.
 
-- The N editions of Windows come [without Media Foundation](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). It has to be loaded when the button is pressed, not when the program starts, or the program would not start there.
-- Encoders differ between graphics cards. Fall back to the one in Windows, which uses the processor.
-- Dark skies with faint stars compress badly, so give it a high bit rate, about 20 Mbit/s: 40 MB for 15 seconds.
+| | 1 million | 50 million |
+|---|---:|---:|
+| Frame time while playing, before | 1.22 to 1.43 ms | 5.47 to 7.09 ms |
+| Frame time while playing, with this | 1.32 to 1.39 ms | 5.47 to 5.84 ms |
+| Saving 15 seconds of a young run | 2.4 to 2.8 s | 7.3 s |
+| Size of the file | 18.2 to 18.8 MB | 18.4 to 18.5 MB |
 
-**Instead of that.** The `png` crate already in the build can write animated PNGs, but they would be huge. GIF has 256 colours, too few for the ring's shading. An encoder in Rust (AV1) or a bundled ffmpeg adds a large dependency and its licence.
+Frame times are medians, at 1 million those of the viewer benchmark (`--bench`, interactive), which does not wait for the screen. The difference is within the noise of a computer that was also doing other work: playing costs one small note a frame. The game waits while a clip is saved. The densest scene tried made 19.4 MB. On the AMD graphics built into the processor, one clip of 6.4 seconds took 10 s at 1 million.
 
-**First step if wanted:** half a day to write 15 seconds of the present picture to an MP4 on the RTX 5060 Ti and on the AMD graphics in the processor, and look at them.
+The run keeps its bits. In every trial, live runs with a clip in the middle ended with the digest that their record gives when it is replayed: at 1 and 50 million particles, after a throw and with two moons that meet, on the AMD graphics too, and also when the clip was stopped with Esc, the window was minimised or resized, or the encoder failed. `tests/clip.rs` checks this with the real program.
+
+## Choices
+
+- **From the record, not from the screen.** Capturing all the time would cost every player a copy of every frame, and the clip would show each hitch. The price is a wait. A run that is not recorded cannot be saved as a clip.
+- **Always 1080p.** The clip is drawn for it, so a small window does not make a small clip, and one of 4K does not make one that nobody can send. Points of light keep the size and brightness they have in the window. A window of another shape shows a little more or less at the sides.
+- **The encoder in Windows, not the graphics card's.** It took about half a millisecond a picture here, it behaves the same everywhere, and it leaves the graphics card to the ring.
+- **10 Mbit/s.** Discord takes files up to 20 MB from everyone. Single particles are the hardest thing to compress, so the finest grain of a scattered ring is softer in the clip than on screen.
+- **No new dependency.** The `windows` crate, 0.62, comes with wgpu; the viewer now uses it directly for Media Foundation. Its libraries are loaded when a clip is started, because the N editions of Windows do not have them and the program would not start there.
+
+## Limits
+
+- The ring patch has no record, so it has no clips.
+- Going back takes longer the older the run is: see ADR-041.
+- No sound; there is none.
+- Media Foundation can put the index at the front of the file, which browsers like, but into memory it then writes a broken file. `mp4.rs` moves the index itself.
+- A full disk was tried only in a test that makes the writing fail, not on a real one.

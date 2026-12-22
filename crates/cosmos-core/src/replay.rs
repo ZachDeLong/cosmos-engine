@@ -233,18 +233,24 @@ impl Header {
     pub fn ring_scenario(seed: u64, tracers: u64) -> Result<(Header, Scenario), ReplayError> {
         check_tracers(tracers)?;
         let sc = ring_fixture(tracers as usize, seed, true);
-        let header = Header {
+        let header = Self::of(seed, tracers, &sc, state_hash(&sc.state));
+        Ok((header, sc))
+    }
+
+    /// What [`Header::ring_scenario`] says about the ring of `tracers` with
+    /// this frame ([`crate::blocks::frame`], or a whole ring) and hash.
+    pub fn of(seed: u64, tracers: u64, frame: &Scenario, initial_hash: u64) -> Header {
+        Header {
             generator_version: GENERATOR_VERSION,
             seed,
             tracers,
-            force: sc.force,
+            force: frame.force,
             kernel: Kernel::WhPolar,
             encounter_hill_factor: ENCOUNTER_HILL_FACTOR,
-            dt: sc.period / STEPS_PER_INNER_ORBIT,
-            moon_mass: sc.state.massive.mass[1],
-            initial_hash: state_hash(&sc.state),
-        };
-        Ok((header, sc))
+            dt: frame.period / STEPS_PER_INNER_ORBIT,
+            moon_mass: frame.state.massive.mass[1],
+            initial_hash,
+        }
     }
 
     /// Cheap checks that need no fixture generation.
@@ -274,24 +280,35 @@ impl Header {
     pub fn scenario(&self) -> Result<Scenario, ReplayError> {
         self.validate()?;
         let sc = ring_fixture(self.tracers as usize, self.seed, true);
-        let found = state_hash(&sc.state);
-        if found != self.initial_hash {
+        let hash = state_hash(&sc.state);
+        self.check(&Self::of(self.seed, self.tracers, &sc, hash))?;
+        Ok(sc)
+    }
+
+    /// Whether the ring just `made` from this seed and count is the recorded
+    /// one: initial hash, timestep and moon mass must match bit for bit.
+    pub fn check(&self, made: &Header) -> Result<(), ReplayError> {
+        if (made.seed, made.tracers) != (self.seed, self.tracers) {
+            return Err(ReplayError::HeaderMismatch("seed or tracer count"));
+        }
+        if made.initial_hash != self.initial_hash {
             return Err(ReplayError::HashMismatch {
                 expected: self.initial_hash,
-                found,
+                found: made.initial_hash,
             });
         }
-        if (sc.period / STEPS_PER_INNER_ORBIT).to_bits() != self.dt.to_bits() {
+        if made.dt.to_bits() != self.dt.to_bits() {
             return Err(ReplayError::HeaderMismatch("timestep"));
         }
-        if sc.state.massive.mass[1].to_bits() != self.moon_mass.to_bits() {
+        if made.moon_mass.to_bits() != self.moon_mass.to_bits() {
             return Err(ReplayError::HeaderMismatch("initial moon mass"));
         }
-        Ok(sc)
+        Ok(())
     }
 }
 
-fn check_tracers(tracers: u64) -> Result<(), ReplayError> {
+/// Whether a run may have this many tracers.
+pub fn check_tracers(tracers: u64) -> Result<(), ReplayError> {
     if tracers == 0 {
         return Err(ReplayError::ZeroTracers);
     }
@@ -1575,13 +1592,17 @@ impl Player {
     /// [`Player::new`] without copying the record.
     pub fn shared(replay: Arc<Replay>) -> Result<(Self, Scenario), ReplayError> {
         let scenario = replay.scenario()?;
-        let player = Self {
+        Ok((Self::unchecked(replay), scenario))
+    }
+
+    /// From tick zero, for a caller that checks the fixture.
+    pub(crate) fn unchecked(replay: Arc<Replay>) -> Self {
+        Self {
             replay,
             next: 0,
             tick: 0,
             credit: 0,
-        };
-        Ok((player, scenario))
+        }
     }
 
     /// A player that has handed out all of `replay`, for a simulation that has
@@ -1593,6 +1614,28 @@ impl Player {
             credit: 0,
             replay,
         }
+    }
+
+    /// Every event that is left before number `end` of the record, with no
+    /// credit. Changes at the boundary where that is may stay behind.
+    pub(crate) fn take_until(&mut self, end: usize) -> Vec<Action> {
+        self.credit = 0;
+        let mut out = Vec::new();
+        while self.next < end.min(self.replay.events.len()) {
+            out.push(match self.replay.events[self.next] {
+                Event::Edit(e) => Action::Edit(e),
+                Event::Move(m) => Action::Move(m),
+                Event::Moons(m) => Action::Moons(m),
+                Event::Advance(steps) => {
+                    let start = self.tick;
+                    // Validated records cannot overflow.
+                    self.tick += steps;
+                    Action::Advance { start, steps }
+                }
+            });
+            self.next += 1;
+        }
+        out
     }
 
     /// The record being played.

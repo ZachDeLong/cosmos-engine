@@ -1,0 +1,171 @@
+Loading large rings: raw results, 22 December 2026
+==================================================
+
+Ryzen 7 9700X (8 cores, 16 threads), RTX 5060 Ti 16 GB, Windows 11. Other
+sessions kept the processor busy; each block says with what. See docs/LOADING.md.
+
+1. Where the time went before, at commit a97ca80
+------------------------------------------------
+Seconds. "fixture" makes the tracers, "hash" is the run file's, "polar_init"
+works out the orbits, "hand over" copies to the driver, "wait" is for the GPU.
+Three runs each, with timers put in for this only.
+
+-- running besides this, cores used over 2 s:
+run5 7.9  run-mesh5 0.9  run-mesh5 0.9  run-mesh5 0.9  run-mesh5 0.9  claude 0.2  
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47), 10000000 tracers
+  fixture 0.221, hash 0.443
+  memory check 0.230
+  copy and centre 0.317, polar_init 0.582, pack 0.148, hand over 0.121, wait 0.277
+fixture and hash 0.66 s, ring 1.68 s, all 2.34 s, hash bea9c65b7e717fb9
+  fixture 0.206, hash 0.434
+  memory check 0.215
+  copy and centre 0.136, polar_init 0.538, pack 0.158, hand over 0.091, wait 0.241
+fixture and hash 0.64 s, ring 1.38 s, all 2.02 s, hash bea9c65b7e717fb9
+  fixture 0.206, hash 0.435
+  memory check 0.206
+  copy and centre 0.158, polar_init 0.561, pack 0.157, hand over 0.094, wait 0.249
+fixture and hash 0.64 s, ring 1.43 s, all 2.07 s, hash bea9c65b7e717fb9
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47), 50000000 tracers
+  fixture 1.109, hash 2.225
+  memory check 0.349
+  copy and centre 0.834, polar_init 2.684, pack 0.721, hand over 0.536, wait 1.336
+fixture and hash 3.33 s, ring 6.46 s, all 9.80 s, hash b39826ae26f4c5da
+  fixture 0.966, hash 2.337
+  memory check 0.304
+  copy and centre 0.806, polar_init 2.683, pack 0.717, hand over 0.510, wait 1.337
+fixture and hash 3.30 s, ring 6.36 s, all 9.66 s, hash b39826ae26f4c5da
+  fixture 0.887, hash 2.265
+  memory check 0.294
+  copy and centre 0.786, polar_init 2.834, pack 0.771, hand over 0.570, wait 1.362
+fixture and hash 3.15 s, ring 6.62 s, all 9.77 s, hash b39826ae26f4c5da
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47), 100000000 tracers
+  fixture 2.039, hash 4.670
+  memory check 0.461
+  copy and centre 1.830, polar_init 5.812, pack 1.567, hand over 1.186, wait 2.808
+fixture and hash 6.71 s, ring 13.67 s, all 20.38 s, hash 1000f50238d855bb
+  fixture 2.069, hash 4.362
+  memory check 0.361
+  copy and centre 1.387, polar_init 4.578, pack 1.333, hand over 0.913, wait 2.401
+fixture and hash 6.43 s, ring 10.98 s, all 17.41 s, hash 1000f50238d855bb
+  fixture 1.751, hash 4.256
+  memory check 0.362
+  copy and centre 1.345, polar_init 4.630, pack 1.360, hand over 0.891, wait 2.423
+fixture and hash 6.01 s, ring 11.02 s, all 17.02 s, hash 1000f50238d855bb
+-- running besides this, cores used over 2 s:
+run5 8.4  run-mesh5 1  run-mesh5 1  
+
+2. Picking a size in the window, before and after
+-------------------------------------------------
+From 1 million, in turn. Before is dfc4612, after is 11d7e39, both with
+--script-count 400:N. "Ready" is the time from the pick until the new ring is
+there. "After" is the longest of the 120 frames that follow. The first run of a
+new program has no compiled kernels yet. "alone" is examples/load.rs, without a
+window.
+
+-- running besides this, in cores: run3 8.5
+before 10000000: ready after 2.07 s; longest frame 2069.2 ms until then, 383.4 ms after
+after 10000000: 10 million particles: ready after 0.76 s; longest frame 53.7 ms until then, 44.6 ms after
+before 50000000: ready after 9.05 s; longest frame 9045.7 ms until then, 183.9 ms after
+after 50000000: 50 million particles: ready after 1.35 s; longest frame 45.1 ms until then, 55.6 ms after
+before 100000000: ready after 19.22 s; longest frame 19219.1 ms until then, 106.9 ms after
+after 100000000: 100 million particles: ready after 2.48 s; longest frame 63.4 ms until then, 56.4 ms after
+-- running besides this, in cores: run3 8.4
+before 10000000: ready after 2.09 s; longest frame 2087.9 ms until then, 65.9 ms after
+after 10000000: 10 million particles: ready after 0.29 s; longest frame 40.5 ms until then, 43.7 ms after
+before 50000000: ready after 8.94 s; longest frame 8943.5 ms until then, 101.8 ms after
+after 50000000: 50 million particles: ready after 1.19 s; longest frame 50.0 ms until then, 45.8 ms after
+before 100000000: ready after 17.71 s; longest frame 17709.7 ms until then, 98.5 ms after
+after 100000000: 100 million particles: ready after 2.74 s; longest frame 81.6 ms until then, 68.2 ms after
+-- running besides this, in cores: run3 8.4
+before 10000000: ready after 1.99 s; longest frame 1986.7 ms until then, 75.1 ms after
+after 10000000: 10 million particles: ready after 0.31 s; longest frame 34.8 ms until then, 41.4 ms after
+before 50000000: ready after 8.87 s; longest frame 8869.6 ms until then, 98.2 ms after
+after 50000000: 50 million particles: ready after 1.30 s; longest frame 53.2 ms until then, 44.3 ms after
+before 100000000: ready after 18.01 s; longest frame 18014.9 ms until then, 101.2 ms after
+after 100000000: 100 million particles: ready after 2.44 s; longest frame 53.8 ms until then, 53.2 ms after
+-- running besides this, in cores: run3 8.3
+alone 10000000: 0.29 s, hash bea9c65b7e717fb9
+alone 50000000: 1.50 s, hash b39826ae26f4c5da
+alone 100000000: 2.52 s, hash 1000f50238d855bb
+alone 10000000: 0.29 s, hash bea9c65b7e717fb9
+alone 50000000: 1.19 s, hash b39826ae26f4c5da
+alone 100000000: 2.62 s, hash 1000f50238d855bb
+alone 10000000: 0.29 s, hash bea9c65b7e717fb9
+alone 50000000: 1.27 s, hash b39826ae26f4c5da
+alone 100000000: 2.83 s, hash 1000f50238d855bb
+-- running besides this, in cores: run3 8.4
+
+The same with less else running (program with timers):
+
+== 50000000
+50 million particles: ready after 1.05 s; longest frame 51.9 ms until then, 41.8 ms after
+== 50000000
+50 million particles: ready after 1.11 s; longest frame 44.8 ms until then, 58.2 ms after
+== 100000000
+100 million particles: ready after 2.11 s; longest frame 63.2 ms until then, 54.2 ms after
+== 10000000
+10 million particles: ready after 0.26 s; longest frame 42.9 ms until then, 37.4 ms after
+
+3. Only one of two rings fits
+-----------------------------
+134 million in place of 134 million. The longest frame is where the driver takes
+7.8 GB back.
+
+-- 134M in place of 134M
+134 million particles: ready after 3.28 s; longest frame 239.1 ms until then, 56.0 ms after
+-- 134M in place of 134M
+134 million particles: ready after 2.96 s; longest frame 144.3 ms until then, 55.8 ms after
+
+100 million in place of 100 million, with 4 GB held by another program that does
+nothing. Windows says that both rings fit, and then moves the other program's
+memory out.
+
+100 million particles: ready after 4.33 s; longest frame 1374.0 ms until then, 64.0 ms after
+100 million particles: ready after 3.65 s; longest frame 440.8 ms until then, 68.1 ms after
+
+4. The same ring
+----------------
+examples/speed.rs with the ring made the new way, then as it is. Its sum has to be
+6b568a7ba41d038f.
+
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47), 50000000 tracers, 2 rounds
+pictures, states and warnings: 6b568a7ba41d038f
+    1 step   13.37 least   13.42 median
+  1 + draw    8.28 least   15.50 median
+      draw    7.30 least    8.92 median
+  4 + draw   12.40 least   13.65 median
+ 12 + draw   15.71 least   17.08 median
+ 1, tilted    7.12 least    7.25 median
+  1, close   12.68 least   13.49 median
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47), 50000000 tracers, 2 rounds
+pictures, states and warnings: 6b568a7ba41d038f
+    1 step   13.69 least   23.65 median
+  1 + draw   14.14 least   14.89 median
+      draw    9.01 least   12.39 median
+  4 + draw   14.03 least   16.90 median
+ 12 + draw   16.11 least   16.89 median
+ 1, tilted   13.89 least   17.11 median
+  1, close   10.99 least   16.68 median
+running 1 test
+test fifty_million_are_the_same_to_the_last_bit ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 14.84s
+
+5. Kernels, compiled the first time and again
+---------------------------------------------
+Milliseconds. "cold" is a program that has never run. "other" is a second device,
+which had them compiled before "main". "moons" has two kernels each.
+
+== zzc-19168-2.exe cold
+context 602 ms
+main: ring 21.8 draw 68.5 step+draw 94.5 step 54.3 totals 26.3 move 38.3 copy 13.6 moons 119.5 moons 145.3 moons 172.2 moons 197.6 moons 216.5 moons 243.1 moons 246.9 moons 279.2 moons 312.5 all 2250 ms
+again: ring 1.0 draw 0.4 step+draw 0.3 step 0.2 totals 0.2 move 0.1 copy 0.1 moons 0.1 moons 0.2 moons 0.2 moons 0.2 moons 0.1 moons 0.1 moons 0.1 moons 0.1 moons 0.1 all 4 ms
+== zzc-19168-2.exe warm
+context 577 ms
+main: ring 8.4 draw 9.5 step+draw 18.9 step 12.9 totals 5.5 move 10.4 copy 3.4 moons 29.1 moons 34.2 moons 37.5 moons 45.7 moons 46.2 moons 42.4 moons 48.5 moons 55.9 moons 60.8 all 469 ms
+again: ring 0.9 draw 0.2 step+draw 0.2 step 0.2 totals 0.1 move 0.1 copy 0.1 moons 0.1 moons 0.1 moons 0.1 moons 0.1 moons 0.1 moons 0.2 moons 0.2 moons 0.1 moons 0.1 all 3 ms
+== zzc-5571-1.exe cold, other device first
+context 586 ms
+context 87 ms
+other: ring 22.1 draw 64.4 step+draw 100.2 step 48.9 totals 28.4 move 46.2 copy 12.6 moons 135.4 moons 135.8 moons 168.1 moons 197.2 moons 207.6 moons 217.1 moons 269.0 moons 266.4 moons 313.5 all 2233 ms
+main: ring 5.3 draw 11.2 step+draw 14.3 step 11.4 totals 4.7 move 8.5 copy 2.6 moons 21.2 moons 25.0 moons 32.9 moons 41.5 moons 39.1 moons 49.4 moons 50.7 moons 56.5 moons 62.5 all 437 ms
+again: ring 0.8 draw 0.3 step+draw 0.2 step 0.1 totals 0.1 move 0.1 copy 0.1 moons 0.1 moons 0.3 moons 0.3 moons 0.2 moons 0.1 moons 0.1 moons 0.1 moons 0.1 moons 0.2 all 3 ms

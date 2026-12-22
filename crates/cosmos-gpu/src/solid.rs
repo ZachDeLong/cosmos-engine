@@ -1594,63 +1594,88 @@ impl Solid {
     }
 }
 
-/// Compile [`wh_solid`] and [`show_solid`] for `moons` moons. Launched over no
-/// particles: nothing is written.
-///
-/// `draw`: into an image, and with `two` also with two writes for each particle.
-pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, two: bool, fine: bool) {
+/// A form of a kernel that a ring with solid moons needs.
+#[derive(Clone, Copy)]
+enum Form {
+    Step { draw: bool, fine: bool },
+    Show { onto: Onto, fine: bool },
+}
+
+/// Most [`forms`] for one number of moons.
+pub(crate) const FORMS: usize = 9;
+
+/// What a ring with `moons` solid moons needs, in the order in which a throw
+/// does. `two`: drawing with two writes for each particle pays for this ring.
+fn forms(plain: bool, moons: usize, two: bool) -> Vec<Form> {
+    let step = |draw, fine| Form::Step { draw, fine };
+    if plain {
+        let (onto, fine) = (Onto::Sprites, true);
+        return vec![step(false, false), Form::Show { onto, fine }];
+    }
+    let mut all = vec![step(true, true), step(true, false)];
+    let mut rare = vec![step(false, false)];
+    for fine in [true, false] {
+        let show = |onto| Form::Show { onto, fine };
+        if two && two_pay(moons, fine) {
+            all.extend([show(Onto::Pairs), show(Onto::ImageAfterPairs)]);
+            // Only for the colours of velocities.
+            rare.push(show(Onto::Image));
+        } else {
+            all.push(show(Onto::Image));
+        }
+    }
+    all.extend(rare);
+    all
+}
+
+/// Compile number `form` of the kernels that `moons` solid moons need, and
+/// return whether there is one. Launched over no particles: nothing is written.
+pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form: usize) -> bool {
     assert!(moons <= MAX_MOONS);
+    let Some(form) = forms(!c.packed, moons, two).get(form).copied() else {
+        return false;
+    };
     let word = || client.empty(16);
     let (rows, cam) = (client.empty(COMING * 4), client.empty(CAM * 4));
     let (tilts, one) = (word(), word());
-    let small = || (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
+    let (cubes, dim) = (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
     let (params, clock) = c.orbits();
-    let (cubes, dim) = small();
-    // SAFETY: no particle, so nothing is read or written.
-    #[allow(unsafe_code)]
-    unsafe {
-        wh_solid::launch_unchecked(
-            client,
-            cubes,
-            dim,
-            arg(&c.state, c.n * 4),
-            params,
-            clock,
-            arg(&rows, COMING / 4),
-            arg(&c.flags, c.n),
-            arg(&c.emin, c.n),
-            arg(&tilts, 4),
-            arg(&one, 4),
-            arg(&cam, CAM),
-            arg(&one, 4),
-            arg(&rows, COMING / 4),
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0.0,
-            f32::NAN,
-            moons as u32,
-            c.packed,
-            draw,
-            fine,
-        );
-    }
-    let (pos, vel) = (word(), word());
-    let (pairs, sum, way) = (word(), word(), word());
-    let onto: &[Onto] = match (draw, two && two_pay(moons, fine)) {
-        (false, _) => &[Onto::Sprites],
-        (true, false) => &[Onto::Image],
-        (true, true) => &[Onto::Image, Onto::Pairs, Onto::ImageAfterPairs],
-    };
-    for &onto in onto {
-        let (params, clock) = c.orbits();
-        let (cubes, dim) = small();
+    match form {
+        // SAFETY: no particle, so nothing is read or written.
+        #[allow(unsafe_code)]
+        Form::Step { draw, fine } => unsafe {
+            wh_solid::launch_unchecked(
+                client,
+                cubes,
+                dim,
+                arg(&c.state, c.n * 4),
+                params,
+                clock,
+                arg(&rows, COMING / 4),
+                arg(&c.flags, c.n),
+                arg(&c.emin, c.n),
+                arg(&tilts, 4),
+                arg(&one, 4),
+                arg(&cam, CAM),
+                arg(&one, 4),
+                arg(&rows, COMING / 4),
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0,
+                f32::NAN,
+                moons as u32,
+                c.packed,
+                draw,
+                fine,
+            );
+        },
         // SAFETY: the same.
         #[allow(unsafe_code)]
-        unsafe {
+        Form::Show { onto, fine } => unsafe {
             show_solid::launch_unchecked(
                 client,
                 cubes,
@@ -1662,12 +1687,12 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, two:
                 arg(&tilts, 4),
                 arg(&cam, CAM),
                 arg(&one, 4),
-                arg(&pairs, 4),
-                arg(&sum, 4),
-                arg(&way, 4),
+                arg(&word(), 4),
+                arg(&word(), 4),
+                arg(&word(), 4),
                 arg(&rows, COMING / 4),
-                arg(&pos, 4),
-                arg(&vel, 4),
+                arg(&word(), 4),
+                arg(&word(), 4),
                 0,
                 0,
                 0,
@@ -1680,8 +1705,9 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, draw: bool, two:
                 onto,
                 fine,
             );
-        }
+        },
     }
+    true
 }
 
 #[cfg(test)]

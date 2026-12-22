@@ -496,7 +496,19 @@ impl RingSim {
         encounter_radius: f64,
         chunk: usize,
     ) -> Result<Self, GpuWhError> {
-        let client = &ctx.client;
+        let store = Compact::new(&ctx.client, sc, dt, chunk)?;
+        Self::from_compact(&ctx.client, sc, dt, encounter_radius, store)
+    }
+
+    /// A ring in the compact form from its device state, about the planet and
+    /// with the moon of `sc`.
+    pub(crate) fn from_compact(
+        client: &Client,
+        sc: &Scenario,
+        dt: f64,
+        encounter_radius: f64,
+        store: Compact,
+    ) -> Result<Self, GpuWhError> {
         let setup = |e| GpuWhError::Setup(format!("{e:?}"));
         let bodies = State {
             step: sc.state.step,
@@ -507,10 +519,9 @@ impl RingSim {
             .map_err(setup)?
             .perturber
             .ok_or_else(|| GpuWhError::Setup("ring viewer needs a moon".into()))?;
-        let (store, upload_bytes) = Compact::new(client, sc, dt, chunk)?;
         let none = client.empty(4);
         Ok(Self {
-            n: sc.state.tracers.len(),
+            n: store.chunks.iter().map(|c| c.n).sum(),
             dt,
             step: 0,
             two_body,
@@ -525,7 +536,7 @@ impl RingSim {
             emin: none.clone(),
             out_pos: none.clone(),
             out_vel: none,
-            upload_bytes,
+            upload_bytes: store.expected_setup_bytes(),
             copy_bytes: 0,
             kernel: None,
             aux: None,
@@ -537,12 +548,17 @@ impl RingSim {
         })
     }
 
+    /// Every word that a large ring keeps on the device (validation only).
+    pub fn read_device(&self, client: &Client) -> Option<Vec<Vec<u32>>> {
+        self.compact.as_ref().map(|c| c.read_device(client))
+    }
+
     /// Whether this is a large ring in the compact form.
     pub fn is_compact(&self) -> bool {
         self.compact.is_some()
     }
 
-    fn pass(&self) -> Pass {
+    pub(crate) fn pass(&self) -> Pass {
         Pass {
             two_body: self.two_body,
             dt: self.dt,
@@ -827,7 +843,13 @@ impl RingSim {
         }
     }
 
-    /// Whether they do so now.
+    /// Whether that is drawn. Without solid moons there is nothing of it.
+    pub fn draws_finely(&self) -> bool {
+        let solid = self.several.as_ref().and_then(|s| s.solid.as_ref());
+        solid.is_none_or(|s| s.fine.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Whether particles splash off the moons now.
     pub fn splashes(&self) -> bool {
         self.solid().is_some()
     }
@@ -951,20 +973,35 @@ impl RingSim {
 
     /// Compile the kernel for `moons` moons ahead of its first use.
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
+        if self.solid {
+            let _ = (0..).find(|&form| !self.prepare_solid(client, moons, form));
+            return;
+        }
         if let Some(c) = &self.compact {
-            if self.solid {
-                let two = c.two_pay();
-                for (draw, fine) in [(false, false), (true, false), (true, true)] {
-                    crate::solid::prepare(client, &c.chunks[0], moons, draw, two, fine);
-                }
-                return;
-            }
             for draw in [false, true] {
                 moons::prepare(client, &c.chunks[0], moons, draw);
             }
             return;
         }
-        let chunk = compact::Chunk {
+        moons::prepare(client, &self.chunk(client), moons, false);
+    }
+
+    /// Compile one of the kernels that `moons` solid moons need, ahead of its
+    /// first use. `false` if there is no number `form`.
+    pub fn prepare_solid(&self, client: &Client, moons: usize, form: usize) -> bool {
+        if let Some(c) = &self.compact {
+            return crate::solid::prepare(client, &c.chunks[0], moons, c.two_pay(), form);
+        }
+        let chunk = self.chunk(client);
+        if form == 0 {
+            moons::prepare_move(client, &chunk, &self.diag);
+        }
+        crate::solid::prepare(client, &chunk, moons, false, form)
+    }
+
+    /// A plain ring's buffers as a chunk, with empty diagnostics.
+    fn chunk(&self, client: &Client) -> compact::Chunk {
+        compact::Chunk {
             n: self.n,
             state: self.state.clone(),
             params: self.params.clone(),
@@ -972,11 +1009,6 @@ impl RingSim {
             packed: false,
             emin: self.emin.clone(),
             flags: client.empty(self.n * 4),
-        };
-        if self.solid {
-            crate::solid::prepare(client, &chunk, moons, false, false, true);
-        } else {
-            moons::prepare(client, &chunk, moons, false);
         }
     }
 

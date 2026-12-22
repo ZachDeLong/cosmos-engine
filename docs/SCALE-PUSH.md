@@ -77,7 +77,7 @@ At 100M and 1 period/s the stretch goal of 30 fps holds, in p95 too. Drawing dom
 What differs from the design above:
 
 - **Simulated time slows down, not the frame rate.** Above 1M each frame does at most 600 million tracer-steps, 12 steps at 50M. Beyond that the run falls behind the requested speed, as it already does at 1M under load.
-- **The ring is built whole in ordinary memory** (about 2.6 GB at 50M), then uploaded in pieces. 50M takes about 8 seconds to load.
+- **The ring is built whole in ordinary memory** (about 2.6 GB at 50M), then uploaded in pieces. 50M takes about 8 seconds to load. Since 22 December several threads make it in blocks, in about a second, while the window goes on ([how](LOADING.md)).
 - **Frames wait for the one before.** Without this, frames at 50M queued up and arrived in bursts (p95 about 41 ms).
 - **Seeking back is slower than I estimated:** about 13 seconds per 100 moon periods at 50M, not 8 to 11.
 - **Too large a ring** is refused before anything is allocated, with a count that would fit. The free memory it reports is Windows' budget for the program, which counts memory Windows could take back from other programs. The largest count allowed, 134 million, fits on this 16 GB card.

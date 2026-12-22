@@ -597,6 +597,19 @@ pub(crate) fn outputs(client: &Client, store: &Compact, pos: &Handle, vel: &Hand
     );
 }
 
+/// Compile what changes the form of a plain ring once its moons pull on each
+/// other, from its diagnostics. Writes nothing.
+pub(crate) fn prepare_move(client: &Client, c: &Chunk, diag: &Handle) {
+    pack_flags::launch(
+        client,
+        CubeCount::Static(1, 1, 1),
+        CubeDim::new_1d(CUBE),
+        arg(diag, c.n * DIAG_U),
+        arg(&c.flags, c.n),
+        0,
+    );
+}
+
 /// Compile [`wh_moons`] for `moons` moons, so that adding a moon does not stall
 /// a frame. Launched over no tracers: nothing is written.
 pub(crate) fn prepare(client: &Client, chunk: &Chunk, moons: usize, draw: bool) {
