@@ -1,0 +1,191 @@
+Raw output for ring-patch-gravity.md. RTX 5060 Ti, 21 December 2026.
+
+== Tests 1, 2, collisions-only bits, first run of the small tests (264b8c1) ==
+turn taken 20:37:10
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+hash tau=0.5 n=100000 steps=5000 measure=false: 75f5e412c7c449dd
+hash tau=0.5 n=100000 steps=5000 measure=true: 75f5e412c7c449dd
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+hash tau=1.5 n=100000 steps=5000 measure=false: a05308ec963d43b5
+hash tau=1.5 n=100000 steps=5000 measure=true: a05308ec963d43b5
+
+running 10 tests
+test a_run_repeats_bit_for_bit ... ok
+test a_run_with_gravity_repeats_bit_for_bit ... ok
+test a_step_with_gravity_matches_the_cpu_model ... worst [2.6811016255123832e-5, 7.83869825760064e-5]
+ok
+test bad_patches_are_refused ... ok
+test clumps_and_wide_patches_sort_correctly ... ok
+test gravity_matches_the_cpu_model ... even 0: 0.173 of the limit
+even 13: 0.173 of the limit
+even 60: 0.175 of the limit
+even 119.99: 19.224 of the limit
+
+thread 'gravity_matches_the_cpu_model' (37308) panicked at crates\cosmos-gpu\tests\patch.rs:276:13:
+even 119.99: 19.224333196997097 times the limit
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test one_step_matches_the_cpu_model ... worst [5.093055875704522e-6, 8.180709735183811e-5], flow 365.21758506340666 365.2177409721679, impulses 2182 2182
+ok
+test one_step_with_a_push_matches_the_cpu_model ... worst [5.093055875704522e-6, 0.0002670368613428842], flow 475.5551690313732 475.555484821458, impulses 2182 2182
+ok
+test pairs_across_the_edges_are_found_once ... ok
+test touching_pairs_match_the_cpu_model ... ok
+
+failures:
+
+failures:
+    gravity_matches_the_cpu_model
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+pull at the start shift=0.000 n=25554: worst error 1.335 of its limit, relative error median 1.95e-6 worst 3.03e-4
+pull at the start shift=124.217 n=25554: worst error 1.238 of its limit, relative error median 1.95e-6 worst 2.70e-4
+pull at the start shift=200.350 n=25554: worst error 1.240 of its limit, relative error median 1.97e-6 worst 2.69e-4
+pull at the start shift=400.696 n=25554: worst error 1.339 of its limit, relative error median 1.95e-6 worst 3.03e-4
+pull with wakes shift=0.000 n=25554: worst error 1.451 of its limit, relative error median 2.41e-6 worst 2.46e-4
+pull with wakes shift=124.217 n=25554: worst error 1.443 of its limit, relative error median 2.41e-6 worst 2.53e-4
+pull with wakes shift=200.350 n=25554: worst error 1.474 of its limit, relative error median 2.41e-6 worst 3.20e-4
+pull with wakes shift=400.696 n=25554: worst error 1.452 of its limit, relative error median 2.41e-6 worst 4.23e-4
+pull with wakes shift=99.285 n=25554: worst error 1.450 of its limit, relative error median 2.42e-6 worst 2.39e-4
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# the CPU model in f64
+momentum, 5,000 particles, 10 orbits: departure gpu 1.193e-6 cpu 6.661e-15
+energy, ball of 300, 2 orbits: start -47505.1, largest change gpu 29.569 cpu 29.568, farthest particle 866 of 1000
+turn over 20:40:31
+
+== After the pull test told half-patch ties apart (263ff09); CPU model in f32 ==
+turn taken 20:41:12
+
+running 3 tests
+test a_run_with_gravity_repeats_bit_for_bit ... ok
+test a_step_with_gravity_matches_the_cpu_model ... worst [2.6811016255123832e-5, 7.83869825760064e-5]
+ok
+test gravity_matches_the_cpu_model ... even 0: 0.173 of the limit
+even 13: 0.173 of the limit
+even 60: 0.175 of the limit
+even 119.99: 0.441 of the limit
+few 0: 0.193 of the limit
+few 13: 0.130 of the limit
+few 60: 0.179 of the limit
+few 119.99: 0.164 of the limit
+ball 0: 0.175 of the limit
+ball 13: 0.103 of the limit
+ball 60: 0.204 of the limit
+ball 119.99: 0.178 of the limit
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 1.00s
+
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+pull at the start shift=0.000 n=25554: worst 1.335 of the rounding limit, 11 over it, 11 of those with a pair half a patch away; worst without such a pair 0.226, worst with them allowed for 0.569; relative error median 1.95e-6 worst 3.03e-4
+pull at the start shift=124.217 n=25554: worst 1.238 of the rounding limit, 9 over it, 9 of those with a pair half a patch away; worst without such a pair 0.231, worst with them allowed for 0.530; relative error median 1.95e-6 worst 2.70e-4
+pull at the start shift=200.350 n=25554: worst 1.240 of the rounding limit, 10 over it, 10 of those with a pair half a patch away; worst without such a pair 0.238, worst with them allowed for 0.529; relative error median 1.97e-6 worst 2.69e-4
+pull at the start shift=400.696 n=25554: worst 1.339 of the rounding limit, 10 over it, 10 of those with a pair half a patch away; worst without such a pair 0.228, worst with them allowed for 0.571; relative error median 1.95e-6 worst 3.03e-4
+pull with wakes shift=0.000 n=25554: worst 1.451 of the rounding limit, 2 over it, 2 of those with a pair half a patch away; worst without such a pair 0.675, worst with them allowed for 0.675; relative error median 2.41e-6 worst 2.46e-4
+pull with wakes shift=124.217 n=25554: worst 1.443 of the rounding limit, 2 over it, 2 of those with a pair half a patch away; worst without such a pair 0.573, worst with them allowed for 0.578; relative error median 2.41e-6 worst 2.53e-4
+pull with wakes shift=200.350 n=25554: worst 1.474 of the rounding limit, 3 over it, 3 of those with a pair half a patch away; worst without such a pair 0.827, worst with them allowed for 0.827; relative error median 2.41e-6 worst 3.20e-4
+pull with wakes shift=400.696 n=25554: worst 1.452 of the rounding limit, 2 over it, 2 of those with a pair half a patch away; worst without such a pair 0.726, worst with them allowed for 0.726; relative error median 2.41e-6 worst 4.23e-4
+pull with wakes shift=99.285 n=25554: worst 1.450 of the rounding limit, 2 over it, 2 of those with a pair half a patch away; worst without such a pair 0.691, worst with them allowed for 0.691; relative error median 2.42e-6 worst 2.39e-4
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+# the CPU model in f32
+momentum, 5,000 particles, 10 orbits: departure gpu 1.193e-6 cpu 1.487e-6
+energy, ball of 300, 2 orbits: start -47505.1, largest change gpu 29.569 cpu 29.570, farthest particle 866 of 1000
+turn over 20:44:09
+
+== Test 3 (263ff09) ==
+a10-1, second run after 10000 steps: same bits true
+
+== Test 4, GPU runs (81e4ed6; a10-1 gave the same positions and maps with bounds checks on, at 263ff09) ==
+a10-1 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=0 c2=29.9067~0.5845 Wxx=62.8181~1.3190 Wyy=19.1126~0.3598 Wzz=7.7895~0.1339 Wxy=7.0190~0.1616 nu=6.7800~0.1196 halves=29.038/30.776 rate=86.51 deepest=1.968 seconds=37.6 bins=256 shots=151
+a10-2 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=2 real=32 hill=0.81 push=0 c2=30.9912~0.5332 Wxx=65.4365~1.2280 Wyy=19.8126~0.3059 Wzz=7.7245~0.1143 Wxy=7.0068~0.1883 nu=6.7677~0.1472 halves=31.792/30.191 rate=86.38 deepest=1.984 seconds=37.7 bins=256 shots=151
+a10-3 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=3 real=32 hill=0.81 push=0 c2=31.3624~0.6034 Wxx=66.2972~1.3569 Wyy=19.9372~0.3568 Wzz=7.8528~0.1212 Wxy=7.0456~0.1551 nu=6.8054~0.1171 halves=32.620/30.105 rate=87.52 deepest=1.965 seconds=25.8 bins=256 shots=151
+a10-4 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=4 real=32 hill=0.81 push=0 c2=30.6034~0.4273 Wxx=64.3240~0.9794 Wyy=19.6334~0.2505 Wzz=7.8530~0.1101 Wxy=6.9951~0.1756 nu=6.7702~0.1330 halves=30.676/30.531 rate=87.87 deepest=1.900 seconds=25.4 bins=256 shots=151
+s10-1 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=1 real=32 hill=0.675 push=0 c2=4.4886~0.0523 Wxx=8.6556~0.1182 Wyy=3.2587~0.0379 Wzz=1.5516~0.0072 Wxy=1.0622~0.0166 nu=1.8747~0.0126 halves=4.563/4.414 rate=58.10 deepest=0.341 seconds=14.1 bins=256 shots=151
+s10-2 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 real=32 hill=0.675 push=0 c2=4.6569~0.0648 Wxx=9.0139~0.1436 Wyy=3.3796~0.0487 Wzz=1.5771~0.0080 Wxy=1.0878~0.0196 nu=1.9044~0.0149 halves=4.865/4.449 rate=59.20 deepest=0.387 seconds=14.1 bins=256 shots=151
+s10-3 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=3 real=32 hill=0.675 push=0 c2=4.4636~0.0473 Wxx=8.6018~0.1092 Wyy=3.2384~0.0352 Wzz=1.5507~0.0067 Wxy=1.0531~0.0171 nu=1.8697~0.0116 halves=4.522/4.405 rate=58.05 deepest=0.289 seconds=14.2 bins=256 shots=151
+s10-4 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=4 real=32 hill=0.675 push=0 c2=4.5671~0.0460 Wxx=8.8245~0.1032 Wyy=3.3121~0.0353 Wzz=1.5646~0.0049 Wxy=1.0810~0.0118 nu=1.8925~0.0085 halves=4.594/4.540 rate=58.57 deepest=0.390 seconds=14.0 bins=256 shots=151
+p10-1 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=29.8220~0.5407 Wxx=62.7975~1.2565 Wyy=19.0544~0.3005 Wzz=7.6141~0.1110 Wxy=6.8061~0.2060 nu=6.6167~0.1557 halves=29.605/30.039 rate=78.98 deepest=0.845 seconds=25.2 bins=256 shots=151
+p10-2 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=2 real=32 hill=0.81 push=10 c2=29.4803~0.5094 Wxx=62.0563~1.1732 Wyy=18.9430~0.3305 Wzz=7.4417~0.0855 Wxy=6.4626~0.1649 nu=6.3690~0.1223 halves=29.340/29.621 rate=78.61 deepest=0.897 seconds=25.1 bins=256 shots=151
+
+a10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 9.9 break 0.37 (starts within 0.0, halves 26.5/27.0 5.4/11.3) | lean at 0.5: 22.9 at 1: 19.1 | c2 29.907 nu 6.780 Q 2.32 deepest 1.97 | spacing 1.37 (1.06 to 1.70), side peak seen 81%, in the averaged map nan nan
+a10-2: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 2 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 10.5 break 0.35 (starts within 0.0, halves 26.8/27.2 8.4/13.4) | lean at 0.5: 22.8 at 1: 19.0 | c2 30.991 nu 6.768 Q 2.37 deepest 1.98 | spacing 1.39 (1.07 to 1.76), side peak seen 79%, in the averaged map nan nan
+a10-3: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 3 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 9.7 break 0.39 (starts within 0.0, halves 26.8/26.9 9.1/10.0) | lean at 0.5: 22.9 at 1: 19.3 | c2 31.362 nu 6.805 Q 2.39 deepest 1.97 | spacing 1.44 (1.16 to 1.80), side peak seen 75%, in the averaged map nan nan
+a10-4: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 4 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 7.5 break 0.46 (starts within 0.0, halves 26.9/26.8 7.7/7.3) | lean at 0.5: 22.9 at 1: 19.2 | c2 30.603 nu 6.770 Q 2.35 deepest 1.90 | spacing 1.46 (1.16 to 1.82), side peak seen 78%, in the averaged map nan nan
+s10-1: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 1 n 14792 patch 10.00 lambda_cr | inner 21.0 outer 12.1 break 0.21 (starts within 0.0, halves 20.8/21.2 12.0/12.1) | lean at 0.5: 18.5 at 1: 16.2 | c2 4.489 nu 1.875 Q 1.24 deepest 0.34 | spacing 1.19 (1.01 to 1.54), side peak seen 49%, in the averaged map 1.14 nan
+s10-2: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 2 n 14792 patch 10.00 lambda_cr | inner 20.5 outer 11.1 break 0.24 (starts within 0.0, halves 20.1/21.0 10.2/11.6) | lean at 0.5: 18.4 at 1: 16.3 | c2 4.657 nu 1.904 Q 1.27 deepest 0.39 | spacing 1.18 (1.01 to 1.64), side peak seen 50%, in the averaged map 1.13 nan
+s10-3: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 3 n 14792 patch 10.00 lambda_cr | inner 20.6 outer 12.1 break 0.21 (starts within 0.0, halves 20.6/20.7 12.1/12.1) | lean at 0.5: 18.4 at 1: 16.4 | c2 4.464 nu 1.870 Q 1.24 deepest 0.29 | spacing 1.18 (1.00 to 1.55), side peak seen 51%, in the averaged map 1.17 nan
+s10-4: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 4 n 14792 patch 10.00 lambda_cr | inner 20.5 outer 12.1 break 0.21 (starts within 0.0, halves 20.2/20.9 11.9/12.2) | lean at 0.5: 18.4 at 1: 16.2 | c2 4.567 nu 1.893 Q 1.25 deepest 0.39 | spacing 1.18 (1.00 to 1.51), side peak seen 54%, in the averaged map 1.13 1.94
+p10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 26.4 outer 10.4 break 0.35 (starts within 0.1, halves 26.0/26.8 8.4/11.5) | lean at 0.5: 22.6 at 1: 19.1 | c2 29.822 nu 6.617 Q 2.32 deepest 0.84 | spacing 1.40 (1.13 to 1.77), side peak seen 77%, in the averaged map nan nan
+p10-2: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 2 n 25554 patch 10.00 lambda_cr | inner 26.3 outer 8.4 break 0.41 (starts within 0.0, halves 26.5/26.1 8.5/8.2) | lean at 0.5: 22.4 at 1: 18.8 | c2 29.480 nu 6.369 Q 2.31 deepest 0.90 | spacing 1.40 (1.12 to 1.78), side peak seen 76%, in the averaged map nan nan
+
+== Test 4, CPU model on the Mac, the runs finished by 21:57 (its own output, measured here with the same code, b2725cf) ==
+a10-1 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=0 c2=31.8462~0.4365 Wxx=67.1132~0.9889 Wyy=20.3080~0.2766 Wzz=8.1173~0.1078 Wxy=7.2838~0.1774 nu=6.9812~0.1322 FF0=0.1308~0.0006 overlap=0.0127~0.0004 halves=32.781/30.911 rate=88.18 shared=0.7098 deepest=1.911 seconds=1545.5 bins=256 shots=151
+a10-2 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=2 real=32 hill=0.81 push=0 c2=29.8635~0.5684 Wxx=62.9299~1.3152 Wyy=19.1528~0.3680 Wzz=7.5078~0.1081 Wxy=6.7729~0.2092 nu=6.6080~0.1589 FF0=0.1345~0.0007 overlap=0.0116~0.0004 halves=29.060/30.667 rate=86.43 shared=0.6975 deepest=1.989 seconds=1629.5 bins=256 shots=151
+s10-1 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=1 real=32 hill=0.675 push=0 c2=4.4855~0.0593 Wxx=8.6369~0.1317 Wyy=3.2615~0.0413 Wzz=1.5582~0.0082 Wxy=1.0669~0.0134 nu=1.8811~0.0127 FF0=0.2545~0.0006 overlap=0.0026~0.0000 halves=4.313/4.659 rate=58.07 shared=0.4553 deepest=0.352 seconds=537.7 bins=256 shots=151
+s10-2 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=2 real=32 hill=0.675 push=0 c2=4.6565~0.0325 Wxx=9.0164~0.0765 Wyy=3.3752~0.0249 Wzz=1.5779~0.0084 Wxy=1.0886~0.0136 nu=1.9049~0.0121 FF0=0.2530~0.0005 overlap=0.0027~0.0000 halves=4.663/4.650 rate=59.08 shared=0.4623 deepest=0.386 seconds=573.8 bins=256 shots=151
+p10-1 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=1 real=32 hill=0.81 push=10 c2=30.1406~0.4241 Wxx=63.4367~0.9758 Wyy=19.2307~0.2776 Wzz=7.7545~0.0787 Wxy=6.7844~0.1945 nu=6.6067~0.1422 FF0=0.1328~0.0004 overlap=0.0072~0.0002 halves=30.213/30.068 rate=78.90 shared=0.6628 deepest=0.925 seconds=1714.9 bins=256 shots=151
+
+a10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 27.1 outer 6.8 break 0.47 (starts within 0.0, halves 27.1/27.3 2.0/10.4) | lean at 0.5: 22.8 at 1: 18.9 | c2 31.846 nu 6.981 Q 2.40 deepest 1.91 | spacing 1.40 (1.13 to 1.78), side peak seen 76%, in the averaged map nan nan
+a10-2: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 2 n 25554 patch 10.00 lambda_cr | inner 26.8 outer 11.0 break 0.31 (starts within 0.0, halves 26.2/27.1 10.5/11.1) | lean at 0.5: 22.5 at 1: 18.8 | c2 29.863 nu 6.608 Q 2.33 deepest 1.99 | spacing 1.40 (1.09 to 1.72), side peak seen 80%, in the averaged map nan 1.85
+s10-1: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 1 n 14792 patch 10.00 lambda_cr | inner 20.9 outer 12.6 break 0.19 (starts within 0.0, halves 21.1/20.8 13.3/11.9) | lean at 0.5: 18.5 at 1: 16.4 | c2 4.486 nu 1.881 Q 1.24 deepest 0.35 | spacing 1.15 (0.98 to 1.40), side peak seen 51%, in the averaged map 1.13 nan
+s10-2: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 2 n 14792 patch 10.00 lambda_cr | inner 20.4 outer 11.2 break 0.26 (starts within 0.0, halves 20.5/20.4 10.7/11.8) | lean at 0.5: 18.5 at 1: 16.4 | c2 4.657 nu 1.905 Q 1.27 deepest 0.39 | spacing 1.17 (1.01 to 1.53), side peak seen 59%, in the averaged map 1.14 nan
+p10-1: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 1 n 25554 patch 10.00 lambda_cr | inner 26.1 outer 9.8 break 0.40 (starts within 0.4, halves 26.1/26.2 12.8/4.5) | lean at 0.5: 22.5 at 1: 19.2 | c2 30.141 nu 6.607 Q 2.34 deepest 0.93 | spacing 1.39 (1.10 to 1.79), side peak seen 78%, in the averaged map nan nan
+
+== Test 4, third CPU seed, finished 22:12 ==
+a10-3 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=3 real=32 hill=0.81 push=0 c2=32.6646~0.5688 Wxx=69.0220~1.2763 Wyy=20.8341~0.3514 Wzz=8.1376~0.1319 Wxy=7.2215~0.1700 nu=6.9484~0.1334 FF0=0.1309~0.0007 overlap=0.0128~0.0004 halves=33.863/31.466 rate=89.13 shared=0.7105 deepest=1.967 seconds=1643.1 bins=256 shots=151
+s10-3 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=3 real=32 hill=0.675 push=0 c2=4.5897~0.0568 Wxx=8.8634~0.1271 Wyy=3.3349~0.0374 Wzz=1.5710~0.0091 Wxy=1.0646~0.0167 nu=1.8811~0.0157 FF0=0.2540~0.0006 overlap=0.0026~0.0000 halves=4.618/4.561 rate=58.86 shared=0.4590 deepest=0.332 seconds=569.7 bins=256 shots=151
+
+a10-3: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 3 n 25554 patch 10.00 lambda_cr | inner 26.9 outer 7.5 break 0.46 (starts within 0.0, halves 27.0/27.0 4.5/10.0) | lean at 0.5: 22.9 at 1: 19.1 | c2 32.665 nu 6.948 Q 2.44 deepest 1.97 | spacing 1.51 (1.19 to 1.88), side peak seen 74%, in the averaged map nan 2.13
+s10-3: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 3 n 14792 patch 10.00 lambda_cr | inner 20.7 outer 12.0 break 0.20 (starts within 0.0, halves 20.8/20.7 12.0/11.9) | lean at 0.5: 18.3 at 1: 16.1 | c2 4.590 nu 1.881 Q 1.26 deepest 0.33 | spacing 1.18 (1.01 to 1.48), side peak seen 53%, in the averaged map 1.17 nan
+
+== Test 5 with bounds checks (263ff09). Gravity's pass time is wrong ==
+turn taken 21:17:21
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+wake-time n=25554 hill=0.81: 5.297 ms per step (best 4.272, worst 5.642 of 20 batches of 50) | half move 0.001, gravity 0.001, move and count 0.001, sum counts 0.002, place 0.001, reorder 0.001, contacts 0.001
+wake-time n=25554 hill=0: 0.068 ms per step (best 0.054, worst 0.104 of 20 batches of 50) | half move 0.000, gravity 0.000, move and count 0.001, sum counts 0.002, place 0.001, reorder 0.001, contacts 0.001
+wake-time n=45000 hill=0.81: 11.561 ms per step (best 11.173, worst 11.808 of 20 batches of 50) | half move 0.001, gravity 0.001, move and count 0.001, sum counts 0.002, place 0.001, reorder 0.001, contacts 0.001
+wake-time n=45000 hill=0: 0.069 ms per step (best 0.050, worst 0.096 of 20 batches of 50) | half move 0.000, gravity 0.000, move and count 0.001, sum counts 0.002, place 0.001, reorder 0.001, contacts 0.001
+wake-time n=60000 hill=0.81: 18.438 ms per step (best 14.329, worst 18.873 of 20 batches of 50) | half move 0.003, gravity 11.210, move and count 0.006, sum counts 0.002, place 0.003, reorder 0.006, contacts 0.009
+wake-time n=60000 hill=0: 0.073 ms per step (best 0.054, worst 0.099 of 20 batches of 50) | half move 0.000, gravity 0.000, move and count 0.004, sum counts 0.002, place 0.002, reorder 0.004, contacts 0.006
+turn over 21:19:27
+
+== Test 5 (81e4ed6), and collisions-only bits again ==
+turn taken 22:00:08
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+hash tau=0.5 n=100000 steps=5000 measure=false: 75f5e412c7c449dd
+hash tau=0.5 n=100000 steps=5000 measure=true: 75f5e412c7c449dd
+# NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+wake-time n=25554 whole step, wakes: 2.254 ms per step (best 2.165, worst 2.914 of 20 batches of 50)
+wake-time n=25554 collisions alone, wakes: 0.047 ms per step (best 0.041, worst 0.059 of 20 batches of 50)
+wake-time n=25554 collisions alone, wakes, passes: move and count 0.0010, sum counts 0.0018, place 0.0010, reorder 0.0013, contacts 0.0010
+wake-time n=25554 collisions alone, even patch: 0.047 ms per step (best 0.040, worst 0.067 of 20 batches of 50)
+wake-time n=25554 collisions alone, even patch, passes: move and count 0.0010, sum counts 0.0015, place 0.0010, reorder 0.0010, contacts 0.0010
+wake-time n=45000 whole step, wakes: 5.407 ms per step (best 5.331, worst 5.484 of 20 batches of 50)
+wake-time n=45000 collisions alone, wakes: 0.058 ms per step (best 0.043, worst 0.075 of 20 batches of 50)
+wake-time n=45000 collisions alone, wakes, passes: move and count 0.0013, sum counts 0.0018, place 0.0010, reorder 0.0010, contacts 0.0010
+wake-time n=45000 collisions alone, even patch: 0.047 ms per step (best 0.040, worst 0.057 of 20 batches of 50)
+wake-time n=45000 collisions alone, even patch, passes: move and count 0.0010, sum counts 0.0018, place 0.0010, reorder 0.0010, contacts 0.0010
+wake-time n=55000 whole step, wakes: 7.867 ms per step (best 7.777, worst 8.091 of 20 batches of 50)
+wake-time n=55000 collisions alone, wakes: 0.048 ms per step (best 0.045, worst 0.065 of 20 batches of 50)
+wake-time n=55000 collisions alone, wakes, passes: move and count 0.0013, sum counts 0.0018, place 0.0010, reorder 0.0013, contacts 0.0079
+wake-time n=55000 collisions alone, even patch: 0.059 ms per step (best 0.045, worst 0.071 of 20 batches of 50)
+wake-time n=55000 collisions alone, even patch, passes: move and count 0.0010, sum counts 0.0018, place 0.0013, reorder 0.0010, contacts 0.0059
+wake-time n=60000 whole step, wakes: 9.967 ms per step (best 9.879, worst 10.094 of 20 batches of 50)
+wake-time n=60000 collisions alone, wakes: 0.070 ms per step (best 0.064, worst 0.088 of 20 batches of 50)
+wake-time n=60000 collisions alone, wakes, passes: move and count 0.0041, sum counts 0.0018, place 0.0020, reorder 0.0038, contacts 0.0082
+wake-time n=60000 collisions alone, even patch: 0.073 ms per step (best 0.062, worst 0.093 of 20 batches of 50)
+wake-time n=60000 collisions alone, even patch, passes: move and count 0.0038, sum counts 0.0018, place 0.0020, reorder 0.0038, contacts 0.0061
+wake-time n=65000 whole step, wakes: 11.918 ms per step (best 11.806, worst 12.056 of 20 batches of 50)
+wake-time n=65000 collisions alone, wakes: 0.072 ms per step (best 0.064, worst 0.092 of 20 batches of 50)
+wake-time n=65000 collisions alone, wakes, passes: move and count 0.0041, sum counts 0.0018, place 0.0020, reorder 0.0041, contacts 0.0087
+wake-time n=65000 collisions alone, even patch: 0.070 ms per step (best 0.061, worst 0.080 of 20 batches of 50)
+wake-time n=65000 collisions alone, even patch, passes: move and count 0.0041, sum counts 0.0018, place 0.0020, reorder 0.0038, contacts 0.0064
+turn over 22:02:25
+
+== Variants of the pull, scratch program, wall time, 30 calls, best of 5 ==
+n=25554: checked 2.813 ms, unchecked 2.124, no wrapping at all 1.347
+n=45000: checked 8.823 ms, unchecked 6.369, no wrapping at all 3.860
+n=60000: checked 14.831 ms, unchecked 10.752, no wrapping at all 6.692
+Checked and unchecked gave the same pull on the first particle.
