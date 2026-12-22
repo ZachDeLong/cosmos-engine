@@ -23,7 +23,60 @@ const QUERY_SLOTS: usize = 4;
 /// the starting view it lights the planet from the left, low over the ring.
 const SUN: Vec3 = Vec3::new(0.03, -0.95, 0.21);
 
-/// Host mirror of the shader `Frame` uniform (std140, 208 bytes).
+/// The ring's colours by density. Decoration: nothing here is simulated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Theme {
+    #[default]
+    Saturn,
+    Ice,
+    Grey,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::Saturn, Theme::Ice, Theme::Grey];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Saturn => "Saturn",
+            Theme::Ice => "Ice",
+            Theme::Grey => "Grey",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Theme> {
+        Theme::ALL
+            .into_iter()
+            .find(|t| t.name().eq_ignore_ascii_case(s))
+    }
+
+    /// Linear colour at the ring's starting inner and outer edge. Both have
+    /// the same luminance, so only the density changes the brightness.
+    pub fn ring(self) -> [Vec3; 2] {
+        let ends = match self {
+            Theme::Saturn => [Vec3::new(1.0, 0.62, 0.34), Vec3::new(1.0, 0.82, 0.58)],
+            Theme::Ice => [Vec3::new(0.34, 0.62, 1.0), Vec3::new(0.70, 0.90, 1.0)],
+            Theme::Grey => [Vec3::new(0.86, 0.89, 1.0); 2],
+        };
+        ends.map(|c| c * (0.892 / luminance(c)))
+    }
+
+    /// Linear colour of tracers that passed close to a moved moon (ADR-038).
+    /// It marks unreliable paths, so it has to stand out from [`Theme::ring`].
+    pub fn mark(self) -> Vec3 {
+        match self {
+            Theme::Saturn => Vec3::new(0.16, 0.62, 1.45),
+            Theme::Ice => Vec3::new(1.35, 0.50, 0.14),
+            Theme::Grey => Vec3::new(1.0, 0.56, 0.30),
+        }
+    }
+}
+
+/// Relative luminance of a linear sRGB colour.
+fn luminance(c: Vec3) -> f32 {
+    c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
+}
+
+/// Host mirror of the shader `Frame` uniform (std140, 256 bytes).
 #[derive(Clone, Copy, Debug)]
 pub struct FrameUniform {
     pub view_proj: Mat4,
@@ -41,6 +94,7 @@ pub struct FrameUniform {
     pub light: f32,
     pub eye: Vec3,
     pub planet_radius: f32,
+    pub theme: Theme,
 }
 
 /// What the ring is drawn from.
@@ -56,7 +110,7 @@ impl FrameUniform {
         // Tangents of half the field of view, from the projection's scale.
         let tan = |row: usize| self.view_proj.row(row).truncate().length_recip();
         let sun = SUN.normalize();
-        let mut f = Vec::with_capacity(52);
+        let mut f = Vec::with_capacity(64);
         f.extend_from_slice(&self.view_proj.to_cols_array());
         f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, tan(0)]);
         f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, tan(1)]);
@@ -71,6 +125,10 @@ impl FrameUniform {
         f.extend_from_slice(&[self.light, RING_R_MIN as f32, RING_R_MAX as f32, 0.0]);
         f.extend_from_slice(&[self.eye.x, self.eye.y, self.eye.z, self.planet_radius]);
         f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
+        let [inner, outer] = self.theme.ring();
+        for c in [inner, outer, self.theme.mark()] {
+            f.extend_from_slice(&[c.x, c.y, c.z, 0.0]);
+        }
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 }
@@ -221,7 +279,7 @@ impl Renderer {
         };
         let uniform = buf(
             "frame",
-            208,
+            256,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
         let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
@@ -650,6 +708,28 @@ impl Renderer {
                 s.readback.unmap();
                 s.ready.store(false, Ordering::Release);
                 s.state = SlotState::Free;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Marked tracers have unreliable paths, so their colour must differ
+    /// clearly from the ring's in every theme, at both ends of the ring.
+    #[test]
+    fn the_mark_stands_out_in_every_theme() {
+        // Shares of red, green and blue, which brightness does not change.
+        let hue = |c: Vec3| c / (c.x + c.y + c.z);
+        let grey = hue(Theme::Grey.mark()).distance(hue(Theme::Grey.ring()[0]));
+        for theme in Theme::ALL {
+            let [inner, outer] = theme.ring();
+            assert!((luminance(inner) - luminance(outer)).abs() < 1e-5);
+            for ring in [inner, outer] {
+                let d = hue(theme.mark()).distance(hue(ring));
+                assert!(d >= grey, "{theme:?}: {d} against {grey} for grey");
             }
         }
     }

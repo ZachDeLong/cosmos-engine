@@ -34,7 +34,7 @@ pub fn point_fs(out_color: &mut Vec4) {
     *out_color = Vec4::ONE;
 }
 
-/// Per-frame uniforms, std140, 208 bytes. Mirrored on the host.
+/// Per-frame uniforms, std140, 256 bytes. Mirrored on the host.
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct Frame {
@@ -56,6 +56,19 @@ pub struct Frame {
     pub eye: Vec4,
     /// (unit vector towards the sun, 0)
     pub sun: Vec4,
+    /// Colour theme: the ring's colour at its starting inner and outer edge,
+    /// and that of a tracer marked for passing close to a moved moon.
+    pub inner: Vec4,
+    pub outer: Vec4,
+    pub mark: Vec4,
+}
+
+/// Decoration: the theme's colour at distance `r`. The host gives both ends
+/// the same luminance, so the colour does not look like a change in density.
+fn ring_color(frame: &Frame, r: f32) -> Vec3 {
+    let (from, to) = (frame.light.y, frame.light.z);
+    let t = ((r - from) / (to - from)).max(0.0).min(1.0);
+    mix(frame.inner.truncate(), frame.outer.truncate(), t)
 }
 
 /// Direction from the eye through a pixel, not normalised.
@@ -200,10 +213,10 @@ pub fn ring_vs(
     *out_uv = corner;
 
     let intensity = frame.p1.x;
-    let mut rgb = Vec3::new(0.86, 0.89, 1.0);
+    let mut rgb = ring_color(frame, r2.sqrt());
     // Marked: the tracer has passed close to a moved moon (ADR-038).
     if v.w > 0.5 {
-        rgb = Vec3::new(1.0, 0.56, 0.30);
+        rgb = frame.mark.truncate();
     }
     rgb *= past_planet(frame, Vec3::new(x, y, p.z));
     if frame.p1.y > 0.5 {
@@ -237,11 +250,12 @@ pub fn light_fs(
     let i = at.y as u32 * row + at.x as u32;
     let first = image[i as usize] as f32;
     let second = image[(i + plane) as usize] as f32;
-    let mut rgb = Vec3::new(0.86, 0.89, 1.0) * first + Vec3::new(1.0, 0.56, 0.30) * second;
     // The ring lies in the plane z = 0.
     let eye = frame.eye.truncate();
     let dir = ray(frame, at);
-    rgb *= past_planet(frame, eye - dir * (eye.z / dir.z));
+    let p = eye - dir * (eye.z / dir.z);
+    let mut rgb = ring_color(frame, p.length()) * first + frame.mark.truncate() * second;
+    rgb *= past_planet(frame, p);
     if frame.p1.y > 0.5 {
         let t = second / first.max(1.0) / 16.0 - 1.0;
         rgb = diverging(t) * first;

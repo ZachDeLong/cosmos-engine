@@ -770,6 +770,7 @@ fn sprites(ctx: &GpuContext, ring: &mut Ring, n: usize, pose: Pose) {
         light: 0.0,
         eye: eye_of(pose),
         planet_radius: PLANET_R,
+        theme: render::Theme::Grey,
     };
     let t = timed(ctx, 15, || {
         let mut e = ctx.device.create_command_encoder(&Default::default());
