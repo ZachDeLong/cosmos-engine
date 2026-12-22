@@ -2,7 +2,7 @@
 
 Design · 22 December 2026 · Claude · **Built as a trial, off by default: [results](../research/notes/ring-patch-mesh-gpu.md).** It gets a yes or no from Zach. Last physics step of [the ring patch](RING-PATCH.md). Evidence (Tier 2): [note](../research/notes/ring-patch-mesh.md), [CPU version](../research/notes/ring-patch-mesh.rs), and [the formulas below in numpy](../research/notes/ring-patch-mesh.py) (`design`), which give the same pull. No accuracy claim.
 
-**Recommended: a 3D mesh that leans with the patch and is open above and below, plus near pairs by hand.** The pull is within 0.5% of exact. A flat mesh was 24% off in wakes.
+**Recommended: a 3D mesh that leans with the patch and is open above and below, plus near pairs by hand.** The pull is within 0.45% of exact. A flat mesh was 24% off in wakes.
 
 ## 1. Settings
 
@@ -14,7 +14,7 @@ Units: particle radius 1, orbital rate 1, mass 1. L is the patch side, m the mes
 | Split a, near cutoff R | a = 0.65/h, R = 2.2/a = 3.4h | Larger a: the error rises fast. R = 2.6/a: a third more pairs for almost nothing |
 | Spline | Cubic, 4 points per axis | 3 points: 1.2 to 1.6% error, over the limit |
 | Layer distance H | 0.8h | At H = h the pull towards the middle plane is too weak: 0.7% error in thin wakes instead of 0.35% |
-| Layers K | At least 0.6 λ/H + 4: **16 up to λ = 40 radii**, 28 at 80, 52 at 160, about 70 at 220 (density 2, Hill ratio 0.9) | Wakes get thicker with λ. At λ = 160, 16 layers gave a 7% error |
+| Layers K | At least 0.6 λ/H + 4, from 16, 24, 32, 48, 64 or 96, since every number needs its own kernels. 16 at the default density, 48 to 96 in the densest patches | Wakes get thicker with λ. At λ = 160, 16 layers gave a 7% error |
 
 ## 2. Formulas
 
@@ -58,7 +58,7 @@ Milliseconds per step on the RTX 5060 Ti, depth 0.5, with wakes. Direct sum take
 
 | 60,000 | 100,000 | 300,000 | 1 million | 2 million | 3 million |
 |---:|---:|---:|---:|---:|---:|
-| 0.28 | 0.41 | 1.21 | 4.05 | 8.75 | 12.5 |
+| 0.28 | 0.41 | 1.22 | 4.03 | 8.65 | 12.4 |
 
 The estimate before was 0.8, 2.1 and 8 ms at 100,000, 300,000 and 1 million.
 
@@ -67,10 +67,10 @@ The estimate before was 0.8, 2.1 and 8 ms at 100,000, 300,000 and 1 million.
 | | Limit | Result |
 |---|---|---|
 | Transform alone | There and back within 10⁻⁵. At most 6 ms at 16 × 1,024² | 2.2 × 10⁻⁷, 2.0 ms |
-| Same pull as the CPU version | 0.1% overall, a third of the method's own error | @@ |
-| Two runs | Same bits | @@ |
-| Same wakes as direct sum, eight seeds each, patches 10 λ wide (in narrower ones direct sum is the less exact of the two) | c² within 5%, angles within 2.5° | @@ |
-| A step at 1 million with wakes | 12 ms | 4.05 ms |
+| Same pull as the CPU version | 0.1% overall, a third of the method's own error | 0.004 to 0.025% |
+| Two runs | Same bits | Same after 10,000 steps |
+| Same wakes as direct sum, eight seeds each, patches 10 λ wide (in narrower ones direct sum is the less exact of the two) | c² within 5%, angles within 2.5° | c² −2.4 ± 2.1% at depth 0.5 and −1.9 ± 1.0% at 0.6, angles within 0.35° |
+| A step at 1 million with wakes | 12 ms | 4.03 ms |
 
 ## 6. Still open
 

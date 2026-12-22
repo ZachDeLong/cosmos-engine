@@ -15,9 +15,11 @@
 //! With gravity:
 //! `pull`: every particle's pull against the CPU model, and its limit.
 //! `free`: momentum and energy without collisions, on both.
-//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [mesh] [twice]`: 20 orbits, written
-//! as `ring-patch wakes` does for `ring-patch.py measure`. `mesh` puts gravity on
-//! a mesh (a trial). `twice` repeats the run and compares bits.
+//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [mesh] [twice] [shots]`: 20 orbits,
+//! written as `ring-patch wakes` does for `ring-patch.py measure`. `mesh` puts
+//! gravity on a mesh (a trial). `twice` repeats the run and compares bits.
+//! `shots` writes the snapshots instead of counting their pairs, which takes
+//! many minutes: `ring-patch-mesh.py maps DIR` counts them faster.
 //! `overlap TAU HILL EPS SIZE SEED [PUSH]`: how far particles sink into each
 //! other, orbit by orbit. `overlap-file FILE...`: the same for the last
 //! snapshot of a wake run.
@@ -474,8 +476,7 @@ fn wakes(
     size: f64,
     seed: u64,
     push: f64,
-    mesh: bool,
-    twice: bool,
+    [mesh, twice, raw]: [bool; 3],
 ) {
     const SETTLE: u32 = 5 * STEPS;
     const MEASURED: u32 = 15 * STEPS;
@@ -584,6 +585,15 @@ fn wakes(
         std::fs::write(format!("{dir}/{name}"), bytes).expect("write output");
     };
     write("run.txt", format!("{line}\n").as_bytes());
+    if raw {
+        // Per snapshot: the offset of the edge, then x and y of every particle.
+        let numbers = shots.iter().flat_map(|(pos, shift)| {
+            let places = pos.iter().flat_map(|q| [q[0], q[1]]);
+            std::iter::once(*shift).chain(places)
+        });
+        let bytes: Vec<u8> = numbers.flat_map(f32::to_le_bytes).collect();
+        return write("shots.bin", &bytes);
+    }
     let maps: Vec<u8> = shots
         .iter()
         .flat_map(|(pos, shift)| cpu::separations(pos, size, *shift, m))
@@ -782,7 +792,7 @@ fn main() {
             let [tau, hill, eps, size, seed] =
                 std::array::from_fn(|k| number(k + 2).expect("DIR TAU HILL EPS SIZE SEED"));
             let push = number(7).unwrap_or(0.0);
-            let [mesh, twice] = ["mesh", "twice"].map(|w| args.iter().any(|a| a == w));
+            let words = ["mesh", "twice", "shots"].map(|w| args.iter().any(|a| a == w));
             return wakes(
                 &ctx,
                 &args[1],
@@ -792,8 +802,7 @@ fn main() {
                 size,
                 seed as u64,
                 push,
-                mesh,
-                twice,
+                words,
             );
         }
         _ => {}
