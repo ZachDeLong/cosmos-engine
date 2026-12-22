@@ -93,18 +93,27 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 
 Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0.5 to 0.9, as in section 5. Changing the density or the number starts a new patch. Everything else changes while it runs. Light, colours, surfaces and the planet are decoration. The planet has the size Saturn would have from the distance where solid ice has the chosen Hill ratio.
 
-**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026:
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit c1ef900. The first 300 frames are left out. One other program was using a processor core or two.
 
 | Particles | Gravity | Median frame | p95 |
 |---|---|---:|---:|
 | 60,000, wakes formed | On | 16.60 ms | 16.60 ms |
-| The same, not held to 60 a second | On | 3.2 ms | 14.4 ms |
-| 60,000, density 2 and Hill ratio 0.9, not held | On | 14.9 ms | 16.3 ms |
-| 250,000 | Off | 3.6 ms | 4.0 ms |
-| 1 million | Off | 5.9 ms | 6.5 ms |
-| 3 million | Off | 9.9 ms | 10.3 ms |
+| The same, not held to 60 a second | On | 3.1 ms | 14.1 ms |
+| 60,000 at density 2 | On | 16.60 ms | 16.60 ms |
+| 60,000 at density 2, Hill ratio 0.9 and bounciness 0.1 | On | 16.60 ms | 16.9 and 17.8 ms (two runs) |
+| 250,000 | Off | 3.3 ms | 3.6 ms |
+| 1 million | Off | 5.4 ms | 5.9 ms |
+| 3 million | Off | 9.4 ms | 9.7 ms |
 
-Drawing took 1.6 ms of GPU time with 60,000 particles, before the glow and the finer shadows were added. A frame with a step takes about 14 ms, so there is little room for a slower card.
+The fourth row is the most crowded setting there is, and the only one here that does not quite hold 60: it averages 60 frames a second, but one in twenty takes about 17 to 18 ms. Where the time of a frame goes:
+
+| Median | Default | Most crowded |
+|---|---:|---:|
+| The step, about 99% of it gravity | 10 to 11 ms | 11 ms |
+| Drawing | 1.6 ms | 3.7 ms |
+| Panels and commands, on the processor | 0.7 ms | 0.8 ms |
+
+There is little room for a slower card. Fewer particles are the way out: gravity's share falls with the square of their number.
 
 **Still to come:** a moonlet, a way in from the big ring, the mesh, and saving and replaying.
 

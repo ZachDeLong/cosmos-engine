@@ -85,7 +85,7 @@ The fourth seed came in after the rest of this note. With only two CPU seeds in,
 - The GPU sinks as much as the CPU model does. A full overlap is 2.
 - **It levels off.** At depth 0.5 the share climbs to about 2 to 3% by orbit 5, as the wakes form, and then swings between 1.4 and 4.3% without growing.
 - The deep overlaps in orbit 1 are the random starting positions. They are gone by orbit 2.
-- `push=10` cuts the share about tenfold. c² is then 29.8 and 29.5, and the inner angle 0.5° lower. The option is off by default. Whether to use it waits for the Mac's two `p10` runs; one is in.
+- `push=10` cuts the share about tenfold. c² is then 29.8 and 29.5, and the inner angle 0.5° lower. The option is off by default here, and on in [the viewer's ring patch](../../docs/RING-PATCH.md#7-on-screen). One of the Mac's two `p10` runs is in.
 - One snapshot is not enough to compare: the CPU's last ones give 1.4, 2.5 and 1.8%, the GPU's 2.0 to 3.7%.
 
 ### Speed
