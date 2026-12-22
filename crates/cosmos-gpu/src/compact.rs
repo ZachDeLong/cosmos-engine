@@ -31,9 +31,9 @@ use crate::wh::{
 };
 use cosmos_core::Vec3;
 use cosmos_core::replay::CloseRule;
-use cosmos_core::scenario::{RING_MOON_MASS, Scenario};
+use cosmos_core::scenario::Scenario;
 use cosmos_core::state::{State, Tracers};
-use cosmos_reference::moons::{MAX_MOONS, Moon, Moons};
+use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_scale};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -501,10 +501,10 @@ pub struct View {
 }
 
 /// The radius a moon of G·m `gm` is drawn with, if the ring's own moon is
-/// drawn with `radius`: as the cube root of the mass, within limits, so that
-/// the lightest moon can be seen and the heaviest does not cover the ring.
+/// drawn with `radius`. With [`cosmos_reference::moons::MOON_DISC`] it is the
+/// radius it touches others at.
 pub fn disc_radius(radius: f32, gm: f64) -> f32 {
-    radius * (gm / RING_MOON_MASS).cbrt().clamp(0.4, 2.5) as f32
+    radius * disc_scale(gm) as f32
 }
 
 #[derive(Default)]

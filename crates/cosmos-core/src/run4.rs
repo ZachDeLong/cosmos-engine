@@ -19,7 +19,9 @@
 //! moon mass        f64 │
 //! initial hash     u64 ┘
 //! tracer method    u32      1 = wh_polar until the hand-over, then wh_moons
-//! moon method      u32      1 = cosmos_reference::moons as first written
+//! moon method      u32      2 = cosmos_reference::moons: moons merge when the
+//!                               discs that are drawn touch. 1, never
+//!                               released, let them merge at a quarter of that
 //! start            u8       0 = the ring's own moon, by the rules of formats
 //!                               1 and 3 until the hand-over
 //!                           1 = these moons: u32 count, then each moon
@@ -65,7 +67,7 @@ pub const FORMAT_VERSION_MOONS: u32 = 4;
 pub const MAX_MOONS: usize = 8;
 const STANDARD_RING: u32 = 1;
 const TRACER_METHOD: u32 = 1;
-const MOON_METHOD: u32 = 1;
+const MOON_METHOD: u32 = 2;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
 /// An encoded moon.
@@ -768,6 +770,23 @@ mod tests {
         let start = Start::Moons(vec![put(0, 1e-5, [0.7, 0.0]), put(1, 1e-6, [0.0, 0.8])]);
         let run = build(Several { start, ..part }, vec![Event::Advance(3)]).unwrap();
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
+    }
+
+    /// The number of the rule by which moons merge is under the checksum, and a
+    /// file with the first rule is refused even if its checksum is right.
+    #[test]
+    fn a_file_with_another_contact_rule_is_refused() {
+        let (part, events) = sample();
+        let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8 + 4;
+        let mut bytes = build(part, events).unwrap().encode();
+        assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
+        bytes[at] = 1;
+        assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
+        let end = bytes.len() - CHECK_BYTES as usize;
+        let sum = checksum(&bytes[..end]);
+        bytes[end..].copy_from_slice(&sum.to_le_bytes());
+        let other = Err(ReplayError::HeaderMismatch("method"));
+        assert_eq!(Replay::decode(&bytes), other);
     }
 
     /// The recorder keeps the same rules, and a refusal changes nothing.
