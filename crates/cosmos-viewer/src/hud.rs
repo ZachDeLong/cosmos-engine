@@ -360,11 +360,11 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
                 format!(
                     "Since a moon was first moved or added, {} tracers have come within {hill} \
                      Hill radii of {moon}. They are tinted for the rest of the run (in the Density colours), \
-                     because this simulation does not resolve such close passes. Compared with a \
-                     finer method over 20 moon periods, it scattered them about a third too \
-                     weakly, and the ring's density was off by up to 10.5% in the worst radial \
-                     bin. {} of them are lost: their orbit failed or escaped, and they are no \
-                     longer drawn.",
+                     because this simulation does not resolve such close passes. {} of them are \
+                     lost: their orbit failed or escaped, and they are no longer drawn. In \
+                     reality almost all of those would stay. Compared with a much finer method \
+                     over 20 moon periods, the heaviest moon threw out up to 8% of the ring \
+                     instead of almost none.",
                     grouped(sum.marked_tracers),
                     grouped(sum.lost_tracers)
                 ),
@@ -2504,7 +2504,7 @@ mod tests {
             "Exploratory: 62% of the ring has passed close to the moon. Their exact paths are \
              not reliable."
         );
-        assert!(hover.contains("a third too weakly") && hover.contains(&grouped(1_234)));
+        assert!(hover.contains("instead of almost none") && hover.contains(&grouped(1_234)));
         let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000, false);
         assert!(line.contains("removed near the moon (20.5%)"), "{line}");
         let few = Summary {
