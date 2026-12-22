@@ -99,8 +99,8 @@ fn with_one_moon_the_state_is_the_shipped_kernels_bit_for_bit() {
             let off = x.iter().zip(&y).filter(|(x, y)| x != y).count();
             assert_eq!(off, 0, "moved {moved}: tracers that differ");
             let (x, y) = (marks(&a), marks(&b));
-            assert_eq!(x.iter().any(|m| *m == 1), moved);
-            assert_eq!(x.iter().any(|m| *m == 2), moved);
+            assert_eq!(x.contains(&1), moved);
+            assert_eq!(x.contains(&2), moved);
             assert_eq!(x, y);
         }
     }

@@ -1,0 +1,25 @@
+{
+  "id": "ADR-040",
+  "title": "Proposed: up to eight moons that pull on each other and merge on contact",
+  "date": "2026-12-21",
+  "status": "deferred",
+  "summary": "Proposal, waiting for Zach. Nothing here is adopted, and the viewer does not use it. A run could hold up to eight moons. They pull on each other, moved in f64 on the CPU by an adaptive Störmer rule with Bulirsch-Stoer extrapolation. Moons that touch merge, keeping mass and momentum; a moon that reaches the planet or escapes is removed. A second GPU kernel, wh_moons, steps the tracers with the compact kernel's arithmetic and a loop over the moons. A tracer within 3 Hill radii of any moon is marked, as in ADR-038. Runs that ever have a second moon would use run-file format 4; formats 1 to 3 and one-moon runs stay as they are. wh_polar and the default solver are unchanged. The design is docs/SEVERAL-MOONS.md.",
+  "rationale": "Leaving out the pull between moons puts them 2% of their orbit out of place in 100 periods and gets shared orbits wrong. The mover stays within 3e-10 of REBOUND over 100 periods and handles close passes. Outside 3 Hill radii the tracers' error was at most 0.5% of the real effect with one to eight moons. With one moon the new kernel gives the shipped kernel's state bit for bit. Each extra moon adds about a fifth to a quarter of a physics step, and little to a 50M frame at one step per frame.",
+  "alternatives": "Moons that ignore each other: simpler, but visibly wrong. Move the moons with the tracers' own method: fails in close passes. Move them on the GPU in f32: close passes amplify rounding, so replays would depend on the driver. Bounce or break up moons on contact: needs physics and choices we cannot check. Two moons only: cheaper, and less to play with.",
+  "limits": "Prototype. No accuracy claim. Tracers were checked for 20 periods, one seed. Same moon bits on another machine are expected, not tested. One GPU. The mover was tuned after it missed its first check by 10%. No viewer controls, recording, seeking or sprites. A Cassini Division or shepherded ring comes out wrong, because tracers do not collide.",
+  "revisit": "When Zach approves, changes or rejects the design. Also if collisions between tracers are built, which would open the presets left out here.",
+  "depends_on": [
+    "ADR-031",
+    "ADR-036",
+    "ADR-037",
+    "ADR-038",
+    "ADR-039"
+  ],
+  "evidence": [
+    "research/notes/several-moons.md",
+    "research/notes/several-moons.py",
+    "crates/cosmos-reference/examples/several_moons.rs",
+    "crates/cosmos-gpu/examples/moon_cost.rs"
+  ],
+  "commits": []
+}

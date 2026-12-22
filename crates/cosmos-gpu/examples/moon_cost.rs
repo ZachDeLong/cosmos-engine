@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! cargo run --release -p cosmos-gpu --example moon_cost -- 1000000 50000000
+//! cargo run --release -p cosmos-gpu --example moon_cost -- pictures OUT
 //! ```
 //!
 //! Times whole calls from the first command to an idle GPU. `shipped` is
@@ -42,58 +43,111 @@ fn view() -> View {
     }
 }
 
-/// Median milliseconds of one call.
-fn time(ring: &mut MoonRing, steps: u64, draw: bool, repeats: usize) -> f64 {
-    let client = ring.ring.client().clone();
-    let mut ms = Vec::new();
-    for k in 0..repeats + 2 {
-        cubecl::future::block_on(client.sync()).expect("sync");
-        let t = Instant::now();
-        let ended = ring.advance(&[steps], draw.then(view)).expect("advance");
-        cubecl::future::block_on(client.sync()).expect("sync");
-        assert!(ended.is_empty());
-        // The first calls compile the kernel.
-        if k > 1 {
-            ms.push(t.elapsed().as_secs_f64() * 1e3);
-        }
+/// Four rings of 4M tracers from above, as the light counters: u32, two planes
+/// (unmarked, marked) of 1000 × 1000.
+fn pictures(ctx: &GpuContext, dir: &str) {
+    let at = |id: u32, gm: f64, d: f64, turn: f64, speed: f64| {
+        let (s, c) = (turn * std::f64::consts::TAU).sin_cos();
+        let mut m = Moon::circular(id, gm, Vec3::new(d * c, d * s, 0.0), 1.0);
+        m.v = m.v * speed;
+        m
+    };
+    let light = |k: u32| at(k, 1e-6, 0.50 + 0.06 * k as f64, 0.31 * k as f64, 1.0);
+    let sets = [
+        (
+            "two",
+            vec![at(0, 1e-5, 0.62, 0.0, 1.0), at(1, 1e-5, 0.78, 0.3, 1.0)],
+        ),
+        ("eight", (0..8).map(light).collect()),
+        (
+            "sharing",
+            vec![at(0, 1e-5, 0.7, 0.0, 1.0), at(1, 3e-6, 0.7035, 0.5, 1.0)],
+        ),
+        (
+            "thrown",
+            vec![at(0, 1e-5, 0.7, 0.7, 1.0), at(1, 1e-5, 0.62, 0.0, 1.1)],
+        ),
+    ];
+    let (h, sc) = Header::ring_scenario(12, 4_000_000).expect("ring");
+    let steps = (20.0 * std::f64::consts::TAU / h.dt).round() as u64;
+    for (name, list) in sets {
+        let ring = MoonRing::new(ctx, &sc, h.dt, CHUNK).expect("ring");
+        let mut ring = ring.with_moons(list);
+        let mut v = view();
+        (v.view_proj[0], v.view_proj[5], v.size) = (1.05, 1.05, (1000, 1000));
+        ring.advance(&[steps], Some(v)).expect("advance");
+        let (image, _) = ring.image().expect("drawn");
+        let bytes = ctx.client.read_one(image.clone()).expect("read");
+        std::fs::create_dir_all(dir).expect("folder");
+        std::fs::write(format!("{dir}/{name}.u32"), &bytes[..]).expect("write");
     }
-    ms.sort_by(f64::total_cmp);
-    ms[ms.len() / 2]
+}
+
+/// Milliseconds from the first command to an idle GPU.
+fn time(ring: &mut MoonRing, steps: u64, draw: bool) -> f64 {
+    let client = ring.ring.client().clone();
+    cubecl::future::block_on(client.sync()).expect("sync");
+    let t = Instant::now();
+    let ended = ring.advance(&[steps], draw.then(view)).expect("advance");
+    cubecl::future::block_on(client.sync()).expect("sync");
+    assert!(ended.is_empty());
+    t.elapsed().as_secs_f64() * 1e3
 }
 
 fn main() {
     let ctx = GpuContext::new().expect("GPU");
     println!("{}", ctx.adapter_summary());
-    for n in std::env::args().skip(1) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [what, dir] = &args[..]
+        && what == "pictures"
+    {
+        return pictures(&ctx, dir);
+    }
+    // Steps in one call, and whether it draws.
+    let calls = [(1, false), (1, true), (32, false), (256, false)];
+    let counts = [0, 1, 2, 3, 4, 6, MAX_MOONS];
+    for n in args {
         let n: u64 = n.parse().expect("tracers");
         let (h, sc) = Header::ring_scenario(12, n).expect("ring");
-        let mut ring = Some(MoonRing::new(&ctx, &sc, h.dt, CHUNK).expect("ring"));
+        let mut ring = MoonRing::new(&ctx, &sc, h.dt, CHUNK).expect("ring");
         drop(sc);
-        let repeats = if n > 5_000_000 { 15 } else { 41 };
-        println!("\n{n} tracers, median of {repeats}, ms");
-        println!(
-            "{:14} {:>9} {:>9} {:>9} {:>14}",
-            "moons", "1 step", "1 + draw", "32 steps", "ns/tracer-step"
-        );
-        let row = |what: &str, ring: &mut MoonRing| {
-            let one = time(ring, 1, false, repeats);
-            let draw = time(ring, 1, true, repeats);
-            let many = time(ring, 32, false, repeats);
-            let each = many * 1e6 / (32 * n) as f64;
-            println!("{what:14} {one:9.3} {draw:9.3} {many:9.3} {each:14.5}");
-        };
-        let start = ring.as_mut().and_then(MoonRing::save).expect("snapshot");
-        row("shipped", ring.as_mut().expect("ring"));
-        for m in [1, 2, 3, 4, 6, MAX_MOONS] {
-            let mut r = ring.take().expect("ring");
-            r.restore(&start);
-            r = r.with_moons(moons(m));
-            row(&m.to_string(), &mut r);
-            ring = Some(r);
+        let start = ring.save().expect("snapshot");
+        let rounds = if n > 5_000_000 { 12 } else { 40 };
+        let mut ms = vec![vec![Vec::new(); calls.len()]; counts.len()];
+        // Every count in every round, so a slow spell hits them all. The first
+        // round compiles the kernels.
+        for round in 0..=rounds {
+            for (c, &m) in counts.iter().enumerate() {
+                ring.restore(&start);
+                if m > 0 {
+                    ring = ring.with_moons(moons(m));
+                }
+                // Raises the clocks after the pause.
+                let first = time(&mut ring, 32, false);
+                if round == 0 {
+                    println!("first call with {m} moons: {first:.0} ms");
+                }
+                for (k, &(steps, draw)) in calls.iter().enumerate() {
+                    let t = time(&mut ring, steps, draw);
+                    if round > 0 {
+                        ms[c][k].push(t);
+                    }
+                }
+            }
         }
-        // Again last, to see drift.
-        let mut r = ring.take().expect("ring");
-        r.restore(&start);
-        row("shipped again", &mut r);
+        println!(
+            "\n{n} tracers, {rounds} rounds: least / median ms. 0 moons = the shipped kernel with one."
+        );
+        println!(
+            "moons         1 step    1 step + draw         32 steps        256 steps   ns/tracer-step (256)"
+        );
+        for (c, m) in counts.iter().enumerate() {
+            print!("{m:5}");
+            for v in &mut ms[c] {
+                v.sort_by(f64::total_cmp);
+                print!(" {:7.2} /{:7.2}", v[0], v[v.len() / 2]);
+            }
+            println!("   {:.5}", ms[c][3][0] * 1e6 / (256 * n) as f64);
+        }
     }
 }

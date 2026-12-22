@@ -51,13 +51,13 @@ fn wh_moons(
     cam: &[f32],
     image: &[Atomic<u32>],
     n: u32,
-    nm: u32,
     k0: u32,
     eoff: u32,
     nb: u32,
     mbase: u32,
     dt: f32,
     nan: f32,
+    #[comptime] nm: u32,
     #[comptime] marking: bool,
     #[comptime] draw: bool,
 ) {
@@ -96,6 +96,7 @@ fn wh_moons(
             let mut ax = 0.0f32;
             let mut ay = 0.0f32;
             let row = (kb0 - mbase) * stride;
+            #[unroll]
             for j in 0..nm {
                 let m = (row + j * 5u32) as usize;
                 if moons[m + 2] > 0.0f32 {
@@ -188,6 +189,7 @@ fn wh_moons(
                 ay = 0.0f32;
                 let mut q = 1.0e30f32;
                 let row = (k + 1 - mbase) * stride;
+                #[unroll]
                 for j in 0..nm {
                     let m = (row + j * 5u32) as usize;
                     if moons[m + 2] > 0.0f32 {
@@ -487,13 +489,13 @@ impl MoonRing {
                     arg(cam, CAM),
                     arg(image, *words),
                     c.n as u32,
-                    nm as u32,
                     k0 as u32,
                     first as u32,
                     nb as u32,
                     start as u32,
                     dt as f32,
                     f32::NAN,
+                    nm as u32,
                     self.marking,
                     onto.is_some(),
                 );

@@ -518,7 +518,7 @@ mod tests {
     fn touching_moons_merge_and_keep_mass_and_momentum() {
         let mut a = at(4, 1e-5, 0.7, 0.0);
         let b = at(9, 2e-5, 0.72, 0.0);
-        a.v = a.v + Vec3::new(0.2, 0.0, 0.0);
+        a.v += Vec3::new(0.2, 0.0, 0.0);
         let mut m = Moons::new(1.0, DT, vec![a, b]);
         let ended = m.step();
         let want = Ended {
