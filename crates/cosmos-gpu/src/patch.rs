@@ -1,4 +1,5 @@
-//! A small patch of ring whose particles collide (docs/RING-PATCH.md, step 1).
+//! A small patch of ring whose particles collide and attract each other
+//! (docs/RING-PATCH.md, steps 1 and 2).
 //!
 //! Equal hard spheres in a square that orbits with the ring. The square's
 //! edges wrap, and the inner and outer edges slide past each other. Units:
@@ -18,6 +19,9 @@
 //!    The order, and with it every rounding error, is the same in every run.
 //! 4. [`contacts`]: each particle looks through nine cells and adds up the
 //!    full impulse of every contact, from the velocities before the pass.
+//!
+//! With gravity, pass 1 is split in two halves and [`gravity`] comes between
+//! them: every particle feels the nearest image of every other one.
 
 use crate::context::Client;
 use crate::wh::{arg, read_f32, read_u32, upload_f32, upload_u32};
@@ -27,6 +31,8 @@ use std::f64::consts::TAU;
 
 /// Threads per cube in every kernel here.
 const CUBE: u32 = 256;
+/// Threads per cube, and particles staged at a time, in [`gravity`].
+const TILE: u32 = 128;
 /// Entries one cube sums in [`reduce`] and [`scan`].
 const BLOCK: u32 = 1024;
 const EACH: u32 = BLOCK / CUBE;
@@ -36,13 +42,17 @@ const CELL: f64 = 2.002;
 /// Most particles: a particle's number is kept in an f32.
 pub const MOST: usize = 1 << 24;
 /// Names of the passes timed by [`Patch::step_timed`].
-pub const PASSES: [&str; 5] = [
+pub const PASSES: [&str; 7] = [
+    "half move",
+    "gravity",
     "move and count",
     "sum counts",
     "place",
     "reorder",
     "contacts",
 ];
+/// Numbers per slot in the measuring buffer.
+const TALLY: usize = 4;
 
 type V4 = Vector<f32, Const<4>>;
 
@@ -73,7 +83,7 @@ fn cell(q: f32, per: f32, m: u32) -> u32 {
 
 /// Hill's equations solved exactly over one step (`s` = sin dt, `c1` = 1 - cos
 /// dt), then the edges. `per` is 1/size. `place` gets the cell and the number
-/// of particles that entered it earlier in this pass.
+/// of particles that entered it earlier in this pass, if `sort`.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn drift(
@@ -89,6 +99,7 @@ fn drift(
     size: f32,
     per: f32,
     shift: f32,
+    #[comptime] sort: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
@@ -115,10 +126,77 @@ fn drift(
             w - w * c1 - z * s,
             0.0f32,
         );
-        let c = cell(nx, per, m) * m + cell(ny, per, m);
-        let before = count[c as usize].fetch_add(1u32);
-        place[(i * 2) as usize] = c;
-        place[(i * 2 + 1) as usize] = before;
+        if comptime![sort] {
+            let c = cell(nx, per, m) * m + cell(ny, per, m);
+            let before = count[c as usize].fetch_add(1u32);
+            place[(i * 2) as usize] = c;
+            place[(i * 2 + 1) as usize] = before;
+        }
+    }
+}
+
+/// Add `kick` (particle mass times G times the step) times the sum of r/|r|³
+/// towards the nearest image of every particle. Closer than touching, a pair
+/// pulls with r/8, so a particle does not pull itself.
+///
+/// Runs without CubeCL's bounds checks, which made it 38% slower.
+#[cube(launch_unchecked)]
+#[allow(clippy::too_many_arguments)]
+fn gravity(pos: &[V4], vel: &mut [V4], n: u32, size: f32, per: f32, shift: f32, kick: f32) {
+    let i = ABSOLUTE_POS as u32;
+    let lane = UNIT_POS;
+    let mut tile = Shared::<[V4]>::new_slice(TILE as usize);
+    let mut x = 0.0f32;
+    let mut y = 0.0f32;
+    let mut z = 0.0f32;
+    if i < n {
+        let p = pos[i as usize];
+        x = p.extract(0usize);
+        y = p.extract(1usize);
+        z = p.extract(2usize);
+    }
+    let mut ax = 0.0f32;
+    let mut ay = 0.0f32;
+    let mut az = 0.0f32;
+    for t in 0..n.div_ceil(TILE) {
+        let first = t * TILE;
+        if first + lane < n {
+            tile[lane as usize] = pos[(first + lane) as usize];
+        }
+        sync_cube();
+        let mut last = n - first;
+        if last > TILE {
+            last = TILE;
+        }
+        for k in 0..last {
+            let o = tile[k as usize];
+            let mut dx = x - o.extract(0usize);
+            let mut dy = y - o.extract(1usize);
+            let dz = z - o.extract(2usize);
+            let turn = f32::round(dx * per);
+            dx -= turn * size;
+            dy += turn * shift;
+            dy -= size * f32::round(dy * per);
+            let mut r2 = dx * dx + dy * dy + dz * dz;
+            if r2 < 4.0f32 {
+                r2 = 4.0f32;
+            }
+            let inv = f32::inverse_sqrt(r2);
+            let f = inv * inv * inv;
+            ax -= f * dx;
+            ay -= f * dy;
+            az -= f * dz;
+        }
+        sync_cube();
+    }
+    if i < n {
+        let q = vel[i as usize];
+        vel[i as usize] = v4(
+            q.extract(0usize) + kick * ax,
+            q.extract(1usize) + kick * ay,
+            q.extract(2usize) + kick * az,
+            0.0f32,
+        );
     }
 }
 
@@ -222,8 +300,12 @@ fn reorder(
 
 /// Resolve all contacts at once. `bounce` is (1 + restitution) / 2.
 ///
+/// With `apart`, an approaching pair leaves at `push` times its overlap at
+/// least, so that particles at rest on each other do not sink in.
+///
 /// With `measure`, `tally` gathers per slot this particle's half of the
-/// outward flow of y momentum, and its number of impulses. With `listing`,
+/// outward flow of y momentum, its number of impulses and its deepest overlap.
+/// With `listing`,
 /// nothing moves: every touching pair is written to `found` instead, after a
 /// count.
 #[cube(launch)]
@@ -241,7 +323,9 @@ fn contacts(
     per: f32,
     shift: f32,
     bounce: f32,
+    push: f32,
     room: u32,
+    #[comptime] apart: bool,
     #[comptime] measure: bool,
     #[comptime] listing: bool,
 ) {
@@ -260,6 +344,7 @@ fn contacts(
         let mut dw = 0.0f32;
         let mut flow = 0.0f32;
         let mut hits = 0.0f32;
+        let mut deep = 0.0f32;
         let cx = cell(x, per, m);
         for d in 0..3u32 {
             // The column of cells one in, the same, or one out. Past an edge it
@@ -309,6 +394,12 @@ fn contacts(
                     let dz = z - o.extract(2usize);
                     let r2 = dx * dx + dy * dy + dz * dz;
                     if r2 < 4.0f32 && j != i {
+                        if comptime![measure] {
+                            let into = 2.0f32 - f32::sqrt(r2);
+                            if into > deep {
+                                deep = into;
+                            }
+                        }
                         if comptime![listing] {
                             let a = p.extract(3usize);
                             let b = o.extract(3usize);
@@ -325,12 +416,20 @@ fn contacts(
                                 + (v - e.extract(1usize) - 1.5f32 * dx) * dy
                                 + (w - e.extract(2usize)) * dz;
                             if open < 0.0f32 {
-                                let push = 0.0f32 - bounce * open / r2;
-                                du += push * dx;
-                                dv += push * dy;
-                                dw += push * dz;
+                                let mut give = 0.0f32 - bounce * open / r2;
+                                if comptime![apart] {
+                                    // Half of (parting speed - opening speed), over r.
+                                    let r = f32::sqrt(r2);
+                                    let least = 0.5f32 * (push * (2.0f32 - r) - open / r) / r;
+                                    if least > give {
+                                        give = least;
+                                    }
+                                }
+                                du += give * dx;
+                                dv += give * dy;
+                                dw += give * dz;
                                 if comptime![measure] {
-                                    flow += 0.5f32 * push * dx * dy;
+                                    flow += 0.5f32 * give * dx * dy;
                                     hits += 1.0f32;
                                 }
                             }
@@ -343,9 +442,12 @@ fn contacts(
         if comptime![!listing] {
             vel_to[i as usize] = v4(u + du, v + dv, w + dw, 0.0f32);
             if comptime![measure] {
-                let t = (i * 2) as usize;
+                let t = (i * 4) as usize;
                 tally[t] += flow;
                 tally[t + 1] += hits;
+                if deep > tally[t + 2] {
+                    tally[t + 2] = deep;
+                }
             }
         }
     }
@@ -362,6 +464,23 @@ pub struct Setup {
     pub restitution: f64,
     /// Add up momentum flow and impulses in every step, for [`Patch::tally`].
     pub measure: bool,
+    /// Hill radius of a pair over the sum of its radii. 0 is no gravity.
+    pub hill: f64,
+    /// Whether particles bounce off each other.
+    pub contacts: bool,
+    /// Least speed at which a colliding pair parts, per unit of overlap.
+    pub push: f64,
+}
+
+/// What happened since the last [`Patch::tally`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tally {
+    /// Outward flow of y momentum through contacts.
+    pub flow: f64,
+    /// Pair impulses.
+    pub hits: f64,
+    /// The deepest overlap of any pair.
+    pub deepest: f64,
 }
 
 /// Side of the square that gives `n` particles the optical depth `tau`.
@@ -441,6 +560,9 @@ impl Patch {
         if setup.steps == 0 || !(0.0..=1.0).contains(&setup.restitution) {
             return refuse("steps per orbit must be positive and restitution 0 to 1");
         }
+        if !(0.0..=10.0).contains(&setup.hill) || !(0.0..=1000.0).contains(&setup.push) {
+            return refuse("the Hill ratio must be 0 to 10 and the push 0 to 1000");
+        }
         if !pos.iter().chain(vel).flatten().all(|q| q.is_finite()) {
             return refuse("positions and velocities must be finite");
         }
@@ -471,7 +593,10 @@ impl Patch {
             bases: [words(blocks), words(tops)],
             place: words(n * 2),
             list: words(n),
-            tally: upload_f32(client, &vec![0.0; if setup.measure { n * 2 } else { 2 }]),
+            tally: upload_f32(
+                client,
+                &vec![0.0; if setup.measure { n * TALLY } else { TALLY }],
+            ),
         })
     }
 
@@ -505,7 +630,7 @@ impl Patch {
         CubeCount::Static((count as u32).div_ceil(CUBE), 1, 1)
     }
 
-    fn pass_drift(&self, client: &Client, dt: f64) {
+    fn pass_drift(&self, client: &Client, dt: f64, sort: bool) {
         let n = self.n;
         drift::launch(
             client,
@@ -523,7 +648,30 @@ impl Patch {
             self.setup.size as f32,
             (1.0 / self.setup.size) as f32,
             self.shift as f32,
+            sort,
         );
+    }
+
+    fn pass_gravity(&self, client: &Client, vel: &Handle, kick: f64) {
+        let n = self.n;
+        // SAFETY: `pos` and `vel` hold `n` particles, and the kernel reads and
+        // writes them only below `n`. `lane` and `k` stay below TILE, the
+        // length of the shared tile. Every loop ends.
+        #[allow(unsafe_code)]
+        unsafe {
+            gravity::launch_unchecked(
+                client,
+                CubeCount::Static((n as u32).div_ceil(TILE), 1, 1),
+                CubeDim::new_1d(TILE),
+                arg(&self.pos, n),
+                arg(vel, n),
+                n as u32,
+                self.setup.size as f32,
+                (1.0 / self.setup.size) as f32,
+                self.shift as f32,
+                kick as f32,
+            );
+        }
     }
 
     fn sum_blocks(&self, client: &Client, from: &Handle, to: &Handle, len: usize) {
@@ -626,7 +774,7 @@ impl Patch {
             arg(&self.vel_other, n),
             arg(&self.start, self.entries()),
             arg(&self.vel, n),
-            arg(&self.tally, if measure { n * 2 } else { 2 }),
+            arg(&self.tally, if measure { n * TALLY } else { TALLY }),
             arg(found_to, words),
             n as u32,
             self.m,
@@ -634,15 +782,17 @@ impl Patch {
             (1.0 / self.setup.size) as f32,
             self.shift as f32,
             (0.5 * (1.0 + self.setup.restitution)) as f32,
+            self.setup.push as f32,
             (words / 2) as u32,
+            self.setup.push > 0.0,
             measure && found.is_none(),
             found.is_some(),
         );
     }
 
-    fn begin(&mut self) {
-        self.step += 1;
-        let slid = 1.5 * self.setup.size * (self.step as f64 * self.dt());
+    /// Slide the edges to where they are `steps` steps after the start.
+    fn slide(&mut self, steps: f64) {
+        let slid = 1.5 * self.setup.size * (steps * self.dt());
         self.shift = slid.rem_euclid(self.setup.size);
     }
 
@@ -651,36 +801,56 @@ impl Patch {
         std::mem::swap(&mut self.pos, &mut self.pos_other);
     }
 
+    /// One step, handing each pass and its place in [`PASSES`] to `run`.
+    fn passes(&mut self, client: &Client, mut run: impl FnMut(usize, &(dyn Fn() + Sync))) {
+        let dt = self.dt();
+        let mut left = dt;
+        if self.setup.hill > 0.0 {
+            left = 0.5 * dt;
+            self.slide(self.step as f64 + 0.5);
+            run(0, &|| self.pass_drift(client, left, false));
+            // G times one particle's mass is 12 times the Hill ratio cubed.
+            let kick = 12.0 * self.setup.hill.powi(3) * dt;
+            run(1, &|| self.pass_gravity(client, &self.vel, kick));
+        }
+        self.step += 1;
+        self.slide(self.step as f64);
+        run(2, &|| self.pass_drift(client, left, self.setup.contacts));
+        if self.setup.contacts {
+            run(3, &|| self.pass_sums(client));
+            run(4, &|| self.pass_scatter(client));
+            run(5, &|| self.pass_reorder(client));
+            run(6, &|| self.pass_contacts(client, None));
+            self.finish();
+        }
+    }
+
     /// Enqueue one step.
     pub fn step(&mut self, client: &Client) {
-        self.begin();
-        self.pass_drift(client, self.dt());
-        self.pass_sums(client);
-        self.pass_scatter(client);
-        self.pass_reorder(client);
-        self.pass_contacts(client, None);
-        self.finish();
+        self.passes(client, |_, pass| pass());
     }
 
     /// One step with the device time of each of [`PASSES`], in milliseconds.
-    pub fn step_timed(&mut self, client: &Client) -> [f64; 5] {
-        self.begin();
-        let dt = self.dt();
-        let run = |k: usize| {
-            let work = || match k {
-                0 => self.pass_drift(client, dt),
-                1 => self.pass_sums(client),
-                2 => self.pass_scatter(client),
-                3 => self.pass_reorder(client),
-                _ => self.pass_contacts(client, None),
-            };
-            let (_, p) = client.profile(work, PASSES[k]).expect("profile");
+    /// The gravity pass comes out far too short, so time whole steps for that.
+    pub fn step_timed(&mut self, client: &Client) -> [f64; PASSES.len()] {
+        let mut times = [0.0; PASSES.len()];
+        self.passes(client, |k, pass| {
+            let (_, p) = client.profile(pass, PASSES[k]).expect("profile");
             let t = cubecl::future::block_on(p.resolve()).expect("device timing");
-            t.duration().as_secs_f64() * 1e3
-        };
-        let times = std::array::from_fn(run);
-        self.finish();
+            times[k] = t.duration().as_secs_f64() * 1e3;
+        });
         times
+    }
+
+    /// The sum of r/|r|³ on every particle, in memory order, with the next
+    /// patch outward slid back by `shift`. Changes nothing but the shift.
+    pub fn pull(&mut self, client: &Client, shift: f64) -> Vec<[f32; 3]> {
+        self.shift = shift.rem_euclid(self.setup.size);
+        let still = upload_f32(client, &vec![0.0; self.n * 4]);
+        self.pass_gravity(client, &still, 1.0);
+        let got = read_f32(client, &still, self.n * 4);
+        let rows = got.as_chunks::<4>().0.iter();
+        rows.map(|v| [v[0], v[1], v[2]]).collect()
     }
 
     /// All touching pairs of the current positions with the next patch outward
@@ -688,7 +858,7 @@ impl Patch {
     /// order changes; positions and velocities do not, beyond wrapping.
     pub fn touching(&mut self, client: &Client, shift: f64) -> Result<Vec<[u32; 2]>, PatchError> {
         self.shift = shift.rem_euclid(self.setup.size);
-        self.pass_drift(client, 0.0);
+        self.pass_drift(client, 0.0, true);
         self.pass_sums(client);
         self.pass_scatter(client);
         self.pass_reorder(client);
@@ -716,15 +886,21 @@ impl Patch {
         }
     }
 
-    /// Outward flow of y momentum and number of pair impulses since the last
-    /// call (needs [`Setup::measure`]).
-    pub fn tally(&mut self, client: &Client) -> (f64, f64) {
+    /// Totals since the last call (needs [`Setup::measure`]).
+    pub fn tally(&mut self, client: &Client) -> Tally {
         assert!(self.setup.measure, "this patch does not measure");
-        let got = read_f32(client, &self.tally, self.n * 2);
-        self.tally = upload_f32(client, &vec![0.0; self.n * 2]);
-        let pairs = got.as_chunks::<2>().0;
-        let flow = pairs.iter().map(|q| q[0] as f64).sum();
-        let hits = pairs.iter().map(|q| q[1] as f64).sum::<f64>();
-        (flow, 0.5 * hits)
+        let got = read_f32(client, &self.tally, self.n * TALLY);
+        self.tally = upload_f32(client, &vec![0.0; self.n * TALLY]);
+        let mut t = Tally {
+            flow: 0.0,
+            hits: 0.0,
+            deepest: 0.0,
+        };
+        for q in got.as_chunks::<TALLY>().0 {
+            t.flow += q[0] as f64;
+            t.hits += 0.5 * q[1] as f64;
+            t.deepest = t.deepest.max(q[2] as f64);
+        }
+        t
     }
 }

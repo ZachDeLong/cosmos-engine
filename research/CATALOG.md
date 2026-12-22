@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 39 records
+### [Architecture decisions](#architecture-decisions), 40 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -94,6 +94,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
 - [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
 - [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
+- [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1388,7 +1389,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-006](#exp-006)
 
-**Used by** [ADR-019](#adr-019)
+**Used by** [ADR-019](#adr-019) · [ADR-042](#adr-042)
 
 **Git** `54c115da4c` → `2ff3bbf6e9`
 
@@ -1642,7 +1643,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ASM-002](#asm-002)
 
-**Used by** [ADR-020](#adr-020)
+**Used by** [ADR-020](#adr-020) · [ADR-042](#adr-042)
 
 **Git** `1754b4c291`
 
@@ -1888,7 +1889,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
+**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
@@ -1976,7 +1977,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042)
 
 ### ADR-037
 
@@ -2055,6 +2056,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
+
+### ADR-042
+
+**A separate ring patch where particles collide and attract** · 2026-12-21 · accepted · [record](../decisions/ADR-042.json)
+
+**Decision** The ring patch is a mode of its own: a small square of ring that orbits with the planet (a shearing sheet), with edges that wrap and slide. Particles are hard spheres of one size that keep a fixed share of their speed in a bounce. All contacts of a step are resolved at once, at 500 steps per orbit, and neighbours come from a flat grid sorted every step in a fixed order. Gravity is a direct sum over all pairs first, and a mesh with near pairs added by hand later. It has its own kernels in patch.rs. wh_polar, the big ring's kernels and the default solver are unchanged. Zach approved the design (docs/RING-PATCH.md) on 21 December 2026; Claude wrote and built it.
+
+**Why** Every ring simulation opened for the design uses this frame, and motion between collisions has an exact formula, so long steps are safe. Without gravity the GPU is within 0.1% of the CPU model and 3.5% of the published dispersion and viscosity, repeats bit for bit, and steps 1 million particles in under 1 ms. With gravity, the same wakes form as in the CPU model, their angles are within 5 degrees of the published ones, and 65,000 particles fit in 12 ms. Gravity is about 99% of that step, so sorting and contacts are not what limits the size. Files that are still changing are not sealed: the design (docs/RING-PATCH.md), the notes research/notes/ring-patch.md and ring-patch-gravity.md, the CPU model research/notes/ring-patch.rs, and crates/cosmos-gpu/src/patch.rs with its tests and example, all as of commit 81e4ed6bfa57916a84323055a3d63ca0441d11f5. The gravity results in the note were added right after it.
+
+**Alternatives** Collisions in the big ring: its 50 million particles ignore each other and have no size or mass, so this would be a different and much slower simulation. Springs instead of hard spheres: needed 8,000 steps per orbit; 2,000 failed. One contact at a time, as published codes do: hard on a GPU, and agrees within about 1% at 500 steps. Splitting a push between a particle's contacts: dense patches came out up to 81% too cold. 200 steps per orbit: about 10% low in viscosity, fine for a fast mode. A tree for gravity: harder on a GPU, with little gain in a thin, evenly filled patch. The mesh first: more particles, but no simple sum on the GPU to check it against.
+
+**Limits** No accuracy claim. The comparison of wakes with the CPU model is still open: three of its four seeds were in, with every measure inside its limit so far. The published wake spacing does not pass by the rule set for it, on the GPU or in the three CPU seeds. The pull misses its rounding limit for a few particles with a partner exactly half a patch away, where rounding picks one of two equal images. Without a push, resting particles in wakes can sink almost fully into each other. One card and driver, 20 orbits, one particle size, no friction or spin. The GPU copies the CPU model's formulas, so their agreement is not independent evidence.
+
+**Revisit** If the wake tests fail at 500 steps, all-at-once contacts drift from one-at-a-time in dense clumps, or sorting takes more than half the frame. For gravity: when more than about 60,000 particles are wanted at 60 fps, move to the mesh.
+
+**Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
+
+**Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt)
 
 ## Assumptions
 
