@@ -92,9 +92,6 @@ pub struct FrameUniform {
     pub line: [f32; 4],
     /// Light per counter unit of a large ring's image.
     pub light: f32,
-    pub eye: Vec3,
-    pub planet_radius: f32,
-    pub theme: Theme,
 }
 
 /// What the ring is drawn from.
@@ -106,7 +103,17 @@ pub enum RingSource<'a> {
 }
 
 impl FrameUniform {
-    fn bytes(&self) -> Vec<u8> {
+    /// Where the camera is: the point that projects to zero across, up and in
+    /// depth from the eye.
+    fn eye(&self) -> Vec3 {
+        let vp = self.view_proj.as_dmat4();
+        let rows = [0, 1, 3].map(|i| vp.row(i));
+        let m = glam::DMat3::from_cols_array_2d(&rows.map(|r| r.truncate().to_array()));
+        let at = glam::DVec3::from_array(rows.map(|r| -r.w));
+        (m.transpose().inverse() * at).as_vec3()
+    }
+
+    fn bytes(&self, planet_radius: f32, theme: Theme) -> Vec<u8> {
         // Tangents of half the field of view, from the projection's scale.
         let tan = |row: usize| self.view_proj.row(row).truncate().length_recip();
         let sun = SUN.normalize();
@@ -123,10 +130,11 @@ impl FrameUniform {
         ]);
         f.extend_from_slice(&self.line);
         f.extend_from_slice(&[self.light, RING_R_MIN as f32, RING_R_MAX as f32, 0.0]);
-        f.extend_from_slice(&[self.eye.x, self.eye.y, self.eye.z, self.planet_radius]);
+        let eye = self.eye();
+        f.extend_from_slice(&[eye.x, eye.y, eye.z, planet_radius]);
         f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
-        let [inner, outer] = self.theme.ring();
-        for c in [inner, outer, self.theme.mark()] {
+        let [inner, outer] = theme.ring();
+        for c in [inner, outer, theme.mark()] {
             f.extend_from_slice(&[c.x, c.y, c.z, 0.0]);
         }
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
@@ -156,6 +164,9 @@ struct QuerySlot {
 }
 
 pub struct Renderer {
+    pub theme: Theme,
+    /// Radius of the planet's disc, from [`Renderer::set_discs`].
+    planet_radius: f32,
     uniform: wgpu::Buffer,
     discs: wgpu::Buffer,
     orbit: wgpu::Buffer,
@@ -467,6 +478,8 @@ impl Renderer {
             })
             .collect();
         Self {
+            theme: Theme::default(),
+            planet_radius: 0.0,
             uniform,
             discs,
             orbit,
@@ -558,7 +571,8 @@ impl Renderer {
     }
 
     /// Planet and moon impostors: (centre, radius, colour).
-    pub fn set_discs(&self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+    pub fn set_discs(&mut self, queue: &wgpu::Queue, discs: &[([f32; 3], f32, [f32; 3]); 2]) {
+        self.planet_radius = discs[0].1;
         let mut data = Vec::new();
         for (c, r, col) in discs {
             for v in [c[0], c[1], c[2], *r, col[0], col[1], col[2], 0.0] {
@@ -583,7 +597,11 @@ impl Renderer {
         show_orbit: bool,
     ) {
         self.ensure_targets(device, size);
-        queue.write_buffer(&self.uniform, 0, &frame.bytes());
+        queue.write_buffer(
+            &self.uniform,
+            0,
+            &frame.bytes(self.planet_radius, self.theme),
+        );
         let (layout, pipe, buffers, draw) = match ring {
             RingSource::Sprites(b, n) => (&self.ring_layout, &self.ring_pipe, b.to_vec(), (6, n)),
             RingSource::Light(b) => (&self.light_layout, &self.light_pipe, vec![b], (3, 1)),
@@ -727,6 +745,34 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_eye_comes_from_the_projection() {
+        let mut cam = crate::camera::Camera::new();
+        for (yaw, pitch, distance) in [(-0.6, 0.52, 2.7), (2.0, -1.5, 0.1), (0.3, 0.01, 40.0)] {
+            cam.now.yaw = yaw;
+            cam.now.pitch = pitch;
+            cam.now.distance = distance;
+            cam.now.target = Vec3::new(0.4, -0.2, 0.0);
+            let (view_proj, right, up) = cam.matrices(1.6);
+            let frame = FrameUniform {
+                view_proj,
+                right,
+                up,
+                viewport: [1600.0, 1000.0],
+                sprite_px: 1.0,
+                tau: 0.0,
+                intensity: 1.0,
+                color_mode: 0.0,
+                color_gain: 1.0,
+                exposure: 1.0,
+                line: [0.0; 4],
+                light: 0.0,
+            };
+            let off = frame.eye().distance(cam.eye());
+            assert!(off < 1e-5 * (1.0 + distance), "{off:e} at {distance}");
+        }
+    }
 
     /// Marked tracers have unreliable paths, so their colour must differ
     /// clearly from the ring's in every theme, at both ends of the ring.

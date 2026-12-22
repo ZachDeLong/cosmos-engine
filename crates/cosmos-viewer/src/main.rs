@@ -1017,10 +1017,8 @@ impl Gfx {
             light: d.intensity * SPRITE_LIGHT * (self.window.scale_factor() as f32).powi(2)
                 / (self.clock.n as f32 * 1e-6)
                 / cosmos_gpu::compact::UNITS as f32,
-            eye: self.camera.eye(),
-            planet_radius: PLANET_DISC,
-            theme: d.theme,
         };
+        self.renderer.theme = d.theme;
         self.renderer.set_discs(
             &self.ctx.queue,
             &[
