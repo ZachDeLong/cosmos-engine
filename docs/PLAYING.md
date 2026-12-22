@@ -19,7 +19,7 @@ A planet, a moon and a ring of a million particles. Move or throw the moon and s
 - Drag the moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
 - **M** changes the colours, **O** hides the moon's orbit, **H** hides the panels.
-- The Controls panel also sets the moon's mass and saves and replays runs.
+- The Controls panel also sets the number of particles and the moon's mass, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
 
@@ -30,21 +30,17 @@ A planet, a moon and a ring of a million particles. Move or throw the moon and s
 
 ## More particles
 
-It starts with 1 million. For more, for now:
+It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-1. Right-click `cosmos-engine.exe` and create a shortcut.
-2. Open the shortcut's **Properties**. At the end of **Target**, add a space and `--tracers 10000000`.
-3. Start the program from the shortcut.
-
-10 million is a good next step. 50 million ran at about 80 frames per second on an RTX 5060 Ti and takes several seconds to load. If your card has too little memory, a message suggests a number that fits.
+10 million is a good next step. 50 million ran at about 80 frames per second on an RTX 5060 Ti. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
 
 ## What it does not model
 
 - Particles feel the planet and the moon, but **not each other**: no collisions, clumping or ring gravity. The moon does not feel them.
-- The planet and moon are points. Their discs are only markers, so nothing lands on them.
+- The planet and moon are points. Their size, bands and shadows are decoration, so nothing lands on them.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of tinted particles are not reliable one by one.
 
 ## Files
 
-Saved runs go into the program's folder unless you type another path. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
+Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.

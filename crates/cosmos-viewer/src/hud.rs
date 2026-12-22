@@ -26,6 +26,15 @@ pub struct Display {
     pub show_guides: bool,
     pub show_aliases: bool,
     pub show_hud: bool,
+    /// Every telemetry row, not just the few a player needs.
+    pub details: bool,
+    /// Device bytes free for a new ring, found out when the list of counts
+    /// opens and forgotten when it closes.
+    pub room: Option<u64>,
+    /// Why the last count asked for was refused.
+    pub start_error: Option<String>,
+    /// Shown while something loads that stops the window for a while.
+    pub loading: Option<String>,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
     /// Run file path for Save and Open.
@@ -90,6 +99,10 @@ impl Default for Display {
             show_guides: true,
             show_aliases: false,
             show_hud: true,
+            details: true,
+            room: None,
+            start_error: None,
+            loading: None,
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
@@ -120,7 +133,10 @@ pub struct Stats {
 
 #[derive(Default)]
 pub struct Actions {
-    pub reset_sim: bool,
+    /// Start a new live run with this many tracers.
+    pub start: Option<usize>,
+    /// Find out [`Display::room`].
+    pub find_room: bool,
     pub reset_camera: bool,
     pub save_run: bool,
     pub open_run: bool,
@@ -605,8 +621,86 @@ fn grouped(n: u64) -> String {
     out
 }
 
+/// The counts on offer. The largest is well inside what a run may have.
+pub const COUNTS: [usize; 6] = [
+    1_000_000,
+    5_000_000,
+    10_000_000,
+    25_000_000,
+    50_000_000,
+    100_000_000,
+];
+
+/// "50 million", or all digits if it is not whole millions.
+pub fn count_text(n: usize) -> String {
+    match n {
+        1_000_000.. if n.is_multiple_of(1_000_000) => format!("{} million", n / 1_000_000),
+        _ => grouped(n as u64),
+    }
+}
+
+/// The list of tracer counts. Those that do not fit are greyed out.
+fn count_list(ui: &mut egui::Ui, n: usize, d: &mut Display, act: &mut Actions) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Particles").color(DIM));
+        let list = egui::ComboBox::from_id_salt("count")
+            .selected_text(count_text(n))
+            // A click on a greyed-out count keeps the list open.
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                for count in COUNTS {
+                    let fits = cosmos_gpu::ring_session::fits_memory(
+                        count as u64,
+                        d.room.unwrap_or(u64::MAX),
+                    );
+                    let mut text = count_text(count);
+                    if fits.is_err() {
+                        text.push_str("  (not enough graphics memory)");
+                    }
+                    let item = ui
+                        .add_enabled(fits.is_ok(), egui::Button::selectable(count == n, text))
+                        .on_hover_text("Starts a new run. Save this one first to keep it.");
+                    if let Err(e) = fits {
+                        item.on_disabled_hover_text(e.to_string());
+                    } else if item.clicked() {
+                        act.start = Some(count);
+                        ui.close();
+                    }
+                }
+            });
+        let open = list.inner.is_some();
+        act.find_room = open && d.room.is_none();
+        if !open {
+            d.room = None;
+        }
+    });
+    if let Some(e) = &d.start_error {
+        ui.label(RichText::new(e.as_str()).color(BAD).small());
+    }
+}
+
+/// Say what is loading, over everything else and in the first frame.
+fn loading_box(ctx: &egui::Context, text: &str) {
+    let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("loading"));
+    let painter = ctx.layer_painter(layer);
+    let font = egui::FontId::proportional(20.0);
+    let text = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
+    let rect = egui::Rect::from_center_size(ctx.content_rect().center(), text.size());
+    painter.rect(
+        rect.expand2(egui::vec2(24.0, 16.0)),
+        4.0,
+        Color32::from_rgb(10, 12, 16),
+        egui::Stroke::new(1.0, ACCENT),
+        egui::StrokeKind::Outside,
+    );
+    painter.galley(rect.min, text, Color32::WHITE);
+}
+
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
+    if let Some(text) = &d.loading {
+        loading_box(ctx, text);
+    }
     // Outside every panel, and drawn even with the HUD hidden.
     let at_limit = clock.limit_reached.map(|limit| {
         let mode = clock.run.mode();
@@ -634,6 +728,16 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let left_floor = d.layout.inspection.map_or(floor, |r| r.top()).min(floor);
     let right_floor = d.layout.comparison.map_or(floor, |r| r.top()).min(floor);
 
+    let setup = is_qualified_setup(clock.seed, sim.n, clock.kernel.is_none(), &d.adapter);
+    let (acc, less) = accuracy_text(setup, clock.run.tick(), sim.edits.len(), moved);
+    let acc = mono(acc);
+    let acc = if less { acc.color(WARN) } else { acc };
+    // The limit has its own notification, not a row here.
+    let error = clock
+        .error
+        .as_ref()
+        .filter(|e| at_limit.as_ref().is_none_or(|(_, message)| message != *e));
+
     d.layout.telemetry = egui::Window::new(
         RichText::new("COSMOS ENGINE  ·  RING")
             .color(ACCENT)
@@ -647,6 +751,29 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         egui::ScrollArea::vertical()
             .max_height((left_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
             .show(ui, |ui| {
+                if !d.details {
+                    // Small enough to leave the planet in view.
+                    ui.set_max_width(285.0);
+                    let body = egui::TextStyle::Body;
+                    let count = count_text(sim.n);
+                    ui.label(format!("{:.0} fps  ·  {count} particles", st.fps));
+                    ui.label(RichText::new("Accuracy").color(DIM).small());
+                    ui.add(egui::Label::new(acc.text_style(body.clone())).wrap())
+                        .on_hover_text(accuracy_scope());
+                    let bad = sum.newton_failures + sum.non_finite_tracers;
+                    let failed = (bad > 0).then(|| format!("{} particles failed", grouped(bad)));
+                    for text in failed.iter().chain(error) {
+                        let text = RichText::new(text.as_str()).color(BAD).text_style(body.clone());
+                        ui.add(egui::Label::new(text).wrap());
+                    }
+                    if ui.small_button("More details").clicked() {
+                        d.details = true;
+                    }
+                    return;
+                }
+                if ui.small_button("Fewer details").clicked() {
+                    d.details = false;
+                }
                 egui::Grid::new("telemetry")
             .num_columns(2)
             .spacing([18.0, 4.0])
@@ -724,10 +851,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     "Simulated",
                     mono(format!("{:.3} starting-moon periods", clock.moon_periods_elapsed())),
                 );
-                let setup = is_qualified_setup(clock.seed, sim.n, clock.kernel.is_none(), &d.adapter);
-                let (acc, less) = accuracy_text(setup, clock.run.tick(), sim.edits.len(), moved);
-                let acc = mono(acc);
-                row(&hv, ui, "Accuracy", if less { acc.color(WARN) } else { acc });
+                row(&hv, ui, "Accuracy", acc);
                 let speed = if clock.paused {
                     RichText::new("paused").monospace().color(DIM)
                 } else if clock.limited {
@@ -784,10 +908,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 ui.end_row();
                 let (line, color) = run_line(clock);
                 row(&hv, ui, "Run", mono(line).color(color));
-                // The limit has its own notification, not a row here.
-                if let Some(e) = &clock.error
-                    && at_limit.as_ref().is_none_or(|(_, message)| message != e)
-                {
+                if let Some(e) = error {
                     row(&hv, ui, "", mono(e.clone()).color(BAD));
                 }
             });
@@ -812,12 +933,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     clock.paused = !clock.paused;
                 }
                 if ui.button("Reset simulation").clicked() {
-                    act.reset_sim = true;
+                    act.start = Some(clock.n);
                 }
                 if ui.button("Reset view").clicked() {
                     act.reset_camera = true;
                 }
             });
+            count_list(ui, clock.n, d, &mut act);
             ui.add_space(4.0);
             ui.label(RichText::new("Simulation speed (starting-moon periods / s)").color(DIM));
             ui.add(
@@ -1849,9 +1971,10 @@ mod tests {
             for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
-                for show_hud in [true, false] {
+                for (show_hud, details) in [(true, true), (true, false), (false, true)] {
                     let mut d = Display {
                         show_hud,
+                        details,
                         ..Default::default()
                     };
                     let out = frames(&ctx, size, |c| {
@@ -1947,7 +2070,8 @@ mod tests {
             }
             clock.plan(0.0);
             assert!(clock.error.is_none(), "{:?}", clock.error);
-            for size in SIZES {
+            for (size, details) in SIZES.into_iter().flat_map(|s| [(s, true), (s, false)]) {
+                d.details = details;
                 let ctx = egui::Context::default();
                 style(&ctx);
                 let out = frames(&ctx, size, |c| {
@@ -1962,6 +2086,78 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Clicks through the list: it asks for the free memory once, offers what
+    /// fits, and a greyed-out count does nothing.
+    #[test]
+    fn count_list_starts_only_what_fits() {
+        let ctx = egui::Context::default();
+        style(&ctx);
+        let mut d = Display::default();
+        // Free memory for 25 million tracers, but not for 50.
+        let room = 3_000_000_000;
+        let mut asked = 0;
+        // One frame; returns the count started and where each text is.
+        let mut frame = |events: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut act = Actions::default();
+            let mut out = ctx.run_ui(raw, |ui| count_list(ui, 1_000_000, &mut d, &mut act));
+            out.textures_delta.clear();
+            if act.find_room {
+                asked += 1;
+                d.room = Some(room);
+            }
+            let texts: Vec<_> = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => {
+                        let at = t.visual_bounding_rect().center();
+                        Some((t.galley.text().to_owned(), at))
+                    }
+                    _ => None,
+                })
+                .collect();
+            (act.start, texts)
+        };
+        let mut click = |name: &str| {
+            let (_, texts) = frame(vec![]);
+            let at = texts.iter().rev().find(|(t, _)| t.starts_with(name));
+            let pos = at.unwrap_or_else(|| panic!("{name} in {texts:?}")).1;
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(pos)]);
+            frame(vec![button(true)]);
+            let started = frame(vec![button(false)]).0;
+            frame(vec![]);
+            started
+        };
+        assert_eq!(click("1 million"), None, "opens the list");
+        assert_eq!(click("50 million  (not enough"), None);
+        assert_eq!(click("25 million"), Some(25_000_000));
+        assert_eq!(asked, 1);
+    }
+
+    #[test]
+    fn every_count_on_offer_can_be_recorded() {
+        for n in COUNTS {
+            assert!(n as u64 <= cosmos_core::replay::MAX_TRACERS);
+        }
+        assert_eq!(count_text(50_000_000), "50 million");
+        assert_eq!(count_text(200_000), "200,000");
+        assert_eq!(count_text(1_500_000), "1,500,000");
     }
 
     #[test]
