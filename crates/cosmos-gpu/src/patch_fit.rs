@@ -29,6 +29,9 @@ pub struct Fit {
     pub mesh: Option<Shape>,
     /// How long a whole step takes with it, in ms.
     pub step_ms: f64,
+    /// Into how many pieces the pull between all pairs can be cut before that
+    /// makes it much slower.
+    pub most_pieces: u32,
 }
 
 /// Milliseconds until the card has done `job`: the best of `tries`. Whatever
@@ -45,35 +48,44 @@ fn time(client: &Client, tries: usize, mut job: impl FnMut()) -> f64 {
     best
 }
 
-/// Milliseconds that the pull between all pairs of `n` particles takes on this
-/// card, as far as it has shown yet. Another program that keeps the card busy
-/// can only make it look slower, so what it once did counts from then on.
+/// Milliseconds per pair of the pull between all pairs on this card, as far as
+/// it has shown yet. Another program that keeps the card busy can only make it
+/// look slower, so what it once did counts from then on.
 static PER_PAIR: Mutex<f64> = Mutex::new(f64::MAX);
 
-/// Whether the pull between all pairs of `patch` takes no longer than a frame.
-///
-/// It tries pieces of it, because a long pass would hold up everything else on
-/// the card, and very long ones make Windows reset the driver. A short one also
-/// has better chances to run without a break if the card is busy otherwise.
-fn pairs_are_quick(client: &Client, patch: &Patch) -> bool {
+/// Whether the pull between all pairs of `patch` takes no longer than a frame,
+/// and if so, into how many pieces it can be cut.
+fn pairs(client: &Client, patch: &Patch) -> Option<u32> {
     let pairs = (patch.len() as f64).powi(2);
+    // What it takes to start any work and wait for it.
+    let word = client.empty(4);
+    let nothing = || crate::compact::fill(client, &word, 0, 1, 0);
+    nothing();
+    let start = time(client, 4, nothing);
+    let piece = |tries, of| {
+        let ms = time(client, tries, || patch.try_pairs(client, of)) - start;
+        ms.max(1e-3)
+    };
+    patch.try_pairs(client, u32::MAX);
     let mut best = PER_PAIR.lock().unwrap_or_else(PoisonError::into_inner);
     let quick = |best: f64| best * pairs < LONGEST;
-    if !quick(*best) {
-        // As good as nothing: what it takes to start any work and wait for it.
-        let least = patch.len() as u32;
-        patch.try_pairs(client, least);
-        let start = time(client, 4, || patch.try_pairs(client, least));
-        // The first and smallest only tells hopeless cards apart.
-        for (of, tries, hopeless) in [(64, 4, 4.0), (8, 8, 2.0), (8, 40, 0.0)] {
-            let piece = time(client, tries, || patch.try_pairs(client, of));
-            *best = best.min((piece - start).max(0.0) * f64::from(of) / pairs);
-            if quick(*best) && of == 8 || *best * pairs > hopeless * LONGEST {
+    // Small pieces first. A long pass would hold up everything else on the card,
+    // and very long ones make Windows reset the driver. They keep only a part of
+    // a large card busy, so they tell no more than that a card is hopeless.
+    if !quick(*best) && piece(4, 64) < LONGEST / 4.0 && piece(4, 8) < LONGEST / 4.0 {
+        // Again and again if it was too long: something else may be on.
+        for tries in [4, 12] {
+            *best = best.min(piece(tries, 1) / pairs);
+            if quick(*best) {
                 break;
             }
         }
     }
-    quick(*best)
+    let whole = quick(*best).then_some(*best * pairs)?;
+    // Every particle has to go through all others, however few there are in a
+    // piece. So with too many pieces, most of a large card waits.
+    let good = (2..=8).take_while(|&of| piece(3, of) * f64::from(of) < 1.35 * whole);
+    Some(good.last().unwrap_or(1))
 }
 
 /// Find out what suits the card that `client` belongs to. `patch` is one to try
@@ -86,12 +98,13 @@ pub fn fit(
     progress: &Progress,
 ) -> Result<Fit, Stopped> {
     patch.use_mesh(client, None);
-    if patch.len() <= MOST_PAIRS && pairs_are_quick(client, patch) {
+    let pairs = (patch.len() <= MOST_PAIRS).then(|| pairs(client, patch));
+    if let Some(most_pieces) = pairs.flatten() {
         patch.step(client);
-        let step_ms = time(client, 2, || patch.step(client));
         return Ok(Fit {
             mesh: None,
-            step_ms,
+            step_ms: time(client, 4, || patch.step(client)),
+            most_pieces,
         });
     }
     let tried = try_shapes(client, patch, hill, progress)?;
@@ -105,6 +118,7 @@ pub fn fit(
     Ok(Fit {
         mesh: Some(best.shape),
         step_ms: best.step_ms,
+        most_pieces: u32::MAX,
     })
 }
 

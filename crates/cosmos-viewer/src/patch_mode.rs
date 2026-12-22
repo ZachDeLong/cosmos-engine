@@ -20,7 +20,7 @@ use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::Progress;
-use cosmos_gpu::mesh::Shape;
+use cosmos_gpu::mesh::{Shape, wavelength};
 use cosmos_gpu::patch::{Gravity, Patch, Setup, side, step_ms};
 use cosmos_gpu::patch_fit::MOST_PAIRS;
 use egui::{Color32, RichText};
@@ -118,6 +118,18 @@ impl Choice {
         let shapes = Shape::candidates(size, n, MOST_HILL).into_iter();
         let with = shapes.map(|s| Patch::bytes(n, size, Some(s))).max();
         SPARE + with.expect("at least one shape")
+    }
+
+    /// About how far particles are from the ring's plane, root mean square, and
+    /// how far apart clumps are, in radii. Both for drawing.
+    fn heap(&self, gravity: Gravity) -> [f64; 2] {
+        match gravity {
+            Gravity::Off => [1.7, 0.0],
+            _ => {
+                let clumps = wavelength(self.size(), self.particles, self.hill);
+                [(0.045 * clumps).max(1.2), clumps]
+            }
+        }
     }
 
     /// Whether both need the same patch.
@@ -257,6 +269,8 @@ pub struct PatchMode {
     /// after the first [`SETTLE`].
     gpu: GpuTime,
     parts: Vec<Vec<(&'static str, f64)>>,
+    /// Milliseconds until the last frame's steps were handed to the card.
+    to_start: f64,
     frames: u64,
     watch: Option<Watch>,
 }
@@ -286,7 +300,7 @@ const HOME: Pose = Pose {
 
 /// What drawing takes before it was measured, in ms.
 const DRAW_MS: f64 = 3.0;
-/// Parts of a frame that are not drawing.
+/// Parts of a frame before the drawing.
 const STEPS_TAKEN: &str = "steps";
 const GETTING_READY: &str = "a new patch";
 const WAITING: &str = "waiting for the processor";
@@ -342,6 +356,7 @@ impl PatchMode {
             times: Vec::new(),
             gpu: GpuTime::new(&ctx.device, &ctx.queue),
             parts: Vec::new(),
+            to_start: 0.0,
             frames: 0,
             watch: None,
         }
@@ -469,14 +484,14 @@ impl PatchMode {
         let hill = if c.gravity { c.hill } else { 0.0 };
         self.patch.change(hill, c.bounce, PUSH);
         if !self.paused {
-            // A hitch is not made up for.
+            // A hitch is not made up for, and says nothing about the card.
+            let hitch = real_dt > 0.05;
             let real_dt = real_dt.min(0.1);
             let mut steps = OnCard(&mut self.patch, &ctx.client);
             let asked = real_dt * RATE * c.speed;
             let passed = self.pace.frame(&mut steps, &mut self.part, asked);
-            if asked > 0.0 {
-                let by = (2.0 * real_dt).min(1.0);
-                self.reached += (passed / asked - self.reached) * by;
+            if asked > 0.0 && !hitch {
+                self.reached += (passed / asked - self.reached) * real_dt;
             }
         }
         self.drift(self.time() - before);
@@ -491,9 +506,12 @@ impl PatchMode {
         if parts.is_empty() {
             return;
         }
+        // This counts from before the steps were handed over. If that took long,
+        // because the processor is busy with something else, it says nothing.
         let steps = of(&|name| name == STEPS_TAKEN);
-        let drawing = of(&|name| ![STEPS_TAKEN, GETTING_READY, WAITING].contains(&name));
-        self.pace.took(Some(steps), Some(drawing));
+        let steps = Some(steps).filter(|ms| self.to_start < 1.0 || 3.0 * self.to_start < *ms);
+        let drawing = of(&|name| ![STEPS_TAKEN, GETTING_READY].contains(&name));
+        self.pace.took(steps, Some(drawing));
         self.fineness.took(of(&|name| PIXELS.contains(&name)));
     }
 
@@ -734,10 +752,10 @@ impl PatchMode {
         );
         note(
             ui,
-            "Particles are drawn at the size they collide with; far away, a few larger ones stand \
-             for all. Overlapping ones are pushed apart (push = 10), or they would sink into each \
-             other. Colours, surfaces, light and the planet are decoration. One size, no spin or \
-             friction, nothing sticks or breaks.",
+            "Particles are drawn at the size they collide with. Too far away to see single ones, \
+             the picture shows the light of all of them together. Overlapping ones are pushed \
+             apart (push = 10), or they would sink into each other. Colours, surfaces, light and \
+             the planet are decoration. One size, no spin or friction, nothing sticks or breaks.",
         );
     }
 
@@ -924,20 +942,12 @@ impl Gfx {
             p.gpu.mark(&mut enc, name);
             self.ctx.queue.submit([enc.finish()]);
         };
-        // The clock starts once CubeCL has everything written down, so that it
-        // does not count a processor that is busy with something else. Of
-        // several steps, the first may be on the card by then.
-        let several = p.pace.step_ms() < 0.5 * crate::patch_pace::FRAME && p.choice.speed > 1.0;
-        if several {
-            mark(p, STEPS_TAKEN);
-        }
+        let started = Instant::now();
+        mark(p, STEPS_TAKEN);
         p.advance(&self.ctx, real_dt);
-        if !several {
-            let _ = (self.ctx.client).memory_report(cubecl::MemoryScope::CurrentStream);
-            mark(p, STEPS_TAKEN);
-        }
         // The step can run while the panels are laid out here.
         self.ctx.client.flush().expect("flush compute");
+        p.to_start = started.elapsed().as_secs_f64() * 1e3;
         mark(p, GETTING_READY);
         if p.next.is_some() {
             p.get_next_ready(&self.ctx);
@@ -991,6 +1001,11 @@ impl Gfx {
         let ahead = p.part * p.patch.dt();
         let shown = p.patch.shown(&self.ctx.client, ahead);
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+        let drawn = Choice {
+            hill: p.choice.hill,
+            ..p.started
+        };
+        let heap = drawn.heap(p.patch.gravity());
         let scene = Scene {
             shown: &shown,
             particles: p.patch.len(),
@@ -999,6 +1014,8 @@ impl Gfx {
             home: p.home,
             distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
             exposure: p.exposure,
+            height: heap[0] as f32,
+            clumps: heap[1] as f32,
             share: p.fineness.share() as f32,
         };
         p.draw.encode(

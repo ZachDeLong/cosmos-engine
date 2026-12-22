@@ -33,6 +33,7 @@ use crate::loading::{Progress, Stopped};
 use crate::mesh::{Mesh, PARTS, Piece, Shape, Sorted};
 use crate::wh::{arg, read_f32, read_u32, upload_f32, upload_u32};
 use cosmos_core::rng::Rng;
+use cubecl::bytes::Bytes;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use std::f64::consts::{PI, TAU};
@@ -514,6 +515,94 @@ fn between(
     }
 }
 
+/// What one particle adds to the map of [`cover`], spread over four squares.
+const UNITS: f32 = 256.0;
+
+/// For drawing only: count particles on a square grid that wraps with the patch,
+/// `m` squares a side. Its columns lean with the sliding edge: a particle at
+/// (x, y) is at (x, y + x `shift` / size), in parts of the side.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+fn cover(shown: &[V4], counts: &[Atomic<u32>], n: u32, m: u32, per: f32, lean: f32) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let p = shown[i as usize];
+        let x = p.extract(0usize) * per;
+        let y = p.extract(1usize) * per + x * lean;
+        let nodes = f32::cast_from(m);
+        let a = (x - f32::floor(x)) * nodes + nodes - 0.5f32;
+        let b = (y - f32::floor(y)) * nodes + nodes - 0.5f32;
+        let (fa, fb) = (f32::floor(a), f32::floor(b));
+        let (ta, tb) = (a - fa, b - fb);
+        for k in 0..4u32 {
+            let (da, db) = (k & 1u32, k / 2u32);
+            let mut wa = 1.0f32 - ta;
+            if da == 1u32 {
+                wa = ta;
+            }
+            let mut wb = 1.0f32 - tb;
+            if db == 1u32 {
+                wb = tb;
+            }
+            let row = (fa as u32 + da) & (m - 1u32);
+            let at = row * m + ((fb as u32 + db) & (m - 1u32));
+            counts[at as usize].fetch_add((wa * wb * UNITS + 0.5f32) as u32);
+        }
+    }
+}
+
+/// Counts become optical depths, `depth` for each unit, at the start of `map`.
+/// Leaves the counts zero.
+#[cube(launch)]
+fn cover_depth(counts: &mut [u32], map: &mut [f32], len: u32, depth: f32) {
+    let i = ABSOLUTE_POS as u32;
+    if i < len {
+        map[i as usize] = f32::cast_from(counts[i as usize]) * depth;
+        counts[i as usize] = 0u32;
+    }
+}
+
+/// The next coarser level of the map, `m` squares a side from entry `to` on:
+/// means of four squares of the level that starts at `from`.
+#[cube(launch)]
+fn cover_level(map: &mut [f32], from: u32, to: u32, m: u32) {
+    let i = ABSOLUTE_POS as u32;
+    if i < m * m {
+        let (row, line) = (i / m, i % m);
+        let first = from + row * 4u32 * m + line * 2u32;
+        let next = first + 2u32 * m;
+        let sum = map[first as usize]
+            + map[(first + 1u32) as usize]
+            + map[next as usize]
+            + map[(next + 1u32) as usize];
+        map[(to + i) as usize] = 0.25f32 * sum;
+    }
+}
+
+/// How densely particles lie, seen from above, for what is too far away to see
+/// single ones.
+#[derive(Clone)]
+pub struct Cover {
+    /// Optical depths, f32: `side`² of the finest level, then a quarter as many
+    /// of each coarser one, down to 2 a side. Rows are along y.
+    pub map: Handle,
+    pub side: u32,
+}
+
+impl Cover {
+    /// Squares along the finest level for a patch `size` wide: two to four
+    /// particle radii each.
+    fn side(size: f64) -> u32 {
+        ((size / 4.0).max(2.0) as u32).next_power_of_two().min(4096)
+    }
+
+    /// Entries of all levels.
+    pub fn len(side: u32) -> usize {
+        let levels = (1..=side.ilog2()).map(|k| 1usize << (2 * k));
+        levels.sum()
+    }
+}
+
 /// Buffers to draw a patch from ([`Patch::shown`]). Particles are in the order
 /// of their cells.
 #[derive(Clone)]
@@ -526,6 +615,7 @@ pub struct Shown {
     pub slots: Handle,
     /// First particle of each cell, and the end of the last: `m`² + 1 u32.
     pub start: Handle,
+    pub cover: Cover,
     /// Cells along one side.
     pub m: u32,
     /// How far the next patch outward has slid back, at the moment shown and
@@ -657,6 +747,23 @@ pub struct Tally {
     pub deepest: f64,
 }
 
+/// Send `data` to the device in pieces and wait for each, so that a running
+/// patch can use the device in between.
+fn send(client: &Client, data: &[f32]) -> Handle {
+    const PIECE: usize = 2 << 20;
+    let bytes = f32::as_bytes(data);
+    let all = client.empty(bytes.len());
+    for (k, piece) in bytes.chunks(PIECE).enumerate() {
+        let from = k * PIECE;
+        let rest = bytes.len() - from - piece.len();
+        let there = all.clone().offset_start(from as u64);
+        let piece = Bytes::from_bytes_vec(piece.to_vec());
+        client.write(&there.offset_end(rest as u64), piece);
+        client.flush().expect("flush");
+    }
+    all
+}
+
 /// Side of the square that gives `n` particles the optical depth `tau`.
 pub fn side(n: usize, tau: f64) -> f64 {
     (n as f64 * std::f64::consts::PI / tau).sqrt()
@@ -731,11 +838,6 @@ impl Pass {
             Pass::Reorder => 5,
             Pass::Contacts => 6,
         }
-    }
-
-    /// The others are short.
-    fn can_be_cut(self) -> bool {
-        matches!(self, Pass::Pairs | Pass::Mesh(_))
     }
 
     /// The passes of a step.
@@ -821,11 +923,13 @@ pub struct Patch {
     place: Handle,
     list: Handle,
     tally: Handle,
-    /// Made by the first [`Patch::shown`].
-    drawn: Option<[Handle; 3]>,
+    /// Made by the first [`Patch::shown`]: for [`between`], and the counts and
+    /// the map of [`Cover`].
+    drawn: Option<([Handle; 3], [Handle; 2])>,
     /// Gravity goes over it if there is one.
     mesh: Option<Mesh>,
     under_way: Option<UnderWay>,
+    most_pieces: u32,
     /// Room for [`UnderWay::before`], once it was needed.
     spare: Option<[Handle; 3]>,
 }
@@ -868,17 +972,19 @@ impl Patch {
             .collect();
         let speeds: Vec<f32> = vel.iter().flat_map(|v| [v[0], v[1], v[2], 0.0]).collect();
         let words = |k: usize| client.empty(k * 4);
+        let count = words(entries);
+        crate::compact::fill(client, &count, 0, entries, 0);
         Ok(Self {
             setup,
             n,
             m,
             step: 0,
             shift: 0.0,
-            pos: upload_f32(client, &packed),
+            pos: send(client, &packed),
             pos_other: words(n * 4),
-            vel: upload_f32(client, &speeds),
+            vel: send(client, &speeds),
             vel_other: words(n * 4),
-            count: upload_u32(client, &vec![0; entries]),
+            count,
             start: words(entries),
             sums: [words(blocks), words(tops)],
             bases: [words(blocks), words(tops)],
@@ -891,6 +997,7 @@ impl Patch {
             drawn: None,
             mesh: None,
             under_way: None,
+            most_pieces: u32::MAX,
             spare: None,
         })
     }
@@ -901,8 +1008,10 @@ impl Patch {
         let cells = (size / CELL).floor().powi(2) as u64;
         // Four and two copies of positions and velocities, two and one words
         // to sort by, and six for drawing.
+        let drawn = 4 * Cover::len(2 * Cover::side(size)) as u64;
         n as u64 * (4 * 16 + 2 * 16 + 3 * 4 + 6 * 4)
             + 3 * 4 * cells
+            + drawn
             + mesh.map_or(0, |m| m.bytes() as u64)
     }
 
@@ -1274,6 +1383,12 @@ impl Patch {
         true
     }
 
+    /// Into how many pieces to cut the pull between all pairs at most
+    /// ([`crate::patch_fit::Fit::most_pieces`]).
+    pub fn cut_pairs(&mut self, most: u32) {
+        self.most_pieces = most;
+    }
+
     /// Start the next step, to be done by calls of [`Self::go_on`]. Its passes
     /// are cut into so many pieces, those that can be. Until the last piece is
     /// done, the patch counts and shows as it was. Needs contacts.
@@ -1289,7 +1404,12 @@ impl Patch {
         crate::compact::copy(client, &self.vel, &vel, n * 4);
         // The step makes a new table of cells, so the old one can stay.
         let start = std::mem::replace(&mut self.start, start);
-        let cut = |(p, &k): (Pass, &u32)| (p, if p.can_be_cut() { k.max(1) } else { 1 });
+        let cut = |(pass, &k): (Pass, &u32)| match pass {
+            Pass::Pairs => (pass, k.clamp(1, self.most_pieces)),
+            Pass::Mesh(_) => (pass, k.max(1)),
+            // The others are short.
+            _ => (pass, 1),
+        };
         self.under_way = Some(UnderWay {
             passes: passes.into_iter().zip(pieces).map(cut).collect(),
             pass: 0,
@@ -1421,9 +1541,17 @@ impl Patch {
     pub fn shown(&mut self, client: &Client, ahead: f64) -> Shown {
         assert!(self.setup.contacts, "only a patch with contacts is sorted");
         let n = self.n;
-        let [pos, cells, slots] = self
+        let side = Cover::side(self.setup.size);
+        let squares = (side * side) as usize;
+        let ([pos, cells, slots], [counts, map]) = self
             .drawn
-            .get_or_insert_with(|| [16, 4, 4].map(|bytes| client.empty(n * bytes)))
+            .get_or_insert_with(|| {
+                let counts = client.empty(squares * 4);
+                crate::compact::fill(client, &counts, 0, squares, 0);
+                let map = client.empty(Cover::len(side) * 4);
+                let each = [16, 4, 4].map(|bytes| client.empty(n * bytes));
+                (each, [counts, map])
+            })
             .clone();
         if self.step == 0 && self.under_way.is_none() {
             self.pass_sort(client);
@@ -1450,13 +1578,52 @@ impl Patch {
             (1.0 / self.setup.size) as f32,
         );
         let slid = 1.5 * (self.step as f64 * self.dt() + ahead);
+        let size = self.setup.size;
+        cover::launch(
+            client,
+            Self::cubes(n),
+            CubeDim::new_1d(CUBE),
+            arg(&pos, n),
+            arg(&counts, squares),
+            n as u32,
+            side,
+            (1.0 / size) as f32,
+            slid.rem_euclid(1.0) as f32,
+        );
+        let all = Cover::len(side);
+        let square = (size / f64::from(side)).powi(2);
+        cover_depth::launch(
+            client,
+            Self::cubes(squares),
+            CubeDim::new_1d(CUBE),
+            arg(&counts, squares),
+            arg(&map, all),
+            squares as u32,
+            (PI / square) as f32 / UNITS,
+        );
+        let (mut from, mut m) = (0, side);
+        while m > 2 {
+            let to = from + m * m;
+            m /= 2;
+            cover_level::launch(
+                client,
+                Self::cubes((m * m) as usize),
+                CubeDim::new_1d(CUBE),
+                arg(&map, all),
+                from,
+                to,
+                m,
+            );
+            from = to;
+        }
         Shown {
             pos,
             cells,
             slots,
             start: start.clone(),
+            cover: Cover { map, side },
             m: self.m,
-            shift: slid.rem_euclid(1.0) * self.setup.size,
+            shift: slid.rem_euclid(1.0) * size,
             step_shift,
             turns: slid.div_euclid(1.0) as i64,
         }

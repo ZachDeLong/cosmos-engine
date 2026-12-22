@@ -407,16 +407,41 @@ fn suits(ctx: &GpuContext, n: usize, ring: Ring) {
         let clock = Instant::now();
         let fit = fit(&ctx.client, &mut p, ring.hill, &Progress::default()).expect("fit");
         println!(
-            "n={n} depth {} hill {}: {:?}, a step takes {:.2} ms; found out in {:.0} ms",
+            "n={n} depth {} hill {}: {fit:.2?}; found out in {:.0} ms",
             ring.depth,
             ring.hill,
-            fit.mesh,
-            fit.step_ms,
             clock.elapsed().as_secs_f64() * 1e3
         );
         let all = try_shapes(&ctx.client, &mut p, ring.hill, &Progress::default());
         println!("   {:.2?}", all.expect("shapes"));
     }
+}
+
+/// How long the device is busy with taking memory and data for a large patch.
+fn uploads(ctx: &GpuContext) {
+    let c = &ctx.client;
+    let mut held = Vec::new();
+    let mut time = |what: &str, job: &dyn Fn() -> cubecl::server::Handle| {
+        let clock = Instant::now();
+        held.push(job());
+        c.flush().expect("flush");
+        println!("{what}: {:.1} ms", clock.elapsed().as_secs_f64() * 1e3);
+    };
+    let data = vec![1u8; 32_000_000];
+    for _ in 0..3 {
+        time("take 32 MB", &|| c.empty(32_000_000));
+        time("take 67 MB", &|| c.empty(67_108_864));
+        time("send 32 MB", &|| c.create_from_slice(&data));
+        time("send 4 MB", &|| c.create_from_slice(&data[..4_000_000]));
+        time("send 1 MB", &|| c.create_from_slice(&data[..1_000_000]));
+    }
+    drop(held);
+    let clock = Instant::now();
+    c.memory_cleanup().expect("cleanup");
+    println!(
+        "give all back: {:.1} ms",
+        clock.elapsed().as_secs_f64() * 1e3
+    );
 }
 
 /// How long the first call of each part takes, which compiles its kernels, for
@@ -474,6 +499,7 @@ fn main() {
         Some("fft") => fft(&ctx),
         Some("make") => make(&ctx),
         Some("compile") => first_calls(&ctx),
+        Some("uploads") => uploads(&ctx),
         Some(what @ ("pull" | "exact" | "time" | "suits")) => {
             let (mut tile, mut shape) = (1, None);
             let mut ring = Ring {

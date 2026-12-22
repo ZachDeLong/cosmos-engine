@@ -7,15 +7,15 @@
 //! evenly. What each pass takes on this card is learned from its own clock.
 
 use cosmos_gpu::Client;
-use cosmos_gpu::patch::Patch;
+use cosmos_gpu::patch::{Gravity, Patch};
 use std::collections::BTreeMap;
 
 /// A frame at 60 a second, in ms.
 pub const FRAME: f64 = 1e3 / 60.0;
-/// Kept free in every frame, for the processor's part and uneven frames.
-const SPARE: f64 = 1.8;
+/// Kept free in every frame, because they are uneven.
+const SPARE: f64 = 1.5;
 /// Whole steps may use up this much of that before they are spread.
-const LATE: f64 = 1.0;
+const LATE: f64 = 0.8;
 /// The steps get this much of a frame, even if drawing takes all of it.
 const LEAST: f64 = 3.0;
 /// The longest that a piece of a pass should take, in ms.
@@ -33,6 +33,9 @@ const RANGE: std::ops::RangeInclusive<f64> = 0.3..=4.0;
 pub trait Steps {
     /// Milliseconds of each pass of a step on some card.
     fn costs(&self) -> Vec<f64>;
+    /// Whether a whole step always takes as long as at first, and one in pieces
+    /// longer: the sum over all pairs.
+    fn is_steady(&self) -> bool;
     fn whole(&mut self);
     /// Start a step whose passes are cut into so many pieces.
     fn begin(&mut self, pieces: &[u32]);
@@ -47,6 +50,10 @@ pub struct OnCard<'a>(pub &'a mut Patch, pub &'a Client);
 impl Steps for OnCard<'_> {
     fn costs(&self) -> Vec<f64> {
         self.0.costs()
+    }
+
+    fn is_steady(&self) -> bool {
+        self.0.gravity() == Gravity::Pairs
     }
 
     fn whole(&mut self) {
@@ -75,7 +82,7 @@ pub struct Pace {
     first: f64,
     /// Costs learned before gravity was switched, by the number of passes.
     others: BTreeMap<usize, Vec<f64>>,
-    /// Milliseconds that drawing takes.
+    /// Milliseconds that drawing takes, and that the card waits for it.
     draw: f64,
     /// The passes of the last frame and what they were expected to take.
     done: Vec<(usize, f64)>,
@@ -150,7 +157,11 @@ impl Pace {
         let all = self.step_ms();
         let before = *part;
         let mut finished = 0.0;
-        let fits = all <= room + if self.whole { LATE } else { 0.0 };
+        let whole = match steps.is_steady() {
+            true => self.first * self.plain,
+            false => all,
+        };
+        let fits = whole <= room + if self.whole { LATE } else { 0.0 };
         self.whole = steps.next().is_none() && fits;
         if self.whole {
             *part += asked;
@@ -228,7 +239,7 @@ impl Pace {
             self.costs.iter_mut().for_each(|c| *c *= back);
         }
         if let Some(ms) = draw {
-            let by = if ms > self.draw { 0.3 } else { 0.05 };
+            let by = if ms > self.draw { 0.3 } else { 0.15 };
             self.draw += (ms.min(3.0 * self.draw + 1.0) - self.draw) * by;
         }
     }
@@ -295,6 +306,8 @@ mod tests {
     struct Fake {
         costs: Vec<f64>,
         real: Vec<f64>,
+        /// How many times as long a step in pieces takes.
+        cut: f64,
         now: Option<(usize, u32, Vec<u32>)>,
         steps: u32,
         /// Milliseconds of work since the last frame.
@@ -310,6 +323,7 @@ mod tests {
             Self {
                 costs,
                 real,
+                cut: 1.0,
                 now: None,
                 steps: 0,
                 spent: 0.0,
@@ -320,6 +334,10 @@ mod tests {
     impl Steps for Fake {
         fn costs(&self) -> Vec<f64> {
             self.costs.clone()
+        }
+
+        fn is_steady(&self) -> bool {
+            self.cut > 1.0
         }
 
         fn whole(&mut self) {
@@ -340,7 +358,7 @@ mod tests {
 
         fn go_on(&mut self) -> bool {
             let (pass, piece, of) = self.now.as_mut().expect("begun");
-            self.spent += self.real[*pass] / f64::from(of[*pass]);
+            self.spent += self.cut * self.real[*pass] / f64::from(of[*pass]);
             *piece += 1;
             if *piece == of[*pass] {
                 (*pass, *piece) = (*pass + 1, 0);
@@ -410,7 +428,7 @@ mod tests {
             let can = Pace::room_beside(draw) / real;
             let what = format!("{speed} of {can}, {longest} ms, {slower} times slower");
             assert!((speed / can - 1.0).abs() < 0.02, "{what}");
-            assert!(longest < FRAME + 0.3, "{what}");
+            assert!(longest < FRAME + 0.6, "{what}");
             assert!(uneven < 0.25 * can, "{uneven}: {what}");
             let steps = f64::from(fake.steps) / 3000.0;
             assert!((steps / can - 1.0).abs() < 0.03, "{what}");
@@ -440,6 +458,28 @@ mod tests {
         let (speed, longest, _) = run_from(0.6 * real, &mut fake, 3.0, 1.0, 600);
         assert!(longest < FRAME + 0.6, "{longest} ms");
         assert!((speed * real / Pace::room_beside(3.0) - 1.0).abs() < 0.03);
+    }
+
+    /// The sum over all pairs takes longer in pieces. A few slow frames may not
+    /// leave it in pieces for ever.
+    #[test]
+    fn all_pairs_go_back_to_whole_steps() {
+        let mut fake = Fake::new(1.3);
+        fake.cut = 2.0;
+        let real: f64 = fake.real.iter().sum();
+        let mut pace = Pace::new(&fake, real, 2.0);
+        let (mut part, mut late, mut passed) = (0.0, 0, 0.0);
+        for k in 0..400 {
+            fake.spent = 0.0;
+            let now = pace.frame(&mut fake, &mut part, 1.0);
+            // Something else is on for a while.
+            let draw = if (100..130).contains(&k) { 9.0 } else { 2.0 };
+            pace.took(Some(fake.spent), Some(draw));
+            late += (k >= 200 && (now - 1.0).abs() > 1e-9) as u32;
+            passed += if (105..130).contains(&k) { now } else { 0.0 };
+        }
+        assert_eq!(late, 0, "it stayed in pieces");
+        assert!(passed < 20.0, "{passed} steps while there was no time");
     }
 
     /// If every frame waits for another program, however little is done, time

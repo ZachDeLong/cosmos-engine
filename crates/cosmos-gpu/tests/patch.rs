@@ -524,3 +524,64 @@ fn a_start_is_the_same_without_a_grid() {
         assert_eq!(pos, want, "{n} at {tau}");
     }
 }
+
+/// The map for far views has every particle in it, where it is, in all of its
+/// levels, also across the edges.
+#[test]
+fn the_map_has_every_particle() {
+    use cosmos_gpu::patch::Cover;
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let size = 100.0;
+    // One in a corner, one on the sliding edge and three inside.
+    let pos = [
+        [50.0f32, 50.0, 0.0],
+        [-50.0, 11.0, 2.0],
+        [3.1, -20.2, 0.0],
+        [3.3, -20.9, 1.0],
+        [-31.0, 27.0, 0.0],
+    ];
+    let mut p = Patch::new(c, setup(size, false), &pos, &[[0.0; 3]; 5]).unwrap();
+    // The edges slide a quarter of a patch.
+    let ahead = 0.25 / 1.5;
+    let shown = p.shown(c, ahead);
+    let read = |h: &cubecl::server::Handle, len: usize| -> Vec<f32> {
+        let b = c.read_one(h.clone()).expect("read");
+        let all = b.as_chunks::<4>().0.iter().take(len);
+        all.map(|q| f32::from_le_bytes(*q)).collect()
+    };
+    let side = shown.cover.side as usize;
+    let square = size / side as f64;
+    assert!(
+        side.is_power_of_two() && (2.0..=4.0).contains(&square),
+        "{square}"
+    );
+    let map = read(&shown.cover.map, Cover::len(side as u32));
+    let at = read(&shown.pos, 20);
+    let (mut from, mut m) = (0, side);
+    while m >= 2 {
+        let level = &map[from..from + m * m];
+        // Together they cover five times pi.
+        let all: f64 = level.iter().map(|q| *q as f64).sum::<f64>() * (size / m as f64).powi(2);
+        assert!(
+            (all / (5.0 * std::f64::consts::PI) - 1.0).abs() < 0.01,
+            "{m}: {all}"
+        );
+        // Each is in the squares around it.
+        for q in at.as_chunks::<4>().0 {
+            let x = q[0] as f64 / size;
+            let y = q[1] as f64 / size + x * 0.25;
+            let near = |v: f64, k: usize| {
+                let d = v * m as f64 - (k as f64 + 0.5);
+                (d - m as f64 * (d / m as f64).round()).abs() < 1.0
+            };
+            let here = (0..m * m).filter(|k| near(x, k / m) && near(y, k % m));
+            let sum: f64 = here.map(|k| level[k] as f64).sum::<f64>();
+            let sum = sum * (size / m as f64).powi(2);
+            assert!(sum > 0.99 * std::f64::consts::PI, "{q:?} at {m}: {sum}");
+        }
+        from += m * m;
+        m /= 2;
+    }
+    assert_eq!(from, map.len());
+}

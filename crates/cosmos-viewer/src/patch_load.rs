@@ -38,20 +38,22 @@ pub fn make(
     progress: &Progress,
 ) -> Result<Made, String> {
     let (n, setup) = (choice.particles, choice.setup());
-    // What was dropped before is held for reuse otherwise.
-    let _ = ctx.client.memory_cleanup();
     let needed = choice.bytes();
-    if (ctx.free_memory(needed)).is_some_and(|free| free < needed) {
+    let too_little = || (ctx.free_memory(needed)).is_some_and(|free| free < needed);
+    // What was dropped before is held for reuse. Giving it back takes the
+    // driver a moment, in which nothing else happens.
+    if too_little() {
+        let _ = ctx.client.memory_cleanup();
+    }
+    if too_little() {
         let many = count_text(n);
         return Err(format!(
             "This graphics card has too little free memory for {many} particles."
         ));
     }
     // Gravity may be turned on later, so the start does not depend on it.
-    let clock = Instant::now();
     let start = scatter_watched(n, setup.size, choice.hill, seed, progress);
     let (pos, vel) = start.map_err(|e| e.to_string())?;
-    let placed = clock.elapsed().as_secs_f64();
     let with = |ctx: &GpuContext, hill: f64| {
         let setup = cosmos_gpu::patch::Setup { hill, ..setup };
         Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
@@ -63,14 +65,9 @@ pub fn make(
     if ctx.cube_device != beside.cube_device {
         let _ = beside.client.memory_cleanup();
     }
-    let tried = clock.elapsed().as_secs_f64();
     let mut patch = with(ctx, setup.hill)?;
     patch.use_mesh(&ctx.client, fit.mesh);
-    eprintln!(
-        "{n} particles: placed after {placed:.2} s, gravity tried after {tried:.2}, on the card \
-         after {:.2}",
-        clock.elapsed().as_secs_f64()
-    );
+    patch.cut_pairs(fit.most_pieces);
     Ok(Made {
         patch,
         choice: *choice,
