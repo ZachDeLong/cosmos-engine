@@ -11,7 +11,7 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 - **Fast.** 50 million particles at about 170 fps, 100 million at about 85 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p. The v0.2.0 download is a little slower, at about 140 and 80.
 - **Up to eight moons.** They pull on each other, and merge when they touch.
 - **A close-up where particles interact.** In the ring patch, up to 60,000 particles collide and pull on each other, and gather into the slanted clumps that Saturn's rings have.
-- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can go back past a throw and, newer than the v0.2.0 download, do so in a live run and throw the moon another way.
+- **Exact replay.** Save a run and replay it to the same bits, throws included, even at 50 million (same build, same GPU). You can go back past a throw. Newer than the v0.2.0 download: go back in a live run and throw the moon another way, [save the last 15 seconds as a video](docs/SAVE-CLIP.md), and [load 50 million particles in under 2 seconds](docs/LOADING.md) while the old ring keeps running.
 - **Checked, within limits.** With the moon left alone, up to 1 million particles were tested against a much finer reference run, and 10,000 were compared with [REBOUND](https://rebound.readthedocs.io/), an established N-body code, in an exploratory study. The screen tells you when a run leaves the range that was tested.
 - **Rust on both sides.** The physics kernels ([CubeCL](https://github.com/tracel-ai/cubecl)) and the shaders ([Rust-GPU](https://github.com/Rust-GPU/rust-gpu)) are Rust too.
 
@@ -21,7 +21,7 @@ Download it from the [Releases page](https://github.com/ZachDeLong/cosmos-engine
 
 ```sh
 cargo run --release -p cosmos-viewer                          # 1 million particles
-cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory, 8 s to load
+cargo run --release -p cosmos-viewer -- --tracers 50000000    # about 4 GB of GPU memory
 cargo run --release -p cosmos-viewer -- --patch               # the ring patch
 ```
 
@@ -42,7 +42,7 @@ In the viewer, 100 million averages about 12 ms per frame at normal speed and 14
 
 - **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. Ten moon periods last about 20 seconds at the starting speed. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md), and the moon's own effect on the ring came out within 1%.
 - **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable. 
-- **Known fault: a moon in the ring throws out too much.** With the heaviest moon the engine lost up to 8% of the ring for good within 20 moon periods, where a [much finer reference](research/notes/heavy-moon.md) lost almost none, and the ring's density was off by up to 40%. It starts at about the mass of the ring's own moon. An earlier study said the density was within about 10%; its reference had the same fault. A fix has been tried on the CPU and is not built yet.
+- **Known fault: a moon in the ring throws out too much.** With the heaviest moon the engine lost up to 8% of the ring for good within 20 moon periods, where a [much finer reference](research/notes/heavy-moon.md) lost almost none, and in the worst narrow band of the ring the density was off by up to 40%. Longer runs lose more. It starts at about the mass of the ring's own moon. An earlier study said the density was within about 10%; its reference had the same fault. A fix has been tried on the CPU and is not built yet.
 - **Not modelled.** In the big ring, particles do not collide or attract each other. Real rings do both. The [ring patch](docs/RING-PATCH.md) does both for a small square of ring, as an exploration without an accuracy claim: its particles have one size, do not spin or rub, and never stick or break. The ring is flat, the planet is a perfect sphere, and the moon is far heavier for its planet than Saturn's ring moons are, so its effects are exaggerated.
 - **Failures stay in the record.** An 8,000-period run failed two of its accuracy tests, and several designs for close encounters were tried and rejected. They are all in the [research catalog](research/CATALOG.md).
 
@@ -114,7 +114,7 @@ To regenerate after changing a shader, use `--output-dir crates/cosmos-gpu/shade
 cargo run --release -p cosmos-viewer                     # 1M tracers, vsync
 cargo run --release -p cosmos-viewer -- --tracers 200000
 cargo run --release -p cosmos-viewer -- --patch          # ring patch: particles that collide and clump
-cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory, 8 s to load
+cargo run --release -p cosmos-viewer -- --tracers 50000000   # about 4 GB of GPU memory
 cargo research run EXP-011                              # 1920×1080 benchmark, no vsync
 cargo run --release -p cosmos-viewer -- --screenshot shot.png [--after 240] [--color radial]
 cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a saved run
@@ -122,7 +122,7 @@ cargo run --release -p cosmos-viewer -- --replay runs/a.cosmosrp   # replay a sa
 
 The controls are: drag to orbit the view, right or middle drag to pan, wheel to zoom, Space to pause, R to reset, C to reset the view, `[` and `]` to change speed, M to switch colour, H to hide the HUD, and O to toggle the moon orbit. Moon-mass edits apply at the next physics step boundary. Tracer states are kept, and the moon's two-body orbit restarts from its current position and velocity with the new mass. Physics runs whole fixed steps. Under load, simulated time slows down rather than the step growing. A display-only sub-step rotates each tracer along its own orbit between steps. Drag the moon to put it on a new circular orbit, let go while moving to throw it, or press Esc to cancel. This mode is exploratory: from then on, tracers that come within 3 Hill radii of the moon are tinted, because their exact paths are not reliable ([design](docs/MOON-THROW.md), ADR-038).
 
-Above 1 million tracers the viewer switches to a compact kernel with the same arithmetic and draws each tracer as light in the image. Accuracy is qualified up to 1 million only ([design and results](docs/SCALE-PUSH.md), ADR-039).
+Above 1 million tracers the viewer switches to a compact kernel with the same arithmetic and draws each tracer as light in the image. Accuracy is qualified up to 1 million only ([design and results](docs/SCALE-PUSH.md), ADR-039). Such a ring loads beside the running one: 50 million in one to two seconds, with the window still responding ([how](docs/LOADING.md), ADR-045).
 
 Each live run records its moon edits, moon moves and step batches. The HUD's run-file box saves the run, opens a saved run for faithful replay and restarts a replay. A file that fails validation leaves the running experiment untouched. `cosmos-bench replay` checks a saved run headlessly in a fresh process. See [replay verification](docs/REPLAY-VERIFY.md).
 

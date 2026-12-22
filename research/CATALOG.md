@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 42 records
+### [Architecture decisions](#architecture-decisions), 43 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -97,6 +97,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-041](#adr-041) · **accepted** · Go back in a live run by replaying its own record
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
+- [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2011,7 +2012,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Keep removing close tracers, which was at least seven times worse in density in all six setups. Keep them without a tint, which hides which paths are unreliable. Refuse a flick outside the limits instead of scaling it back, which would make some throws do nothing. Wait for an encounter solver, which has no date.
 
-**Limits** Correction, 22 December 2026: the reference behind these numbers had the same fault as the engine. research/notes/heavy-moon.md finds up to 8% of the ring falsely lost in 20 periods and density errors up to 40%. As first written: No accuracy claim. Close passes are not resolved: scattering is about a third too weak, and with a moon of 1e-4 or more the number of tracers leaving the ring is off by about 3 percentage points over 20 starting-moon periods. Keeping close tracers missed at least one pass level of the note in four of six setups. Only radial density was compared, for one throw per run, up to 100 starting-moon periods. The requirement that a solver passes stays for any unlabelled version. Builds from before this decision refuse format 3.
+**Limits** Correction, 22 December 2026: the reference behind these numbers had the same fault as the engine. research/notes/heavy-moon.md finds up to 8% of the ring falsely lost in 20 periods, more in longer runs, and density errors up to 40% in the worst radial bin. The 2 to 10.5% in the rationale comes from the faulty reference too. As first written: No accuracy claim. Close passes are not resolved: scattering is about a third too weak, and with a moon of 1e-4 or more the number of tracers leaving the ring is off by about 3 percentage points over 20 starting-moon periods. Keeping close tracers missed at least one pass level of the note in four of six setups. Only radial density was compared, for one throw per run, up to 100 starting-moon periods. The requirement that a solver passes stays for any unlabelled version. Builds from before this decision refuse format 3.
 
 **Revisit** If people read the tinted paths as predictions, or once an encounter solver passes.
 
@@ -2037,7 +2038,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
-**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-044](#adr-044)
+**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-045](#adr-045)
 
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
@@ -2113,7 +2114,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
+**Used by** [ADR-045](#adr-045)
+
 **Evidence** [large-ring-speed-results.txt](../research/notes/large-ring-speed-results.txt) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
+
+### ADR-045
+
+**Make large rings on threads beside the running one** · 2026-12-22 · accepted · [record](../decisions/ADR-045.json)
+
+**Decision** Rings above 1,000,000 tracers are made in blocks by several threads and sent to the GPU block by block, while the window goes on with the ring it has. The result is the same to the last bit, run-file hash included. The driver's memory budget decides whether both rings fit; if not, a ring of 1 million stands in for the old one until the new one is ready. The kernels of large rings are compiled on a second device first, so that the driver has them ready when the window needs them. Loading can be cancelled, and picking another size stops the one on its way. Rings up to 1 million, benchmarks and the comparison view load as before. The lead session asked for this on 22 December 2026 on Zach's behalf; Claude wrote and tested it.
+
+**Why** The window stopped for about 9 seconds at 50 million and 18 at 100 million, which is the first thing a new player meets after picking a larger ring. The time went to one thread: making the tracers, hashing them, working out orbits, packing and copying. Now 50 million are there after 1.2 to 1.4 seconds and 100 million after 2.4 to 2.7, with no frame above 82 ms, although another program used half of the processor. Every word on the GPU and the hash are the same at 50 million, and so is the sum of pictures, states and warnings of the speed example. Kernels compiled on a second device took a fifth of the time on the first.
+
+**Alternatives** Only move the old way to a thread: the window stays alive, but the wait and 2.6 GB of ordinary memory at 50 million remain. Make the ring on the GPU: its f32 arithmetic would give other bits than the f64 generator, and old run files would no longer play. A new hash that is easy to compute in parallel: needs a new file format, and old files would still need the old one. Find the free memory by taking it, as before: giving it back held the window up for up to 0.14 s. Always drop the old ring first, as before: the player would see 1 million particles in every load, although two rings of 100 million fit on this card. Compile all kernels on the window's own device during the load: 18 jerks of 20 to 90 ms.
+
+**Limits** One GPU, driver and processor. Freeing a large ring still costs about 25 ms per GB in one frame. The driver counts memory of idle programs as free, so loading can push them out, which stalled one frame for 0.4 and 1.4 s in two runs. The first load after the program starts has one frame of about 40 ms, when the second device is made.
+
+**Revisit** If a ring made this way ever differs from the plain way by one bit, if a driver does not keep kernels compiled on another device, if CubeCL can compile without holding up its device, or when tracers start to collide and need another order in memory.
+
+**Depends on** [ADR-039](#adr-039) · [ADR-044](#adr-044)
+
+**Evidence** [loading-results.txt](../research/notes/loading-results.txt)
 
 ## Assumptions
 

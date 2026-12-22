@@ -6,6 +6,8 @@
 //! * [`render`] — Rust-GPU point shaders drawing from the compute allocation.
 //! * [`ring`] — persistent ring simulation for the viewer, with edits and GPU-reduced diagnostics.
 //! * [`ring_session`] — the ring as a recorded or replayed session backend.
+//! * [`loading`], [`rehearsal`] — large rings made and their kernels compiled
+//!   beside a running one (docs/LOADING.md).
 //! * [`moons`] — a ring with several moons (ADR-040, docs/SEVERAL-MOONS.md).
 //! * [`wh`] — Wisdom–Holman ring tracers in f32, Cartesian and polar-residual.
 //! * [`lab`], [`math64`] — precision lab: the polar step with per-component
@@ -19,12 +21,14 @@ pub mod context;
 pub mod kernels;
 pub mod lab;
 mod light;
+pub mod loading;
 pub mod math64;
 pub mod moons;
 pub mod near;
 pub mod packing;
 pub mod patch;
 pub mod profile;
+pub mod rehearsal;
 pub mod render;
 pub mod replay_kernel;
 pub mod report;

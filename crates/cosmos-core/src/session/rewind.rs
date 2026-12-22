@@ -6,7 +6,7 @@
 //! [`Session::go_on`] records from the boundary shown. What came after is then
 //! no longer part of the run, which saves and replays as if it had never been.
 
-use super::{RingBackend, Session, SessionError, State};
+use super::{Frame, RingBackend, Session, SessionError, State, apply_grouped, check_actions};
 use crate::replay::{Event, Player, Recorder};
 use std::sync::Arc;
 
@@ -74,6 +74,43 @@ impl<B: RingBackend> Session<B> {
             State::Playback { player, .. } => player.replay().events(),
             State::Unrecorded { .. } => &[],
         }
+    }
+
+    /// How many of [`Session::events`] have happened to the simulation.
+    pub fn place(&self) -> usize {
+        match &self.state {
+            State::Playback { player, .. } => player.position().0,
+            _ => self.events().len(),
+        }
+    }
+
+    /// In a run that is being replayed: go ahead to when exactly `place` of its
+    /// events had happened. Unlike a seek this can stop between a step and a
+    /// change of the moons right after it. A place behind this one is refused.
+    pub fn replay_to(&mut self, place: usize) -> Result<Frame, SessionError<B::Error>> {
+        self.check_running()?;
+        let mut done = Frame::default();
+        let State::Playback {
+            player,
+            tick,
+            moon_mass,
+        } = &mut self.state
+        else {
+            return Err(SessionError::NotPlayback);
+        };
+        if place < player.position().0 {
+            return Err(SessionError::NotPlayback);
+        }
+        let saved = player.clone();
+        let actions = player.take_until(place);
+        if let Err(e) = check_actions(*tick, &actions) {
+            *player = saved;
+            return Err(e.into());
+        }
+        let (backend, halted) = (&mut self.backend, &mut self.halted);
+        apply_grouped(backend, halted, tick, moon_mass, actions, &mut done)?;
+        self.check_end(&done)?;
+        Ok(done)
     }
 }
 
@@ -220,6 +257,32 @@ mod tests {
         s.go_on().unwrap();
         assert_eq!((s.mode(), s.encode().unwrap()), (Mode::Recording, file));
         assert_eq!(s.backend().done, s.events());
+    }
+
+    /// Every place in the record can be shown again, also the one between a step
+    /// and the change after it.
+    #[test]
+    fn every_moment_of_a_run_comes_back() {
+        let mut s = live();
+        let mut seen = Vec::new();
+        let look = |s: &Session<Log>| (s.place(), s.tick(), s.backend().done.clone());
+        for k in 0..12 {
+            s.frame(3).unwrap();
+            seen.push(look(&s));
+            act(&mut s, k);
+            seen.push(look(&s));
+        }
+        let (file, end) = (s.encode().unwrap(), s.tick());
+        back_to(&mut s, 0);
+        for then in &seen {
+            s.replay_to(then.0).unwrap();
+            assert_eq!(&look(&s), then);
+        }
+        assert!(s.replay_to(0).is_err(), "only ahead");
+        assert_eq!((s.tick(), s.is_finished()), (end, true));
+        s.go_on().unwrap();
+        assert_eq!(s.encode().unwrap(), file);
+        assert!(s.replay_to(1000).is_err(), "it is live again");
     }
 
     #[test]

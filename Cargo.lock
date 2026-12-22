@@ -883,9 +883,11 @@ version = "0.2.0"
 name = "cosmos-gpu"
 version = "0.2.0"
 dependencies = [
+ "ash",
  "cosmos-core",
  "cosmos-reference",
  "cubecl",
+ "cubecl-environment",
  "cubecl-runtime",
  "cubecl-wgpu",
  "serde",
@@ -916,6 +918,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "wgpu",
+ "windows",
  "windows-sys 0.61.2",
  "winit",
 ]

@@ -43,6 +43,18 @@ impl Pose {
         distance: 2.7,
     };
 
+    /// A share `a` of the way to `to`.
+    pub fn toward(&self, to: &Pose, a: f32) -> Pose {
+        let lerp = |x: f32, y: f32| x + (y - x) * a;
+        Pose {
+            target: self.target.lerp(to.target, a),
+            yaw: lerp(self.yaw, to.yaw),
+            pitch: lerp(self.pitch, to.pitch),
+            // Zoom in log space so it feels uniform.
+            distance: lerp(self.distance.ln(), to.distance.ln()).exp(),
+        }
+    }
+
     fn eye(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
         let (sp, cp) = self.pitch.sin_cos();
@@ -93,12 +105,7 @@ impl Camera {
     /// Exponential approach to the goal: rate 14/s, frame-rate independent.
     pub fn update(&mut self, dt: f32) {
         let a = 1.0 - (-14.0 * dt).exp();
-        let lerp = |x: f32, y: f32| x + (y - x) * a;
-        self.now.target = self.now.target.lerp(self.goal.target, a);
-        self.now.yaw = lerp(self.now.yaw, self.goal.yaw);
-        self.now.pitch = lerp(self.now.pitch, self.goal.pitch);
-        // Zoom in log space so it feels uniform.
-        self.now.distance = lerp(self.now.distance.ln(), self.goal.distance.ln()).exp();
+        self.now = self.now.toward(&self.goal, a);
     }
 
     fn basis(&self, p: &Pose) -> (Vec3, Vec3, Vec3) {

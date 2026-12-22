@@ -28,7 +28,10 @@
 //! `mass,MOON,MASS`, `throw,MOON,X,Y[,PX,PY]` and `remove,MOON` change one by
 //! its number, the first being 0 (ADR-040);
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
-//! would; `--compare` (or `--compare-unedited`) opens the comparison view
+//! would, `--script-count FRAME:N` picks another number of tracers, and
+//! `--script-cancel FRAME` stops a seek or a load as Escape does;
+//! `--script-clip FRAME` saves a clip at that frame as its button would,
+//! into `--clip-folder PATH` if given; `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
 //! succeed only if it ends at tick T (an unfinished replay is then not an
 //! error);
@@ -53,6 +56,7 @@
 
 mod bench;
 mod camera;
+mod clip;
 mod compare;
 mod encbench;
 mod encbench43;
@@ -60,6 +64,8 @@ mod fatal;
 mod flick;
 mod guides;
 mod hud;
+mod loading;
+mod mp4;
 mod opening;
 mod patch_draw;
 mod patch_mode;
@@ -79,6 +85,7 @@ use cosmos_gpu::compact::disc_radius;
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_gpu::ring_session::LARGE_RING;
 use cosmos_reference::moons;
+use loading::{Job, News};
 use render::{FrameUniform, ORBIT_POINTS, Renderer, RingSource, Theme};
 use sim::Clock;
 use std::future::Future;
@@ -209,8 +216,13 @@ pub struct Args {
     pub speed: Option<f64>,
     /// Scripted seeks: (frame, tick).
     pub script_seeks: Vec<(u64, u64)>,
+    /// Pick another number of tracers at these frames: (frame, tracers).
+    pub script_counts: Vec<(u64, usize)>,
     /// Pause or play at these frames, as Space does.
     pub script_pauses: Vec<u64>,
+    /// Save a clip at these frames, as its key does, and where to.
+    pub script_clips: Vec<u64>,
+    pub clip_folder: Option<PathBuf>,
     pub paused: bool,
     pub expect_tick: Option<u64>,
     /// Open the comparison at startup: Some(with the unedited twin).
@@ -263,7 +275,10 @@ fn parse_args() -> Args {
         save_on_exit: None,
         speed: None,
         script_seeks: Vec::new(),
+        script_counts: Vec::new(),
         script_pauses: Vec::new(),
+        script_clips: Vec::new(),
+        clip_folder: None,
         paused: false,
         expect_tick: None,
         compare: None,
@@ -415,9 +430,27 @@ fn parse_args() -> Args {
                 ));
                 i += 1;
             }
+            "--script-count" => {
+                let v = next(i);
+                let (f, n) = v.split_once(':').expect("--script-count FRAME:N");
+                a.script_counts.push((
+                    f.parse().expect("--script-count FRAME:N"),
+                    n.parse().expect("--script-count FRAME:N"),
+                ));
+                i += 1;
+            }
             "--script-pause" => {
                 let f = next(i).parse().expect("--script-pause FRAME");
                 a.script_pauses.push(f);
+                i += 1;
+            }
+            "--script-clip" => {
+                let f = next(i).parse().expect("--script-clip FRAME");
+                a.script_clips.push(f);
+                i += 1;
+            }
+            "--clip-folder" => {
+                a.clip_folder = Some(PathBuf::from(next(i)));
                 i += 1;
             }
             "--record" => {
@@ -597,12 +630,13 @@ struct Gfx {
     drag: Option<Drag>,
     /// The ring patch, while it is open.
     patch: Option<patch_mode::PatchMode>,
-    /// Waits for a frame that says it is loading.
-    job: Option<Job>,
+    /// Makes large rings and opens files beside the run on screen.
+    loader: loading::Loader,
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
     record: Option<record::Recorder>,
+    clips: clip::Clips,
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
     qualify_render: Vec<f64>,
@@ -617,14 +651,6 @@ struct Gfx {
 /// Frames at the start of a `--frames` run left out of its statistics: they
 /// load the ring and compile kernels.
 const SETTLE: u64 = 300;
-
-/// Work that stops the window while it loads a ring.
-enum Job {
-    /// With this many tracers, from this preset.
-    Start(usize, usize),
-    Open(PathBuf),
-    RestartReplay,
-}
 
 struct App {
     args: Args,
@@ -828,11 +854,12 @@ impl App {
             buttons: (false, false),
             drag: None,
             patch: None,
-            job: None,
+            loader: Default::default(),
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
             record: None,
+            clips: clip::Clips::new(self.args.clip_folder.clone()),
             qualify_physics: Vec::new(),
             qualify_render: Vec::new(),
             clock_build_ms,
@@ -892,7 +919,9 @@ impl Gfx {
         let sim = self.clock.sim();
         let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
-        if *done <= cosmos_core::run4::MAX_MOONS && !measured {
+        // A small ring may only stand in for one that is loading.
+        let not_now = self.loader.is_loading() || sim.is_compact() && self.loader.rehearses();
+        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !not_now {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
@@ -922,8 +951,7 @@ impl Gfx {
     }
 
     /// This frame's view of a large ring, for the pass that draws it.
-    fn light_view(&self, tau: f64) -> cosmos_gpu::compact::View {
-        let size = (self.config.width, self.config.height);
+    fn light_view(&self, size: (u32, u32), tau: f64) -> cosmos_gpu::compact::View {
         let (vp, _, _) = self.camera.matrices(size.0 as f32 / size.1 as f32);
         cosmos_gpu::compact::View {
             view_proj: vp.to_cols_array(),
@@ -1036,11 +1064,18 @@ impl Gfx {
             }
         }
         if args.script_cancels.contains(&self.frames) {
-            self.clock.cancel_seek();
+            self.stop();
         }
         if args.script_pauses.contains(&self.frames) {
             self.clock.toggle_pause();
         }
+        for &(f, n) in &args.script_counts {
+            if f == self.frames {
+                self.queue(Job::Start(n, self.clock.preset));
+            }
+        }
+        self.loader.frame(real_dt);
+        self.take_loaded();
         let sync0 = self.clock.sync.ms;
         if let Some(q) = self.qualify.as_mut() {
             let counters = qualify::Counters {
@@ -1119,7 +1154,8 @@ impl Gfx {
             if self.clock.sim().is_compact() {
                 // The sub-step and camera of this frame are settled by now.
                 let tau = self.clock.tau_after(budget);
-                self.clock.sim().want_image(self.light_view(tau));
+                let size = (self.config.width, self.config.height);
+                self.clock.sim().want_image(self.light_view(size, tau));
             }
             let due = self.clock.due(budget);
             if due > 0 && self.pending_physics.is_none() {
@@ -1141,6 +1177,7 @@ impl Gfx {
             }
         };
         self.clock.steps_last_frame = steps;
+        self.clips.saw(real_dt, &self.clock, &self.camera);
         self.clock.sample_profiles(&self.ctx);
         if let Some(r) = self.clock.seek_report.take() {
             eprintln!("{r}");
@@ -1201,41 +1238,10 @@ impl Gfx {
         let view = tex.texture.create_view(&Default::default());
         let size = (self.config.width, self.config.height);
 
-        // Scene uniforms; the moons sit where they are at the displayed time.
+        // The moons sit where they are at the displayed time.
         let tau = self.clock.tau();
         let moons = self.clock.sim().shown_moons(tau);
-        let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
-        let d = &self.display;
-        let frame = FrameUniform {
-            view_proj: vp,
-            right,
-            up,
-            viewport: [size.0 as f32, size.1 as f32],
-            sprite_px: d.sprite_px * self.window.scale_factor() as f32,
-            tau: tau as f32,
-            intensity: d.intensity,
-            color_mode: d.color_mode as f32,
-            color_gain: d.color_gain,
-            exposure: d.exposure,
-            line: [0.45, 0.55, 0.75, 0.35],
-            light: d.intensity * SPRITE_LIGHT * (self.window.scale_factor() as f32).powi(2)
-                / (self.clock.n as f32 * 1e-6)
-                / cosmos_gpu::compact::UNITS as f32,
-        };
-        self.renderer.theme = d.theme;
-        self.renderer.tint = d.tint;
-        self.renderer.turn = self.camera.turn;
-        let mut discs = vec![([0.0; 3], PLANET_DISC, [0.50, 0.46, 0.41])];
-        discs.extend(moons.iter().map(|m| {
-            let at = [m.r.x as f32, m.r.y as f32, m.r.z as f32];
-            (at, disc_radius(MOON_DISC, m.gm), [0.78, 0.78, 0.80])
-        }));
-        self.renderer.set_discs(&self.ctx.queue, &discs);
-        let impacts = self.clock.sim().shown_impacts(tau);
-        let impacts = impacts.map(|m| render::impact::scene(&m, tau));
-        self.renderer
-            .impacts
-            .set(&self.ctx.queue, &impacts.unwrap_or_default());
+        let (vp, _, _) = self.camera.matrices(size.0 as f32 / size.1 as f32);
 
         // HUD.
         let raw = self.egui_state.take_egui_input(&self.window);
@@ -1254,8 +1260,7 @@ impl Gfx {
             let text = hud::drag_text(&m, d.mass, limit);
             (d.pos, orbit_path(planet, &m, d.mass), limit, text)
         });
-        // This frame says what is loading, and the work follows it.
-        let job = self.job.take();
+        self.display.loading = self.loader.shown();
         // Numbers help once there is more than one, unless the planet is in
         // front.
         let eye = self.camera.eye();
@@ -1299,6 +1304,7 @@ impl Gfx {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             actions = hud::ui(ui.ctx(), &mut self.clock, &mut self.display, &self.stats);
+            self.clips.show_note(ui.ctx());
         });
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
@@ -1316,35 +1322,9 @@ impl Gfx {
             pixels_per_point: out.pixels_per_point,
         };
 
-        // Bind the simulation's own buffers; this also submits pending compute.
-        let sim = self.clock.sim();
-        let bytes = sim.n as u64 * 16;
-        let handles = match sim.image(&self.ctx.client, self.light_view(tau)) {
-            Some(image) => vec![image],
-            None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
-        };
-        let shared: Vec<_> = handles
-            .iter()
-            .map(|h| SharedAllocation::of_handle(&self.ctx, h))
-            .collect();
-        let ring = match &shared[..] {
-            [pos, vel] => {
-                RingSource::Sprites([pos.binding(bytes), vel.binding(bytes)], sim.n as u32)
-            }
-            // Two planes of u32.
-            rest => RingSource::Light(rest[0].binding(size.0 as u64 * size.1 as u64 * 8)),
-        };
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
-        self.renderer.encode(
-            &self.ctx.device,
-            &self.ctx.queue,
-            &mut enc,
-            &view,
-            size,
-            &frame,
-            ring,
-            self.display.show_orbit,
-        );
+        let points = self.window.scale_factor() as f32;
+        let shared = self.draw_scene(&mut enc, &view, size, points, tau);
         self.egui_renderer.update_buffers(
             &self.ctx.device,
             &self.ctx.queue,
@@ -1479,8 +1459,8 @@ impl Gfx {
             el.exit();
             return;
         }
-        if let Some(job) = job {
-            self.run_job(job);
+        if actions.cancel_loading || actions.open_patch {
+            self.stop_loading();
         }
         if actions.open_patch {
             self.open_patch(&patch_mode::Plan::default());
@@ -1491,9 +1471,11 @@ impl Gfx {
             self.opening = self.opening.filter(|_| actions.preset.is_none());
             self.queue(Job::Start(n, preset));
         }
-        if actions.find_room {
+        // A ring on its way takes part of it, and asks for itself.
+        if actions.find_room && !self.loader.is_loading() {
             let most = *hud::COUNTS.last().expect("counts");
             self.display.room = Some(self.clock.room(&self.ctx, most));
+            self.loader.get_ready(&self.ctx, &self.clock);
         }
         if actions.save_run {
             let path = sim::unused_path(&PathBuf::from(self.display.run_path.trim()));
@@ -1517,6 +1499,9 @@ impl Gfx {
         if actions.cancel_seek {
             self.clock.cancel_seek();
         }
+        if actions.save_clip || args.script_clips.contains(&self.frames) {
+            self.save_clip();
+        }
         if let Some(k) = actions.seek {
             self.seek(k);
         }
@@ -1534,6 +1519,82 @@ impl Gfx {
             let path = PathBuf::from(format!("{}.report.json", self.display.run_path.trim()));
             self.export_report(&path);
         }
+    }
+
+    /// Draw the ring, the planet, the moons and what surrounds them as they are
+    /// `tau` after the present step, on `size` pixels, of which `points` make a
+    /// point of the screen. What it returns has to live until `enc` is submitted.
+    fn draw_scene(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        points: f32,
+        tau: f64,
+    ) -> Vec<SharedAllocation> {
+        let moons = self.clock.sim().shown_moons(tau);
+        let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
+        let d = &self.display;
+        let frame = FrameUniform {
+            view_proj: vp,
+            right,
+            up,
+            viewport: [size.0 as f32, size.1 as f32],
+            sprite_px: d.sprite_px * points,
+            tau: tau as f32,
+            intensity: d.intensity,
+            color_mode: d.color_mode as f32,
+            color_gain: d.color_gain,
+            exposure: d.exposure,
+            line: [0.45, 0.55, 0.75, 0.35],
+            light: d.intensity * SPRITE_LIGHT * points.powi(2)
+                / (self.clock.n as f32 * 1e-6)
+                / cosmos_gpu::compact::UNITS as f32,
+        };
+        self.renderer.theme = d.theme;
+        self.renderer.tint = d.tint;
+        self.renderer.turn = self.camera.turn;
+        let mut discs = vec![([0.0; 3], PLANET_DISC, [0.50, 0.46, 0.41])];
+        discs.extend(moons.iter().map(|m| {
+            let at = [m.r.x as f32, m.r.y as f32, m.r.z as f32];
+            (at, disc_radius(MOON_DISC, m.gm), [0.78, 0.78, 0.80])
+        }));
+        self.renderer.set_discs(&self.ctx.queue, &discs);
+        let impacts = self.clock.sim().shown_impacts(tau);
+        let impacts = impacts.map(|m| render::impact::scene(&m, tau));
+        self.renderer
+            .impacts
+            .set(&self.ctx.queue, &impacts.unwrap_or_default());
+
+        // Bind the simulation's own buffers; this also submits pending compute.
+        let sim = self.clock.sim();
+        let bytes = sim.n as u64 * 16;
+        let handles = match sim.image(&self.ctx.client, self.light_view(size, tau)) {
+            Some(image) => vec![image],
+            None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+        };
+        let shared: Vec<_> = handles
+            .iter()
+            .map(|h| SharedAllocation::of_handle(&self.ctx, h))
+            .collect();
+        let ring = match &shared[..] {
+            [pos, vel] => {
+                RingSource::Sprites([pos.binding(bytes), vel.binding(bytes)], sim.n as u32)
+            }
+            // Two planes of u32.
+            rest => RingSource::Light(rest[0].binding(size.0 as u64 * size.1 as u64 * 8)),
+        };
+        self.renderer.encode(
+            &self.ctx.device,
+            &self.ctx.queue,
+            enc,
+            view,
+            size,
+            &frame,
+            ring,
+            self.display.show_orbit,
+        );
+        shared
     }
 
     /// End a qualification trial: save a live record, take the end-state
@@ -1906,48 +1967,77 @@ impl Gfx {
         }
     }
 
-    /// Do `job` at once if it is quick, or after a frame that says what is
-    /// loading.
+    /// Do `job` at once if it is quick, or beside the run on screen, which then
+    /// stays until the other one is ready ([`Gfx::take_loaded`]).
     fn queue(&mut self, job: Job) {
-        let count = |n| format!("Loading {} particles…", hud::count_text(n));
-        let text = match &job {
-            Job::Start(n, _) if *n > LARGE_RING => count(*n),
-            Job::RestartReplay if self.clock.n > LARGE_RING => count(self.clock.n),
-            // Its size is known only once it is read.
-            Job::Open(path) => format!("Loading {}…", path.display()),
-            _ => return self.run_job(job),
-        };
-        self.display.loading = Some(text);
-        self.job = Some(job);
-    }
-
-    fn run_job(&mut self, job: Job) {
+        self.loader.cancel();
+        self.display.start_error = None;
         match job {
-            Job::Start(n, preset) => self.start_run(n, preset),
-            Job::Open(path) => match Clock::open(&self.ctx, &path) {
-                Ok(c) => {
-                    self.display.file_status =
-                        Some((true, format!("replaying {}", path.display())));
-                    self.replace_clock(c);
+            Job::Start(n, preset) if n <= LARGE_RING || self.enc.is_some() => {
+                self.start_run(n, preset);
+            }
+            Job::RestartReplay if self.clock.n <= LARGE_RING => {
+                match self.clock.restart_replay(&self.ctx) {
+                    Some(Ok(c)) => self.replace_clock(c),
+                    Some(Err(e)) => self.display.file_status = Some((false, e)),
+                    None => {}
                 }
-                // The running experiment is untouched.
-                Err(e) => self.display.file_status = Some((false, e)),
-            },
-            Job::RestartReplay => match self.clock.restart_replay(&self.ctx) {
-                Some(Ok(c)) => self.replace_clock(c),
-                Some(Err(e)) => self.display.file_status = Some((false, e)),
-                None => {}
-            },
+            }
+            job => return self.loader.start(&self.ctx, &self.clock, job),
         }
-        self.display.loading = None;
         // The wait is not a slow frame.
         self.last_frame = Instant::now();
+    }
+
+    /// Show what has been loaded, or say why it was not.
+    fn take_loaded(&mut self) {
+        let Some((job, news)) = self.loader.news() else {
+            return;
+        };
+        let done = matches!(news, News::Done(_));
+        match (news, job) {
+            (News::StandIn(run), _) | (News::Done(Ok(run)), Job::Start(..)) => {
+                self.clock = *run;
+                self.show_new_run();
+            }
+            (News::Done(Ok(run)), job) => {
+                if let Job::Open(path) = job {
+                    let text = format!("replaying {}", path.display());
+                    self.display.file_status = Some((true, text));
+                }
+                self.replace_clock(*run);
+            }
+            // The run on screen is untouched.
+            (News::Done(Err(e)), Job::Start(..)) => self.display.start_error = Some(e),
+            (News::Done(Err(e)), _) => self.display.file_status = Some((false, e)),
+        }
+        self.loader.dropped(done);
+    }
+
+    /// What Escape stops: loading, or else a seek.
+    fn stop(&mut self) {
+        match self.loader.is_loading() {
+            true => self.stop_loading(),
+            false => drop(self.clock.cancel_seek()),
+        }
+    }
+
+    fn stop_loading(&mut self) {
+        if let Some(left) = self.loader.cancel() {
+            self.display.start_error = Some(left);
+        }
     }
 
     /// A new live run of the same fixture (a new record) with `n` tracers.
     fn start_run(&mut self, n: usize, preset: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
         self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
+        self.show_new_run();
+    }
+
+    /// Set the window up for a run that has just started.
+    fn show_new_run(&mut self) {
+        self.clips.forget();
         if let Some(o) = self.opening {
             o.begin(&self.ctx, &mut self.clock);
             let guide = self.display.guide.take();
@@ -1978,6 +2068,7 @@ impl Gfx {
             c.error = Some(format!("comparison refused: {e}"));
         }
         self.clock = c;
+        self.clips.forget();
         self.opening = None;
         self.drag = None;
         self.orbit_edits = usize::MAX;
@@ -2120,9 +2211,7 @@ impl Gfx {
                             self.seek(k);
                         }
                     }
-                    Key::Named(NamedKey::Escape) => {
-                        self.clock.cancel_seek();
-                    }
+                    Key::Named(NamedKey::Escape) => self.stop(),
                     Key::Character(c) => match c.as_str() {
                         "r" | "R" => self.queue(Job::Start(self.clock.n, self.clock.preset)),
                         "c" | "C" => self.camera.reset(),
@@ -2135,6 +2224,7 @@ impl Gfx {
                             self.clock
                                 .add_moon(mass * cosmos_core::scenario::RING_PLANET_MASS);
                         }
+                        "v" | "V" => self.save_clip(),
                         "t" | "T" => self.display.tint = !self.display.tint,
                         "f" | "F" => self.display.follow = !self.display.follow,
                         "o" | "O" => self.display.show_orbit = !self.display.show_orbit,
@@ -2164,6 +2254,7 @@ impl ApplicationHandler for App {
                 el.exit()
             }
             WindowEvent::Resized(s) => g.resize(s.width, s.height),
+            WindowEvent::RedrawRequested if g.clips.saving() => g.redraw_clip(),
             WindowEvent::RedrawRequested if g.patch.is_some() => g.redraw_patch(el, &self.args),
             WindowEvent::RedrawRequested => g.redraw(el, &self.args),
             // Pointer moves and releases always reach the camera so drags end
@@ -2177,6 +2268,7 @@ impl ApplicationHandler for App {
                     )) =>
             {
                 match g.patch {
+                    _ if g.clips.saving() => g.clip_input(&event),
                     Some(_) => g.patch_input(&event),
                     None => g.input(&event),
                 }
@@ -2186,8 +2278,18 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
-        if let Some(g) = &self.gfx {
+        if let Some(g) = &mut self.gfx {
+            g.work_on_clip();
             g.window.request_redraw();
+        }
+    }
+
+    /// The process may end without dropping anything, but not while a thread
+    /// uses the driver.
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if let Some(g) = &mut self.gfx {
+            g.loader = Default::default();
+            g.clips = Default::default();
         }
     }
 }

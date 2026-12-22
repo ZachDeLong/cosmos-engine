@@ -256,8 +256,7 @@ pub fn memory_held(n: u64) -> u64 {
 }
 
 /// Free device bytes for a ring of `n` tracers beside what is in use, counted
-/// up to what it needs. `None` if it needs no check or none is possible. This
-/// allocates that much for a moment, so it is not for every frame.
+/// up to what it needs. `None` if it needs no check or none is possible.
 pub fn memory_for(ctx: &GpuContext, n: u64) -> Option<u64> {
     if n <= LARGE_RING as u64 {
         return None;
@@ -533,6 +532,22 @@ impl GpuRing {
         let sim = RingSim::new_compact(ctx, sc, dt, radius, chunk)
             .map_err(|e| GpuRingError(format!("ring setup: {e:?}")))?;
         Ok(Self::with_sim(ctx, sc, hill_factor, sim))
+    }
+
+    /// A large ring from its device state, with the planet and the moon of
+    /// `frame`.
+    pub(crate) fn of_chunks(
+        ctx: &GpuContext,
+        frame: &Scenario,
+        dt: f64,
+        hill_factor: f64,
+        chunks: Vec<compact::Chunk>,
+    ) -> Result<Self, GpuRingError> {
+        let radius = Self::first_radius(frame, hill_factor)?;
+        let store = compact::Compact::of(&ctx.client, chunks);
+        let sim = RingSim::from_compact(&ctx.client, frame, dt, radius, store)
+            .map_err(|e| GpuRingError(format!("ring setup: {e:?}")))?;
+        Ok(Self::with_sim(ctx, frame, hill_factor, sim))
     }
 
     /// The encounter radius of the initial moon.

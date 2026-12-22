@@ -24,7 +24,7 @@ const ROW: usize = 9;
 /// within its piece, and the units of h and v_c.
 const HEAD: usize = 4;
 /// Words of the table, which comes before the corrections.
-const TABLE: usize = HEAD + PIECES * ROW;
+pub(crate) const TABLE: usize = HEAD + PIECES * ROW;
 /// Added to the three corrections, which have 8, 4 and 4 bits.
 const ZERO: [u32; 3] = [128, 8, 8];
 
@@ -192,41 +192,83 @@ fn table(tracer: [f32; 3], low: f32, high: f32, slow: f32, short: f32) -> Vec<u3
     t
 }
 
+/// What the table for some tracers depends on: the first one's (r₀, v_c, h),
+/// the smallest and largest radius, and the smallest v_c and h.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Span {
+    first: [f32; 3],
+    low: f32,
+    high: f32,
+    slow: f32,
+    short: f32,
+    /// Whether all numbers are positive.
+    fits: bool,
+}
+
+impl Span {
+    pub fn of(orbits: impl Iterator<Item = [f32; 3]>) -> Option<Self> {
+        let one = |x: [f32; 3]| Self {
+            first: x,
+            low: x[0],
+            high: x[0],
+            slow: x[1],
+            short: x[2],
+            fits: x.iter().all(|v| v.is_normal() && *v > 0.0),
+        };
+        orbits.map(one).reduce(Self::and)
+    }
+
+    /// With those that come after.
+    pub fn and(self, next: Self) -> Self {
+        Self {
+            first: self.first,
+            low: self.low.min(next.low),
+            high: self.high.max(next.high),
+            slow: self.slow.min(next.slow),
+            short: self.short.min(next.short),
+            fits: self.fits && next.fits,
+        }
+    }
+
+    /// The table, unless a number is not positive.
+    pub fn table(&self) -> Option<Vec<u32>> {
+        let make = || table(self.first, self.low, self.high, self.slow, self.short);
+        self.fits.then(make)
+    }
+}
+
+/// The 16 bits that turn what the table `t` says about a tracer into its own
+/// (r₀, v_c, h) and turn per step. `None` if they cannot.
+pub(crate) fn correction(t: &[u32], [r0, vc, h]: [f32; 3], rate: u32) -> Option<u32> {
+    let [turn, near_h, near_v] = curves(t, r0.to_bits());
+    let units = [2, 3].map(|k| f32::from_bits(t[k]));
+    // What the kernel turns back into f32 must be the number itself.
+    let whole = |v: f32, unit: f32| {
+        let steps = (v / unit) as u32;
+        (steps as f32 * unit == v).then_some(steps)
+    };
+    let off = [
+        rate.wrapping_sub(turn),
+        whole(h, units[0])?.wrapping_sub(near_h),
+        whole(vc, units[1])?.wrapping_sub(near_v),
+    ];
+    let [a, b, c] = [0, 1, 2].map(|k| off[k].wrapping_add(ZERO[k]));
+    (a <= 255 && b <= 15 && c <= 15).then_some(a | b << 8 | c << 12)
+}
+
 /// Pack `wh_polar`'s parameters (r₀, v_c, h, 0) and clock (first angle, turn
 /// per step) into the two buffers of [`orbit_at`]. `None` if any tracer would
 /// not come back exactly: then the ring keeps them as they are.
 pub(crate) fn pack(params: &[f32], clock: &[u32]) -> Option<(Vec<u32>, Vec<u32>)> {
     let all = params.as_chunks::<4>().0;
-    let &[r, vc, h, _] = all.first()?;
-    let positive = |x: &[f32; 4]| x[..3].iter().all(|v| v.is_normal() && *v > 0.0);
-    if !all.iter().all(positive) {
-        return None;
-    }
-    let least = |k: usize| all.iter().map(|x| x[k]).fold(f32::MAX, f32::min);
-    let high = all.iter().map(|x| x[0]).fold(0.0, f32::max);
-    let mut t = table([r, vc, h], least(0), high, least(1), least(2));
-    let units = [2, 3].map(|k| f32::from_bits(t[k]));
+    let orbit = |x: &[f32; 4]| [x[0], x[1], x[2]];
+    let mut t = Span::of(all.iter().map(orbit))?.table()?;
     let (np, _) = words(all.len());
     let mut two = Vec::with_capacity(np);
     let mut fixes = vec![0u32; all.len().div_ceil(2)];
     for (i, (x, c)) in all.iter().zip(clock.as_chunks::<2>().0).enumerate() {
-        let [turn, near_h, near_v] = curves(&t, x[0].to_bits());
-        // What the kernel turns back into f32 must be the number itself.
-        let whole = |v: f32, unit: f32| {
-            let steps = (v / unit) as u32;
-            (steps as f32 * unit == v).then_some(steps)
-        };
-        let off = [
-            c[1].wrapping_sub(turn),
-            whole(x[2], units[0])?.wrapping_sub(near_h),
-            whole(x[1], units[1])?.wrapping_sub(near_v),
-        ];
-        let [a, b, c1] = [0, 1, 2].map(|k| off[k].wrapping_add(ZERO[k]));
-        if a > 255 || b > 15 || c1 > 15 {
-            return None;
-        }
+        fixes[i / 2] |= correction(&t, orbit(x), c[1])? << (i % 2 * 16);
         two.extend([x[0].to_bits(), c[0]]);
-        fixes[i / 2] |= (a | b << 8 | c1 << 12) << (i % 2 * 16);
     }
     t.extend(fixes);
     Some((two, t))
