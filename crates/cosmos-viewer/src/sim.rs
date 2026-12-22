@@ -242,6 +242,10 @@ pub struct SyncStats {
     pub readback_bytes: u64,
 }
 
+/// The source revision this program was built from (`build.rs`), with "-dirty"
+/// if there were uncommitted changes, or "unknown" if git could not say.
+const REVISION: &str = env!("COSMOS_REVISION");
+
 /// Where this build ran: revision, adapter and driver. Informational.
 fn receipt(ctx: &GpuContext) -> Receipt {
     let clip = |mut s: String| {
@@ -255,18 +259,9 @@ fn receipt(ctx: &GpuContext) -> Receipt {
         }
         s
     };
-    let revision = std::process::Command::new("git")
-        .args(["describe", "--always", "--dirty", "--abbrev=12"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".into());
     let info = ctx.adapter.get_info();
     Receipt {
-        revision: clip(format!("{revision} (cosmos-viewer)")),
+        revision: clip(format!("{REVISION} (cosmos-viewer)")),
         backend: clip(format!("{} ({:?})", info.name, info.backend)),
         driver: clip(format!("{} {}", info.driver, info.driver_info)),
     }
@@ -1239,6 +1234,22 @@ fn build_for_record(
 mod tests {
     use super::*;
     use cosmos_core::Vec3;
+
+    /// Cargo builds this again after every commit, so the revision is never an
+    /// old one. (Outside a repository there is nothing to compare with.)
+    #[test]
+    fn the_revision_is_that_of_the_source() {
+        let git = std::process::Command::new("git")
+            .args(["describe", "--always", "--abbrev=12"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output();
+        let now = git.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        if let Ok(now) = now
+            && REVISION != "unknown"
+        {
+            assert_eq!(REVISION.trim_end_matches("-dirty"), now);
+        }
+    }
 
     #[test]
     fn scripted_moon_changes_parse() {
