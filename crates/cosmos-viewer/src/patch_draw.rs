@@ -19,6 +19,9 @@ pub const UNIT: f32 = 100.0;
 /// Pixels along the two sun maps and the map from above.
 const MAP: u32 = 2048;
 const NEAR_MAP: u32 = 4096;
+/// Width of a texel of the first sun map in pixels of the image, in the middle
+/// of the view. The map is used in part when all of it would be finer.
+const SUN_TEXEL: f32 = 2.4;
 const TOP: u32 = 1024;
 const TOP_LEVELS: u32 = 9;
 /// Most images of the patch, and most spheres sent to the GPU, in one frame.
@@ -28,7 +31,7 @@ const SPHERES: usize = 5_000_000;
 const BLURS: u32 = 5;
 const GLOW: f32 = 0.06;
 /// Radius in pixels below which spheres give way to the far ring.
-const SMALLEST: f32 = 1.1;
+const SMALLEST: f32 = 1.25;
 /// Up to this many particles, those on the edges of the maps are drawn on both
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
@@ -563,6 +566,8 @@ impl PatchDraw {
         // From far enough away the other one is as fine.
         let half = (1.3 * scene.camera.now.distance * UNIT).max(8.0);
         let half = if half < 0.35 * side { half } else { 0.0 };
+        let texel = SUN_TEXEL * pixel * scene.camera.now.distance * UNIT;
+        let sun_used = ((side / texel) as u32).clamp(256, MAP);
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
         let mut frame: Vec<Vec4> = (0..4).map(|k| view_proj.col(k)).collect();
         frame.extend([
@@ -578,10 +583,10 @@ impl PatchDraw {
                 size.0 as f32,
             ),
             Vec4::new(target.x, target.y, half, size.1 as f32),
-            Vec4::new(2.2 * smallest, smallest, NEAR_MAP as f32, GLOW),
+            Vec4::new(2.0 * smallest, smallest, NEAR_MAP as f32, GLOW),
         ]);
         let mut frame = words(&frame);
-        for k in [n, scene.shown.m, MAP, TOP] {
+        for k in [n, scene.shown.m, sun_used, TOP] {
             frame.extend_from_slice(&k.to_le_bytes());
         }
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
@@ -612,18 +617,16 @@ impl PatchDraw {
             ..wgpu::Color::BLACK
         });
         let sides = if n <= EDGES { 4 } else { 1 };
-        for (map, pipe, count) in [
-            (&self.sun_map, &self.sun_pipe, sides * n),
-            (
-                &self.near_map,
-                &self.near_pipe,
-                if half > 0.0 { n } else { 0 },
-            ),
+        let near_count = if half > 0.0 { n } else { 0 };
+        for (map, used, pipe, count) in [
+            (&self.sun_map, sun_used, &self.sun_pipe, sides * n),
+            (&self.near_map, NEAR_MAP, &self.near_pipe, near_count),
         ] {
             if count == 0 {
                 continue;
             }
             let mut p = pass(encoder, "patch sun map", map, low, None);
+            p.set_viewport(0.0, 0.0, used as f32, used as f32, 0.0, 1.0);
             p.set_pipeline(pipe);
             p.set_bind_group(0, &data, &[]);
             p.draw(0..3, 0..count);

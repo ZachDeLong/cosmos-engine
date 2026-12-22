@@ -226,8 +226,21 @@ fn start(ctx: &GpuContext, choice: &Choice, seed: u64) -> Result<Patch, String> 
     Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
 }
 
+/// Compile the kernels on a few particles, so that the first steps do not stall
+/// the picture.
+fn compile(ctx: &GpuContext) {
+    let choice = Choice {
+        particles: 100,
+        ..Choice::default()
+    };
+    let mut few = start(ctx, &choice, 1).expect("a small patch");
+    few.step(&ctx.client);
+    cubecl::future::block_on(ctx.client.sync()).expect("sync");
+}
+
 impl PatchMode {
     pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat, plan: &Plan) -> Self {
+        compile(ctx);
         let seed = crate::SEED;
         let mut patch = start(ctx, &plan.choice, seed).expect("the choices are within limits");
         for k in 0..plan.warm {
@@ -549,12 +562,14 @@ fn hold_until(then: Instant) {
 impl Gfx {
     pub fn open_patch(&mut self, plan: &Plan) {
         self.patch = Some(PatchMode::new(&self.ctx, self.config.format, plan));
+        self.frame_times.clear();
         self.buttons = (false, false);
         self.last_frame = Instant::now();
     }
 
     fn close_patch(&mut self) {
         self.patch = None;
+        self.frame_times.clear();
         self.buttons = (false, false);
         // The big ring goes on from where it stood.
         self.last_frame = Instant::now();
@@ -618,7 +633,12 @@ impl Gfx {
         let real_dt = (now - self.last_frame).as_secs_f64();
         self.last_frame = now;
         self.frames += 1;
-        self.frame_stats(real_dt);
+        let p = self.patch.as_mut().expect("the patch is open");
+        p.frames += 1;
+        // The first two frames get everything ready. They are no frame rate.
+        if p.frames > 2 {
+            self.frame_stats(real_dt);
+        }
         let fps = self.stats.fps;
 
         if self.frames == RECORD_FROM
@@ -647,7 +667,6 @@ impl Gfx {
             p.camera.now = p.camera.goal;
         }
         p.show_hud &= args.record.as_ref().is_none_or(|r| r.hud);
-        p.frames += 1;
         if p.frames > SETTLE {
             p.times.push(real_dt * 1e3);
         }
@@ -661,6 +680,8 @@ impl Gfx {
         }
         p.camera.update(real_dt as f32);
         p.advance(&self.ctx, real_dt);
+        // The step can run while the panels are laid out here.
+        self.ctx.client.flush().expect("flush compute");
 
         let tex = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
