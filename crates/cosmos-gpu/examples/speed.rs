@@ -55,12 +55,14 @@ fn main() {
     let above = |tau| view(0.0, 1.0, tau);
     type View1 = fn(f64) -> View;
     // Name, steps, and what to draw.
-    let cases: [(&str, u64, Option<View1>); 7] = [
+    let cases: [(&str, u64, Option<View1>); 9] = [
         ("1 step", 1, None),
         ("1 + draw", 1, Some(above)),
         ("draw", 0, Some(above)),
         ("4 + draw", 4, Some(above)),
         ("12 + draw", 12, Some(above)),
+        ("draw, tilt", 0, Some(|tau| view(1.2, 1.0, tau))),
+        ("draw close", 0, Some(|tau| view(0.6, 4.0, tau))),
         ("1, tilted", 1, Some(|tau| view(1.2, 1.0, tau))),
         ("1, close", 1, Some(|tau| view(0.6, 4.0, tau))),
     ];
