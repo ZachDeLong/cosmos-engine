@@ -1,4 +1,4 @@
-//! Large rings: the same physics in 48 bytes per tracer, drawn into an image
+//! Large rings: the same physics in 34 bytes per tracer, drawn into an image
 //! (ADR-039, docs/SCALE-PUSH.md).
 //!
 //! A plain ring keeps 108 bytes per tracer and rewrites most of them in every
@@ -41,7 +41,7 @@ use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_scale};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Tracers in one chunk. One dispatch takes at most 8,388,480.
@@ -56,6 +56,10 @@ pub const UNITS: u32 = 16;
 const WORD_CUBE: u32 = 256;
 /// Most words one copy or fill dispatch covers.
 const MOST_WORDS: usize = 65_535 * WORD_CUBE as usize;
+/// A ring of at least this many tracers is drawn with two writes per tracer
+/// when it is not stepped ([`crate::light`]). With fewer, the work per pixel
+/// costs more than that saves. The image is the same; tests lower it.
+pub static TWO_WRITES_FROM: AtomicUsize = AtomicUsize::new(10_000_000);
 /// Floats in the camera buffer; see [`spot`].
 pub(crate) const CAM: usize = 64;
 const _: () = assert!(CAM >= 26 + 4 * MAX_MOONS);
@@ -964,10 +968,11 @@ impl Compact {
         self.image().wanted = None;
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
-            // Two writes can do without the velocities' colours only, and count
-            // light in 32 bits.
+            // Two writes leave out the colours of velocities, and the light must
+            // add up in 32 bits.
             let all: usize = self.chunks.iter().map(|c| c.n).sum();
-            let two = !v.radial && all < (u32::MAX / UNITS) as usize;
+            let fit = all >= TWO_WRITES_FROM.load(Relaxed) && all < (u32::MAX / UNITS) as usize;
+            let two = !v.radial && fit;
             let mut im = self.image();
             let pairs = two.then(|| {
                 let pairs = Pairs::sized(&mut im.pairs, client, v.size);

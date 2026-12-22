@@ -14,7 +14,7 @@ use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_core::state::{State, Tracers};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::compact::{CHUNK, UNITS, View};
+use cosmos_gpu::compact::{CHUNK, TWO_WRITES_FROM, UNITS, View};
 use cosmos_gpu::ring_session::{GpuRing, LARGE_RING, SeekCandidates, check_memory, fits_memory};
 use cubecl::prelude::*;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -414,6 +414,7 @@ fn the_image_shows_every_visible_tracer_once() {
 fn an_image_is_the_same_with_two_writes_as_with_four() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
+    TWO_WRITES_FROM.store(0, std::sync::atomic::Ordering::Relaxed);
     let n = 200_000;
     let (h, sc) = Header::ring_scenario(12, n).unwrap();
     let mut ring = GpuRing::compact(ctx, &sc, h.dt, h.encounter_hill_factor, 70_000).unwrap();
