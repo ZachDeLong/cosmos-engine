@@ -650,20 +650,26 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
     }
 }
 
+/// Tracer-steps one dispatch fuses at most: tens of milliseconds here, so that
+/// a card many times slower stays under the two seconds after which Windows
+/// resets a graphics driver.
+const MOST_WORK: u64 = 1_000_000_000;
+
 /// (first batch end, batch count, steps) of one dispatch.
 type Dispatch = (usize, usize, u64);
 
-/// Fuse `batches` from step `start` into dispatches of at most
-/// [`FUSE_MAX_STEPS`] steps (a longer batch gets its own): the dispatches, the
+/// Fuse `batches` of `n` tracers from step `start` into dispatches of at most
+/// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own): the dispatches, the
 /// step each batch ends at, and the last of those.
-pub(crate) fn plan(start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
+pub(crate) fn plan(n: usize, start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
+    let most = (MOST_WORK / n.max(1) as u64).min(FUSE_MAX_STEPS);
     let mut plan: Vec<Dispatch> = Vec::new();
     let mut ends = Vec::with_capacity(batches.len());
     let mut end = start;
     for &b in batches.iter().filter(|&&b| b > 0) {
         end += b;
         match plan.last_mut() {
-            Some((_, nb, s)) if *s + b <= FUSE_MAX_STEPS => {
+            Some((_, nb, s)) if *s + b <= most => {
                 *nb += 1;
                 *s += b;
             }
@@ -769,7 +775,7 @@ impl Compact {
     /// waiting and `may_draw`, the last dispatch draws it. Returns the bytes
     /// uploaded and the dispatches issued.
     pub fn run(&self, client: &Client, p: &Pass, batches: &[u64], may_draw: bool) -> (u64, u64) {
-        let (plan, ends, end) = plan(p.start, batches);
+        let (plan, ends, end) = plan(self.chunks[0].n, p.start, batches);
         if plan.is_empty() {
             return (0, 0);
         }

@@ -503,7 +503,7 @@ impl Several {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
-        let (plan, ends, end) = plan(from.step, batches);
+        let (plan, ends, end) = plan(store.chunks[0].n, from.step, batches);
         if plan.is_empty() {
             return (0, 0, from.step);
         }
