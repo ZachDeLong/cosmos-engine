@@ -6,7 +6,7 @@ A planetary-ring sandbox in Rust. Grab a moon, throw it through **50 million par
 
 ![A moon thrown through a ring of 50 million particles, leaving spiral wakes](docs/media/throw-50m.webp)
 
-*50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: close to the moon, particles are scattered about a third too weakly, and the shapes of the wakes have not been checked against a finer simulation.*
+*50 million particles, recorded live at 1080p on an RTX 5060 Ti. Blue marks particles that passed close to the moon. The planet, stars and colours are decoration; the wakes are the simulation. Throws are exploratory: a moon in the ring [throws out particles that should stay](#what-it-gets-right-and-what-it-doesnt), and the shapes of the wakes have not been checked against a finer simulation.*
 
 - **Fast.** 50 million particles at about 170 fps, 100 million at about 85 at normal speed, simulated and drawn on an RTX 5060 Ti at 1080p. The v0.2.0 download is a little slower, at about 140 and 80.
 - **Up to eight moons.** They pull on each other, and merge when they touch.
@@ -41,7 +41,8 @@ In the viewer, 100 million averages about 12 ms per frame at normal speed and 14
 ## What it gets right, and what it doesn't
 
 - **Tested range.** With up to 1 million particles, over ten moon periods and with the moon left alone, 99% of sampled particles stay within 0.1% of their orbit radius of a much finer reference run. Ten moon periods last about 20 seconds at the starting speed. [How that was tested](docs/validation/release-qualification.md). An exploratory comparison with REBOUND on 10,000 particles [gave about the same error](research/notes/rebound-comparison.md), and the moon's own effect on the ring came out within 1%.
-- **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable. In [a study of six moved moons](research/notes/moon-throw.md), the ring's density from the inside out stayed within about 10% of a finer reference, while close particles were usually scattered about a third too weakly.
+- **Not claimed.** Larger rings, longer runs, and any run where you move the moon are exploratory. Particles that pass close to a moved moon are tinted, because their exact paths are not reliable. 
+- **Known fault: a moon in the ring throws out too much.** With the heaviest moon the engine lost up to 8% of the ring for good within 20 moon periods, where a [much finer reference](research/notes/heavy-moon.md) lost almost none, and the ring's density was off by up to 40%. It starts at about the mass of the ring's own moon. An earlier study said the density was within about 10%; its reference had the same fault. A fix has been tried on the CPU and is not built yet.
 - **Not modelled.** In the big ring, particles do not collide or attract each other. Real rings do both. The [ring patch](docs/RING-PATCH.md) does both for a small square of ring, as an exploration without an accuracy claim: its particles have one size, do not spin or rub, and never stick or break. The ring is flat, the planet is a perfect sphere, and the moon is far heavier for its planet than Saturn's ring moons are, so its effects are exaggerated.
 - **Failures stay in the record.** An 8,000-period run failed two of its accuracy tests, and several designs for close encounters were tried and rejected. They are all in the [research catalog](research/CATALOG.md).
 
