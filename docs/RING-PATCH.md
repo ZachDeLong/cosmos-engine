@@ -93,7 +93,7 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 
 Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0.5 to 0.9, as in section 5. Changing the density or the number starts a new patch. Everything else changes while it runs. Light, colours, surfaces and the planet are decoration. The planet has the size Saturn would have from the distance where solid ice has the chosen Hill ratio.
 
-**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit c1ef900. The first 300 frames are left out. One other program was using a processor core or two.
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, commit c1ef900. The first 300 frames are left out. Other programs were using about one processor core, and at times up to five while rows 3 and 4 were measured.
 
 | Particles | Gravity | Median frame | p95 |
 |---|---|---:|---:|
