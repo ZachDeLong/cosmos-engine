@@ -10,7 +10,7 @@
 use cosmos_core::replay::Header;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{self, Progress};
-use cosmos_gpu::ring_session::GpuRing;
+use cosmos_gpu::ring_session::{GpuRing, check_memory};
 use std::time::Instant;
 
 fn main() {
@@ -22,7 +22,10 @@ fn main() {
     for _ in 0..rounds {
         let t = Instant::now();
         let (header, ring) = match args.len() {
-            2 => loading::ring(&ctx, 12, n, &Progress::default()).expect("ring"),
+            2 => {
+                check_memory(&ctx, n).expect("room");
+                loading::ring(&ctx, 12, n, &Progress::default()).expect("ring")
+            }
             _ => {
                 let (h, sc) = Header::ring_scenario(12, n).expect("ring");
                 let ring = GpuRing::new(&ctx, &sc, h.dt, h.encounter_hill_factor, None);

@@ -249,12 +249,28 @@ impl<B: RingBackend> Session<B> {
     where
         F: FnOnce(&Replay, Scenario) -> Result<B, B::Error>,
     {
+        Self::play_made(replay, |r| {
+            let scenario = r.scenario()?;
+            let backend = build(r, scenario).map_err(SessionError::Backend)?;
+            Ok((*r.header(), backend))
+        })
+    }
+
+    /// [`Session::play`] with a backend whose ring was not made from a
+    /// [`Scenario`]. `make` also returns the header of the ring it made, which
+    /// has to be the record's.
+    pub fn play_made<F>(replay: Arc<Replay>, make: F) -> Result<Self, SessionError<B::Error>>
+    where
+        F: FnOnce(&Replay) -> Result<(Header, B), SessionError<B::Error>>,
+    {
         // EXP-050: the record format allows any u64 tick, but no session
         // runs past the last tick the GPU step clock supports. Refused
         // before the fixture or the backend is built.
         check_limit(0, replay.final_tick())?;
-        let (player, scenario) = Player::shared(replay)?;
-        let mut backend = build(player.replay(), scenario).map_err(SessionError::Backend)?;
+        replay.header().validate()?;
+        let player = Player::unchecked(replay);
+        let (made, mut backend) = make(player.replay())?;
+        player.replay().header().check(&made)?;
         if let Some(Start::Moons(list)) = player.replay().several().map(|s| &s.start) {
             backend.start_moons(list).map_err(SessionError::Backend)?;
         }

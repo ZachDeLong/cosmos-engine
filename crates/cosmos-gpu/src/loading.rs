@@ -20,7 +20,7 @@ use crate::compact::{CHUNK, Chunk};
 use crate::context::GpuContext;
 use crate::packing::{self, Span, TABLE};
 use crate::render::SharedAllocation;
-use crate::ring_session::{GpuRing, check_memory};
+use crate::ring_session::GpuRing;
 use crate::wh::polar_encode;
 use cosmos_core::Vec3;
 use cosmos_core::blocks::{self, Chain, Links, Row, Scan};
@@ -28,9 +28,11 @@ use cosmos_core::replay::{Header, check_tracers};
 use cosmos_core::rng::Rng;
 use cosmos_core::scenario::Scenario;
 use cubecl::prelude::CubeElement;
+use cubecl_environment::stream::StreamId;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 
 /// Bytes handed to the GPU in one submission, and how many of those may be on
 /// their way. A frame of the running ring waits for at most these.
@@ -45,6 +47,15 @@ pub enum Stopped {
     /// [`Progress::cancel`] was called.
     Cancelled,
     Failed(String),
+}
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Stopped::Cancelled => f.write_str("cancelled"),
+            Stopped::Failed(why) => f.write_str(why),
+        }
+    }
 }
 
 impl<E: std::error::Error> From<E> for Stopped {
@@ -100,21 +111,27 @@ pub fn threads() -> usize {
     all.saturating_sub(2).clamp(1, 32)
 }
 
+/// Do `work` on a thread of its own. CubeCL then runs its kernels in one order
+/// with those of the thread that calls this, and in the same memory. Otherwise
+/// each thread has a stream of its own.
+pub fn spawn<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    let stream = StreamId::current();
+    std::thread::spawn(move || stream.executes(work))
+}
+
 /// Make the standard ring of `tracers` in the compact form, and the header of
-/// its record. Refused if the device has no room for it.
+/// its record. See first whether the device has room for it
+/// ([`crate::ring_session::check_memory`]).
 pub fn ring(
     ctx: &GpuContext,
     seed: u64,
     tracers: u64,
     progress: &Progress,
 ) -> Result<(Header, GpuRing), Stopped> {
-    check_tracers(tracers)?;
-    check_memory(ctx, tracers)?;
     ring_in(ctx, seed, tracers, CHUNK, threads(), progress)
 }
 
-/// [`ring`] in chunks of `chunk` tracers and with this many threads, without
-/// asking whether there is room.
+/// [`ring`] in chunks of `chunk` tracers and with this many threads.
 pub fn ring_in(
     ctx: &GpuContext,
     seed: u64,

@@ -1,0 +1,714 @@
+//! Large rings are made on a thread of their own (docs/LOADING.md). The window
+//! goes on with the ring it has, shows how far the new one is, and can stop it.
+//!
+//! Both may not fit into graphics memory. Then the old ring has to go before the
+//! new one is made, and a small one stands in for it.
+
+use crate::hud::{ACCENT, WARN, count_text};
+use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, build_for_record};
+use cosmos_core::blocks;
+use cosmos_core::replay::{Header, Replay, check_tracers};
+use cosmos_core::scenario::{self, Scenario};
+use cosmos_core::session::{Session, SessionError};
+use cosmos_gpu::GpuContext;
+use cosmos_gpu::loading::{Progress, spawn};
+use cosmos_gpu::ring_session::{
+    GpuRing, GpuRingError, LARGE_RING, default_candidates, fits_memory, memory_for, memory_held,
+};
+use cosmos_gpu::wh_x::XCfg;
+use egui::RichText;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+/// A new ring, the header of its record if it can have one, and the planet and
+/// moon it starts with. The caller sees to it that there is room.
+pub fn fixture(
+    ctx: &GpuContext,
+    n: usize,
+    seed: u64,
+    kernel: Option<XCfg>,
+    unrecorded: Option<&'static str>,
+    progress: &Progress,
+) -> Result<(Option<Header>, Scenario, GpuRing), String> {
+    let usual = kernel.is_none() && unrecorded.is_none();
+    if usual && n > LARGE_RING && check_tracers(n as u64).is_ok() {
+        let made = cosmos_gpu::loading::ring(ctx, seed, n as u64, progress);
+        let (header, ring) = made.map_err(|e| e.to_string())?;
+        return Ok((Some(header), blocks::frame(n, seed), ring));
+    }
+    let (header, sc) = match Header::ring_scenario(seed, n as u64) {
+        Ok((h, sc)) => (Some(h), sc),
+        Err(_) => (None, scenario::ring_fixture(n, seed, true)),
+    };
+    let dt = sc.period / STEPS_PER_INNER_ORBIT;
+    let factor = cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
+    // The encounter benchmark works on a plain ring's own buffers.
+    let build = match unrecorded {
+        Some(_) => GpuRing::plain,
+        None => GpuRing::new,
+    };
+    let ring = build(ctx, &sc, dt, factor, kernel).map_err(|e| e.to_string())?;
+    Ok((header, sc, ring))
+}
+
+/// Start playing `replay` from tick zero, once its ring is made and found to be
+/// the recorded one. The caller sees to it that there is room.
+pub fn play(
+    ctx: &GpuContext,
+    replay: Arc<Replay>,
+    progress: &Progress,
+) -> Result<Session<GpuRing>, String> {
+    let h = *replay.header();
+    if h.tracers <= LARGE_RING as u64 {
+        let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc));
+        return run.map_err(|e| e.to_string());
+    }
+    let run = Session::play_made(replay, |r| {
+        let refuse = |why| SessionError::Backend(GpuRingError(why));
+        let frame = blocks::frame(h.tracers as usize, h.seed);
+        cosmos_reference::replay::preflight(r, &frame).map_err(refuse)?;
+        let made = cosmos_gpu::loading::ring(ctx, h.seed, h.tracers, progress);
+        let (made, ring) = made.map_err(|e| refuse(e.to_string()))?;
+        Ok((made, ring.with_candidates(default_candidates())))
+    });
+    run.map_err(|e| e.to_string())
+}
+
+/// What to start in place of the run on screen.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Job {
+    /// With this many tracers, from this preset.
+    Start(usize, usize),
+    Open(PathBuf),
+    RestartReplay,
+}
+
+/// What the thread has to say. The window answers with [`Loader::dropped`] once
+/// the run it showed until then is gone.
+pub enum News {
+    /// Both rings do not fit. This small one takes the place of the old one.
+    StandIn(Box<Clock>),
+    /// The run it was to start, or why there is none.
+    Done(Result<Box<Clock>, String>),
+}
+
+/// The device bytes free for a ring of so many tracers, up to what it needs.
+type Free = fn(&GpuContext, u64) -> Option<u64>;
+
+/// What a job has at hand on its thread.
+pub struct Desk {
+    pub ctx: GpuContext,
+    pub progress: Arc<Progress>,
+    /// Tracers of the run on screen, and its seed.
+    shown: usize,
+    seed: u64,
+    free: Free,
+    news: Sender<News>,
+    dropped: Receiver<()>,
+}
+
+const CANCELLED: &str = "cancelled";
+
+impl Desk {
+    /// See to it that there is room for `n` tracers. If that takes the ring on
+    /// screen, one of [`LARGE_RING`] tracers from `preset` stands in for it.
+    pub fn make_room(&self, n: u64, preset: usize) -> Result<(), String> {
+        let Some(free) = (self.free)(&self.ctx, n) else {
+            return Ok(());
+        };
+        if fits_memory(n, free).is_ok() {
+            return Ok(());
+        }
+        let without = free + memory_held(self.shown as u64);
+        fits_memory(n, without).map_err(|e| e.to_string())?;
+        let small = Clock::new(&self.ctx, LARGE_RING, self.seed, None, None, preset)?;
+        self.tell(News::StandIn(Box::new(small)))?;
+        let free = (self.free)(&self.ctx, n).unwrap_or(u64::MAX);
+        fits_memory(n, free).map_err(|e| e.to_string())
+    }
+
+    /// Give the window its news and wait until it has dropped the run before.
+    fn tell(&self, news: News) -> Result<(), String> {
+        let gone = |_| CANCELLED.to_string();
+        self.news.send(news).map_err(|_| gone(()))?;
+        self.dropped.recv().map_err(|_| gone(()))
+    }
+}
+
+/// What makes a run on the thread.
+type Work = Box<dyn FnOnce(&Desk) -> Result<Clock, String> + Send>;
+
+/// A run on its way.
+struct Loading {
+    job: Job,
+    /// "50 million particles", or a file's name.
+    what: String,
+    progress: Arc<Progress>,
+    news: Receiver<News>,
+    dropped: Sender<()>,
+    /// The old ring has gone.
+    stands_in: bool,
+    since: Instant,
+}
+
+impl Loading {
+    fn note(&self) -> Option<&'static str> {
+        self.stands_in.then_some(STANDS_IN)
+    }
+}
+
+/// What the window shows of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub text: String,
+    /// From 0 to 1.
+    pub share: f32,
+    pub note: Option<&'static str>,
+}
+
+const STANDS_IN: &str = "The graphics memory cannot hold both rings, so the old one is gone. \
+     1 million particles stand in until the new ring is ready.";
+/// What failing or stopping leaves then.
+const LEFT: &str = "Continuing with 1 million.";
+
+/// At most one run is on its way. Whoever wants another one stops it.
+#[derive(Default)]
+pub struct Loader {
+    now: Option<Loading>,
+    /// The last thread started. The next one waits until it has ended, because
+    /// it holds graphics memory till then.
+    thread: Option<JoinHandle<()>>,
+    room: Option<Receiver<u64>>,
+    watch: Option<Watch>,
+}
+
+/// How smooth the window stays, said on standard error.
+struct Watch {
+    what: String,
+    since: Instant,
+    /// Seconds until the run was there, and the frames since then.
+    ready: Option<(f64, u32)>,
+    /// The longest frame before and after that, in seconds.
+    longest: [f64; 2],
+}
+
+impl Watch {
+    /// Frames with the new run that it looks at.
+    const AFTER: u32 = 120;
+
+    fn of(what: &str) -> Self {
+        Self {
+            what: what.into(),
+            since: Instant::now(),
+            ready: None,
+            longest: [0.0; 2],
+        }
+    }
+}
+
+impl Loader {
+    /// Start `job` in place of `shown`, the run on screen, which stays as it is
+    /// for now. Stops the one on its way.
+    pub fn start(&mut self, ctx: &GpuContext, shown: &Clock, job: Job) {
+        let (seed, kernel) = (shown.seed, shown.kernel);
+        let work: Work = match &job {
+            &Job::Start(n, preset) => Box::new(move |desk| {
+                desk.make_room(n as u64, preset)?;
+                Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)
+            }),
+            Job::Open(path) => {
+                let path = path.clone();
+                Box::new(move |desk| {
+                    let room = |n| desk.make_room(n, 0);
+                    Clock::open_with(&desk.ctx, &path, room, &desk.progress)
+                })
+            }
+            Job::RestartReplay => {
+                let Some(again) = shown.again() else { return };
+                let n = shown.n as u64;
+                Box::new(move |desk| {
+                    desk.make_room(n, 0)?;
+                    again(&desk.ctx, &desk.progress)
+                })
+            }
+        };
+        self.start_work(ctx, shown, job, memory_for, work);
+    }
+
+    fn start_work(&mut self, ctx: &GpuContext, shown: &Clock, job: Job, free: Free, work: Work) {
+        self.cancel();
+        let what = match &job {
+            Job::Start(n, _) => format!("{} particles", count_text(*n)),
+            Job::Open(path) => path.display().to_string(),
+            Job::RestartReplay => format!("{} particles", count_text(shown.n)),
+        };
+        let progress = Arc::new(Progress::default());
+        let (news, from_thread) = channel();
+        let (dropped, from_window) = channel();
+        let desk = Desk {
+            ctx: ctx.clone(),
+            progress: progress.clone(),
+            shown: shown.n,
+            seed: shown.seed,
+            free,
+            news,
+            dropped: from_window,
+        };
+        self.watch = Some(Watch::of(&what));
+        self.now = Some(Loading {
+            job,
+            what,
+            progress,
+            news: from_thread,
+            dropped,
+            stands_in: false,
+            since: Instant::now(),
+        });
+        self.next(move || {
+            if !desk.progress.is_cancelled() {
+                let done = work(&desk).map(Box::new);
+                // An error only says that nobody waits for it any more.
+                let _ = desk.tell(News::Done(done));
+            }
+            // What was dropped here or by the window is still held for reuse.
+            let _ = desk.ctx.client.memory_cleanup();
+        });
+    }
+
+    /// Do `work` once the thread before has ended.
+    fn next(&mut self, work: impl FnOnce() + Send + 'static) {
+        let before = self.thread.take();
+        self.thread = Some(spawn(move || {
+            if let Some(before) = before {
+                let _ = before.join();
+            }
+            work();
+        }));
+    }
+
+    /// Stop what is on its way. The run on screen stays; if that one only stands
+    /// in for another, this says so.
+    pub fn cancel(&mut self) -> Option<String> {
+        self.watch = None;
+        let stopped = self.now.take()?;
+        stopped.progress.cancel();
+        stopped
+            .stands_in
+            .then(|| format!("Loading was cancelled. {LEFT}"))
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.now.is_some()
+    }
+
+    /// Count a frame that took this many seconds.
+    pub fn frame(&mut self, seconds: f64) {
+        let Some(w) = self.watch.as_mut() else { return };
+        let longest = &mut w.longest[w.ready.is_some() as usize];
+        *longest = longest.max(seconds);
+        if let Some((ready, frames)) = w.ready.as_mut() {
+            *frames += 1;
+            if *frames == Watch::AFTER {
+                let [before, after] = w.longest.map(|s| s * 1e3);
+                eprintln!(
+                    "{}: ready after {ready:.2} s; longest frame {before:.1} ms until then, \
+                     {after:.1} ms after",
+                    w.what
+                );
+                self.watch = None;
+            }
+        }
+    }
+
+    /// What the thread has for the window, if anything, and what it was asked
+    /// for. Never waits.
+    pub fn news(&mut self) -> Option<(Job, News)> {
+        let now = self.now.as_mut()?;
+        let news = match now.news.try_recv() {
+            Ok(news) => news,
+            Err(TryRecvError::Empty) => return None,
+            // It panicked.
+            Err(TryRecvError::Disconnected) => News::Done(Err("loading stopped".into())),
+        };
+        let news = match news {
+            News::StandIn(small) => {
+                now.stands_in = true;
+                News::StandIn(small)
+            }
+            News::Done(Err(e)) if now.stands_in => News::Done(Err(format!("{e} {LEFT}"))),
+            done => done,
+        };
+        if let (News::Done(_), Some(w)) = (&news, self.watch.as_mut()) {
+            w.ready = Some((w.since.elapsed().as_secs_f64(), 0));
+        }
+        Some((now.job.clone(), news))
+    }
+
+    /// The window has dealt with `news`, and the run it replaced is gone.
+    pub fn dropped(&mut self, done: bool) {
+        if let Some(now) = &self.now {
+            let _ = now.dropped.send(());
+        }
+        if done {
+            self.now = None;
+        }
+    }
+
+    /// What to show, if anything. A quick one is not worth a flash of it.
+    pub fn shown(&self) -> Option<Shown> {
+        let now = self.now.as_ref()?;
+        (now.since.elapsed().as_secs_f64() > 0.1).then(|| Shown {
+            text: format!("Loading {}", now.what),
+            share: now.progress.share(),
+            note: now.note(),
+        })
+    }
+
+    /// Find out how much graphics memory a new ring of up to `n` tracers may
+    /// take in place of `shown`. [`Loader::found_room`] has it later.
+    pub fn find_room(&mut self, ctx: &GpuContext, shown: &Clock, n: usize) {
+        // The one on its way takes part of it, and asks for itself.
+        if self.is_loading() || self.room.is_some() {
+            return;
+        }
+        let (tell, room) = channel();
+        self.room = Some(room);
+        let (ctx, held) = (ctx.clone(), memory_held(shown.n as u64));
+        self.next(move || {
+            let free = memory_for(&ctx, n as u64);
+            let _ = tell.send(free.map_or(u64::MAX, |free| free + held));
+        });
+    }
+
+    pub fn found_room(&mut self) -> Option<u64> {
+        let found = match self.room.as_ref()?.try_recv() {
+            Ok(room) => Some(room),
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        self.room = None;
+        found
+    }
+}
+
+/// Waits for the thread, because a program must not end while its driver works.
+impl Drop for Loader {
+    fn drop(&mut self) {
+        self.cancel();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Say what is loading, with its top at `top`. Returns whether to stop it.
+pub fn show(ctx: &egui::Context, loading: &Shown, top: f32) -> bool {
+    let middle = ctx.content_rect().center().x;
+    let shown = egui::Area::new(egui::Id::unique("loading"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(egui::pos2(middle, top))
+        .show(ctx, |ui| {
+            let frame = egui::Frame::window(ui.style()).stroke(egui::Stroke::new(1.0, ACCENT));
+            let shown = frame.show(ui, |ui| {
+                ui.set_max_width(420.0);
+                let text = RichText::new(&loading.text).size(16.0).strong();
+                ui.add(egui::Label::new(text).wrap());
+                let stop = ui.horizontal(|ui| {
+                    let bar = egui::ProgressBar::new(loading.share);
+                    ui.add(bar.desired_width(250.0).show_percentage());
+                    ui.button("Cancel (Esc)").clicked()
+                });
+                if let Some(note) = loading.note {
+                    ui.add(egui::Label::new(RichText::new(note).color(WARN)).wrap());
+                }
+                stop.inner
+            });
+            shown.inner
+        });
+    shown.inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state_digest;
+    use cosmos_core::replay::{Receipt, Recorder};
+    use cosmos_gpu::ring_session::check_memory;
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    use std::time::Duration;
+
+    const LARGE: usize = LARGE_RING + 5;
+
+    /// Wait for the thread's news as the window does, a step of its run in
+    /// every frame.
+    fn wait(loader: &mut Loader, clock: &mut Clock) -> (Job, News) {
+        loop {
+            if let Some(news) = loader.news() {
+                return news;
+            }
+            clock.run.frame(1).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn done(loader: &mut Loader, clock: &mut Clock) -> Result<Box<Clock>, String> {
+        match wait(loader, clock).1 {
+            News::Done(run) => run,
+            News::StandIn(_) => panic!("there is room for both"),
+        }
+    }
+
+    /// Device bytes in use, and with what is kept for reuse.
+    fn memory(gpu: &GpuContext) -> [u64; 2] {
+        let all = gpu.client.memory_report(cubecl::MemoryScope::Device);
+        let all = all.usage();
+        [all.bytes_in_use, all.bytes_reserved]
+    }
+
+    /// The ring made beside another one is the standard one, and that one never
+    /// notices.
+    #[test]
+    fn a_large_ring_is_made_beside_the_one_on_screen() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        loader.start(gpu, &clock, Job::Start(LARGE, 1));
+        assert!(loader.is_loading());
+        let new = done(&mut loader, &mut clock).unwrap();
+        assert_eq!((new.n, new.preset, new.run.tick()), (LARGE, 1, 0));
+        let header = *new.run.replay().unwrap().header();
+        assert_eq!(header, Header::ring(7, LARGE as u64).unwrap());
+        let ticks = clock.run.tick();
+        let mut alone = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        for _ in 0..ticks {
+            alone.run.frame(1).unwrap();
+        }
+        let digest = |c: &Clock| state_digest(&gpu.client, c.sim());
+        assert_eq!(digest(&clock), digest(&alone), "after {ticks} steps");
+        // The new one steps like one made at once.
+        let mut clock = new;
+        loader.dropped(true);
+        assert!(!loader.is_loading());
+        let mut at_once = Clock::new(gpu, LARGE, 7, None, None, 1).unwrap();
+        for c in [&mut *clock, &mut at_once] {
+            c.run.frame(8).unwrap();
+        }
+        assert_eq!(digest(&clock), digest(&at_once));
+    }
+
+    /// Stopping is at once for the window, gives all memory back, and leaves the
+    /// ring on screen as it was.
+    #[test]
+    fn stopping_leaves_the_ring_on_screen() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        if check_memory(gpu, 20_000_000).is_err() {
+            return;
+        }
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let before = memory(gpu);
+        let mut loader = Loader::default();
+        loader.start(gpu, &clock, Job::Start(20_000_000, 0));
+        while loader.now.as_ref().unwrap().progress.share() < 0.2 {
+            clock.run.frame(1).unwrap();
+        }
+        assert!(memory(gpu)[0] > before[0] + 500_000_000);
+        assert_eq!(loader.cancel(), None, "nothing to say");
+        assert!(!loader.is_loading() && loader.news().is_none());
+        let t = Instant::now();
+        loader.thread.take().unwrap().join().unwrap();
+        println!("stopped after {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+        // The other run's next upload may have opened a page of 128 MiB.
+        let after = memory(gpu);
+        assert!(after[0] < before[0] + 1_000_000, "{before:?} {after:?}");
+        assert!(after[1] < before[1] + 300_000_000, "{before:?} {after:?}");
+        let tick = clock.run.tick();
+        clock.run.frame(1).unwrap();
+        assert_eq!((clock.n, clock.run.tick()), (4096, tick + 1));
+    }
+
+    /// Whoever picks another size while one is loading gets only the last.
+    #[test]
+    fn another_size_takes_the_place_of_the_one_on_its_way() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        for n in [12_000_000, LARGE + 1, 9_000_000, LARGE] {
+            loader.start(gpu, &clock, Job::Start(n, 0));
+            for _ in 0..n / 1_000_000 {
+                clock.run.frame(1).unwrap();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let (job, news) = wait(&mut loader, &mut clock);
+        assert_eq!(job, Job::Start(LARGE, 0));
+        let News::Done(Ok(new)) = news else {
+            panic!("not loaded");
+        };
+        assert_eq!(new.n, LARGE);
+        loader.dropped(true);
+        assert!(loader.news().is_none() && !loader.is_loading());
+    }
+
+    /// An error or a panic on the thread reaches the window as a message.
+    #[test]
+    fn a_failure_leaves_the_ring_on_screen() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        // More than fits, whatever the card.
+        loader.start(gpu, &clock, Job::Start(1 << 40, 0));
+        let e = done(&mut loader, &mut clock).err().unwrap();
+        assert!(e.contains("not enough graphics memory"), "{e}");
+        loader.dropped(true);
+        let works: [(Work, &str); 2] = [
+            (Box::new(|_| Err("no device".into())), "no device"),
+            (Box::new(|_| panic!("for a test")), "loading stopped"),
+        ];
+        for (work, why) in works {
+            loader.start_work(gpu, &clock, Job::Start(LARGE, 0), memory_for, work);
+            assert_eq!(done(&mut loader, &mut clock).err().unwrap(), why);
+            loader.dropped(true);
+            assert!(!loader.is_loading());
+        }
+        let tick = clock.run.tick();
+        clock.run.frame(1).unwrap();
+        assert_eq!((clock.n, clock.run.tick()), (4096, tick + 1));
+    }
+
+    /// Too little for a ring of `n` tracers, but enough with a large one gone.
+    fn tight(_: &GpuContext, n: u64) -> Option<u64> {
+        let enough = (1..).map(|k| k << 20).find(|&b| fits_memory(n, b).is_ok());
+        Some(enough? - (1 << 20))
+    }
+
+    /// If only one of two large rings fits, a small one stands in. It stays if
+    /// the new one then fails or is stopped, and the window says so.
+    #[test]
+    fn the_old_ring_makes_room() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        fn tight_at_first(gpu: &GpuContext, n: u64) -> Option<u64> {
+            match ASKED.fetch_add(1, Relaxed) {
+                0 => tight(gpu, n),
+                _ => memory_for(gpu, n),
+            }
+        }
+        let start = |loader: &mut Loader, free: Free| {
+            let mut clock = Clock::new(gpu, LARGE, 7, None, None, 0).unwrap();
+            let work = move |desk: &Desk| {
+                desk.make_room(LARGE as u64, 1)?;
+                Clock::make(&desk.ctx, LARGE, 7, None, None, 0, &desk.progress)
+            };
+            loader.start_work(gpu, &clock, Job::Start(LARGE, 0), free, Box::new(work));
+            assert_eq!(loader.now.as_ref().unwrap().note(), None);
+            let (_, News::StandIn(small)) = wait(loader, &mut clock) else {
+                panic!("both rings fit");
+            };
+            assert_eq!((small.n, small.preset), (LARGE_RING, 1));
+            drop(clock);
+            loader.dropped(false);
+            assert_eq!(loader.now.as_ref().unwrap().note(), Some(STANDS_IN));
+            small
+        };
+        let mut loader = Loader::default();
+        let mut small = start(&mut loader, tight_at_first);
+        let new = done(&mut loader, &mut small).unwrap();
+        assert_eq!((new.n, ASKED.load(Relaxed)), (LARGE, 2));
+        loader.dropped(true);
+        drop(new);
+
+        let mut small = start(&mut loader, tight);
+        let e = done(&mut loader, &mut small).err().unwrap();
+        assert!(e.starts_with("not enough graphics memory"), "{e}");
+        assert!(e.ends_with(" Continuing with 1 million."), "{e}");
+        loader.dropped(true);
+
+        start(&mut loader, tight);
+        let said = loader.cancel().unwrap();
+        assert_eq!(said, "Loading was cancelled. Continuing with 1 million.");
+    }
+
+    /// A large replay is opened in the same way, and its ring is checked against
+    /// the file.
+    #[test]
+    fn a_large_replay_opens_beside_the_ring_on_screen() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut run = Clock::new(gpu, LARGE, 7, None, None, 0).unwrap();
+        run.run.throw_moon([0.7, 0.0], [0.0, 0.05]).unwrap();
+        for steps in [3, 9, 1] {
+            run.run.frame(steps).unwrap();
+        }
+        let digest = |c: &Clock| state_digest(&gpu.client, c.sim());
+        let at_end = digest(&run);
+        let path = |what| std::env::temp_dir().join(format!("{what}-{}", std::process::id()));
+        let (good, bad) = (path("cosmos-large"), path("cosmos-other"));
+        run.save(&good).unwrap();
+        let mut header = *run.run.replay().unwrap().header();
+        header.initial_hash ^= 1;
+        let mut other = Recorder::new(header, Receipt::default()).unwrap();
+        other.advance(1).unwrap();
+        std::fs::write(&bad, other.replay().encode()).unwrap();
+
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        loader.start(gpu, &clock, Job::Open(bad.clone()));
+        let e = done(&mut loader, &mut clock).err().unwrap();
+        assert!(e.contains("hash"), "{e}");
+        loader.dropped(true);
+        loader.start(gpu, &clock, Job::Open(good.clone()));
+        let mut replay = done(&mut loader, &mut clock).unwrap();
+        loader.dropped(true);
+        let to_the_end = |c: &mut Clock| {
+            while !c.run.player().unwrap().is_finished() {
+                c.run.frame(4).unwrap();
+            }
+            digest(c)
+        };
+        assert_eq!(to_the_end(&mut replay), at_end);
+        // And once more from its start.
+        loader.start(gpu, &replay, Job::RestartReplay);
+        let mut again = done(&mut loader, &mut clock).unwrap();
+        assert_eq!(again.source.as_ref(), Some(&good));
+        assert_eq!(to_the_end(&mut again), at_end);
+        loader.dropped(true);
+        for file in [good, bad] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    /// The list of counts asks once, and gets an answer in a later frame.
+    #[test]
+    fn room_is_found_without_waiting() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        loader.find_room(gpu, &clock, LARGE);
+        loader.find_room(gpu, &clock, LARGE);
+        let room = loop {
+            match loader.found_room() {
+                Some(room) => break room,
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        assert!(fits_memory(LARGE as u64, room).is_ok(), "{room}");
+        assert!(loader.found_room().is_none());
+    }
+}

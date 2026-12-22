@@ -886,6 +886,7 @@ dependencies = [
  "cosmos-core",
  "cosmos-reference",
  "cubecl",
+ "cubecl-environment",
  "cubecl-runtime",
  "cubecl-wgpu",
  "serde",

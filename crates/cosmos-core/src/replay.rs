@@ -280,20 +280,30 @@ impl Header {
     pub fn scenario(&self) -> Result<Scenario, ReplayError> {
         self.validate()?;
         let sc = ring_fixture(self.tracers as usize, self.seed, true);
-        let found = state_hash(&sc.state);
-        if found != self.initial_hash {
+        let hash = state_hash(&sc.state);
+        self.check(&Self::of(self.seed, self.tracers, &sc, hash))?;
+        Ok(sc)
+    }
+
+    /// Whether the ring just `made` from this seed and count is the recorded
+    /// one: initial hash, timestep and moon mass must match bit for bit.
+    pub fn check(&self, made: &Header) -> Result<(), ReplayError> {
+        if (made.seed, made.tracers) != (self.seed, self.tracers) {
+            return Err(ReplayError::HeaderMismatch("seed or tracer count"));
+        }
+        if made.initial_hash != self.initial_hash {
             return Err(ReplayError::HashMismatch {
                 expected: self.initial_hash,
-                found,
+                found: made.initial_hash,
             });
         }
-        if (sc.period / STEPS_PER_INNER_ORBIT).to_bits() != self.dt.to_bits() {
+        if made.dt.to_bits() != self.dt.to_bits() {
             return Err(ReplayError::HeaderMismatch("timestep"));
         }
-        if sc.state.massive.mass[1].to_bits() != self.moon_mass.to_bits() {
+        if made.moon_mass.to_bits() != self.moon_mass.to_bits() {
             return Err(ReplayError::HeaderMismatch("initial moon mass"));
         }
-        Ok(sc)
+        Ok(())
     }
 }
 
@@ -1547,13 +1557,17 @@ impl Player {
     /// [`Player::new`] without copying the record.
     pub fn shared(replay: Arc<Replay>) -> Result<(Self, Scenario), ReplayError> {
         let scenario = replay.scenario()?;
-        let player = Self {
+        Ok((Self::unchecked(replay), scenario))
+    }
+
+    /// From tick zero, for a caller that checks the fixture.
+    pub(crate) fn unchecked(replay: Arc<Replay>) -> Self {
+        Self {
             replay,
             next: 0,
             tick: 0,
             credit: 0,
-        };
-        Ok((player, scenario))
+        }
     }
 
     /// The record being played.
