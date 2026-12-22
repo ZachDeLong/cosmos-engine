@@ -4,7 +4,7 @@
 //! **This rule is invented.** At these speeds ice breaks and partly turns to
 //! vapour. Here every particle stays one particle and leaves the surface with a
 //! share of the speed it came with, scattered around the surface's normal. The
-//! three numbers below decide what a splash looks like.
+//! four numbers below decide what a splash looks like.
 //!
 //! The chance comes from the particle's number and the step, so a run repeats.
 //! `cosmos_gpu::solid` does the same in f32.
@@ -18,6 +18,9 @@ pub const FASTEST: f32 = 0.6;
 /// How far it is scattered from the surface's normal: 0 not at all, 1 over the
 /// whole half of the sky, most of it near the normal (the cosine law).
 pub const SCATTER: f32 = 1.0;
+/// How many times brighter it is drawn from then on. Broken ice has far more
+/// surface than the lump it came from. Only for drawing; 1 turns it off.
+pub const SHINE: u32 = 10;
 const _: () = assert!(0.0 <= SLOWEST && SLOWEST <= FASTEST && FASTEST < 1.0);
 const _: () = assert!(0.0 <= SCATTER && SCATTER <= 1.0);
 

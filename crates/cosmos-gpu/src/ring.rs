@@ -819,6 +819,14 @@ impl RingSim {
         self.solid
     }
 
+    /// Draw what happens near solid moons within a step, for when a step lasts
+    /// several frames. This is so from the start. It costs a large ring time.
+    pub fn draw_finely(&self, on: bool) {
+        if let Some(s) = self.several.as_ref().and_then(|s| s.solid.as_ref()) {
+            s.fine.store(on, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     /// Whether they do so now.
     pub fn splashes(&self) -> bool {
         self.solid().is_some()
@@ -944,12 +952,14 @@ impl RingSim {
     /// Compile the kernel for `moons` moons ahead of its first use.
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
         if let Some(c) = &self.compact {
-            for draw in [false, true] {
-                if self.solid {
-                    crate::solid::prepare(client, &c.chunks[0], moons, draw);
-                } else {
-                    moons::prepare(client, &c.chunks[0], moons, draw);
+            if self.solid {
+                for (draw, fine) in [(false, false), (true, false), (true, true)] {
+                    crate::solid::prepare(client, &c.chunks[0], moons, draw, fine);
                 }
+                return;
+            }
+            for draw in [false, true] {
+                moons::prepare(client, &c.chunks[0], moons, draw);
             }
             return;
         }
@@ -962,7 +972,7 @@ impl RingSim {
             flags: client.empty(self.n * 4),
         };
         if self.solid {
-            crate::solid::prepare(client, &chunk, moons, false);
+            crate::solid::prepare(client, &chunk, moons, false, true);
         } else {
             moons::prepare(client, &chunk, moons, false);
         }

@@ -51,6 +51,10 @@ const LARGE_SEEK_WORK: u64 = 3;
 /// 2.6 GB at 50 million tracers), with some to spare.
 const HOST_BYTES_PER_TRACER: usize = 64;
 
+/// Up to this many periods a second a large ring with solid moons is drawn step
+/// by step in between, at any speed if it is not large.
+const FINE_SPEED: f64 = 0.3;
+
 /// Most steps a replay draws past its present state while it waits for a
 /// recorded batch. The moons are exact that far ahead
 /// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
@@ -744,6 +748,8 @@ impl Clock {
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
         self.owed += real_dt.min(0.25) * speed * moon_period();
+        // A step then lasts five frames or more.
+        sim.draw_finely(self.n <= LARGE_RING || speed <= FINE_SPEED);
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
         let most = step_budget(self.n, self.moon_count());

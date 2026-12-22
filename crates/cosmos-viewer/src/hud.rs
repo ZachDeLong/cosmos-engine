@@ -1244,7 +1244,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                     );
                 }
                 ui.label(
-                    RichText::new("Brightness shows how many tracers there are. Colours, shadows, and the flash and debris when moons collide are decoration.")
+                    RichText::new("Brightness shows how many tracers there are. Those that splashed off a solid moon shine brighter, as broken ice would. Colours, shadows, and the flash and debris when moons collide are decoration.")
                         .color(DIM)
                         .small(),
                 );
