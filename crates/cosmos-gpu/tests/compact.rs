@@ -437,11 +437,11 @@ fn a_ring_the_device_cannot_hold_is_refused_from_its_size_alone() {
 #[test]
 fn the_suggested_count_fits_and_is_one_a_run_may_have() {
     let refused = |n, free| fits_memory(n, free).unwrap_err().to_string();
-    let text = refused(200_000_000, 15_000_000_000);
+    let text = refused(200_000_000, 10_000_000_000);
     assert!(text.ends_with("Try 134 million or fewer."), "{text}");
     let text = refused(50_000_000, 2_000_000_000);
-    assert!(text.ends_with("Try 18 million or fewer."), "{text}");
-    fits_memory(18_000_000, 2_000_000_000).unwrap();
+    assert!(text.ends_with("Try 22 million or fewer."), "{text}");
+    fits_memory(22_000_000, 2_000_000_000).unwrap();
     assert!(refused(5_000_000, 0).ends_with("Try 1 million."));
     fits_memory(LARGE_RING as u64, 0).unwrap();
 }

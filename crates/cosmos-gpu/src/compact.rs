@@ -14,6 +14,8 @@
 //! - The eight diagnostic words are packed into one. The iteration sum, the
 //!   number of failures after a tracer's first and the first warned step are
 //!   not kept.
+//! - What stays the same of each orbit is packed ([`crate::packing`]), and the
+//!   diagnostics and the closest approach are written only when they change.
 //! - There are no drawable outputs. A tracer adds light to an image of integer
 //!   counters, in the pass that steps it when a view is waiting
 //!   ([`Compact::want`]) or in a pass of its own ([`Compact::draw`]).
@@ -24,6 +26,7 @@
 #![allow(clippy::eq_op, clippy::manual_clamp)]
 
 use crate::context::Client;
+use crate::packing::{self, Orbit, orbit_at};
 use crate::ring::FUSE_MAX_STEPS;
 use crate::wh::{
     CUBE, DIAG_U, GpuWhError, MAX_NEWTON, arg, closest2, polar_ephemeris, polar_init, read_f32,
@@ -37,13 +40,13 @@ use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_scale};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Tracers in one chunk. One dispatch takes at most 8,388,480.
 pub const CHUNK: usize = 8_000_000;
-/// Device bytes per tracer: state 16, parameters 16, clock 8, closest
-/// approach 4, flags 4.
-pub const BYTES_PER_TRACER: usize = 48;
+/// Device bytes per tracer: state 16, orbit 10, closest approach 4, flags 4.
+pub const BYTES_PER_TRACER: usize = 24 + packing::BYTES_PER_TRACER;
 /// Device bytes per tracer in a snapshot: state, closest approach, flags.
 pub const SNAPSHOT_BYTES_PER_TRACER: usize = 24;
 /// Light units one tracer adds, spread over its four nearest pixels.
@@ -141,10 +144,18 @@ pub(crate) fn add_light(
             if cam[23] < 0.5f32 && mark > 0u32 {
                 first = at + plane;
             }
-            image[first as usize].fetch_add(l0);
-            image[(first + 1) as usize].fetch_add(l1);
-            image[(first + row) as usize].fetch_add(l2);
-            image[(first + row + 1) as usize].fetch_add(l3);
+            if l0 > 0u32 {
+                image[first as usize].fetch_add(l0);
+            }
+            if l1 > 0u32 {
+                image[(first + 1) as usize].fetch_add(l1);
+            }
+            if l2 > 0u32 {
+                image[(first + row) as usize].fetch_add(l2);
+            }
+            if l3 > 0u32 {
+                image[(first + row + 1) as usize].fetch_add(l3);
+            }
             if cam[23] > 0.5f32 {
                 let speed = f32::sqrt(u * u + (1.0f32 + w) * (1.0f32 + w));
                 let mut t = u / speed * cam[24];
@@ -172,11 +183,15 @@ pub(crate) fn add_light(
 /// marked or removed (1) or lost (2), 9–31 warned steps, saturating.
 /// `rule`: 0 none, 1 [`CloseRule::Mark`], 2 [`CloseRule::Remove`], with the
 /// limit `close`.
-#[cube(launch)]
+///
+/// Runs without CubeCL's bounds checks: they took a quarter of a step's time.
+/// The solver's loop is left with `break`, because the driver unrolls it
+/// otherwise and then rounds some sums differently.
+#[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn wh_polar_compact(
     state: &mut [f32],
-    params: &[f32],
+    params: &[u32],
     clock: &[u32],
     moon: &[f32],
     flags: &mut [u32],
@@ -194,6 +209,7 @@ fn wh_polar_compact(
     close: f32,
     nan: f32,
     #[comptime] rule: u32,
+    #[comptime] orbits: bool,
     #[comptime] draw: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
@@ -203,19 +219,21 @@ fn wh_polar_compact(
         let mut u = state[b + 1];
         let mut w = state[b + 2];
         let mut ph = state[b + 3];
-        let r0 = params[b];
-        let vc = params[b + 1];
-        let h = params[b + 2];
-        let cb = (i * 2) as usize;
-        let turn0 = clock[cb];
-        let rate = clock[cb + 1];
+        let Orbit {
+            r0,
+            vc,
+            h,
+            turn0,
+            rate,
+        } = orbit_at(params, clock, i, orbits);
         let packed = flags[i as usize];
         let mut it_max = packed & 31u32;
         let mut failed = (packed >> 5u32) & 1u32;
         let mut nonfinite = (packed >> 6u32) & 1u32;
         let mut mark = (packed >> 7u32) & 3u32;
         let mut enc_steps = packed >> 9u32;
-        let mut emin = enc_min[i as usize];
+        let near = enc_min[i as usize];
+        let mut emin = near;
 
         let mut kb0 = k0;
         for bi in 0..nb {
@@ -261,17 +279,17 @@ fn wh_polar_compact(
                 let mut conv = false;
                 if ok {
                     for _ in 0..MAX_NEWTON {
-                        if !conv {
-                            let sn = f32::sin(h + dz);
-                            let cs = f32::cos(h + dz);
-                            let delta = (dz - dm - ec * sn + es * (1.0f32 - cs))
-                                / (1.0f32 - ec * cs + es * sn);
-                            dz -= delta;
-                            iters += 1;
-                            if f32::abs(delta) <= 4.0f32 * 1.1920929e-7f32 * (1.0f32 + f32::abs(dz))
-                            {
-                                conv = true;
-                            }
+                        let sn = f32::sin(h + dz);
+                        let cs = f32::cos(h + dz);
+                        let delta =
+                            (dz - dm - ec * sn + es * (1.0f32 - cs)) / (1.0f32 - ec * cs + es * sn);
+                        dz -= delta;
+                        iters += 1;
+                        if f32::abs(delta) <= 4.0f32 * 1.1920929e-7f32 * (1.0f32 + f32::abs(dz)) {
+                            conv = true;
+                        }
+                        if conv {
+                            break;
                         }
                     }
                 }
@@ -375,9 +393,15 @@ fn wh_polar_compact(
         state[b + 1] = u;
         state[b + 2] = w;
         state[b + 3] = ph;
-        flags[i as usize] =
+        // Most stay as they are, and memory is what a large ring waits for.
+        let now =
             it_max + (failed << 5u32) + (nonfinite << 6u32) + (mark << 7u32) + (enc_steps << 9u32);
-        enc_min[i as usize] = emin;
+        if now != packed {
+            flags[i as usize] = now;
+        }
+        if emin != near {
+            enc_min[i as usize] = emin;
+        }
         if comptime![draw] {
             let th = turn_angle(turn0 + kb0 * rate) + ph;
             add_light(cam, image, r0 * (1.0f32 + dr), th, vc, u, w, mark);
@@ -386,27 +410,28 @@ fn wh_polar_compact(
 }
 
 /// Draw without stepping: every tracer at step `k`.
-#[cube(launch)]
+#[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn draw_compact(
     state: &[f32],
-    params: &[f32],
+    params: &[u32],
     clock: &[u32],
     flags: &[u32],
     cam: &[f32],
     image: &[Atomic<u32>],
     n: u32,
     k: u32,
+    #[comptime] orbits: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
         let b = (i * 4) as usize;
-        let c = (i * 2) as usize;
-        let rr = params[b] * (1.0f32 + state[b]);
-        let th = turn_angle(clock[c] + k * clock[c + 1]) + state[b + 3];
+        let o = orbit_at(params, clock, i, orbits);
+        let rr = o.r0 * (1.0f32 + state[b]);
+        let th = turn_angle(o.turn0 + k * o.rate) + state[b + 3];
         let mark = (flags[i as usize] >> 7u32) & 3u32;
-        let (vc, u, w) = (params[b + 1], state[b + 1], state[b + 2]);
-        add_light(cam, image, rr, th, vc, u, w, mark);
+        let (u, w) = (state[b + 1], state[b + 2]);
+        add_light(cam, image, rr, th, o.vc, u, w, mark);
     }
 }
 
@@ -520,13 +545,43 @@ struct Image {
 pub(crate) struct Chunk {
     pub n: usize,
     pub state: Handle,
+    /// The orbits: as [`crate::packing`] has them if `packed`, otherwise as
+    /// `wh_polar`'s parameters and clock.
     pub params: Handle,
     pub clock: Handle,
+    pub packed: bool,
     pub emin: Handle,
     pub flags: Handle,
 }
 
 impl Chunk {
+    /// Words of `params` and `clock`.
+    fn orbit_words(&self) -> (usize, usize) {
+        match self.packed {
+            true => packing::words(self.n),
+            false => (self.n * 4, self.n * 2),
+        }
+    }
+
+    /// The two orbit buffers for a kernel that takes them either way.
+    pub fn orbits(&self) -> (BufferArg, BufferArg) {
+        let (params, clock) = self.orbit_words();
+        (arg(&self.params, params), arg(&self.clock, clock))
+    }
+
+    /// The orbits as `wh_polar` keeps them, for the kernels that are not run
+    /// every frame. `room` is reused from chunk to chunk.
+    pub fn plain_orbits(
+        &self,
+        client: &Client,
+        room: &mut Option<(Handle, Handle)>,
+    ) -> (Handle, Handle) {
+        if !self.packed {
+            return (self.params.clone(), self.clock.clone());
+        }
+        packing::unpacked(client, &self.params, &self.clock, self.n, room)
+    }
+
     /// The buffers a step changes, with their word counts.
     fn changing(&self) -> [(&Handle, usize); 3] {
         [
@@ -582,14 +637,11 @@ impl Pass {
 pub(crate) struct Compact {
     pub chunks: Vec<Chunk>,
     image: Mutex<Image>,
+    /// Tracer-steps queued since the last submission: [`Self::queued`].
+    work: AtomicU64,
     /// Stand-ins for the camera and image of a pass that does not draw.
     pub no_camera: Handle,
     pub no_image: Handle,
-}
-
-/// Bytes a new ring of `n` tracers uploads: state, parameters and clock.
-pub fn expected_setup_bytes(n: u64) -> u64 {
-    40 * n
 }
 
 /// Bytes uploaded to step `batches`: one ephemeris window over all of them
@@ -601,20 +653,27 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
     }
 }
 
+/// Tracer-steps to fuse into one dispatch and to queue before the GPU gets
+/// them. Windows resets a graphics driver when one submission takes two
+/// seconds, and a batch of 2,000 steps for 50M tracers took longer (2.4 s, all
+/// its chunks in one submission). This is about 25 ms on that card.
+const MOST_WORK: u64 = 1_000_000_000;
+
 /// (first batch end, batch count, steps) of one dispatch.
 type Dispatch = (usize, usize, u64);
 
-/// Fuse `batches` from step `start` into dispatches of at most
-/// [`FUSE_MAX_STEPS`] steps (a longer batch gets its own): the dispatches, the
-/// step each batch ends at, and the last of those.
-pub(crate) fn plan(start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
+/// Fuse `batches` of `n` tracers from step `start` into dispatches of at most
+/// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own):
+/// the dispatches, the step each batch ends at, and the last of those.
+pub(crate) fn plan(n: usize, start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
+    let most = (MOST_WORK / n.max(1) as u64).min(FUSE_MAX_STEPS);
     let mut plan: Vec<Dispatch> = Vec::new();
     let mut ends = Vec::with_capacity(batches.len());
     let mut end = start;
     for &b in batches.iter().filter(|&&b| b > 0) {
         end += b;
         match plan.last_mut() {
-            Some((_, nb, s)) if *s + b <= FUSE_MAX_STEPS => {
+            Some((_, nb, s)) if *s + b <= most => {
                 *nb += 1;
                 *s += b;
             }
@@ -630,6 +689,15 @@ pub(crate) fn groups(n: usize, cube: u32) -> CubeCount {
 }
 
 impl Compact {
+    /// Bytes that making this ring uploads: states and orbits.
+    pub fn expected_setup_bytes(&self) -> u64 {
+        let words = |c: &Chunk| {
+            let (params, clock) = c.orbit_words();
+            c.n * 4 + params + clock
+        };
+        self.chunks.iter().map(words).sum::<usize>() as u64 * 4
+    }
+
     /// Upload `sc` in chunks of `chunk` tracers. Returns the store and the
     /// bytes uploaded.
     pub fn new(
@@ -664,11 +732,16 @@ impl Compact {
             })?;
             drop(wh);
             let n = to - at;
+            let (params, clock, packed) = match packing::pack(&pa, &cl) {
+                Some((p, c)) => (upload_u32(client, &p), upload_u32(client, &c), true),
+                None => (upload_f32(client, &pa), upload_u32(client, &cl), false),
+            };
             let c = Chunk {
                 n,
                 state: upload_f32(client, &st),
-                params: upload_f32(client, &pa),
-                clock: upload_u32(client, &cl),
+                params,
+                clock,
+                packed,
                 emin: client.empty(n * 4),
                 flags: client.empty(n * 4),
             };
@@ -683,10 +756,12 @@ impl Compact {
         let store = Self {
             chunks,
             image: Mutex::default(),
+            work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         };
-        Ok((store, expected_setup_bytes(t.len() as u64)))
+        let bytes = store.expected_setup_bytes();
+        Ok((store, bytes))
     }
 
     /// A plain ring's own buffers seen as one chunk, with packed diagnostics,
@@ -695,6 +770,7 @@ impl Compact {
         Self {
             chunks: vec![chunk],
             image: Mutex::default(),
+            work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         }
@@ -705,7 +781,7 @@ impl Compact {
     /// waiting and `may_draw`, the last dispatch draws it. Returns the bytes
     /// uploaded and the dispatches issued.
     pub fn run(&self, client: &Client, p: &Pass, batches: &[u64], may_draw: bool) -> (u64, u64) {
-        let (plan, ends, end) = plan(p.start, batches);
+        let (plan, ends, end) = plan(self.chunks[0].n, p.start, batches);
         if plan.is_empty() {
             return (0, 0);
         }
@@ -731,31 +807,41 @@ impl Compact {
             for (d, &(first, nb, steps)) in plan.iter().enumerate() {
                 let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
                 let (cam, image, words) = onto.unwrap_or(&none);
-                wh_polar_compact::launch(
-                    client,
-                    groups(c.n, CUBE),
-                    CubeDim::new_1d(CUBE),
-                    arg(&c.state, c.n * 4),
-                    arg(&c.params, c.n * 4),
-                    arg(&c.clock, c.n * 2),
-                    arg(&moon, eph.len()),
-                    arg(&c.flags, c.n),
-                    arg(&c.emin, c.n),
-                    arg(&ends_h, ends.len()),
-                    arg(cam, CAM),
-                    arg(image, *words),
-                    c.n as u32,
-                    k0 as u32,
-                    first as u32,
-                    nb as u32,
-                    p.start as u32,
-                    p.dt as f32,
-                    (p.encounter_radius * p.encounter_radius) as f32,
-                    p.encounter_radius as f32,
-                    f32::NAN,
-                    rule,
-                    onto.is_some(),
-                );
+                let (params, clock) = c.orbits();
+                // SAFETY: every buffer holds `n` tracers, `ends` the batch ends
+                // and `moon` a row for each step to the last of them, and the
+                // kernel stays below those. `add_light` stays inside the image
+                // that the camera gives the size of. Every loop ends.
+                #[allow(unsafe_code)]
+                unsafe {
+                    wh_polar_compact::launch_unchecked(
+                        client,
+                        groups(c.n, CUBE),
+                        CubeDim::new_1d(CUBE),
+                        arg(&c.state, c.n * 4),
+                        params,
+                        clock,
+                        arg(&moon, eph.len()),
+                        arg(&c.flags, c.n),
+                        arg(&c.emin, c.n),
+                        arg(&ends_h, ends.len()),
+                        arg(cam, CAM),
+                        arg(image, *words),
+                        c.n as u32,
+                        k0 as u32,
+                        first as u32,
+                        nb as u32,
+                        p.start as u32,
+                        p.dt as f32,
+                        (p.encounter_radius * p.encounter_radius) as f32,
+                        p.encounter_radius as f32,
+                        f32::NAN,
+                        rule,
+                        c.packed,
+                        onto.is_some(),
+                    );
+                }
+                self.queued(client, c.n as u64 * steps);
                 k0 += steps;
                 dispatches += 1;
             }
@@ -764,6 +850,17 @@ impl Compact {
             self.now_shows(v, end, p.edits);
         }
         (bytes, dispatches)
+    }
+
+    /// Count `work` tracer-steps just queued, and submit once there are
+    /// [`MOST_WORK`]. An ordinary frame stays below that.
+    pub fn queued(&self, client: &Client, work: u64) {
+        let work = work + self.work.fetch_add(work, Relaxed);
+        if work >= MOST_WORK {
+            self.work.store(0, Relaxed);
+            // A failure shows at the next read, as it would without this.
+            let _ = client.flush();
+        }
     }
 
     /// The view waiting to be drawn, if any.
@@ -823,19 +920,25 @@ impl Compact {
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
             for c in &self.chunks {
-                draw_compact::launch(
-                    client,
-                    groups(c.n, CUBE),
-                    CubeDim::new_1d(CUBE),
-                    arg(&c.state, c.n * 4),
-                    arg(&c.params, c.n * 4),
-                    arg(&c.clock, c.n * 2),
-                    arg(&c.flags, c.n),
-                    arg(&cam, CAM),
-                    arg(&image, words),
-                    c.n as u32,
-                    p.start as u32,
-                );
+                let (params, clock) = c.orbits();
+                // SAFETY: as in [`Compact::run`].
+                #[allow(unsafe_code)]
+                unsafe {
+                    draw_compact::launch_unchecked(
+                        client,
+                        groups(c.n, CUBE),
+                        CubeDim::new_1d(CUBE),
+                        arg(&c.state, c.n * 4),
+                        params,
+                        clock,
+                        arg(&c.flags, c.n),
+                        arg(&cam, CAM),
+                        arg(&image, words),
+                        c.n as u32,
+                        p.start as u32,
+                        c.packed,
+                    );
+                }
             }
             self.image().drawn = key;
         }
@@ -844,14 +947,16 @@ impl Compact {
     }
 
     pub fn reset_closest(&self, client: &Client, moon: [f32; 2], step: u64, limit: f32) {
+        let mut room = None;
         for c in &self.chunks {
+            let (params, clock) = c.plain_orbits(client, &mut room);
             crate::ring::reset_closest::launch(
                 client,
                 groups(c.n, CUBE),
                 CubeDim::new_1d(CUBE),
                 arg(&c.state, c.n * 4),
-                arg(&c.params, c.n * 4),
-                arg(&c.clock, c.n * 2),
+                arg(&params, c.n * 4),
+                arg(&clock, c.n * 2),
                 arg(&c.emin, c.n),
                 c.n as u32,
                 step as u32,
@@ -865,13 +970,14 @@ impl Compact {
     /// See `RingSim::prepare_move`: compiles, writes nothing.
     pub fn prepare_move(&self, client: &Client) {
         let c = &self.chunks[0];
+        let (params, clock) = c.plain_orbits(client, &mut None);
         crate::ring::reset_closest::launch(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(CUBE),
             arg(&c.state, c.n * 4),
-            arg(&c.params, c.n * 4),
-            arg(&c.clock, c.n * 2),
+            arg(&params, c.n * 4),
+            arg(&clock, c.n * 2),
             arg(&c.emin, c.n),
             0,
             0,
@@ -913,9 +1019,12 @@ impl Compact {
         self.chunks.len() as u64
     }
 
-    /// Per chunk: the state and parameter buffers and the tracer count.
-    pub fn parts(&self) -> impl Iterator<Item = (&Handle, &Handle, usize)> {
-        self.chunks.iter().map(|c| (&c.state, &c.params, c.n))
+    /// Do `each` for every chunk's state, plain parameters and tracer count.
+    pub fn for_parts(&self, client: &Client, mut each: impl FnMut(&Handle, &Handle, usize)) {
+        let mut room = None;
+        for c in &self.chunks {
+            each(&c.state, &c.plain_orbits(client, &mut room).0, c.n);
+        }
     }
 
     /// Everything a step changes, chunk by chunk, with word counts.
@@ -935,18 +1044,18 @@ impl Compact {
     }
 
     pub fn read_state(&self, client: &Client) -> Vec<[f32; 4]> {
-        self.read_vec4(client, |c| &c.state)
+        let mut out = Vec::with_capacity(self.chunks.iter().map(|c| c.n).sum());
+        for c in &self.chunks {
+            out.extend_from_slice(read_f32(client, &c.state, c.n * 4).as_chunks::<4>().0);
+        }
+        out
     }
 
     pub fn read_params(&self, client: &Client) -> Vec<[f32; 4]> {
-        self.read_vec4(client, |c| &c.params)
-    }
-
-    fn read_vec4(&self, client: &Client, h: impl Fn(&Chunk) -> &Handle) -> Vec<[f32; 4]> {
-        let mut out = Vec::with_capacity(self.chunks.iter().map(|c| c.n).sum());
-        for c in &self.chunks {
-            out.extend_from_slice(read_f32(client, h(c), c.n * 4).as_chunks::<4>().0);
-        }
+        let mut out = Vec::new();
+        self.for_parts(client, |_, params, n| {
+            out.extend_from_slice(read_f32(client, params, n * 4).as_chunks::<4>().0);
+        });
         out
     }
 
@@ -976,7 +1085,9 @@ impl Compact {
         let (mut pos, mut vel) = (Vec::new(), Vec::new());
         let eph = polar_ephemeris(&p.two_body, p.start, p.start, p.dt);
         let moon = upload_f32(client, &eph);
+        let mut room = None;
         for c in &self.chunks {
+            let (params, clock) = c.plain_orbits(client, &mut room);
             let state = client.empty(c.n * 16);
             copy(client, &c.state, &state, c.n * 4);
             let (diag, emin) = (client.empty(c.n * DIAG_U * 4), client.empty(c.n * 4));
@@ -986,8 +1097,8 @@ impl Compact {
                 groups(c.n, CUBE),
                 CubeDim::new_1d(CUBE),
                 arg(&state, c.n * 4),
-                arg(&c.params, c.n * 4),
-                arg(&c.clock, c.n * 2),
+                arg(&params, c.n * 4),
+                arg(&clock, c.n * 2),
                 arg(&moon, eph.len()),
                 arg(&diag, c.n * DIAG_U),
                 arg(&emin, c.n),
