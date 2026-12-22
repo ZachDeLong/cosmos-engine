@@ -521,6 +521,8 @@ struct Gfx {
     mouse: (f64, f64),
     buttons: (bool, bool),
     drag: Option<Drag>,
+    /// Waits for a frame that says it is loading.
+    job: Option<Job>,
     bench: Option<bench::Recorder>,
     enc: Option<encbench::Enc>,
     qualify: Option<qualify::Driver>,
@@ -534,6 +536,13 @@ struct Gfx {
     /// Process exit status (scripted runs).
     exit_code: i32,
     finished: bool,
+}
+
+/// Work that stops the window while it loads a ring.
+enum Job {
+    Start(usize),
+    Open(PathBuf),
+    RestartReplay,
 }
 
 struct App {
@@ -703,6 +712,7 @@ impl App {
                     .unwrap_or_else(|| hud::Display::default().run_path),
                 adapter: adapter.clone(),
                 inspect: self.args.inspect,
+                details: fixed || self.args.inspect,
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
                 show_hud: self.args.record.as_ref().is_none_or(|r| r.hud),
@@ -721,6 +731,7 @@ impl App {
             mouse: (0.0, 0.0),
             buttons: (false, false),
             drag: None,
+            job: None,
             bench,
             enc,
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
@@ -1079,6 +1090,8 @@ impl Gfx {
             let text = hud::drag_text(&m, d.mass, limit);
             (d.pos, orbit_path(planet, &m, d.mass), limit, text)
         });
+        // This frame says what is loading, and the work follows it.
+        let job = self.job.take();
         let grabbable = self.drag.is_none() && self.drag_from_pointer().is_some();
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             if self.display.show_guides {
@@ -1279,35 +1292,31 @@ impl Gfx {
             el.exit();
             return;
         }
-        if actions.reset_sim {
-            self.reset_run();
+        if let Some(job) = job {
+            self.run_job(job);
+        }
+        if let Some(n) = actions.start {
+            self.queue(Job::Start(n));
+        }
+        if actions.find_room {
+            let most = *hud::COUNTS.last().expect("counts");
+            self.display.room = Some(self.clock.room(&self.ctx, most));
         }
         if actions.save_run {
-            let path = PathBuf::from(self.display.run_path.trim());
+            let path = sim::unused_path(&PathBuf::from(self.display.run_path.trim()));
             self.display.file_status = Some(match self.clock.save(&path) {
-                Ok(msg) => (true, msg),
+                Ok(msg) => {
+                    self.display.run_path = path.display().to_string();
+                    (true, msg)
+                }
                 Err(e) => (false, e),
             });
         }
         if actions.open_run {
-            let path = PathBuf::from(self.display.run_path.trim());
-            match Clock::open(&self.ctx, &path) {
-                Ok(c) => {
-                    self.display.file_status =
-                        Some((true, format!("replaying {}", path.display())));
-                    self.replace_clock(c);
-                }
-                // The running experiment is untouched.
-                Err(e) => self.display.file_status = Some((false, e)),
-            }
+            self.queue(Job::Open(self.display.run_path.trim().into()));
         }
-        if actions.restart_replay
-            && let Some(r) = self.clock.restart_replay(&self.ctx)
-        {
-            match r {
-                Ok(c) => self.replace_clock(c),
-                Err(e) => self.display.file_status = Some((false, e)),
-            }
+        if actions.restart_replay {
+            self.queue(Job::RestartReplay);
         }
         if actions.reset_camera {
             self.camera.reset();
@@ -1690,20 +1699,48 @@ impl Gfx {
         }
     }
 
-    /// Reset: a new live run of the same fixture (a new record).
-    fn reset_run(&mut self) {
+    /// Do `job` at once if it is quick, or after a frame that says what is
+    /// loading.
+    fn queue(&mut self, job: Job) {
+        let count = |n| format!("Loading {} particles…", hud::count_text(n));
+        let text = match &job {
+            Job::Start(n) if *n > LARGE_RING => count(*n),
+            Job::RestartReplay if self.clock.n > LARGE_RING => count(self.clock.n),
+            // Its size is known only once it is read.
+            Job::Open(path) => format!("Loading {}…", path.display()),
+            _ => return self.run_job(job),
+        };
+        self.display.loading = Some(text);
+        self.job = Some(job);
+    }
+
+    fn run_job(&mut self, job: Job) {
+        match job {
+            Job::Start(n) => self.start_run(n),
+            Job::Open(path) => match Clock::open(&self.ctx, &path) {
+                Ok(c) => {
+                    self.display.file_status =
+                        Some((true, format!("replaying {}", path.display())));
+                    self.replace_clock(c);
+                }
+                // The running experiment is untouched.
+                Err(e) => self.display.file_status = Some((false, e)),
+            },
+            Job::RestartReplay => match self.clock.restart_replay(&self.ctx) {
+                Some(Ok(c)) => self.replace_clock(c),
+                Some(Err(e)) => self.display.file_status = Some((false, e)),
+                None => {}
+            },
+        }
+        self.display.loading = None;
+        // The wait is not a slow frame.
+        self.last_frame = Instant::now();
+    }
+
+    /// A new live run of the same fixture (a new record) with `n` tracers.
+    fn start_run(&mut self, n: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
-        let (n, seed, kernel) = (self.clock.n, self.clock.seed, self.clock.kernel);
-        let start = |n| Clock::new(&self.ctx, n, seed, kernel, unrecorded);
-        if n > LARGE_RING && unrecorded.is_none() {
-            // Two large rings may not fit: let the old one go first. The small
-            // one stays if there turns out to be no room.
-            self.clock = start(LARGE_RING).expect("ring setup");
-        }
-        match start(n) {
-            Ok(c) => self.clock = c,
-            Err(e) => self.clock.error = Some(e),
-        }
+        self.display.start_error = self.clock.restart(&self.ctx, n, unrecorded).err();
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
@@ -1848,7 +1885,7 @@ impl Gfx {
                         self.clock.cancel_seek();
                     }
                     Key::Character(c) => match c.as_str() {
-                        "r" | "R" => self.reset_run(),
+                        "r" | "R" => self.queue(Job::Start(self.clock.n)),
                         "c" | "C" => self.camera.reset(),
                         "[" => self.clock.speed = (self.clock.speed / 2.0).max(0.01),
                         "]" => self.clock.speed = (self.clock.speed * 2.0).min(300.0),

@@ -19,7 +19,8 @@ use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
-use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory};
+use cosmos_gpu::ring_session::{GpuRing, GpuRingError, LARGE_RING, check_memory, fits_memory};
+use cosmos_gpu::ring_session::{memory_for, memory_held};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
@@ -40,6 +41,10 @@ const LARGE_STEP_BUDGET: u64 = 600_000_000;
 /// Seek frames of a large ring do this many times the usual work, because
 /// their fixed cost of drawing is high and nobody steers during a seek.
 const LARGE_SEEK_WORK: u64 = 3;
+
+/// Ordinary memory for building a ring, at its peak (docs/SCALE-PUSH.md: about
+/// 2.6 GB at 50 million tracers), with some to spare.
+const HOST_BYTES_PER_TRACER: usize = 64;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
@@ -281,6 +286,50 @@ impl Clock {
             ),
         };
         Ok(Self::with_run(run, n, seed, kernel, None))
+    }
+
+    /// Device bytes for a new ring of up to `n` tracers in place of this one;
+    /// as good as unlimited if that cannot be found out. Slow: see
+    /// [`memory_for`].
+    pub fn room(&self, ctx: &GpuContext, n: usize) -> u64 {
+        memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + memory_held(self.n as u64))
+    }
+
+    /// Replace this run by a new live run of `n` tracers. On an error a run is
+    /// still there: this one, or one of [`LARGE_RING`] tracers if this one had
+    /// to make room first.
+    pub fn restart(
+        &mut self,
+        ctx: &GpuContext,
+        n: usize,
+        unrecorded: Option<&'static str>,
+    ) -> Result<(), String> {
+        let (seed, kernel) = (self.seed, self.kernel);
+        let start = |n| Self::new(ctx, n, seed, kernel, unrecorded);
+        if n > self.n && n > LARGE_RING {
+            fits_memory(n as u64, self.room(ctx, n)).map_err(|e| e.to_string())?;
+            // Running out of ordinary memory would end the program.
+            let host = n.saturating_mul(HOST_BYTES_PER_TRACER);
+            if Vec::<u8>::new().try_reserve_exact(host).is_err() {
+                return Err(format!(
+                    "not enough memory: building this ring takes about {:.1} GB for a moment",
+                    host as f64 / 1e9
+                ));
+            }
+        }
+        // Two large rings may not fit, so the old one goes first.
+        let swap = n.min(self.n) > LARGE_RING && unrecorded.is_none();
+        if swap {
+            *self = start(LARGE_RING)?;
+        }
+        *self = start(n).map_err(|e| {
+            if swap {
+                format!("{e} Continuing with 1 million.")
+            } else {
+                e
+            }
+        })?;
+        Ok(())
     }
 
     fn with_run(
@@ -1077,6 +1126,30 @@ pub fn limit_notice(limit: u64, mode: Mode) -> String {
     format!("Step {limit} is the last step this version supports. {what}")
 }
 
+/// `path`, or if that file exists the first of `path-2`, `path-3`, … that does
+/// not, so that saving never replaces an earlier run.
+pub fn unused_path(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    // Saving again as "run-2" gives "run-3", not "run-2-2".
+    let (base, from) = stem
+        .rsplit_once('-')
+        .and_then(|(b, k)| Some((b, k.parse::<u32>().ok()?.checked_add(1)?)))
+        .unwrap_or((&stem, 2));
+    (from..)
+        .map(|k| {
+            let mut name = format!("{base}-{k}");
+            if let Some(e) = path.extension() {
+                name = format!("{name}.{}", e.to_string_lossy());
+            }
+            path.with_file_name(name)
+        })
+        .find(|p| !p.exists())
+        .expect("an unused name")
+}
+
 fn build_for_record(
     ctx: &GpuContext,
     r: &cosmos_core::replay::Replay,
@@ -1130,5 +1203,39 @@ mod tests {
         assert_eq!(step_budget(50_000_000, 1), 12);
         assert_eq!(step_budget(50_000_000, 8), 5);
         assert_eq!(step_budget(usize::MAX, 1), 1);
+    }
+
+    #[test]
+    fn saving_again_takes_the_next_unused_name() {
+        let dir = std::env::temp_dir().join(format!("cosmos-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut path = dir.join("ring-run.cosmosrp");
+        for want in ["ring-run", "ring-run-2", "ring-run-3"] {
+            path = unused_path(&path);
+            assert_eq!(path, dir.join(format!("{want}.cosmosrp")));
+            std::fs::write(&path, "").unwrap();
+        }
+        let first = dir.join("ring-run.cosmosrp");
+        assert_eq!(unused_path(&first), dir.join("ring-run-4.cosmosrp"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A count that does not fit is refused before the running ring is
+    /// touched, a small and a large one alike.
+    #[test]
+    fn a_refused_count_leaves_the_run_as_it_was() {
+        let Ok(gpu) = GpuContext::new() else {
+            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+            return;
+        };
+        let mut clock = Clock::new(&gpu, 256, 7, None, None).unwrap();
+        for n in [512, LARGE_RING + 1] {
+            clock.restart(&gpu, n, None).unwrap();
+            assert_eq!((clock.n, clock.run.tick()), (n, 0));
+            clock.run.frame(3).unwrap();
+            let e = clock.restart(&gpu, 1 << 40, None).unwrap_err();
+            assert!(e.contains("not enough graphics memory"), "{e}");
+            assert_eq!((clock.n, clock.run.tick()), (n, 3));
+        }
     }
 }
