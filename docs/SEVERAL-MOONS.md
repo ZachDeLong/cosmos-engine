@@ -89,6 +89,8 @@ The four approved presets are in `crates/cosmos-viewer/src/presets.rs`. The view
 4. p95 frame time is under 16.7 ms at 1M with eight moons at 20 periods/s. I report what 50M reaches.
 5. Zach plays with it and says it is fun.
 
+**Checks 1 to 4 pass** ([results](../research/notes/several-moons-checks.md)). Check 5 is open. At 50M, eight moons hold 60 fps at 1 period/s but not at 5.
+
 ## Decisions
 
 Zach approved both on 21 December 2026.

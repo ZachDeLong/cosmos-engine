@@ -18,6 +18,8 @@
   "evidence": [
     "research/notes/several-moons.md",
     "research/notes/several-moons.py",
+    "research/notes/several-moons-checks.md",
+    "crates/cosmos-gpu/examples/one_moon.rs",
     "crates/cosmos-reference/examples/several_moons.rs",
     "crates/cosmos-gpu/examples/moon_cost.rs"
   ],

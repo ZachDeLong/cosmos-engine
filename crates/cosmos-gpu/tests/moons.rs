@@ -126,8 +126,23 @@ fn with_one_moon_the_state_is_the_shipped_kernels_bit_for_bit() {
 fn several_moons_agree_with_f64() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    let n = 10_000;
-    let (h, sc) = Header::ring_scenario(71, n as u64).unwrap();
+    agree_with_f64(ctx, 71, 10_000);
+}
+
+/// "Done when" check 3, on seeds nothing else uses.
+#[test]
+#[ignore = "minutes"]
+fn several_moons_agree_with_f64_on_new_seeds() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    for seed in [101, 102, 103] {
+        println!("seed {seed}");
+        agree_with_f64(ctx, seed, 40_000);
+    }
+}
+
+fn agree_with_f64(ctx: &GpuContext, seed: u64, n: usize) {
+    let (h, sc) = Header::ring_scenario(seed, n as u64).unwrap();
     let steps = (20.0 * std::f64::consts::TAU / h.dt).round() as u64;
     let line = |k: u32, gm, first: f64, gap: f64| -> Vec<Moon> {
         let one = |j: u32| at(j, gm, first + gap * j as f64, 0.31 * j as f64);
@@ -339,8 +354,8 @@ fn a_run_with_several_moons_plays_back_to_the_same_words() {
 fn large_runs_with_several_moons_play_back_to_the_same_words() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    busy_run(ctx, 83, 1_000_000, None);
-    busy_run(ctx, 84, 50_000_000, Some(CHUNK));
+    busy_run(ctx, 111, 1_000_000, None);
+    busy_run(ctx, 112, 50_000_000, Some(CHUNK));
 }
 
 /// A run may start with other moons than the ring's own, also when seeking

@@ -526,6 +526,8 @@ struct Gfx {
     display: hud::Display,
     stats: hud::Stats,
     frame_times: std::collections::VecDeque<f64>,
+    /// Every frame of a `--frames` run after the first [`SETTLE`].
+    all_frame_times: Vec<f64>,
     last_frame: Instant,
     /// The last frame a large ring submitted.
     in_flight: Option<wgpu::SubmissionIndex>,
@@ -557,6 +559,10 @@ struct Gfx {
     exit_code: i32,
     finished: bool,
 }
+
+/// Frames at the start of a `--frames` run left out of its statistics: they
+/// load the ring and compile kernels.
+const SETTLE: u64 = 300;
 
 /// Work that stops the window while it loads a ring.
 enum Job {
@@ -745,6 +751,7 @@ impl App {
             },
             stats,
             frame_times: Default::default(),
+            all_frame_times: Vec::new(),
             last_frame: Instant::now(),
             in_flight: None,
             frames: 0,
@@ -894,6 +901,9 @@ impl Gfx {
         self.frames += 1;
         if self.frames > 2 {
             self.frame_stats(real_dt);
+            if args.frames.is_some() && self.frames > SETTLE {
+                self.all_frame_times.push(real_dt * 1e3);
+            }
         }
         if self.frames == RECORD_FROM
             && let Some(plan) = args.record.clone()
@@ -1701,10 +1711,18 @@ impl Gfx {
             // scripted runs at different speeds be compared bit for bit.
             let sim = self.clock.sim();
             eprintln!(
-                "final state digest {:#018x} at tick {} (raw tracer state bits and moon mass)",
+                "final state digest {:#018x} at tick {} (raw tracer state bits and moons)",
                 state_digest(&self.ctx.client, sim),
                 self.clock.run.tick()
             );
+            if let Some(moons) = sim.moons() {
+                let each = moons.list.iter().map(|m| (m.id, m.gm));
+                eprintln!(
+                    "moons (number, mass): {:?}; last to end: {:?}",
+                    each.collect::<Vec<_>>(),
+                    self.clock.run.backend().last_ended
+                );
+            }
             let sum = sim.summary(&self.ctx.client);
             match sum.close_rule {
                 None => {}
@@ -1713,7 +1731,7 @@ impl Gfx {
                     sum.removed_tracers, sim.n
                 ),
                 Some(CloseRule::Mark) => eprintln!(
-                    "[exploratory] passed close to the moved moon: {} of {} tracers, {} of them lost",
+                    "[exploratory] passed close to a moon: {} of {} tracers, {} of them lost",
                     sum.marked_tracers, sim.n, sum.lost_tracers
                 ),
             }
@@ -1731,6 +1749,19 @@ impl Gfx {
                 self.stats.frame_ms_p99,
                 self.frame_times.len()
             );
+            let mut v = std::mem::take(&mut self.all_frame_times);
+            v.sort_by(f64::total_cmp);
+            if let Some(worst) = v.last() {
+                let q = |p: f64| v[(v.len() as f64 * p) as usize];
+                eprintln!(
+                    "after the first {SETTLE} frames: median {:.2} ms, p95 {:.2}, p99 {:.2}, longest {worst:.2} over {} frames, {:.2} periods/s",
+                    q(0.5),
+                    q(0.95),
+                    q(0.99),
+                    v.len(),
+                    self.stats.actual_speed
+                );
+            }
             if let Some(c) = &self.clock.compare {
                 if let Some(e) = &c.error {
                     eprintln!("comparison error: {e}");
