@@ -1,6 +1,6 @@
 # Ring patch: particles that collide and attract
 
-Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first. Not built yet.** ADR-042 is reserved for the decision. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Step 1, collisions on the GPU, passed all four tests the same day ([results](../research/notes/ring-patch-gpu.md)). ADR-042 is reserved for the decision. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
 
 **Goal.** A second mode in the sandbox: a small square of ring, seen up close, where particles bounce off each other and clump under their own gravity. **No accuracy claim** until the checks below pass on the GPU.
 
@@ -33,7 +33,9 @@ The CPU model passes the first test. For wakes it shows the right pattern but ha
 
 It cannot check friction, spin or speed. It resolves collisions in random order, so only averages can match. The published figure was also made with REBOUND, so the independent check there is the kinetic theory curve. It is GPL, so we run it but copy no code.
 
-## 4. Particle count and speed (estimate, not measured)
+## 4. Particle count and speed
+
+**Measured after this table was written, collisions only, no clumps:** 8 million fits (at most 7.1 ms a step), and 16 million is on the line. The table is the estimate from before. Its gravity rows are still estimates.
 
 For an RTX 5060 Ti at 60 fps, one step per frame, 12 ms for physics:
 
