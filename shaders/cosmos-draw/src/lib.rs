@@ -9,7 +9,8 @@
 //! display, so motion stays smooth when a frame falls between physics steps.
 //!
 //! The planet's bands and atmosphere, the moons' surface, the sunlight, the
-//! ring's colours and the stars are decoration. In the simulation they are all point masses.
+//! ring's colours and the sky are decoration: in the simulation the planet and
+//! moons are point masses. The stars are real ones, with faint ones brightened.
 
 #![no_std]
 
@@ -71,6 +72,12 @@ pub struct Frame {
 fn unturned(frame: &Frame, v: Vec3) -> Vec3 {
     let (s, c) = (frame.sun.w.sin(), frame.sun.w.cos());
     Vec3::new(v.x * c + v.y * s, v.y * c - v.x * s, v.z)
+}
+
+/// `v` turned with the view.
+fn turned(frame: &Frame, v: Vec3) -> Vec3 {
+    let (s, c) = (frame.sun.w.sin(), frame.sun.w.cos());
+    Vec3::new(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
 }
 
 /// Decoration: the theme's colour at distance `r`. The host gives both ends
@@ -458,45 +465,48 @@ pub fn tone_vs(
     *out_uv = vec2((x + 1.0) * 0.5, (1.0 - y) * 0.5);
 }
 
-/// One star at most in each cell of a grid laid over the faces of a cube
-/// around the camera, `cells` to an edge, about `pixel` radians wide.
-fn stars(d: Vec3, cells: f32, share: f32, pixel: f32) -> Vec3 {
-    let a = d.abs();
-    // The face the direction points at, and its two coordinates there.
-    let (face, major, u, v) = if a.x >= a.y && a.x >= a.z {
-        (0, d.x, d.y, d.z)
-    } else if a.y >= a.z {
-        (1, d.y, d.z, d.x)
-    } else {
-        (2, d.z, d.x, d.y)
-    };
-    let side = if major < 0.0 { 3 } else { 0 };
-    let depth = major.abs();
-    let cu = (u / depth * cells).floor();
-    let cv = (v / depth * cells).floor();
-    let (iu, iv) = (cu as i32, cv as i32);
-    let k = (face + side) * 8;
-    if hash(iu, iv, k) > share {
-        return Vec3::ZERO;
+/// Half the width of a faint star's quad in pixels of a 1080-line image.
+const STAR_REACH: f32 = 3.5;
+
+/// The catalogue's stars, infinitely far away: `stars[2i]` = (direction before
+/// the view's turn, 0), `stars[2i + 1]` = (linear light at the centre, 0).
+#[spirv(vertex)]
+pub fn star_vs(
+    #[spirv(vertex_index)] vertex_index: u32,
+    #[spirv(instance_index)] instance_index: u32,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] stars: &[Vec4],
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
+    #[spirv(position)] out_pos: &mut Vec4,
+    out_off: &mut Vec2,
+    out_light: &mut Vec3,
+) {
+    let dir = turned(frame, stars[(instance_index * 2) as usize].truncate());
+    let mut clip = frame.view_proj * dir.extend(0.0);
+    let off = quad_corner(vertex_index) * STAR_REACH;
+    let light = stars[(instance_index * 2 + 1) as usize].truncate();
+    // Bright stars are a little larger, so that constellations stand out.
+    let size = (1.0 + light.dot(Vec3::new(0.2126, 0.7152, 0.0722))).sqrt();
+    // At least a 1080-line image's pixel, so stars do not vanish above that.
+    let px = (frame.p0.y / 1080.0).max(1.0) * size * 2.0;
+    clip.x += off.x * px / frame.p0.x * clip.w;
+    clip.y += off.y * px / frame.p0.y * clip.w;
+    // Any depth will do, as nothing is tested against it.
+    clip.z = 0.5 * clip.w;
+    if clip.w <= 0.0 {
+        // Behind the camera: all six corners in one point outside the image.
+        clip = vec4(2.0, 2.0, 0.5, 1.0);
     }
-    // Away from the cell's edge, so that no star is cut off.
-    let su = (cu + 0.2 + 0.6 * hash(iu, iv, k + 1)) / cells;
-    let sv = (cv + 0.2 + 0.6 * hash(iu, iv, k + 2)) / cells;
-    let off = vec2(u / depth - su, v / depth - sv) * depth;
-    let r2 = off.dot(off) / (pixel * pixel);
-    // Few bright stars, many faint ones.
-    let h = hash(iu, iv, k + 3);
-    let light = 0.02 + 0.9 * h * h * h * h * h * h * h * h;
-    let warm = hash(iu, iv, k + 4);
-    let color = mix(
-        Vec3::new(0.65, 0.80, 1.0),
-        Vec3::new(1.0, 0.82, 0.62),
-        warm * warm,
-    );
-    color * (light * (-1.1 * r2).exp())
+    *out_pos = clip;
+    *out_off = off;
+    *out_light = light;
 }
 
-/// Decoration: a fixed sky of faint stars and a dim band of haze, behind
+#[spirv(fragment)]
+pub fn star_fs(off: Vec2, light: Vec3, out: &mut Vec4) {
+    *out = (light * (-1.1 * off.dot(off)).exp()).extend(0.0);
+}
+
+/// Decoration: a dim band of haze along the Milky Way's true plane, behind
 /// everything else.
 #[spirv(fragment)]
 pub fn sky_fs(
@@ -505,16 +515,14 @@ pub fn sky_fs(
     out: &mut Vec4,
 ) {
     let d = unturned(frame, ray(frame, at).normalize());
-    // At least a 1080-line image's pixel, so stars do not vanish above that.
-    let pixel = 2.0 * frame.up.w / frame.p0.y.min(1080.0);
     let mut rgb = Vec3::new(0.0010, 0.0012, 0.0019);
-    let across = d.dot(Vec3::new(0.36, 0.48, 0.80));
+    // The galaxy's north pole (`stars.rs` tests it).
+    let across = d.dot(Vec3::new(0.680, -0.637, 0.364));
     let band = (-9.0 * across * across).exp();
     if band > 0.02 {
         let cloud = noise(d * 4.0) * 0.6 + noise(d * 11.0 + Vec3::splat(5.0)) * 0.4;
         rgb += Vec3::new(0.0052, 0.0054, 0.0075) * (band * cloud * cloud);
     }
-    rgb += stars(d, 14.0, 0.45, pixel) + stars(d, 40.0, 0.30, pixel) * 0.35;
     *out = rgb.extend(1.0);
 }
 

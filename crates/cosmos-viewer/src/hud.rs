@@ -46,6 +46,8 @@ pub struct Display {
     pub tint: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
+    /// When this run's first move was seen, in egui's seconds.
+    pub first_move: Option<f64>,
     /// Run file path for Save and Open.
     pub run_path: String,
     /// Result of the last file action: (ok, message).
@@ -116,6 +118,7 @@ impl Default for Display {
             ratio_of: None,
             tint: true,
             follow: false,
+            first_move: None,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
             goto_tick: 0,
@@ -363,6 +366,14 @@ fn moved_text(sum: &Summary, rule: CloseRule, tracers: usize, several: bool) -> 
         }
     }
 }
+
+/// Shown in place of [`moved_text`] for a moment after the first move.
+const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
+     beyond what was tested.";
+const FIRST_MOVE_SECONDS: f64 = 8.0;
+
+/// Added to [`moved_text`] while the colours in use cannot show the tint.
+const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
 
 /// Draw [`moved_text`] at the top of the screen, between the two top
 /// windows, also with the HUD hidden.
@@ -858,7 +869,10 @@ fn loading_box(ctx: &egui::Context, text: &str) {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
-    if let Some(text) = &d.loading {
+    let tick = clock.run.tick();
+    let seek = clock.seek.as_ref();
+    let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
+    if let Some(text) = d.loading.as_ref().or(seek.as_ref()) {
         loading_box(ctx, text);
     }
     // Outside every panel, and drawn even with the HUD hidden.
@@ -870,15 +884,26 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body));
+    let now = ctx.input(|i| i.time);
     d.layout.moved = clock.sim().close_rule().map(|rule| {
+        let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let mut text = moved_text(&clock.summary, rule, clock.sim().n, several);
         if clock.moon_out_of_range() {
             text.0
                 .push_str(" A moon has left the tested range of orbits.");
         }
+        if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
+            text.0.push_str(TINT_HIDDEN);
+        }
+        if now - first < FIRST_MOVE_SECONDS {
+            text.0 = FIRST_MOVE.into();
+        }
         moved_line(ctx, d.layout, d.show_hud, text)
     });
+    if d.layout.moved.is_none() {
+        d.first_move = None;
+    }
     if !d.show_hud {
         return act;
     }
@@ -919,6 +944,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         egui::ScrollArea::vertical()
             .max_height((left_floor - screen.top() - 2.0 * MARGIN - CHROME).max(80.0))
             .show(ui, |ui| {
+                if let Some(text) = &clock.may_differ {
+                    ui.scope(|ui| {
+                        ui.set_max_width(285.0);
+                        ui.add(egui::Label::new(RichText::new(text).color(WARN)).wrap());
+                    });
+                }
                 if !d.details {
                     // Small enough to leave the planet in view.
                     ui.set_max_width(285.0);
@@ -1183,6 +1214,11 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                         .small(),
                 );
             }
+            ui.label(
+                RichText::new("Star positions and colours are from a catalogue; faint stars are brightened.")
+                    .color(DIM)
+                    .small(),
+            );
             if d.color_mode == 1 {
                 ui.add(
                     egui::Slider::new(&mut d.color_gain, 100.0..=200000.0)
@@ -1222,7 +1258,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the stars and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -2116,10 +2152,19 @@ mod tests {
             for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
-                for (show_hud, details) in [(true, true), (true, false), (false, true)] {
+                for (show_hud, details, color_mode, first) in [
+                    (true, true, 0, false),
+                    (true, false, 1, false),
+                    (false, true, 0, false),
+                    (false, true, 1, false),
+                    (true, false, 0, true),
+                    (false, false, 1, true),
+                ] {
                     let mut d = Display {
+                        first_move: (!first).then_some(-FIRST_MOVE_SECONDS),
                         show_hud,
                         details,
+                        color_mode,
                         ..Default::default()
                     };
                     let out = frames(&ctx, size, |c| {
@@ -2127,9 +2172,14 @@ mod tests {
                     });
                     assert_eq!(d.layout.moved.is_some(), moved);
                     let Some(rect) = d.layout.moved else {
+                        assert_eq!(d.first_move, None, "the next run starts anew");
                         continue;
                     };
-                    let want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
+                    let mut want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
+                    want.push_str(["", TINT_HIDDEN][color_mode as usize]);
+                    if first {
+                        want = FIRST_MOVE.into();
+                    }
                     assert!(
                         readable(&out, rect).iter().any(|(t, _)| *t == want),
                         "hud {show_hud} at {size:?}: {rect:?}"
@@ -2218,6 +2268,9 @@ mod tests {
             }
             clock.plan(0.0);
             assert!(clock.error.is_none(), "{:?}", clock.error);
+            // As if replayed from a file made elsewhere.
+            let note = "Recorded with a different build, a different driver. It may not play back exactly.";
+            clock.may_differ = Some(note.into());
             for (size, details) in SIZES.into_iter().flat_map(|s| [(s, true), (s, false)]) {
                 d.details = details;
                 let ctx = egui::Context::default();
@@ -2232,6 +2285,12 @@ mod tests {
                     row.iter().any(|(t, _)| t.contains(stage)),
                     "{stage} at {size:?}: {row:?}"
                 );
+                assert!(row.iter().any(|(t, _)| t == note), "{size:?}: {row:?}");
+                if stage == "qualified to 10" {
+                    let list = readable(&out, right);
+                    let moon = "1   1.00e-5   1.0000";
+                    assert!(list.iter().any(|(t, _)| t == moon), "{size:?}: {list:?}");
+                }
             }
         }
     }
@@ -2254,7 +2313,10 @@ mod tests {
         assert!(!clock.can_add_moon());
         clock.run.frame(50).unwrap();
         clock.summary = clock.sim().summary(&gpu.client);
-        let mut d = Display::default();
+        let mut d = Display {
+            first_move: Some(-FIRST_MOVE_SECONDS),
+            ..Default::default()
+        };
         for size in [(1600.0, 1200.0), (1280.0, 720.0), (1024.0, 576.0)] {
             let ctx = egui::Context::default();
             style(&ctx);

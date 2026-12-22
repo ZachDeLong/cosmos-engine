@@ -59,6 +59,12 @@
 //! final tick       u64
 //! ```
 //!
+//! **Checksum.** These versions have no field for one, and v0.1.0 refuses a file
+//! with anything added. So a file that has one ([`Replay::add_checksum`]) keeps
+//! it where every reader accepts any text: its stored revision ends in
+//! ` check:` and 16 hexadecimal digits, the FNV-1a hash of the whole file with
+//! those digits as zeros. Files without it are read as they always were.
+//!
 //! Sequence numbers start at 0 and increase by one per event. A record
 //! without a move is always written as version 1, byte for byte as before
 //! moves existed; a version 2 or 3 file without a move is refused.
@@ -71,7 +77,7 @@
 //!
 //! Version 4 holds runs with several moons. Its layout is in [`crate::run4`].
 
-use crate::hash::state_hash;
+use crate::hash::{StableHasher, state_hash};
 use crate::run4::{self, FORMAT_VERSION_MOONS, Living, MoonEvent, MoonState, Several, Start};
 use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
 use crate::state::{ForceModel, Softening};
@@ -112,6 +118,10 @@ pub const MAX_EVENTS: u64 = 1 << 24;
 pub const MAX_RECEIPT_FIELD: u32 = 4096;
 /// Period of the GPU's internal step clock (step indices wrap modulo 2³²).
 pub const PHASE_CLOCK_WRAP: u64 = 1 << 32;
+/// Precedes the checksum in the stored revision of formats 1 to 3.
+const CHECK_MARK: &str = " check:";
+/// Hexadecimal digits of the checksum.
+const CHECK_DIGITS: usize = 16;
 /// Most steps one GPU dispatch takes (`RingSim::advance`).
 pub const MAX_DISPATCH_STEPS: u64 = u32::MAX as u64 / 2;
 
@@ -469,6 +479,8 @@ pub enum ReplayError {
         needed: usize,
     },
     BadMagic,
+    /// The file's checksum is not that of its contents.
+    Damaged,
     UnsupportedVersion(u32),
     UnsupportedGenerator(u32),
     UnknownCode {
@@ -559,6 +571,10 @@ impl fmt::Display for ReplayError {
                 "replay ends early: {needed} more bytes needed at byte {offset}"
             ),
             BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
+            Damaged => write!(
+                f,
+                "the file is damaged or cut short: its checksum does not match"
+            ),
             UnsupportedVersion(v) => write!(
                 f,
                 "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_MOONS})"
@@ -739,6 +755,13 @@ pub(crate) fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
     Ok(())
 }
 
+/// The checksum of a file given in parts, as formats 1 to 3 store it.
+fn check_digits(parts: &[&[u8]]) -> String {
+    let mut h = StableHasher::default();
+    parts.iter().for_each(|part| h.bytes(part));
+    format!("{:016x}", h.finish())
+}
+
 /// A validated run record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replay {
@@ -748,6 +771,8 @@ pub struct Replay {
     final_tick: u64,
     /// What format 4 adds, for a run with several moons.
     several: Option<Several>,
+    /// Formats 1 to 3: the file carries a checksum. Format 4 always does.
+    checksum: bool,
 }
 
 impl Replay {
@@ -761,6 +786,7 @@ impl Replay {
             events,
             final_tick,
             several: None,
+            checksum: false,
         })
     }
 
@@ -779,6 +805,7 @@ impl Replay {
             events,
             final_tick,
             several: Some(several),
+            checksum: false,
         })
     }
 
@@ -859,6 +886,14 @@ impl Replay {
         self.header.scenario()
     }
 
+    /// Give the encoded file a checksum. A record decoded from a file with one
+    /// has it already. Without this, formats 1 to 3 are written without one,
+    /// byte for byte as before checksums existed.
+    pub fn add_checksum(&mut self) {
+        let room = MAX_RECEIPT_FIELD as usize - CHECK_MARK.len() - CHECK_DIGITS;
+        self.checksum = self.several.is_none() && self.receipt.revision.len() <= room;
+    }
+
     /// Encode in [`Replay::format_version`].
     pub fn encode(&self) -> Vec<u8> {
         if let Some(part) = &self.several {
@@ -887,11 +922,13 @@ impl Replay {
             out.extend_from_slice(&v.to_bits().to_le_bytes());
         }
         out.extend_from_slice(&h.initial_hash.to_le_bytes());
-        for s in [
-            &self.receipt.revision,
-            &self.receipt.backend,
-            &self.receipt.driver,
-        ] {
+        let mut revision = self.receipt.revision.clone();
+        if self.checksum {
+            revision += CHECK_MARK;
+            revision.extend(['0'; CHECK_DIGITS]);
+        }
+        let digits_end = out.len() + 4 + revision.len();
+        for s in [&revision, &self.receipt.backend, &self.receipt.driver] {
             out.extend_from_slice(&(s.len() as u32).to_le_bytes());
             out.extend_from_slice(s.as_bytes());
         }
@@ -920,6 +957,10 @@ impl Replay {
             }
         }
         out.extend_from_slice(&self.final_tick.to_le_bytes());
+        if self.checksum {
+            let digits = check_digits(&[&out]);
+            out[digits_end - CHECK_DIGITS..digits_end].copy_from_slice(digits.as_bytes());
+        }
         out
     }
 
@@ -988,8 +1029,21 @@ impl Replay {
             initial_hash,
         };
         header.validate()?;
+        let mut revision = r.string()?;
+        let digits_end = r.pos;
+        let mark = revision.len().checked_sub(CHECK_MARK.len() + CHECK_DIGITS);
+        let mark = mark.filter(|&at| revision.as_bytes()[at..].starts_with(CHECK_MARK.as_bytes()));
+        if let Some(mark) = mark {
+            let (before, rest) = bytes.split_at(digits_end - CHECK_DIGITS);
+            let (digits, after) = rest.split_at(CHECK_DIGITS);
+            let zeros = [b'0'; CHECK_DIGITS];
+            if check_digits(&[before, &zeros, after]).as_bytes() != digits {
+                return Err(ReplayError::Damaged);
+            }
+            revision.truncate(mark);
+        }
         let receipt = Receipt {
-            revision: r.string()?,
+            revision,
             backend: r.string()?,
             driver: r.string()?,
         };
@@ -1050,7 +1104,8 @@ impl Replay {
                 extra: bytes.len() - r.pos,
             });
         }
-        let replay = Replay::new(header, events, receipt)?;
+        let mut replay = Replay::new(header, events, receipt)?;
+        replay.checksum = mark.is_some();
         if replay.format_version() != version {
             return Err(ReplayError::HeaderMismatch("format version"));
         }
@@ -1444,6 +1499,7 @@ impl Recorder {
             events: self.events.clone(),
             final_tick: self.tick,
             several: self.several(),
+            checksum: false,
         }
     }
 }

@@ -37,7 +37,11 @@
 //!                    7 ended     tick u64, id u32, how u8, into u32
 //! final tick       u64
 //! moons hash       u64      of the moons at the final tick
+//! checksum         u64      FNV-1a hash of every byte before it
 //! ```
+//!
+//! The checksum is tested before anything else, so a damaged or shortened file
+//! is always refused. It guards against accidents, not against forgery.
 //!
 //! A moon is id u32, mass f64, x, y, vx, vy f64, relative to the planet.
 //!
@@ -68,10 +72,11 @@ const MOON_METHOD: u32 = 2;
 const MIN_EVENT_BYTES: u64 = 9;
 /// An encoded moon.
 pub(crate) const MOON_BYTES: u64 = 4 + 5 * 8;
+const CHECK_BYTES: u64 = 8;
 /// At least what this header has beyond that of formats 1 to 3: ring, preset,
-/// methods, starting moons and the final hash.
+/// methods, starting moons, the final hash and the checksum.
 pub(crate) const MORE_HEADER_BYTES: u64 =
-    8 + 4 + MAX_RECEIPT_FIELD as u64 + 8 + 5 + MAX_MOONS as u64 * MOON_BYTES + 8;
+    8 + 4 + MAX_RECEIPT_FIELD as u64 + 8 + 5 + MAX_MOONS as u64 * MOON_BYTES + 8 + CHECK_BYTES;
 
 /// A moon relative to the planet, in the ring plane (G = 1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -402,7 +407,14 @@ pub(crate) fn encode(r: &Replay, part: &Several) -> Vec<u8> {
     r.events().iter().for_each(|e| out.event(e));
     out.u64(r.final_tick());
     out.u64(part.moons_hash);
+    out.u64(checksum(&out.0));
     out.0
+}
+
+fn checksum(bytes: &[u8]) -> u64 {
+    let mut h = StableHasher::default();
+    h.bytes(bytes);
+    h.finish()
 }
 
 /// Read a version 4 record from its first byte.
@@ -415,6 +427,13 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
     if version != FORMAT_VERSION_MOONS {
         return Err(ReplayError::UnsupportedVersion(version));
     }
+    let Some((bytes, sum)) = bytes.split_last_chunk::<{ CHECK_BYTES as usize }>() else {
+        return Err(ReplayError::Damaged);
+    };
+    if bytes.len() < r.pos || u64::from_le_bytes(*sum) != checksum(bytes) {
+        return Err(ReplayError::Damaged);
+    }
+    r.bytes = bytes;
     let kind = r.u32()?;
     if kind != STANDARD_RING || !r.string()?.is_empty() {
         return Err(ReplayError::HeaderMismatch("ring"));
@@ -740,9 +759,34 @@ mod tests {
         for n in 0..bytes.len() {
             assert!(Replay::decode(&bytes[..n]).is_err(), "cut at {n}");
         }
+        for (at, bit) in (0..bytes.len()).flat_map(|at| (0..8).map(move |b| (at, b))) {
+            let mut bad = bytes.clone();
+            bad[at] ^= 1 << bit;
+            assert!(Replay::decode(&bad).is_err(), "byte {at} bit {bit}");
+        }
+        let mut bad = bytes.clone();
+        bad.push(0);
+        assert_eq!(Replay::decode(&bad), Err(ReplayError::Damaged));
         let start = Start::Moons(vec![put(0, 1e-5, [0.7, 0.0]), put(1, 1e-6, [0.0, 0.8])]);
         let run = build(Several { start, ..part }, vec![Event::Advance(3)]).unwrap();
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
+    }
+
+    /// The number of the rule by which moons merge is under the checksum, and a
+    /// file with the first rule is refused even if its checksum is right.
+    #[test]
+    fn a_file_with_another_contact_rule_is_refused() {
+        let (part, events) = sample();
+        let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8 + 4;
+        let mut bytes = build(part, events).unwrap().encode();
+        assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
+        bytes[at] = 1;
+        assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
+        let end = bytes.len() - CHECK_BYTES as usize;
+        let sum = checksum(&bytes[..end]);
+        bytes[end..].copy_from_slice(&sum.to_le_bytes());
+        let other = Err(ReplayError::HeaderMismatch("method"));
+        assert_eq!(Replay::decode(&bytes), other);
     }
 
     /// The recorder keeps the same rules, and a refusal changes nothing.
