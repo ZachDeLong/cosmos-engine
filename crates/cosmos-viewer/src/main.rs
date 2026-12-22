@@ -38,11 +38,15 @@
 //! taken (tens of bytes per step), the frame uniform, and once a second a
 //! 32-byte diagnostics record reduced on the GPU.
 
+// The packaged download opens without a console window behind it.
+#![cfg_attr(feature = "package", windows_subsystem = "windows")]
+
 mod bench;
 mod camera;
 mod compare;
 mod encbench;
 mod encbench43;
+mod fatal;
 mod flick;
 mod guides;
 mod hud;
@@ -545,6 +549,9 @@ impl App {
                 Window::default_attributes()
                     .with_title("Cosmos Engine · ring")
                     .with_inner_size(size)
+                    // At 150% display scaling the panels hide most of the ring
+                    // in a window of the default size.
+                    .with_maximized(cfg!(feature = "package") && self.args.window.is_none())
                     .with_resizable(!fixed),
             )
             .expect("window"),
@@ -554,9 +561,11 @@ impl App {
         ));
         desc.backends = wgpu::Backends::VULKAN;
         let instance = wgpu::Instance::new(desc);
-        let surface = instance.create_surface(window.clone()).expect("surface");
+        let surface = instance
+            .create_surface(window.clone())
+            .unwrap_or_else(|e| fatal::no_gpu(&e.to_string()));
         let ctx = cubecl::future::block_on(GpuContext::from_instance(instance, Some(&surface)))
-            .expect("GPU context");
+            .unwrap_or_else(|e| fatal::no_gpu(&e.to_string()));
         let caps = surface.get_capabilities(&ctx.adapter);
         let format = caps
             .formats
@@ -604,10 +613,7 @@ impl App {
                 eprintln!("opening run file {}…", path.display());
                 match Clock::open(&ctx, path) {
                     Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("cannot replay: {e}");
-                        std::process::exit(2);
-                    }
+                    Err(e) => fatal::exit(&format!("cannot replay: {e}")),
                 }
             }
             None => {
@@ -623,10 +629,7 @@ impl App {
                 );
                 match run {
                     Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("cannot start: {e}");
-                        std::process::exit(2);
-                    }
+                    Err(e) => fatal::exit(&format!("cannot start: {e}")),
                 }
             }
         };
@@ -1906,6 +1909,7 @@ fn seek_candidates(flag: Option<&str>) -> cosmos_gpu::ring_session::SeekCandidat
 
 fn main() {
     PROCESS_START.get_or_init(Instant::now);
+    fatal::show_panics();
     let args = parse_args();
     let el = EventLoop::new().expect("event loop");
     el.set_control_flow(ControlFlow::Poll);
