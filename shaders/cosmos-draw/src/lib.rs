@@ -14,6 +14,8 @@
 
 #![no_std]
 
+pub mod impact;
+
 use spirv_std::glam::{vec2, vec4, Mat4, Vec2, Vec3, Vec4};
 use spirv_std::num_traits::Float;
 use spirv_std::spirv;

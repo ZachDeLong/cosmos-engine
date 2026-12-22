@@ -5,6 +5,7 @@
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::Vec3;
+use cosmos_core::hash::StableHasher;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Event, Header, MoonMove, Receipt, Replay};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
 use cosmos_core::scenario::Scenario;
@@ -135,7 +136,7 @@ fn several_moons_agree_with_f64() {
 fn several_moons_agree_with_f64_on_new_seeds() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    for seed in [101, 102, 103] {
+    for seed in [121, 122, 123] {
         println!("seed {seed}");
         agree_with_f64(ctx, seed, 40_000);
     }
@@ -148,8 +149,12 @@ fn agree_with_f64(ctx: &GpuContext, seed: u64, n: usize) {
         let one = |j: u32| at(j, gm, first + gap * j as f64, 0.31 * j as f64);
         (0..k).map(one).collect()
     };
-    let mut thrown = vec![at(0, 1e-5, 0.7, 0.7), at(1, 1e-5, 0.62, 0.0)];
-    thrown[1].v = thrown[1].v * 1.1;
+    // The first passes the other within half a radius; the second hits it.
+    let thrown = |turn| {
+        let mut two = vec![at(0, 1e-5, 0.7, turn), at(1, 1e-5, 0.62, 0.0)];
+        two[1].v = two[1].v * 1.1;
+        two
+    };
     let systems = [
         ("two", line(2, 1e-5, 0.62, 0.16)),
         ("four", line(4, 1e-5, 0.58, 0.08)),
@@ -158,23 +163,25 @@ fn agree_with_f64(ctx: &GpuContext, seed: u64, n: usize) {
             "sharing",
             vec![at(0, 1e-5, 0.7, 0.0), at(1, 3e-6, 0.7035, 0.5)],
         ),
-        ("one thrown", thrown),
+        ("one thrown", thrown(0.15)),
+        ("merging", thrown(0.7)),
     ];
     for (name, list) in systems {
         let mut ring = ring(ctx, &sc, h.dt, (name != "four").then_some(4_000));
         let states: Vec<MoonState> = list.iter().map(Moon::state).collect();
         ring.start_moons(&states).unwrap();
         // Short and long batches; f64 has no batches.
-        let mut left = steps;
+        let (mut left, mut ended) = (steps, 0);
         for b in [1, 1, 60, 3].into_iter().cycle() {
             let b = b.min(left);
             ring.advance(b).unwrap();
-            assert!(ring.take_ended().is_empty());
+            ended += ring.take_ended().len();
             left -= b;
             if left == 0 {
                 break;
             }
         }
+        assert_eq!(ended, (name == "merging") as usize, "{name}");
         let m = &sc.state.massive;
         let moons = Moons::new(1.0, h.dt, list);
         let planet = (m.pos[0], m.vel[0]);
@@ -222,8 +229,14 @@ fn agree_with_f64(ctx: &GpuContext, seed: u64, n: usize) {
     }
 }
 
+/// Of the tracers, and of the impacts there are to draw.
 fn sum(s: &Session<GpuRing>) -> u64 {
-    s.backend().sim.checksum_live(s.backend().client())
+    let sim = &s.backend().sim;
+    let mut h = StableHasher::default();
+    h.u64(sim.checksum_live(s.backend().client()));
+    let impacts = sim.moons().map(|m| &m.impacts);
+    h.bytes(format!("{impacts:?}").as_bytes());
+    h.finish()
 }
 
 fn play(
@@ -297,10 +310,10 @@ fn busy_run(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
     go(&mut s, &mut stops, &[100, 3, 57]);
     s.throw_moon([0.8, 0.0], [0.02, 0.05]).unwrap();
     go(&mut s, &mut stops, &[1, 1, 98]);
-    // Two more moons, which meet after 2,180 steps or so without the first.
+    // Two more moons. Number 2 later runs into what is left of the first.
     assert_eq!(s.add_moon(1e-5, [0.7, 0.0], still), Ok(1));
     let turn = 0.1 * std::f64::consts::TAU;
-    let two = [0.735 * turn.cos(), 0.735 * turn.sin()];
+    let two = [0.755 * turn.cos(), 0.755 * turn.sin()];
     assert_eq!(s.add_moon(1e-5, two, still), Ok(2));
     go(&mut s, &mut stops, &[1, 7, 400]);
     // One dropped on top of the first merges at once.
@@ -317,7 +330,10 @@ fn busy_run(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
         how,
     });
     assert!(s.replay().unwrap().events().contains(&merged));
-    // The merged moon is made light, and the other two go on until they meet.
+    assert_eq!(s.moons().unwrap().len(), 2, "2 has merged too");
+    let seen = &s.backend().sim.moons().unwrap().impacts;
+    assert_eq!((seen.len(), seen[0].id), (1, 2), "still to be drawn");
+    // The merged moon is made light, and it and the other go on.
     s.edit_mass_of(3, 1e-6).unwrap();
     go(&mut s, &mut stops, &[2000, 1500]);
     s.throw_moon_of(3, [0.0, 0.6], [0.05, 0.0]).unwrap();
@@ -354,8 +370,8 @@ fn a_run_with_several_moons_plays_back_to_the_same_words() {
 fn large_runs_with_several_moons_play_back_to_the_same_words() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    busy_run(ctx, 111, 1_000_000, None);
-    busy_run(ctx, 112, 50_000_000, Some(CHUNK));
+    busy_run(ctx, 131, 1_000_000, None);
+    busy_run(ctx, 132, 50_000_000, Some(CHUNK));
 }
 
 /// A run may start with other moons than the ring's own, also when seeking

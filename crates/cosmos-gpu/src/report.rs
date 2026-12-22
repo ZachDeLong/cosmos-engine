@@ -516,7 +516,7 @@ pub const MARK_LIMITS: &[&str] = &[
 /// Further limits of a format 4 run, which may have several moons (ADR-040).
 pub const SEVERAL_LIMITS: &[&str] = &[
     "Several moons (exploratory, ADR-040): up to eight, in one plane, pulling on each other. Their paths are computed in f64; the tracers feel each of them once a step.",
-    "Two moons merge when they come within a fifth of their combined Hill radius, which is several times the size real moons would have. The merged moon keeps their mass and momentum; real moons may bounce, break up or be torn apart by tides.",
+    "Two moons merge when the discs they are drawn as touch. The discs are about four times the size moons as dense as the planet would have, and wider than the distance at which they could swing each other round, so close passes mostly end in mergers. The merged moon keeps their mass and momentum; real moons may bounce, break up or be torn apart by tides.",
     "Where close moons go is chaotic: a run repeats exactly from its file, but a tiny change of the start gives another history.",
 ];
 

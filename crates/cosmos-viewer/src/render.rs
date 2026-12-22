@@ -5,7 +5,7 @@
 //! to the scene.
 //!
 //! Passes: HDR scene (stars, planet and moon impostors with depth, moon
-//! orbits, additive ring sprites) → tone map to the surface → HUD. GPU time for the
+//! orbits, additive ring sprites, impacts) → tone map to the surface → HUD. GPU time for the
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
@@ -13,10 +13,13 @@ use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::render::DRAW_SPV;
 use cosmos_reference::moons::MAX_MOONS;
 use glam::{Mat4, Vec3};
+use impact::ImpactPass;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Here and not in `main.rs`: `examples/scale_ceiling.rs` includes this file.
+#[path = "impact.rs"]
+pub mod impact;
 #[path = "stars.rs"]
 mod stars;
 
@@ -175,6 +178,8 @@ pub struct Renderer {
     pub tint: bool,
     /// How far the view has turned with a moon in radians.
     pub turn: f32,
+    /// What moons that hit something leave to draw.
+    pub impacts: ImpactPass,
     /// Radius of the planet's disc, from [`Renderer::set_discs`].
     planet_radius: f32,
     /// How many discs and orbits there are to draw.
@@ -453,6 +458,7 @@ impl Renderer {
             tri,
             None,
         );
+        let impacts = ImpactPass::new(device, &module, &one_storage, &uniform, additive);
         let bind = |buffer: &wgpu::Buffer| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
@@ -514,6 +520,7 @@ impl Renderer {
             theme: Theme::default(),
             tint: true,
             turn: 0.0,
+            impacts,
             planet_radius: 0.0,
             disc_count: 0,
             orbit_count: 0,
@@ -725,6 +732,7 @@ impl Renderer {
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, &ring_bind, &[]);
             pass.draw(0..draw.0, 0..draw.1);
+            self.impacts.draw(&mut pass);
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

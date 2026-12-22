@@ -49,6 +49,11 @@ const LARGE_SEEK_WORK: u64 = 3;
 /// 2.6 GB at 50 million tracers), with some to spare.
 const HOST_BYTES_PER_TRACER: usize = 64;
 
+/// Most steps a replay draws past its present state while it waits for a
+/// recorded batch. The moons are exact that far ahead
+/// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
+const MOST_AHEAD: f64 = 15.9;
+
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
 /// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
 fn with_moons(work: u64, moons: usize) -> u64 {
@@ -552,12 +557,23 @@ impl Clock {
         self.sim().moons().map_or(1, |m| m.list.len())
     }
 
-    /// The moon the controls are about, where it is at this step: the one
-    /// chosen, or if that is gone the first. `None` if there are no moons.
+    /// The moon the controls are about, as it is drawn now: the one chosen, or
+    /// what it merged into, or if that is gone the first. `None` if there are no
+    /// moons.
     pub fn selected(&self) -> Option<Moon> {
-        let all = self.sim().shown_moons(0.0);
-        let chosen = all.iter().find(|m| m.id == self.selected);
-        chosen.or(all.first()).copied()
+        let all = self.sim().shown_moons(self.tau());
+        let id = self.heir();
+        all.iter().find(|m| m.id == id).or(all.first()).copied()
+    }
+
+    /// The number of the moon chosen, or of the one it has just become part of.
+    fn heir(&self) -> u32 {
+        let then = self.sim().shown_impacts(self.tau());
+        let mut id = self.selected;
+        for i in then.iter().flat_map(|m| &m.impacts) {
+            id = i.into.filter(|_| i.id == id).unwrap_or(id);
+        }
+        id
     }
 
     /// The mass of the [`Clock::selected`] moon.
@@ -628,6 +644,7 @@ impl Clock {
     /// moon-mass edit first, at the current step boundary, through the run
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
+        self.selected = self.heir();
         if let Some(gm) = self.pending_gm.take() {
             if self.seek.is_some() {
                 self.error = Some("moon edit refused: a seek is in progress".into());
@@ -1213,13 +1230,24 @@ impl Clock {
         }
     }
 
-    /// Display-only sub-step in [0, dt).
+    /// Display-only time past the present step.
     pub fn tau(&self) -> f64 {
-        if self.is_playback() {
-            // A replay waits for whole recorded batches; do not extrapolate.
-            return 0.0;
+        self.tau_after(0)
+    }
+
+    /// What [`Clock::tau`] will be once [`Clock::step`] has had this budget.
+    /// Live it is under one step. A replay waits for whole recorded batches, so
+    /// there it may be several.
+    pub fn tau_after(&self, budget: u64) -> f64 {
+        let dt = self.dt();
+        let part = self.owed.clamp(0.0, dt * 0.999);
+        match self.run.player() {
+            Some(_) if self.seek.is_some() => 0.0,
+            Some(p) => p
+                .carried(budget)
+                .map_or(0.0, |steps| (steps as f64 * dt + part).min(MOST_AHEAD * dt)),
+            None => part,
         }
-        self.owed.clamp(0.0, self.dt() * 0.999)
     }
 
     pub fn moon_periods_elapsed(&self) -> f64 {
@@ -1473,6 +1501,71 @@ mod tests {
             ends.push(m);
         }
         assert_eq!(ends[0], ends[1]);
+    }
+
+    /// Two moons collide in slow motion. Every frame of the replay shows what
+    /// that frame of the run did: moons between two steps, and the merger and
+    /// its flash in the frame in which the discs touch.
+    #[test]
+    fn a_replayed_collision_looks_the_same_in_every_frame() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 2).unwrap();
+        (c.speed, c.selected) = (0.05, 1);
+        let first = [0.72, 0.0];
+        let still = [0.0; 2];
+        c.pending_moons = vec![
+            MoonChange::Throw {
+                id: 0,
+                pos: first,
+                push: still,
+            },
+            MoonChange::Add {
+                mass: 1e-5,
+                pos: [0.85, 0.05],
+                push: [-0.25, 0.0],
+            },
+        ];
+        let play = |c: &mut Clock| {
+            let frame = |_| {
+                let budget = c.plan(1.0 / 60.0);
+                let tau = c.tau_after(budget);
+                c.step(budget);
+                assert!(c.error.is_none(), "{:?}", c.error);
+                assert_eq!(tau, c.tau(), "the large ring was drawn for this");
+                let moons = c.sim().shown_moons(tau);
+                let impacts = c.sim().shown_impacts(tau);
+                let drawn = impacts.map(|m| crate::render::impact::scene(&m, tau));
+                (c.run.tick(), tau, moons, drawn.unwrap_or_default())
+            };
+            (0..240).map(frame).collect::<Vec<_>>()
+        };
+        let live = play(&mut c);
+        assert_eq!(c.selected().unwrap().id, 0, "what it merged into");
+        let hit = live.iter().position(|f| !f.3.is_empty()).unwrap();
+        for (k, f) in live.iter().enumerate() {
+            assert_eq!(f.2.len(), if k < hit { 2 } else { 1 }, "frame {k}");
+        }
+        // Moons move in every frame, though a step takes about thirty.
+        for w in live[..hit].windows(2) {
+            assert_ne!(w[0].2[0].r, w[1].2[0].r);
+        }
+        // They touched within a step, long before it ended.
+        assert_eq!(live[hit].0, live[hit + 5].0);
+        assert_eq!(live[hit].0, live[hit - 1].0);
+
+        let path = std::env::temp_dir().join(format!("impact-{}.cosmosrp", std::process::id()));
+        c.save(&path).unwrap();
+        let mut again = Clock::open(gpu, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        again.speed = c.speed;
+        let again = play(&mut again);
+        // The run was saved between two steps; its last step is the end.
+        let end = live.iter().position(|f| f.0 == c.run.tick()).unwrap();
+        for (k, (a, b)) in live.iter().zip(&again).take(end).enumerate() {
+            assert_eq!(a, b, "frame {k}");
+        }
     }
 
     #[test]
