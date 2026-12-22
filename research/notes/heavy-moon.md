@@ -91,6 +91,8 @@ Heaviest moon, 20 periods: parked, throw, drop.
 
 **Recommendation.** Steps about the moon, in a new kernel used only once a moon is moved or added. Untouched rings and old files stay as they are. It needs a new method number in the run file, and Zach's approval. The earlier encounter solvers ([ADR-029](../../decisions/ADR-029.json), deferred) aimed at exact, reversible paths. This one only has to get the ring as a whole right, so the tint and the warning stay. The hover text is wrong today and should change whatever is decided. The ball is the fallback if the cost is too high: nearly free, and right for a softer moon, but its throws are too weak.
 
+**Followed up** the same day: [a solver that does not fail, several moons, and a trial on the GPU](near-moon.md).
+
 ## Predictions
 
 - **Right:** H1, H4, H6 (13% of false losses), H7, H9.

@@ -39,6 +39,6 @@ def main(folder, out):
     fig.savefig(out, dpi=100, facecolor=fig.get_facecolor())
 
 
-LINES = ("1.6 of 20 million particles thrown out for good", "92 of 20 million particles thrown out for good")
+LINES = ("1,594,160 of 20 million particles thrown out for good", "67 thrown out for good")
 if __name__ == "__main__":
     main(*sys.argv[1:])
