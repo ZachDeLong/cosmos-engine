@@ -12,7 +12,10 @@
 //! `tau` never enter the record.
 
 use crate::compare::Comparison;
+use crate::presets::{self, PRESETS};
 use cosmos_core::replay::{Header, MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
+use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, THROW_E_MAX};
+use cosmos_core::run4::MAX_MOONS;
 use cosmos_core::scenario;
 use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
@@ -24,6 +27,7 @@ use cosmos_gpu::ring_session::{memory_for, memory_held};
 use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
+use cosmos_reference::moons::Moon;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -45,12 +49,43 @@ const LARGE_SEEK_WORK: u64 = 3;
 /// 2.6 GB at 50 million tracers), with some to spare.
 const HOST_BYTES_PER_TRACER: usize = 64;
 
-/// Most physics steps dispatched in one frame for `n` tracers.
-pub fn step_budget(n: usize) -> u64 {
+/// Most steps a replay draws past its present state while it waits for a
+/// recorded batch. The moons are exact that far ahead
+/// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
+const MOST_AHEAD: f64 = 15.9;
+
+/// `work` steps of a ring with one moon, as steps of one with `moons`, which
+/// take about a fifth longer for each further moon (docs/SEVERAL-MOONS.md).
+fn with_moons(work: u64, moons: usize) -> u64 {
+    (work * 5 / (4 + moons.max(1) as u64)).max(1)
+}
+
+/// Where to put another moon: the orbit in the ring farthest from the others',
+/// and on it the place farthest from them.
+pub fn free_place(moons: &[Moon]) -> [f64; 2] {
+    let at = |r: f64, turn: f64| {
+        let (s, c) = (turn * std::f64::consts::TAU).sin_cos();
+        [r * c, r * s]
+    };
+    let best = |places: &mut dyn Iterator<Item = [f64; 2]>,
+                apart: &dyn Fn([f64; 2], &Moon) -> f64| {
+        let least = |p| moons.iter().map(|m| apart(p, m)).fold(9.0, f64::min);
+        let better = |a: &[f64; 2], b: &[f64; 2]| least(*a).total_cmp(&least(*b));
+        places.max_by(better).expect("places")
+    };
+    let orbits = &mut (0..=16).map(|k| at(0.9 - 0.025 * k as f64, 0.0));
+    let r = best(orbits, &|p, m| (p[0] - m.r.norm()).abs())[0];
+    let around = &mut (0..16).map(|k| at(r, k as f64 / 16.0));
+    best(around, &|p, m| (p[0] - m.r.x).hypot(p[1] - m.r.y))
+}
+
+/// Most physics steps dispatched in one frame for `n` tracers and `moons`.
+pub fn step_budget(n: usize, moons: usize) -> u64 {
     if n <= LARGE_RING {
         return STEP_BUDGET;
     }
-    (LARGE_STEP_BUDGET / n as u64).clamp(1, STEP_BUDGET)
+    let work = LARGE_STEP_BUDGET / n as u64;
+    with_moons(work, moons).clamp(1, STEP_BUDGET)
 }
 // Seek budgets (incumbent and EXP-047 candidates) live in
 // `cosmos_gpu::ring_session::SeekCandidates::budget`, shared with the
@@ -70,6 +105,86 @@ pub struct Seek {
     pub started: std::time::Instant,
     pub frames: u64,
     pub steps: u64,
+    /// The tick it started from.
+    pub from: u64,
+}
+
+impl Seek {
+    /// How far a seek that takes a while has come, at `tick` after `seconds`.
+    pub fn progress(&self, tick: u64, seconds: f64) -> Option<String> {
+        if seconds < 0.5 {
+            return None;
+        }
+        let all = self.landing.tick.saturating_sub(self.from).max(1);
+        let done = (tick.saturating_sub(self.from) as f64 / all as f64).min(1.0);
+        let mut text = format!("Going to step {}: {:.0}%", self.landing.tick, 100.0 * done);
+        // Too early to tell before that.
+        if done > 0.03 && seconds > 1.0 {
+            let left = (seconds * (1.0 - done) / done).ceil();
+            text.push_str(&format!(", about {left} s left"));
+        }
+        Some(text + ". Esc stops here.")
+    }
+}
+
+/// A change of the moons, made at the next step boundary. Positions are
+/// planet-centred; a push is added to the velocity of the circular orbit there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MoonChange {
+    Add {
+        mass: f64,
+        pos: [f64; 2],
+        push: [f64; 2],
+    },
+    Mass {
+        id: u32,
+        mass: f64,
+    },
+    Throw {
+        id: u32,
+        pos: [f64; 2],
+        push: [f64; 2],
+    },
+    Remove {
+        id: u32,
+    },
+}
+
+impl MoonChange {
+    pub const USAGE: &str = "FRAME:add,MASS,X,Y[,PX,PY], FRAME:mass,MOON,MASS, \
+        FRAME:throw,MOON,X,Y[,PX,PY] or FRAME:remove,MOON";
+
+    /// Without the `FRAME:`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let (what, rest) = s.split_once(',')?;
+        let rest: Option<Vec<f64>> = rest.split(',').map(|x| x.parse().ok()).collect();
+        let id = |x: f64| x as u32;
+        Some(match (what, &rest?[..]) {
+            ("add", &[mass, x, y]) => Self::Add {
+                mass,
+                pos: [x, y],
+                push: [0.0; 2],
+            },
+            ("add", &[mass, x, y, px, py]) => Self::Add {
+                mass,
+                pos: [x, y],
+                push: [px, py],
+            },
+            ("mass", &[i, mass]) => Self::Mass { id: id(i), mass },
+            ("throw", &[i, x, y]) => Self::Throw {
+                id: id(i),
+                pos: [x, y],
+                push: [0.0; 2],
+            },
+            ("throw", &[i, x, y, px, py]) => Self::Throw {
+                id: id(i),
+                pos: [x, y],
+                push: [px, py],
+            },
+            ("remove", &[i]) => Self::Remove { id: id(i) },
+            _ => return None,
+        })
+    }
 }
 
 const _: () = assert!(STEPS_PER_INNER_ORBIT == cosmos_core::replay::STEPS_PER_INNER_ORBIT);
@@ -88,11 +203,16 @@ pub struct Clock {
     pub owed: f64,
     /// True when the last frame hit the step budget.
     pub limited: bool,
+    /// The preset it started from, a place in [`PRESETS`].
+    pub preset: usize,
+    /// What the preset still has to do. Changing a moon cancels it.
+    pub throw: Option<presets::Throw>,
+    /// A new mass for the [`Clock::selected`] moon.
     pub pending_gm: Option<f64>,
-    /// Where to let the moon go at the next step boundary, and the velocity
-    /// to add to the circular one: zero after a drag (ADR-037), the flick's
-    /// after a throw (ADR-038).
-    pub pending_move: Option<([f64; 2], [f64; 2])>,
+    /// Further changes of the moons, in order, for the next step boundary.
+    pub pending_moons: Vec<MoonChange>,
+    /// The moon the controls are about. See [`Clock::selected`].
+    pub selected: u32,
     pub summary: Summary,
     /// Tick at which `summary` was reduced.
     pub summary_tick: u64,
@@ -101,12 +221,14 @@ pub struct Clock {
     pub steps_last_frame: u64,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
+    /// Why a replay may differ from the run it was recorded from.
+    pub may_differ: Option<String>,
     /// Last refused edit or failed step, for the HUD.
     pub error: Option<String>,
     /// The simulation limit was reached at this tick (EXP-050): the run is
     /// intact and paused there; not an error state.
     pub limit_reached: Option<u64>,
-    /// Timeline of the record being replayed.
+    /// Timeline of the record made so far, or of the one being replayed.
     pub timeline: Option<Timeline>,
     pub seek: Option<Seek>,
     /// Where the last seek landed, for the HUD.
@@ -147,6 +269,17 @@ pub struct SyncStats {
     pub readback_bytes: u64,
 }
 
+/// The source revision this program was built from (`build.rs`), with "-dirty"
+/// if there were uncommitted changes, or "unknown" if git could not say.
+const REVISION: &str = env!("COSMOS_REVISION");
+
+/// The same for benchmark reports: the full commit, and whether there were
+/// uncommitted changes.
+pub fn built_from() -> (String, bool) {
+    let commit = env!("COSMOS_COMMIT").to_string();
+    (commit, REVISION.ends_with("-dirty"))
+}
+
 /// Where this build ran: revision, adapter and driver. Informational.
 fn receipt(ctx: &GpuContext) -> Receipt {
     let clip = |mut s: String| {
@@ -160,25 +293,36 @@ fn receipt(ctx: &GpuContext) -> Receipt {
         }
         s
     };
-    let revision = std::process::Command::new("git")
-        .args(["describe", "--always", "--dirty", "--abbrev=12"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".into());
     let info = ctx.adapter.get_info();
     Receipt {
-        revision: clip(format!("{revision} (cosmos-viewer)")),
+        revision: clip(format!("{REVISION} (cosmos-viewer)")),
         backend: clip(format!("{} ({:?})", info.name, info.backend)),
         driver: clip(format!("{} {}", info.driver, info.driver_info)),
     }
 }
 
+/// What to say about a run made by `made` and replayed by `here`, if it may
+/// not play back exactly. That is only promised for the same build on the same
+/// graphics card and driver.
+fn may_differ(made: &Receipt, here: &Receipt) -> Option<String> {
+    // Two builds of unknown source, or of a changed one, need not be the same.
+    let vague = here.revision.starts_with("unknown") || here.revision.contains("-dirty");
+    let build = match made.revision == here.revision {
+        false => Some("a different build"),
+        true => vague.then_some("an unidentified build"),
+    };
+    let card = (made.backend != here.backend).then_some("a different graphics card");
+    let driver = (made.driver != here.driver).then_some("a different driver");
+    let with: Vec<&str> = [build, card, driver].into_iter().flatten().collect();
+    (!with.is_empty()).then(|| {
+        let with = with.join(", ");
+        format!("Recorded with {with}. It may not play back exactly.")
+    })
+}
+
 impl Clock {
-    /// A fresh live run of the standard ring. It records unless `unrecorded`
+    /// A fresh live run of the standard ring from the preset at this place in
+    /// [`PRESETS`]. It records unless `unrecorded`
     /// gives a reason, a candidate kernel is selected, or the tracer count is
     /// outside the record's limits. Refused if the GPU has no room for it.
     pub fn new(
@@ -187,7 +331,9 @@ impl Clock {
         seed: u64,
         kernel: Option<XCfg>,
         unrecorded: Option<&'static str>,
+        preset: usize,
     ) -> Result<Self, String> {
+        let chosen = &PRESETS[preset];
         let (header, sc) = match Header::ring_scenario(seed, n as u64) {
             Ok((h, sc)) => (Some(h), sc),
             Err(_) => (None, scenario::ring_fixture(n, seed, true)),
@@ -205,7 +351,18 @@ impl Clock {
             .or(header
                 .is_none()
                 .then_some("tracer count outside the run record's limits"));
+        let ring = match reason {
+            Some(_) => ring,
+            None => ring.with_candidates(crate::rewind::candidates()),
+        };
         let run = match (reason, header) {
+            (Some(why), _) if chosen.moons().is_some() => {
+                return Err(format!("cannot start with other moons: {why}"));
+            }
+            (None, Some(h)) if let Some(moons) = chosen.moons() => {
+                Session::record_with_moons(ring, h, receipt(ctx), chosen.name, moons)
+                    .map_err(|e| e.to_string())?
+            }
             (None, Some(h)) => Session::record(ring, h, receipt(ctx)).expect("standard header"),
             (reason, _) => Session::unrecorded(
                 ring,
@@ -213,7 +370,10 @@ impl Clock {
                 reason.unwrap_or("unrecorded"),
             ),
         };
-        Ok(Self::with_run(run, n, seed, kernel, None))
+        let mut new = Self::with_run(run, n, seed, kernel, None);
+        new.timeline = new.run.replay().ok().map(|r| Timeline::new(&r));
+        (new.preset, new.throw, new.speed) = (preset, chosen.throw, chosen.speed);
+        Ok(new)
     }
 
     /// Device bytes for a new ring of up to `n` tracers in place of this one;
@@ -223,17 +383,18 @@ impl Clock {
         memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + memory_held(self.n as u64))
     }
 
-    /// Replace this run by a new live run of `n` tracers. On an error a run is
+    /// Replace this run by a new live run of `n` tracers from `preset`. On an error a run is
     /// still there: this one, or one of [`LARGE_RING`] tracers if this one had
     /// to make room first.
     pub fn restart(
         &mut self,
         ctx: &GpuContext,
         n: usize,
+        preset: usize,
         unrecorded: Option<&'static str>,
     ) -> Result<(), String> {
         let (seed, kernel) = (self.seed, self.kernel);
-        let start = |n| Self::new(ctx, n, seed, kernel, unrecorded);
+        let start = |n| Self::new(ctx, n, seed, kernel, unrecorded, preset);
         if n > self.n && n > LARGE_RING {
             fits_memory(n as u64, self.room(ctx, n)).map_err(|e| e.to_string())?;
             // Running out of ordinary memory would end the program.
@@ -275,8 +436,11 @@ impl Clock {
             speed: 0.5,
             owed: 0.0,
             limited: false,
+            preset: 0,
+            throw: None,
             pending_gm: None,
-            pending_move: None,
+            pending_moons: Vec::new(),
+            selected: 0,
             summary: Summary {
                 min_moon_distance: f64::INFINITY,
                 ..Default::default()
@@ -286,6 +450,7 @@ impl Clock {
             steps_last_frame: 0,
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
+            may_differ: None,
             error: None,
             limit_reached: None,
             seek: None,
@@ -326,7 +491,10 @@ impl Clock {
         check_memory(ctx, replay.header().tracers).map_err(|e| format!("{shown}: {e}"))?;
         let run = Session::play(Arc::new(replay), |r, sc| build_for_record(ctx, r, sc))
             .map_err(|e| format!("{shown}: {e}"))?;
-        Ok(Self::from_playback(run, Some(path.to_path_buf())))
+        let mut new = Self::from_playback(run, Some(path.to_path_buf()));
+        let made = new.run.player().expect("playback").replay().receipt();
+        new.may_differ = may_differ(made, &receipt(ctx));
+        Ok(new)
     }
 
     /// Start the current replay again from tick zero (a seek is a replay
@@ -335,21 +503,32 @@ impl Clock {
         let replay = Arc::clone(self.run.player()?.replay());
         Some(
             Session::play(replay, |r, sc| build_for_record(ctx, r, sc))
-                .map(|run| Self::from_playback(run, self.source.clone()))
+                .map(|run| Self {
+                    may_differ: self.may_differ.clone(),
+                    ..Self::from_playback(run, self.source.clone())
+                })
                 .map_err(|e| e.to_string()),
         )
     }
 
     fn from_playback(run: Session<GpuRing>, source: Option<PathBuf>) -> Self {
-        let h = *run.player().expect("playback").replay().header();
-        Self::with_run(run, h.tracers as usize, h.seed, None, source)
+        let replay = run.player().expect("playback").replay();
+        let h = *replay.header();
+        let preset = replay.several().map_or(0, |s| presets::named(&s.preset));
+        let mut new = Self::with_run(run, h.tracers as usize, h.seed, None, source);
+        new.preset = preset;
+        new
     }
 
     /// Write the record to `path` (whole file or nothing: written beside
     /// it, then renamed). Returns a confirmation for the HUD.
     pub fn save(&self, path: &Path) -> Result<String, String> {
         let shown = path.display();
-        let replay = self.run.replay().map_err(|e| e.to_string())?;
+        let mut replay = self.run.replay().map_err(|e| e.to_string())?;
+        if !self.is_playback() {
+            // A replayed file is written back as it was.
+            replay.add_checksum();
+        }
         let bytes = replay.encode();
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)
@@ -378,12 +557,77 @@ impl Clock {
         self.sim().dt
     }
 
-    /// The moon's present orbit, once it has been moved in this run.
+    /// How many moons there are now.
+    pub fn moon_count(&self) -> usize {
+        self.sim().moons().map_or(1, |m| m.list.len())
+    }
+
+    /// The moon the controls are about, as it is drawn now: the one chosen, or
+    /// what it merged into, or if that is gone the first. `None` if there are no
+    /// moons.
+    pub fn selected(&self) -> Option<Moon> {
+        let all = self.sim().shown_moons(self.tau());
+        let id = self.heir();
+        all.iter().find(|m| m.id == id).or(all.first()).copied()
+    }
+
+    /// The number of the moon chosen, or of the one it has just become part of.
+    fn heir(&self) -> u32 {
+        let then = self.sim().shown_impacts(self.tau());
+        let mut id = self.selected;
+        for i in then.iter().flat_map(|m| &m.impacts) {
+            id = i.into.filter(|_| i.id == id).unwrap_or(id);
+        }
+        id
+    }
+
+    /// The mass of the [`Clock::selected`] moon.
+    pub fn moon_mass(&self) -> f64 {
+        match self.sim().moons() {
+            Some(_) => self.selected().map_or(0.0, |m| m.gm),
+            None => self.run.moon_mass(),
+        }
+    }
+
+    /// The [`Clock::selected`] moon's present orbit, once a moon has been
+    /// moved or added in this run.
     pub fn moved_orbit(&self) -> Option<MoonOrbit> {
+        if let Some(all) = self.sim().moons() {
+            let orbit = self.selected().and_then(|m| m.orbit(all.gm_central));
+            // None at all, or one that escapes: no orbit to guide by.
+            let (a, e) = orbit.unwrap_or((1.0, 1.0));
+            return Some(MoonOrbit { a, e });
+        }
         let o = self.sim().two_body.orbit;
         self.sim()
             .moon_moved()
             .then_some(MoonOrbit { a: o.a, e: o.e })
+    }
+
+    /// Add a moon where there is room, at the next step boundary.
+    pub fn add_moon(&mut self, mass: f64) {
+        let pos = free_place(&self.sim().shown_moons(0.0));
+        let push = [0.0; 2];
+        self.pending_moons.push(MoonChange::Add { mass, pos, push });
+    }
+
+    /// Whether another moon has a place left.
+    pub fn can_add_moon(&self) -> bool {
+        self.can_move_moon() && self.moon_count() < MAX_MOONS
+    }
+
+    /// Whether a moon is on an orbit that no throw may give it: more eccentric,
+    /// or closer to the planet or farther out. Other moons can do that.
+    pub fn moon_out_of_range(&self) -> bool {
+        let Some(all) = self.sim().moons() else {
+            return false;
+        };
+        all.list.iter().any(|m| {
+            m.orbit(all.gm_central).is_none_or(|(a, e)| {
+                let near = a * (1.0 - e);
+                !(MOVE_R_MIN * 0.98..MOVE_R_MAX * 1.02).contains(&near) || e > THROW_E_MAX * 1.03
+            })
+        })
     }
 
     pub fn is_playback(&self) -> bool {
@@ -392,7 +636,9 @@ impl Clock {
 
     /// Whether the user may move the moon now: only in a recorded live run.
     pub fn can_move_moon(&self) -> bool {
-        self.run.mode() == Mode::Recording && self.run.halted().is_none() && self.seek.is_none()
+        matches!(self.run.mode(), Mode::Recording | Mode::LookingBack)
+            && self.run.halted().is_none()
+            && self.seek.is_none()
     }
 
     /// The diagnostics no longer describe the run after a move: another
@@ -405,13 +651,17 @@ impl Clock {
     /// moon-mass edit first, at the current step boundary, through the run
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
+        self.selected = self.heir();
+        let later = self.go_on();
         if let Some(gm) = self.pending_gm.take() {
             if self.seek.is_some() {
                 self.error = Some("moon edit refused: a seek is in progress".into());
                 return 0;
             }
             // G = 1 in the ring's N-body units: G·m and m are the same bits.
-            match self.run.edit_moon_mass(gm) {
+            self.throw = None;
+            let id = self.selected().map_or(0, |m| m.id);
+            match self.run.edit_mass_of(id, gm) {
                 // At the limit the message stays (EXP-050).
                 Ok(_) => {
                     self.error = self
@@ -421,22 +671,54 @@ impl Clock {
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
             }
         }
-        if let Some((pos, push)) = self.pending_move.take() {
+        if !self.pending_moons.is_empty() {
+            self.throw = None;
+        }
+        if let Some(t) = self.throw.take_if(|t| t.tick <= self.run.tick()) {
+            let all = self.sim().shown_moons(0.0);
+            let throw = all
+                .iter()
+                .find(|m| m.id == t.id)
+                .map(|m| MoonChange::Throw {
+                    id: t.id,
+                    pos: [m.r.x, m.r.y],
+                    push: [m.v.x * t.forward, m.v.y * t.forward],
+                });
+            self.pending_moons.extend(throw);
+        }
+        for change in std::mem::take(&mut self.pending_moons) {
             if self.seek.is_some() {
-                self.error = Some("moon move refused: a seek is in progress".into());
+                self.error = Some("moon change refused: a seek is in progress".into());
                 return 0;
             }
-            match self.run.throw_moon(pos, push) {
-                Ok(_) => {
-                    // Show the moon exactly where it was put.
-                    self.owed = 0.0;
-                    self.error = self
-                        .limit_reached
-                        .map(|limit| limit_message(limit, self.run.mode()));
+            let at_limit = |c: &Self| {
+                let limit = c.limit_reached?;
+                Some(limit_message(limit, c.run.mode()))
+            };
+            let done = match change {
+                MoonChange::Add { mass, pos, push } => {
+                    self.run.add_moon(mass, pos, push).map(|id| {
+                        self.selected = id;
+                        self.owed = 0.0;
+                    })
                 }
-                Err(e) => self.error = Some(format!("moon move refused: {e}")),
+                MoonChange::Mass { id, mass } => self.run.edit_mass_of(id, mass).map(|_| ()),
+                MoonChange::Throw { id, pos, push } => {
+                    // Show the moon exactly where it was put.
+                    let done = self.run.throw_moon_of(id, pos, push);
+                    done.inspect(|_| self.owed = 0.0)
+                }
+                MoonChange::Remove { id } => self.run.remove_moon(id),
+            };
+            match done {
+                Ok(()) => self.error = at_limit(self),
+                Err(e) => {
+                    self.error = Some(format!("moon change refused: {e}"));
+                    break;
+                }
             }
         }
+        self.went_on(later);
         if self.paused || self.seek.is_some() {
             self.limited = false;
             return 0;
@@ -444,7 +726,7 @@ impl Clock {
         self.owed += real_dt.min(0.25) * self.speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
-        let most = step_budget(self.n);
+        let most = step_budget(self.n, self.moon_count());
         self.limited = steps > most;
         if self.limited {
             steps = most;
@@ -452,6 +734,14 @@ impl Clock {
             self.owed = steps as f64 * dt + dt * 0.999;
         }
         self.owed -= steps as f64 * dt;
+        if let Some(t) = self.throw {
+            // Stop where the preset throws a moon, at any speed.
+            let left = t.tick.saturating_sub(self.run.tick());
+            if left < steps {
+                steps = left;
+                self.owed = 0.0;
+            }
+        }
         self.clamp_to_limit(steps)
     }
 
@@ -496,25 +786,36 @@ impl Clock {
         if self.sim().is_compact() {
             b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
         }
+        b.max_work = with_moons(b.max_work, self.moon_count());
         b
     }
 
-    /// Start a seek to tick `k` of the replayed record: it lands on the last
+    /// Start a seek to tick `k` of the record: it lands on the last
     /// recorded boundary at or before `k`. A seek behind the current tick
-    /// replays from the fixture (a new GPU ring); a seek ahead continues in
-    /// whole recorded batches. No snapshots. Refused for a live run.
+    /// replays from the start (a copy the GPU kept, or a new ring); a seek
+    /// ahead continues in whole recorded batches. A live run then waits there
+    /// until the player goes on ([`Clock::go_on`]).
     pub fn request_seek(&mut self, ctx: &GpuContext, k: u64) -> Result<Landing, String> {
         let Some(timeline) = &self.timeline else {
-            return Err("seek needs a replayed run: save this run and open it".into());
+            return Err("this run is not recorded".into());
         };
         if let Some(why) = self.run.halted() {
             return Err(format!("cannot seek a stopped run: {why}"));
         }
         let landing = timeline.landing(k);
+        let live = !self.is_playback();
+        if live {
+            if self.run.mode() == Mode::Recording && landing.tick == self.run.tick() {
+                return Ok(landing);
+            }
+            self.run.look_back().map_err(|e| e.to_string())?;
+            self.limit_reached = None;
+        }
         let resume = match self.seek {
             Some(s) => s.resume,
-            None => !self.paused,
+            None => !self.paused && !live,
         };
+        self.paused |= live;
         let op_t = std::time::Instant::now();
         // C: start from the newest verified keyframe all rings hold, if it
         // saves replay; a keyframe that fails verification forces tick 0.
@@ -544,6 +845,9 @@ impl Clock {
             let rebuild_t = op_t;
             // B: restore the rings' own tick-0 copies; otherwise rebuild.
             let rewound = self.run.rewind().map_err(|e| e.to_string())?;
+            if !rewound && live {
+                return Err("this run kept no copy of its start".into());
+            }
             if !rewound {
                 self.retire_rings(true);
                 let replay = Arc::clone(self.run.player().expect("playback").replay());
@@ -578,6 +882,7 @@ impl Clock {
             started: std::time::Instant::now(),
             frames: 0,
             steps: 0,
+            from: self.last_seek_source.unwrap_or(0),
         });
         self.last_landing = None;
         self.last_seek_cancelled = false;
@@ -928,6 +1233,7 @@ impl Clock {
                 self.last_landing = Some(s.landing);
                 self.paused = !s.resume;
                 self.landed = true;
+                self.back_at_the_end();
             }
             return steps;
         }
@@ -938,6 +1244,9 @@ impl Clock {
             c.frame(budget);
             c.check_lockstep(self.run.tick());
         }
+        if let Some(tl) = self.timeline.as_mut() {
+            tl.follow(self.run.events());
+        }
         match result {
             Ok(f) => f.steps,
             Err(e) => {
@@ -947,13 +1256,24 @@ impl Clock {
         }
     }
 
-    /// Display-only sub-step in [0, dt).
+    /// Display-only time past the present step.
     pub fn tau(&self) -> f64 {
-        if self.is_playback() {
-            // A replay waits for whole recorded batches; do not extrapolate.
-            return 0.0;
+        self.tau_after(0)
+    }
+
+    /// What [`Clock::tau`] will be once [`Clock::step`] has had this budget.
+    /// Live it is under one step. A replay waits for whole recorded batches, so
+    /// there it may be several.
+    pub fn tau_after(&self, budget: u64) -> f64 {
+        let dt = self.dt();
+        let part = self.owed.clamp(0.0, dt * 0.999);
+        match self.run.player() {
+            Some(_) if self.seek.is_some() => 0.0,
+            Some(p) => p
+                .carried(budget)
+                .map_or(0.0, |steps| (steps as f64 * dt + part).min(MOST_AHEAD * dt)),
+            None => part,
         }
-        self.owed.clamp(0.0, self.dt() * 0.999)
     }
 
     pub fn moon_periods_elapsed(&self) -> f64 {
@@ -964,8 +1284,8 @@ impl Clock {
 /// The viewer's simulation-limit message (EXP-050).
 pub fn limit_message(limit: u64, mode: Mode) -> String {
     let what = match mode {
-        Mode::Recording => "Save it to rewind or seek within it.",
-        Mode::Playback => "Seek or rewind within it.",
+        Mode::Recording => "Save it, or go back in it.",
+        Mode::Playback | Mode::LookingBack => "Seek or rewind within it.",
         Mode::Unrecorded(_) => "It is not recorded, so it cannot be saved or rewound.",
     };
     format!(
@@ -979,14 +1299,16 @@ pub fn limit_message(limit: u64, mode: Mode) -> String {
 pub fn limit_notice(limit: u64, mode: Mode) -> String {
     let what = match mode {
         Mode::Recording => {
-            "The run is paused and intact. Save it to keep it; open the saved file to \
-             rewind or seek. Reset simulation starts a new run."
+            "The run is paused and intact. Save it to keep it, or go back on the \
+             timeline. Reset simulation starts a new run."
         }
         Mode::Unrecorded(_) => {
             "The run is paused and intact, and you can still inspect it. It is not \
              recorded, so it cannot be saved or rewound. Reset simulation starts a new run."
         }
-        Mode::Playback => "The run is paused and intact. Rewind or seek on the timeline.",
+        Mode::Playback | Mode::LookingBack => {
+            "The run is paused and intact. Rewind or seek on the timeline."
+        }
     };
     format!("Step {limit} is the last step this version supports. {what}")
 }
@@ -1027,15 +1349,264 @@ fn build_for_record(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cosmos_core::Vec3;
+
+    /// Cargo builds this again after every commit, so the revision is never an
+    /// old one. (Outside a repository there is nothing to compare with.)
+    #[test]
+    fn the_revision_is_that_of_the_source() {
+        let git = std::process::Command::new("git")
+            .args(["describe", "--always", "--abbrev=12"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output();
+        let now = git.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        if let Ok(now) = now
+            && REVISION != "unknown"
+        {
+            assert_eq!(REVISION.trim_end_matches("-dirty"), now);
+            let (commit, dirty) = built_from();
+            assert!(commit.len() >= 40 && dirty == (REVISION != now), "{commit}");
+        }
+    }
+
+    #[test]
+    fn a_run_from_elsewhere_may_not_play_back_exactly() {
+        let here = Receipt {
+            revision: "0123456789ab (cosmos-viewer)".into(),
+            backend: "Card A (Vulkan)".into(),
+            driver: "Maker 1.0".into(),
+        };
+        assert_eq!(may_differ(&here, &here), None);
+        let says = |made: &Receipt, here: &Receipt, what: &str| {
+            let text = may_differ(made, here).unwrap();
+            assert!(text.contains(&format!("with {what}. ")), "{text}");
+        };
+        let mut made = here.clone();
+        made.driver = "Maker 1.1".into();
+        says(&made, &here, "a different driver");
+        made.backend = "Card B (Vulkan)".into();
+        says(
+            &made,
+            &here,
+            "a different graphics card, a different driver",
+        );
+        // What v0.1.0 wrote.
+        made.revision = "unknown (cosmos-viewer)".into();
+        says(
+            &made,
+            &here,
+            "a different build, a different graphics card, a different driver",
+        );
+        // The same name, but not surely the same program.
+        for name in ["unknown", "0123456789ab-dirty"] {
+            let vague = Receipt {
+                revision: format!("{name} (cosmos-viewer)"),
+                ..here.clone()
+            };
+            says(&vague, &vague, "an unidentified build");
+        }
+    }
+
+    /// The warning comes with the opened file, is kept when it starts again,
+    /// and does not stop the replay.
+    #[test]
+    fn a_file_from_elsewhere_opens_with_a_warning() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let path = std::env::temp_dir().join(format!("cosmos-elsewhere-{}", std::process::id()));
+        let mut live = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        live.run.frame(3).unwrap();
+        let run = live.run.replay().unwrap();
+        for driver in [receipt(gpu).driver, "another".into()] {
+            let other = driver == "another";
+            let by = Receipt {
+                driver,
+                ..receipt(gpu)
+            };
+            let file = Replay::new(*run.header(), run.events().to_vec(), by).unwrap();
+            std::fs::write(&path, file.encode()).unwrap();
+            let mut clock = Clock::open(gpu, &path).unwrap();
+            let warned = |c: &Clock| c.may_differ.as_ref().is_some_and(|t| t.contains("driver"));
+            assert_eq!(warned(&clock), other, "{:?}", clock.may_differ);
+            clock.run.frame(3).unwrap();
+            assert_eq!(clock.run.tick(), 3);
+            let again = clock.restart_replay(gpu).unwrap().unwrap();
+            assert_eq!(again.may_differ, clock.may_differ);
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(live.may_differ, None);
+    }
+
+    #[test]
+    fn a_long_seek_says_how_far_it_is() {
+        let landing = Landing {
+            requested: 505,
+            tick: 500,
+        };
+        let seek = Seek {
+            landing,
+            resume: false,
+            restarted: false,
+            started: std::time::Instant::now(),
+            frames: 0,
+            steps: 0,
+            from: 100,
+        };
+        assert_eq!(seek.progress(300, 0.4), None, "over before it can be read");
+        let text = |tick, seconds| seek.progress(tick, seconds).unwrap();
+        assert_eq!(text(100, 9.0), "Going to step 500: 0%. Esc stops here.");
+        let half = "Going to step 500: 50%, about 6 s left. Esc stops here.";
+        assert_eq!(text(300, 6.0), half);
+        assert!(text(500, 12.0).contains("100%, about 0 s left"));
+    }
+
+    #[test]
+    fn scripted_moon_changes_parse() {
+        let pos = [0.7, -0.1];
+        let add = |push| {
+            Some(MoonChange::Add {
+                mass: 1e-5,
+                pos,
+                push,
+            })
+        };
+        assert_eq!(MoonChange::parse("add,1e-5,0.7,-0.1"), add([0.0; 2]));
+        assert_eq!(
+            MoonChange::parse("add,1e-5,0.7,-0.1,0.1,0.2"),
+            add([0.1, 0.2])
+        );
+        let mass = 3e-5;
+        assert_eq!(
+            MoonChange::parse("mass,2,3e-5"),
+            Some(MoonChange::Mass { id: 2, mass })
+        );
+        assert_eq!(
+            MoonChange::parse("remove,2"),
+            Some(MoonChange::Remove { id: 2 })
+        );
+        for bad in ["add", "add,1", "throw,1,2", "remove,x", "sink,1", ""] {
+            assert_eq!(MoonChange::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn another_moon_goes_where_there_is_room() {
+        let mut moons = vec![Moon::circular(0, 1e-5, Vec3::new(1.0, 0.0, 0.0), 1.0)];
+        for id in 1..8 {
+            let [x, y] = free_place(&moons);
+            let r = x.hypot(y);
+            assert!((0.499..0.901).contains(&r));
+            let near = moons.iter().map(|m| (m.r.norm() - r).abs());
+            assert!(near.fold(9.0, f64::min) > 0.04, "{id}: {r}");
+            moons.push(Moon::circular(id, 1e-5, Vec3::new(x, y, 0.0), 1.0));
+        }
+    }
+
+    /// The throw of a preset comes at the same step at any speed, and changing
+    /// a moon first cancels it.
+    #[test]
+    fn a_preset_throws_its_moon_once() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let preset = PRESETS.iter().position(|p| p.throw.is_some()).unwrap();
+        let at = PRESETS[preset].throw.unwrap().tick;
+        let mut ends = Vec::new();
+        for (speed, touch) in [(3.0, false), (40.0, false), (40.0, true)] {
+            let mut c = Clock::new(gpu, 256, 7, None, None, preset).unwrap();
+            c.speed = speed;
+            if touch {
+                c.pending_gm = Some(2e-5);
+            }
+            while c.run.tick() < at + 200 {
+                let steps = c.plan(0.1).min(at + 200 - c.run.tick());
+                c.run.frame(steps).unwrap();
+                assert!(c.error.is_none(), "{:?}", c.error);
+            }
+            let m = c.sim().moons().unwrap().list[1];
+            assert_eq!(m.orbit(1.0).unwrap().1 > 0.2, !touch);
+            ends.push(m);
+        }
+        assert_eq!(ends[0], ends[1]);
+    }
+
+    /// Two moons collide in slow motion. Every frame of the replay shows what
+    /// that frame of the run did: moons between two steps, and the merger and
+    /// its flash in the frame in which the discs touch.
+    #[test]
+    fn a_replayed_collision_looks_the_same_in_every_frame() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 2).unwrap();
+        (c.speed, c.selected) = (0.05, 1);
+        let first = [0.72, 0.0];
+        let still = [0.0; 2];
+        c.pending_moons = vec![
+            MoonChange::Throw {
+                id: 0,
+                pos: first,
+                push: still,
+            },
+            MoonChange::Add {
+                mass: 1e-5,
+                pos: [0.85, 0.05],
+                push: [-0.25, 0.0],
+            },
+        ];
+        let play = |c: &mut Clock| {
+            let frame = |_| {
+                let budget = c.plan(1.0 / 60.0);
+                let tau = c.tau_after(budget);
+                c.step(budget);
+                assert!(c.error.is_none(), "{:?}", c.error);
+                assert_eq!(tau, c.tau(), "the large ring was drawn for this");
+                let moons = c.sim().shown_moons(tau);
+                let impacts = c.sim().shown_impacts(tau);
+                let drawn = impacts.map(|m| crate::render::impact::scene(&m, tau));
+                (c.run.tick(), tau, moons, drawn.unwrap_or_default())
+            };
+            (0..240).map(frame).collect::<Vec<_>>()
+        };
+        let live = play(&mut c);
+        assert_eq!(c.selected().unwrap().id, 0, "what it merged into");
+        let hit = live.iter().position(|f| !f.3.is_empty()).unwrap();
+        for (k, f) in live.iter().enumerate() {
+            assert_eq!(f.2.len(), if k < hit { 2 } else { 1 }, "frame {k}");
+        }
+        // Moons move in every frame, though a step takes about thirty.
+        for w in live[..hit].windows(2) {
+            assert_ne!(w[0].2[0].r, w[1].2[0].r);
+        }
+        // They touched within a step, long before it ended.
+        assert_eq!(live[hit].0, live[hit + 5].0);
+        assert_eq!(live[hit].0, live[hit - 1].0);
+
+        let path = std::env::temp_dir().join(format!("impact-{}.cosmosrp", std::process::id()));
+        c.save(&path).unwrap();
+        let mut again = Clock::open(gpu, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        again.speed = c.speed;
+        let again = play(&mut again);
+        // The run was saved between two steps; its last step is the end.
+        let end = live.iter().position(|f| f.0 == c.run.tick()).unwrap();
+        for (k, (a, b)) in live.iter().zip(&again).take(end).enumerate() {
+            assert_eq!(a, b, "frame {k}");
+        }
+    }
 
     #[test]
     fn only_large_rings_get_a_smaller_step_budget() {
         for n in [1, 10_000, LARGE_RING] {
-            assert_eq!(step_budget(n), STEP_BUDGET);
+            assert_eq!(step_budget(n, 1), STEP_BUDGET);
+            assert_eq!(step_budget(n, 8), STEP_BUDGET);
         }
-        assert_eq!(step_budget(LARGE_RING + 1), 599);
-        assert_eq!(step_budget(50_000_000), 12);
-        assert_eq!(step_budget(usize::MAX), 1);
+        assert_eq!(step_budget(LARGE_RING + 1, 1), 599);
+        assert_eq!(step_budget(50_000_000, 0), 12);
+        assert_eq!(step_budget(50_000_000, 1), 12);
+        assert_eq!(step_budget(50_000_000, 8), 5);
+        assert_eq!(step_budget(usize::MAX, 1), 1);
     }
 
     #[test]
@@ -1057,16 +1628,15 @@ mod tests {
     /// touched, a small and a large one alike.
     #[test]
     fn a_refused_count_leaves_the_run_as_it_was() {
-        let Ok(gpu) = GpuContext::new() else {
-            assert!(std::env::var_os("COSMOS_REQUIRE_GPU").is_none(), "no GPU");
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut clock = Clock::new(&gpu, 256, 7, None, None).unwrap();
+        let mut clock = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
         for n in [512, LARGE_RING + 1] {
-            clock.restart(&gpu, n, None).unwrap();
+            clock.restart(gpu, n, 0, None).unwrap();
             assert_eq!((clock.n, clock.run.tick()), (n, 0));
             clock.run.frame(3).unwrap();
-            let e = clock.restart(&gpu, 1 << 40, None).unwrap_err();
+            let e = clock.restart(gpu, 1 << 40, 0, None).unwrap_err();
             assert!(e.contains("not enough graphics memory"), "{e}");
             assert_eq!((clock.n, clock.run.tick()), (n, 3));
         }

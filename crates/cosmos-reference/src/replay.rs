@@ -8,12 +8,15 @@
 //! restarts from the moon's current state with the new mass. After a moon
 //! move, tracers that pass within the encounter radius are flagged by the same
 //! rule as the GPU ring. They keep being stepped under either
-//! [`CloseRule`], so the two flagged sets can be compared.
+//! [`CloseRule`], so the two flagged sets can be compared. With several moons
+//! (ADR-040) it steps [`MoonTracers`].
 
 use crate::comparison::closest_approach;
+use crate::moons::{Moon, MoonTracers, Moons};
 use crate::wh::{TwoBody, WhTracers};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
+use cosmos_core::run4::{MoonEvent, MoonState, Start};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
 
@@ -28,6 +31,11 @@ pub struct CpuRing {
     pub passed_close: Vec<bool>,
     rule: Option<CloseRule>,
     radius: f64,
+    /// The moons and the tracers, once the moons pull on each other. `wh`
+    /// then stays where the hand-over left it.
+    pub several: Option<MoonTracers>,
+    step: u64,
+    ended: Vec<MoonEvent>,
 }
 
 impl CpuRing {
@@ -43,7 +51,17 @@ impl CpuRing {
             g: sc.force.g(),
             closest: None,
             radius: 0.0,
+            several: None,
+            step: 0,
+            ended: Vec::new(),
         })
+    }
+
+    fn hand_over(&mut self, moons: Vec<Moon>) {
+        let gm = self.wh.perturber.expect("a moon").gm_central;
+        let moons = Moons::new(gm, self.wh.dt, moons);
+        let (r, v) = (self.wh.r.clone(), self.wh.v.clone());
+        self.several = Some(MoonTracers::new(moons, r, v));
     }
 }
 
@@ -52,6 +70,12 @@ impl RingBackend for CpuRing {
 
     fn advance(&mut self, steps: u64) -> Result<(), String> {
         for _ in 0..steps {
+            self.step += 1;
+            if let Some(t) = &mut self.several {
+                let ended = t.step();
+                self.ended.extend(ended.iter().map(|e| e.event(self.step)));
+                continue;
+            }
             let Some(closest) = self.closest.as_mut() else {
                 self.wh.step();
                 continue;
@@ -87,6 +111,37 @@ impl RingBackend for CpuRing {
             .map_err(|e| format!("{e:?}"))?;
         self.reset_closest();
         Ok(())
+    }
+
+    fn moons(&self) -> Option<Vec<MoonState>> {
+        self.several.as_ref().map(|t| t.moons.states())
+    }
+
+    fn first_moon(&self) -> Result<MoonState, String> {
+        let orbit = self.wh.perturber.expect("a moon");
+        let t = self.wh.step as f64 * self.wh.dt;
+        let m = Moon::first(&orbit, t).map_err(|e| format!("{e:?}"))?;
+        Ok(m.state())
+    }
+
+    fn start_moons(&mut self, moons: &[MoonState]) -> Result<(), String> {
+        self.hand_over(moons.iter().map(Moon::from).collect());
+        Ok(())
+    }
+
+    fn moon_event(&mut self, e: &MoonEvent) -> Result<(), String> {
+        if let MoonEvent::HandOver { first, .. } = e {
+            self.hand_over(vec![first.into()]);
+            return Ok(());
+        }
+        let t = self.several.as_mut().ok_or("only one moon so far")?;
+        t.moons.change(e)?;
+        t.measure_now();
+        Ok(())
+    }
+
+    fn take_ended(&mut self) -> Vec<MoonEvent> {
+        std::mem::take(&mut self.ended)
     }
 }
 
@@ -128,6 +183,9 @@ pub fn preflight(replay: &Replay, sc: &Scenario) -> Result<(), String> {
             m.len()
         ));
     }
+    if let Some(Start::Moons(_)) = replay.several().map(|s| &s.start) {
+        return Ok(());
+    }
     let g = sc.force.g();
     let dt = replay.header().dt;
     let mut tb = TwoBody::from_states(
@@ -168,6 +226,10 @@ pub fn preflight(replay: &Replay, sc: &Scenario) -> Result<(), String> {
                 )
                 .map_err(|err| format!("{what}: {err:?}"))?;
             finite(&tb, t, &what)?;
+        }
+        // From here on the moons pull on each other, and that cannot fail.
+        if let Event::Moons(_) = ev {
+            return Ok(());
         }
     }
     finite(&tb, replay.final_tick() as f64 * dt, "final tick")
@@ -272,5 +334,117 @@ mod tests {
         let d = (ring.wh.perturber_relative().unwrap() - ring.wh.r[0]).norm();
         assert_eq!(ring.closest.as_ref().unwrap()[0], d);
         preflight(&s.replay().unwrap(), &sc).unwrap();
+    }
+
+    /// A recorded run with every kind of change and a merger plays back to the
+    /// same moons and tracers, whatever the frames.
+    #[test]
+    fn several_moons_record_and_play_back() {
+        let (header, sc) = Header::ring_scenario(12, 64).unwrap();
+        let ring = CpuRing::new(&sc, header.dt).unwrap();
+        let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+        let still = [0.0, 0.0];
+        s.frame(100).unwrap();
+        s.throw_moon([0.8, 0.0], [0.02, 0.05]).unwrap();
+        s.frame(7).unwrap();
+        assert!(s.moons().is_none());
+        assert!(s.add_moon(1e-5, [0.1, 0.0], still).is_err(), "too far in");
+        assert!(s.moons().is_none(), "a refused change is no hand-over");
+
+        assert_eq!(s.add_moon(1e-5, [0.7, 0.0], still), Ok(1));
+        assert_eq!(s.add_moon(2e-5, [0.6, 0.35], still), Ok(2));
+        assert_eq!(s.moons().unwrap().len(), 3);
+        s.frame(50).unwrap();
+        assert_eq!(s.edit_mass_of(0, 3e-5), Ok(true));
+        assert_eq!(s.edit_mass_of(0, 3e-5), Ok(false));
+        assert!(s.edit_mass_of(5, 3e-5).is_err());
+        assert!(s.edit_moon_mass(3e-5).is_err(), "which moon?");
+        // On top of the first: they merge in the next step.
+        let first = s.moons().unwrap()[0].pos;
+        let d = first[0].hypot(first[1]);
+        let near = first.map(|x| x * 0.9 / d);
+        s.throw_moon_of(0, near, still).unwrap();
+        assert_eq!(s.add_moon(1e-5, near.map(|x| x * 1.001), still), Ok(3));
+        s.frame(9).unwrap();
+        assert_eq!(s.moons().unwrap().len(), 3);
+        s.remove_moon(1).unwrap();
+        s.frame(40).unwrap();
+
+        let want = s.moons().unwrap();
+        let bytes = s.encode().unwrap();
+        let open = || {
+            Session::open(&bytes, |r, sc| {
+                preflight(r, &sc)?;
+                CpuRing::new(&sc, r.header().dt)
+            })
+            .unwrap()
+        };
+        let same = |p: &Session<CpuRing>| {
+            assert_eq!(p.moons().unwrap(), want);
+            let (a, b) = (&p.backend().several, &s.backend().several);
+            // Impacts included: they are drawn after a replay and a seek too.
+            assert_eq!(a.as_ref().unwrap().moons, b.as_ref().unwrap().moons);
+            assert_eq!(a.as_ref().unwrap().r, b.as_ref().unwrap().r);
+        };
+        let mut p = open();
+        while !p.is_finished() {
+            p.frame(3).unwrap();
+        }
+        same(&p);
+        let mut p = open();
+        while !p.seek_done(206) {
+            p.seek_toward_capped(206, 60, 0, 2).unwrap();
+        }
+        same(&p);
+
+        // A file that says the merger went the other way is refused.
+        let record = s.replay().unwrap();
+        let mut events = record.events().to_vec();
+        let end = |e: &Event| matches!(e, Event::Moons(MoonEvent::Ended { .. }));
+        let k = events.iter().position(end).expect("a merger");
+        let how = cosmos_core::run4::End::HitPlanet;
+        let (tick, id) = (158, 3);
+        events[k] = Event::Moons(MoonEvent::Ended { tick, id, how });
+        let part = record.several().unwrap().clone();
+        let wrong = Replay::with_moons(header, part, events, Receipt::default());
+        // The mass no longer adds up only if it is edited later; here it is not.
+        let mut p = Session::play(wrong.unwrap().into(), |r, sc| {
+            CpuRing::new(&sc, r.header().dt)
+        })
+        .unwrap();
+        assert!(p.frame(1000).is_err());
+        assert!(p.halted().unwrap().contains("did not happen again"));
+
+        // The final moons are checked too.
+        let mut part = record.several().unwrap().clone();
+        part.moons_hash ^= 1;
+        let events = record.events().to_vec();
+        let wrong = Replay::with_moons(header, part, events, Receipt::default());
+        let build = |r: &Replay, sc| CpuRing::new(&sc, r.header().dt);
+        let mut p = Session::play(wrong.unwrap().into(), build).unwrap();
+        assert!(p.frame(1000).is_err());
+    }
+
+    #[test]
+    fn a_run_may_start_with_other_moons() {
+        let (header, sc) = Header::ring_scenario(12, 8).unwrap();
+        let ring = CpuRing::new(&sc, header.dt).unwrap();
+        let at = |id, x: f64| {
+            let m = MoonMove::circular(0, [x, 0.0], 1e-6);
+            let (pos, vel) = (m.pos, m.vel);
+            let mass = 1e-6;
+            MoonState { id, mass, pos, vel }
+        };
+        let (by, list) = (Receipt::default(), vec![at(0, 0.6), at(1, 0.8)]);
+        let mut s = Session::record_with_moons(ring, header, by, "two", list).unwrap();
+        s.frame(20).unwrap();
+        s.remove_moon(0).unwrap();
+        s.frame(20).unwrap();
+        let build = |r: &Replay, sc| CpuRing::new(&sc, r.header().dt);
+        let mut p = Session::open(&s.encode().unwrap(), build).unwrap();
+        p.frame(40).unwrap();
+        assert!(p.is_finished());
+        assert_eq!(p.moons(), s.moons());
+        assert_eq!(p.moons().unwrap()[0].id, 1);
     }
 }

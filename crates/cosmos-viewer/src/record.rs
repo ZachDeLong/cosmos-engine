@@ -14,8 +14,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 const FPS: u64 = 60;
+
+/// Seconds to wait before the picture after video frame `due`, `seconds` into
+/// the video, so that it is drawn a quarter of a frame after it is asked for.
+fn wait(due: u64, seconds: f64) -> f64 {
+    ((due as f64 + 1.25) / FPS as f64 - seconds).max(0.0)
+}
 
 /// What `--record` and its companions ask for.
 #[derive(Clone, Debug)]
@@ -26,6 +33,9 @@ pub struct Plan {
     /// It looks at `follow` times the moon's position: 0 is the planet.
     pub views: Vec<(f64, [f32; 4])>,
     pub hud: bool,
+    /// Almost without loss and with all colours, to be converted afterwards:
+    /// about 2.5 GB a minute.
+    pub master: bool,
     /// Throws of the moon from where it is: (second, outward, forward), as
     /// fractions of its circular speed.
     pub throws: Vec<(f64, f64, f64)>,
@@ -59,14 +69,22 @@ impl Recorder {
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => "bgra",
             _ => "rgba",
         };
+        // Where fine grain fills the picture, as in the ring patch, the usual
+        // settings run out of bits and colours fade.
+        let quality = if plan.master {
+            "-vf scale=out_color_matrix=bt709:out_range=tv -rc constqp -qp 12 -pix_fmt yuv444p \
+             -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv"
+        } else {
+            "-rc vbr -cq 16 -b:v 0 -pix_fmt yuv420p"
+        };
         let mut ffmpeg = Command::new("ffmpeg")
             .args(["-y", "-loglevel", "error", "-f", "rawvideo"])
             .args(["-pixel_format", pixels])
             .args(["-video_size", &format!("{}x{}", size.0, size.1)])
             .args(["-framerate", &FPS.to_string(), "-i", "-"])
-            .args(["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr"])
-            .args(["-cq", "16", "-b:v", "0"])
-            .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+            .args(["-c:v", "h264_nvenc", "-preset", "p4"])
+            .args(quality.split_whitespace())
+            .args(["-movflags", "+faststart"])
             .arg(&plan.file)
             .stdin(Stdio::piped())
             .spawn()?;
@@ -113,6 +131,12 @@ impl Recorder {
         let k = self.plan.throws.iter().position(|t| t.0 <= now)?;
         let (_, outward, forward) = self.plan.throws.remove(k);
         Some((outward, forward))
+    }
+
+    /// How long after the last tick the next frame has to start to be in the
+    /// video exactly once, even if it is a little late.
+    pub fn until_next(&self) -> Duration {
+        Duration::from_secs_f64(wait(self.due, self.seconds()))
     }
 
     /// Copy the finished picture if the video needs a new frame by now.
@@ -206,5 +230,24 @@ impl Recorder {
             self.pictures,
             self.slow
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A viewer that waits as asked is in the video once per frame, although it
+    /// is never quite on time.
+    #[test]
+    fn every_picture_is_in_the_video_once() {
+        let (mut due, mut now) = (0, 0.0);
+        for k in 0..1000 {
+            let late = [0.0, 0.7, 0.1, 0.4][k % 4] / FPS as f64;
+            now += wait(due, now) + late;
+            let next = (now * FPS as f64) as u64;
+            assert_eq!(next - due, 1, "picture {k}");
+            due = next;
+        }
     }
 }

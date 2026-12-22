@@ -180,7 +180,7 @@ impl Profiler {
     pub fn launch(&self, client: &Client, sim: &RingSim) -> Result<Handle, ProfileError> {
         Self::check(sim)?;
         let hist = upload_u32(client, &[0u32; COUNTERS]);
-        for (state, params, n) in sim.parts() {
+        sim.for_parts(client, |state, params, n| {
             radial_hist::launch(
                 client,
                 CubeCount::Static((n as u32).div_ceil(HIST_CUBE), 1, 1),
@@ -191,7 +191,7 @@ impl Profiler {
                 arg(&hist, COUNTERS),
                 n as u32,
             );
-        }
+        });
         Ok(hist)
     }
 
@@ -199,7 +199,7 @@ impl Profiler {
     pub fn slots(&self, client: &Client, sim: &RingSim) -> Result<Vec<u32>, ProfileError> {
         Self::check(sim)?;
         let mut slots = Vec::with_capacity(sim.n);
-        for (state, params, n) in sim.parts() {
+        sim.for_parts(client, |state, params, n| {
             let out = client.empty(n * 4);
             radial_slots::launch(
                 client,
@@ -212,7 +212,7 @@ impl Profiler {
                 n as u32,
             );
             slots.extend(read_u32(client, &out, n));
-        }
+        });
         Ok(slots)
     }
 }

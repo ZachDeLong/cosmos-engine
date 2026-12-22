@@ -95,6 +95,7 @@ fn step_through(ctx: &GpuContext, r: &Replay) -> Vec<(u64, u64)> {
             }
             Event::Edit(m) => ring.set_moon_mass(m.after).unwrap(),
             Event::Move(m) => ring.move_moon(&m).unwrap(),
+            Event::Moons(m) => ring.moon_event(&m).unwrap(),
         }
     }
     seen
@@ -319,6 +320,36 @@ fn encounter_radius_is_taken_at_the_far_point() {
         s.frame(17).unwrap();
         s.edit_moon_mass(2e-5).unwrap();
         near(s.backend().sim.encounter_radius, far * hill(2e-5));
+    }
+}
+
+/// The single moon is shown on the orbit it is on: at the start, after a mass
+/// edit and after a throw. Its position is the one the steps use.
+#[test]
+fn the_one_moon_is_shown_with_its_orbit() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let mut s = record(ctx, 12, 64);
+    for stage in 0..3 {
+        match stage {
+            1 => assert!(s.edit_moon_mass(6e-5).unwrap()),
+            2 => _ = s.throw_moon([0.7, 0.1], [0.02, 0.05]).unwrap(),
+            _ => {}
+        }
+        s.frame(40).unwrap();
+        let before = words(&s);
+        let sim = &s.backend().sim;
+        let tau = 0.4 * sim.dt;
+        let [moon] = sim.shown_moons(tau)[..] else {
+            panic!("one moon");
+        };
+        assert_eq!(moon.r, sim.moon_relative(sim.time() + tau));
+        let (a, e) = moon.orbit(sim.two_body.gm_central).unwrap();
+        let orbit = &sim.two_body.orbit;
+        assert!((a - orbit.a).abs() < 1e-12, "stage {stage}: {a}");
+        assert!((e - orbit.e).abs() < 1e-12, "stage {stage}: {e}");
+        assert_eq!(e > 0.02, stage == 2, "stage {stage}: {e}");
+        assert_eq!(words(&s), before);
     }
 }
 

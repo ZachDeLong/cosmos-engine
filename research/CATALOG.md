@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 38 records
+### [Architecture decisions](#architecture-decisions), 42 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -93,6 +93,10 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-037](#adr-037) · **superseded** · Allow moon dragging as a labelled exploratory mode
 - [ADR-038](#adr-038) · **accepted** · Allow throwing the moon, and mark close tracers instead of removing them
 - [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
+- [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
+- [ADR-041](#adr-041) · **accepted** · Go back in a live run by replaying its own record
+- [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
+- [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1387,7 +1391,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-006](#exp-006)
 
-**Used by** [ADR-019](#adr-019)
+**Used by** [ADR-019](#adr-019) · [ADR-042](#adr-042)
 
 **Git** `54c115da4c` → `2ff3bbf6e9`
 
@@ -1641,7 +1645,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ASM-002](#asm-002)
 
-**Used by** [ADR-020](#adr-020)
+**Used by** [ADR-020](#adr-020) · [ADR-042](#adr-042)
 
 **Git** `1754b4c291`
 
@@ -1887,7 +1891,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-001](#adr-001) · [ADR-004](#adr-004) · [ADR-005](#adr-005) · [ADR-007](#adr-007) · [ADR-009](#adr-009) · [ADR-010](#adr-010) · [ADR-011](#adr-011) · [ADR-012](#adr-012) · [ADR-013](#adr-013) · [ADR-021](#adr-021) · [ADR-022](#adr-022) · [ADR-024](#adr-024) · [ADR-026](#adr-026) · [ADR-029](#adr-029) · [ADR-030](#adr-030) · [ASM-010](#asm-010) · [EXP-028](#exp-028) · [EXP-029](#exp-029) · [EXP-035](#exp-035) · [EXP-038](#exp-038) · [EXP-040](#exp-040) · [EXP-041](#exp-041) · [EXP-042](#exp-042)
 
-**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
+**Used by** [ADR-032](#adr-032) · [ADR-033](#adr-033) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-042](#adr-042) · [EXP-045](#exp-045) · [EXP-047](#exp-047) · [EXP-048](#exp-048)
 
 **Evidence** [architecture-review-001.md](../docs/validation/architecture-review-001.md)
 
@@ -1931,7 +1935,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-032](#adr-032) · [ADR-031](#adr-031) · [EXP-047](#exp-047) · [EXP-044](#exp-044) · [EXP-045](#exp-045)
 
-**Used by** [ADR-035](#adr-035) · [EXP-050](#exp-050)
+**Used by** [ADR-035](#adr-035) · [ADR-041](#adr-041) · [EXP-050](#exp-050)
 
 **Evidence** [seek-performance-stage2.md](../docs/validation/seek-performance-stage2.md) · [seek-performance-protocol.md](../docs/validation/seek-performance-protocol.md) · [seek-performance-freeze.md](../docs/validation/seek-performance-freeze.md) · [seek-default-promotion.md](../docs/validation/seek-default-promotion.md) · [](../research/archive/seek-default/)
 
@@ -1975,7 +1979,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-023](#adr-023) · [ADR-024](#adr-024) · [ADR-035](#adr-035)
 
-**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
+**Used by** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-042](#adr-042)
 
 ### ADR-037
 
@@ -1993,7 +1997,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Used by** [ADR-038](#adr-038) · [ADR-039](#adr-039)
+**Used by** [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
 **Evidence** [moon-in-ring.md](../research/notes/moon-in-ring.md) · [moon-in-ring.py](../research/notes/moon-in-ring.py)
 
@@ -2013,7 +2017,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2033,7 +2037,83 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
+**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-044](#adr-044)
+
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
+
+### ADR-040
+
+**Up to eight moons that pull on each other and merge on contact** · 2026-12-21 · accepted · [record](../decisions/ADR-040.json)
+
+**Decision** A run can hold up to eight moons. They pull on each other, moved in f64 on the CPU by an adaptive Störmer rule with Bulirsch-Stoer extrapolation. Moons merge when the discs they are drawn as touch, keeping mass and momentum; a moon whose disc touches the planet's, or that escapes, is removed. A flash, a shock ring and debris mark the place; they are decoration and a function of the impact and the simulated time. A second GPU kernel, wh_moons, steps the tracers with the compact kernel's arithmetic and a loop over the moons. A tracer within 3 Hill radii of any moon is marked, as in ADR-038. Runs that ever have a second moon use run-file format 4; formats 1 to 3 and one-moon runs stay as they are. wh_polar and the default solver are unchanged. The Cassini Division and shepherd presets are left out until tracers can collide. Zach approved the design (docs/SEVERAL-MOONS.md) on 21 December 2026; Claude wrote and built it. Changed the same day, after Zach played with it and approved the change: until then moons merged at the radius they would have if as dense as the planet, a quarter of the drawn one.
+
+**Why** Leaving out the pull between moons puts them 2% of their orbit out of place in 100 periods and gets shared orbits wrong. The mover stays within 3e-10 of REBOUND over 100 periods and handles close passes. Outside 3 Hill radii the tracers' error was at most 0.5% of the real effect with one to eight moons. With one moon the new kernel gives the shipped kernel's state bit for bit. Each extra moon adds about a fifth to a quarter of a physics step, and little to a 50M frame at one step per frame. Contact at the drawn size: at the physical size (0.0056 against a drawn 0.022) moons slid through each other before merging, which looked wrong, above all in slow motion. The price is that two moons touch at over three times their joint Hill radius, so close slingshots become mergers. None of the four presets has a contact in 300 periods.
+
+**Alternatives** Moons that ignore each other: simpler, but visibly wrong. Move the moons with the tracers' own method: fails in close passes. Move them on the GPU in f32: close passes amplify rounding, so replays would depend on the driver. Bounce or break up moons on contact: needs physics and choices we cannot check. Two moons only: cheaper, and less to play with. Contact at the physical radius: the first rule, checked against REBOUND's mergers, but not what is seen. Draw moons at their physical size: too small to see or grab.
+
+**Limits** No accuracy claim. Tracers were checked for 20 periods, one seed. Same moon bits on another machine are expected, not tested. One GPU. The mover was tuned after it missed its first check by 10%. A Cassini Division or shepherded ring comes out wrong, because tracers do not collide. The size at which moons merge is chosen for looks, so when and how often they collide says nothing about real moons.
+
+**Revisit** If people read the marked paths as predictions, or if collisions between tracers are built, which would open the presets left out here.
+
+**Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
+
+**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044)
+
+**Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
+
+### ADR-041
+
+**Go back in a live run by replaying its own record** · 2026-12-22 · accepted · [record](../decisions/ADR-041.json)
+
+**Decision** The timeline works in a live run too. To go back, the run stops recording, restores a copy of its start that the GPU keeps, and replays its own record to the chosen step, as a saved file does. Until the player plays on or changes a moon the whole record is kept, so going ahead again loses nothing. Then the recorder is cut to that step and records on. The run file has no trace of what was dropped, and its format is unchanged. A refused change drops nothing. Zach's lead session asked for it on 22 December 2026; Claude designed and wrote it.
+
+**Why** Nothing new has to be proved: seeking in a saved run was already checked bit for bit (EXP-047, ADR-033, ADR-039, ADR-040), and going back uses the same code. Tests go back to several steps, forward again and on from there, at 20,001, 1 million and 2.5 million tracers with one moon and with two that merge, and get the same words and the same file as a run that never went back.
+
+**Alternatives** Copies of the state every few seconds: instant, but 1.2 GB each at 50 million tracers, and each needs its own bookkeeping when the run goes on from before it. Building the ring again instead of keeping a copy of its start: no extra memory, but seconds of waiting and about 2.6 GB of ordinary memory for a moment, which can fail in the middle of a run. Marking dropped parts in the file: a new format for something nobody asked to keep.
+
+**Limits** Going back replays from the start, so it takes as long as the run is old. Measured at 50 million tracers on one RTX 5060 Ti: about 670 steps a second, or 1.7 s for each minute played at the starting speed and 13.4 s for 9,000 steps; it shows progress and Esc stops it. The copy takes 1.14 GB there and 84 MB at 1 million; large rings always had to leave room for it before they start, so going back never asks for more. A change can be undone only by going to the step before it.
+
+**Revisit** If players of large rings wait too long: a second copy, made just before the last change of a moon, would make throwing it again instant for another 1.2 GB. Also when tracers start to collide and the state is no longer a function of the record alone.
+
+**Depends on** [ADR-033](#adr-033) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Evidence** [rewind-results.txt](../research/notes/rewind-results.txt)
+
+### ADR-042
+
+**A separate ring patch where particles collide and attract** · 2026-12-21 · accepted · [record](../decisions/ADR-042.json)
+
+**Decision** The ring patch is a mode of its own: a small square of ring that orbits with the planet (a shearing sheet), with edges that wrap and slide. Particles are hard spheres of one size that keep a fixed share of their speed in a bounce. All contacts of a step are resolved at once, at 500 steps per orbit, and neighbours come from a flat grid sorted every step in a fixed order. Gravity is a direct sum over all pairs first, and a mesh with near pairs added by hand later. It has its own kernels in patch.rs. wh_polar, the big ring's kernels and the default solver are unchanged. Zach approved the design (docs/RING-PATCH.md) on 21 December 2026; Claude wrote and built it.
+
+**Why** Every ring simulation opened for the design uses this frame, and motion between collisions has an exact formula, so long steps are safe. Without gravity the GPU is within 0.1% of the CPU model and 3.5% of the published dispersion and viscosity, repeats bit for bit, and steps 1 million particles in under 1 ms. With gravity, the same wakes form as in the CPU model (four seeds each, every measure inside its limit), their angles are within 5 degrees of the published ones, and 65,000 particles fit in 12 ms. Gravity is about 99% of that step, so sorting and contacts are not what limits the size. Files that are still changing are not sealed: the design (docs/RING-PATCH.md), the notes research/notes/ring-patch.md and ring-patch-gravity.md, the CPU model research/notes/ring-patch.rs, and crates/cosmos-gpu/src/patch.rs with its tests and example, all as of commit 81e4ed6bfa57916a84323055a3d63ca0441d11f5. The gravity results in the note were added right after it.
+
+**Alternatives** Collisions in the big ring: its 50 million particles ignore each other and have no size or mass, so this would be a different and much slower simulation. Springs instead of hard spheres: needed 8,000 steps per orbit; 2,000 failed. One contact at a time, as published codes do: hard on a GPU, and agrees within about 1% at 500 steps. Splitting a push between a particle's contacts: dense patches came out up to 81% too cold. 200 steps per orbit: about 10% low in viscosity, fine for a fast mode. A tree for gravity: harder on a GPU, with little gain in a thin, evenly filled patch. The mesh first: more particles, but no simple sum on the GPU to check it against.
+
+**Limits** No accuracy claim. The published wake spacing does not pass by the rule set for it, on the GPU or in the four CPU seeds. The pull misses its rounding limit for a few particles with a partner exactly half a patch away, where rounding picks one of two equal images. Without a push, resting particles in wakes can sink almost fully into each other. One card and driver, 20 orbits, one particle size, no friction or spin. The GPU copies the CPU model's formulas, so their agreement is not independent evidence.
+
+**Revisit** If the wake tests fail at 500 steps, all-at-once contacts drift from one-at-a-time in dense clumps, or sorting takes more than half the frame. For gravity: when more than about 60,000 particles are wanted at 60 fps, move to the mesh.
+
+**Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
+
+**Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
+
+### ADR-044
+
+**Pack large rings' orbits and hand long work to the GPU in short submissions** · 2026-12-22 · accepted · [record](../decisions/ADR-044.json)
+
+**Decision** Rings above 1,000,000 tracers keep each orbit's constants in 10 bytes instead of 24, or 34 instead of 48 bytes per tracer in all. The kernels rebuild the constants from an integer table and a measured correction, bit for bit; a ring that does not fit keeps the plain form. The compact kernel and the kernel of several moons run without CubeCL's bounds checks, leave the solver's loop with a break, and write warnings and closest approach only when they change. Work above about 1 billion tracer-steps is submitted in pieces, so that no submission comes near the two seconds after which Windows resets a graphics driver. Results, run files, wh_polar and the default solver are unchanged. Zach asked for the optimization on 22 December 2026, on the condition that results stay the same; Claude wrote and tested it.
+
+**Why** At one step per frame a large ring's time goes to moving data: about 50 bytes per tracer and step. One step plus drawing at 50M went from 9.5 to 6.7 ms and 12 steps from 24.6 to 15.4 ms, with the same sums of pictures, states and warnings at 1M and 50M, and the same digest of a 50M run with a throw as before. A batch of 2,000 steps at 50M took about 2.4 s in one submission, and the test that did this reset the driver in three runs; with short submissions it passed three times in a row.
+
+**Alternatives** Keep the bounds checks: about a quarter slower with many steps per frame. The old solver loop without checks, or unrolling it: faster, but other bits, because the driver then rounds some sums differently. Light counters packed into bytes: slower. State in 8 instead of 16 bytes: at best 1.5 times faster, but it changes results and needs the accuracy checks.
+
+**Limits** One GPU and driver. Without bounds checks a mistake in a kernel would read or write past a buffer, so the sizes passed to them must stay right. That the long submission caused the resets fits all that was seen but was not proven separately. On much slower cards a single dispatch of a long batch could still take too long.
+
+**Revisit** If a large ring ever differs from wh_polar by one bit, if the driver resets again, if another GPU maker's hardware behaves differently, or when tracers start to collide and need another order in memory.
+
+**Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Evidence** [large-ring-speed-results.txt](../research/notes/large-ring-speed-results.txt) · [speed.rs](../crates/cosmos-gpu/examples/speed.rs)
 
 ## Assumptions
 

@@ -59,6 +59,12 @@
 //! final tick       u64
 //! ```
 //!
+//! **Checksum.** These versions have no field for one, and v0.1.0 refuses a file
+//! with anything added. So a file that has one ([`Replay::add_checksum`]) keeps
+//! it where every reader accepts any text: its stored revision ends in
+//! ` check:` and 16 hexadecimal digits, the FNV-1a hash of the whole file with
+//! those digits as zeros. Files without it are read as they always were.
+//!
 //! Sequence numbers start at 0 and increase by one per event. A record
 //! without a move is always written as version 1, byte for byte as before
 //! moves existed; a version 2 or 3 file without a move is refused.
@@ -68,8 +74,11 @@
 //! close to the moon are removed (ADR-037). A version 3 move may be a throw
 //! (ADR-038), and those tracers stay and are marked. A version 2 file is
 //! still read, replayed and written back as version 2.
+//!
+//! Version 4 holds runs with several moons. Its layout is in [`crate::run4`].
 
-use crate::hash::state_hash;
+use crate::hash::{StableHasher, state_hash};
+use crate::run4::{self, FORMAT_VERSION_MOONS, Living, MoonEvent, MoonState, Several, Start};
 use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
 use crate::state::{ForceModel, Softening};
 use crate::units::Units;
@@ -109,6 +118,10 @@ pub const MAX_EVENTS: u64 = 1 << 24;
 pub const MAX_RECEIPT_FIELD: u32 = 4096;
 /// Period of the GPU's internal step clock (step indices wrap modulo 2³²).
 pub const PHASE_CLOCK_WRAP: u64 = 1 << 32;
+/// Precedes the checksum in the stored revision of formats 1 to 3.
+const CHECK_MARK: &str = " check:";
+/// Hexadecimal digits of the checksum.
+const CHECK_DIGITS: usize = 16;
 /// Most steps one GPU dispatch takes (`RingSim::advance`).
 pub const MAX_DISPATCH_STEPS: u64 = u32::MAX as u64 / 2;
 
@@ -170,14 +183,19 @@ pub fn check_limit(start: u64, steps: u64) -> Result<u64, ReplayError> {
 
 /// Smallest encoded event (seq + tag + advance length).
 const MIN_EVENT_BYTES: u64 = 8 + 1 + 8;
-/// Largest encoded event (seq + tag + tick + position + velocity).
-const MAX_EVENT_BYTES: u64 = 8 + 1 + 8 + 4 * 8;
+/// Largest encoded event: in format 4, tag + tick + a whole moon.
+const MAX_EVENT_BYTES: u64 = 1 + 8 + run4::MOON_BYTES;
+const _: () = assert!(MAX_EVENT_BYTES >= 8 + 1 + 8 + 4 * 8, "a move in format 3");
 /// Fixed header bytes before the receipt (see the layout above).
 const HEADER_BYTES: u64 = 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 1 + 8 + 8 + 8 + 8;
 /// Largest valid encoded record. Readers can refuse a longer file before
 /// reading it into memory.
-pub const MAX_ENCODED_BYTES: u64 =
-    HEADER_BYTES + 3 * (4 + MAX_RECEIPT_FIELD as u64) + 8 + MAX_EVENTS * MAX_EVENT_BYTES + 8;
+pub const MAX_ENCODED_BYTES: u64 = HEADER_BYTES
+    + run4::MORE_HEADER_BYTES
+    + 3 * (4 + MAX_RECEIPT_FIELD as u64)
+    + 8
+    + MAX_EVENTS * MAX_EVENT_BYTES
+    + 8;
 
 /// The integrator a record was made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,7 +425,7 @@ impl MoonMove {
     }
 
     /// Finite, in range, and an orbit the rule allows for the mass in effect.
-    fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
+    pub(crate) fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
         let bad = |why| Err(ReplayError::InvalidMove { seq, why });
         if !self.pos.iter().chain(&self.vel).all(|x| x.is_finite()) {
             return bad("position or velocity is not finite");
@@ -448,6 +466,8 @@ pub enum Event {
     Advance(u64),
     Edit(MassEdit),
     Move(MoonMove),
+    /// Only in a record with several moons (format 4).
+    Moons(MoonEvent),
 }
 
 /// Why a record or a recording call was rejected.
@@ -459,6 +479,8 @@ pub enum ReplayError {
         needed: usize,
     },
     BadMagic,
+    /// The file's checksum is not that of its contents.
+    Damaged,
     UnsupportedVersion(u32),
     UnsupportedGenerator(u32),
     UnknownCode {
@@ -549,9 +571,13 @@ impl fmt::Display for ReplayError {
                 "replay ends early: {needed} more bytes needed at byte {offset}"
             ),
             BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
+            Damaged => write!(
+                f,
+                "the file is damaged or cut short: its checksum does not match"
+            ),
             UnsupportedVersion(v) => write!(
                 f,
-                "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_MARK})"
+                "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_MOONS})"
             ),
             UnsupportedGenerator(v) => write!(
                 f,
@@ -705,12 +731,18 @@ fn validate_events(header: &Header, events: &[Event]) -> Result<u64, ReplayError
                 }
                 m.check(seq, mass)?;
             }
+            Event::Moons(_) => {
+                return Err(ReplayError::InvalidMove {
+                    seq,
+                    why: "this record has one moon",
+                });
+            }
         }
     }
     Ok(tick)
 }
 
-fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
+pub(crate) fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
     for s in [&r.revision, &r.backend, &r.driver] {
         if s.len() as u64 > MAX_RECEIPT_FIELD as u64 {
             return Err(ReplayError::TooLarge {
@@ -723,6 +755,13 @@ fn validate_receipt(r: &Receipt) -> Result<(), ReplayError> {
     Ok(())
 }
 
+/// The checksum of a file given in parts, as formats 1 to 3 store it.
+fn check_digits(parts: &[&[u8]]) -> String {
+    let mut h = StableHasher::default();
+    parts.iter().for_each(|part| h.bytes(part));
+    format!("{:016x}", h.finish())
+}
+
 /// A validated run record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replay {
@@ -730,6 +769,10 @@ pub struct Replay {
     receipt: Receipt,
     events: Vec<Event>,
     final_tick: u64,
+    /// What format 4 adds, for a run with several moons.
+    several: Option<Several>,
+    /// Formats 1 to 3: the file carries a checksum. Format 4 always does.
+    checksum: bool,
 }
 
 impl Replay {
@@ -742,7 +785,41 @@ impl Replay {
             receipt,
             events,
             final_tick,
+            several: None,
+            checksum: false,
         })
+    }
+
+    /// Validate and assemble a record with several moons.
+    pub fn with_moons(
+        header: Header,
+        several: Several,
+        events: Vec<Event>,
+        receipt: Receipt,
+    ) -> Result<Self, ReplayError> {
+        validate_receipt(&receipt)?;
+        let final_tick = run4::validate(&header, &several, &events)?;
+        Ok(Self {
+            header,
+            receipt,
+            events,
+            final_tick,
+            several: Some(several),
+            checksum: false,
+        })
+    }
+
+    /// What format 4 adds; `None` for a run that only ever has the ring's own
+    /// moon.
+    pub fn several(&self) -> Option<&Several> {
+        self.several.as_ref()
+    }
+
+    /// Store what a recording backend's moons are at the final tick.
+    pub(crate) fn set_final_moons(&mut self, moons: &[MoonState]) {
+        if let Some(s) = &mut self.several {
+            s.moons_hash = run4::hash_moons(moons);
+        }
     }
 
     pub fn header(&self) -> &Header {
@@ -780,6 +857,9 @@ impl Replay {
 
     /// The byte format this record is written in.
     pub fn format_version(&self) -> u32 {
+        if self.several.is_some() {
+            return FORMAT_VERSION_MOONS;
+        }
         match self.moves().next().map(|m| m.close) {
             None => FORMAT_VERSION,
             Some(CloseRule::Remove) => FORMAT_VERSION_REMOVE,
@@ -806,8 +886,19 @@ impl Replay {
         self.header.scenario()
     }
 
+    /// Give the encoded file a checksum. A record decoded from a file with one
+    /// has it already. Without this, formats 1 to 3 are written without one,
+    /// byte for byte as before checksums existed.
+    pub fn add_checksum(&mut self) {
+        let room = MAX_RECEIPT_FIELD as usize - CHECK_MARK.len() - CHECK_DIGITS;
+        self.checksum = self.several.is_none() && self.receipt.revision.len() <= room;
+    }
+
     /// Encode in [`Replay::format_version`].
     pub fn encode(&self) -> Vec<u8> {
+        if let Some(part) = &self.several {
+            return run4::encode(self, part);
+        }
         let h = &self.header;
         let mut out = Vec::with_capacity(128 + self.events.len() * 33);
         out.extend_from_slice(&MAGIC);
@@ -831,11 +922,13 @@ impl Replay {
             out.extend_from_slice(&v.to_bits().to_le_bytes());
         }
         out.extend_from_slice(&h.initial_hash.to_le_bytes());
-        for s in [
-            &self.receipt.revision,
-            &self.receipt.backend,
-            &self.receipt.driver,
-        ] {
+        let mut revision = self.receipt.revision.clone();
+        if self.checksum {
+            revision += CHECK_MARK;
+            revision.extend(['0'; CHECK_DIGITS]);
+        }
+        let digits_end = out.len() + 4 + revision.len();
+        for s in [&revision, &self.receipt.backend, &self.receipt.driver] {
             out.extend_from_slice(&(s.len() as u32).to_le_bytes());
             out.extend_from_slice(s.as_bytes());
         }
@@ -860,9 +953,14 @@ impl Replay {
                         out.extend_from_slice(&v.to_bits().to_le_bytes());
                     }
                 }
+                Event::Moons(_) => unreachable!("only in format 4"),
             }
         }
         out.extend_from_slice(&self.final_tick.to_le_bytes());
+        if self.checksum {
+            let digits = check_digits(&[&out]);
+            out[digits_end - CHECK_DIGITS..digits_end].copy_from_slice(digits.as_bytes());
+        }
         out
     }
 
@@ -878,6 +976,7 @@ impl Replay {
             FORMAT_VERSION => None,
             FORMAT_VERSION_REMOVE => Some(CloseRule::Remove),
             FORMAT_VERSION_MARK => Some(CloseRule::Mark),
+            FORMAT_VERSION_MOONS => return run4::decode(bytes),
             _ => return Err(ReplayError::UnsupportedVersion(version)),
         };
         let generator_version = r.u32()?;
@@ -930,8 +1029,21 @@ impl Replay {
             initial_hash,
         };
         header.validate()?;
+        let mut revision = r.string()?;
+        let digits_end = r.pos;
+        let mark = revision.len().checked_sub(CHECK_MARK.len() + CHECK_DIGITS);
+        let mark = mark.filter(|&at| revision.as_bytes()[at..].starts_with(CHECK_MARK.as_bytes()));
+        if let Some(mark) = mark {
+            let (before, rest) = bytes.split_at(digits_end - CHECK_DIGITS);
+            let (digits, after) = rest.split_at(CHECK_DIGITS);
+            let zeros = [b'0'; CHECK_DIGITS];
+            if check_digits(&[before, &zeros, after]).as_bytes() != digits {
+                return Err(ReplayError::Damaged);
+            }
+            revision.truncate(mark);
+        }
         let receipt = Receipt {
-            revision: r.string()?,
+            revision,
             backend: r.string()?,
             driver: r.string()?,
         };
@@ -992,7 +1104,8 @@ impl Replay {
                 extra: bytes.len() - r.pos,
             });
         }
-        let replay = Replay::new(header, events, receipt)?;
+        let mut replay = Replay::new(header, events, receipt)?;
+        replay.checksum = mark.is_some();
         if replay.format_version() != version {
             return Err(ReplayError::HeaderMismatch("format version"));
         }
@@ -1037,6 +1150,14 @@ impl fmt::Display for Replay {
             "receipt     revision {:?}, backend {:?}, driver {:?}",
             self.receipt.revision, self.receipt.backend, self.receipt.driver
         )?;
+        if let Some(s) = &self.several {
+            writeln!(f, "preset      {:?}", s.preset)?;
+            if let Start::Moons(list) = &s.start {
+                list.iter()
+                    .try_for_each(|m| writeln!(f, "moon        {m:?}"))?;
+            }
+            writeln!(f, "moons hash  {:#018x}", s.moons_hash)?;
+        }
         writeln!(
             f,
             "events      {}, final tick {}",
@@ -1067,19 +1188,20 @@ impl fmt::Display for Replay {
                     bits(m.vel[0]),
                     bits(m.vel[1])
                 )?,
+                Event::Moons(m) => writeln!(f, "  #{i:<6} {m:?}")?,
             }
         }
         Ok(())
     }
 }
 
-struct Reader<'a> {
-    bytes: &'a [u8],
-    pos: usize,
+pub(crate) struct Reader<'a> {
+    pub bytes: &'a [u8],
+    pub pos: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], ReplayError> {
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8], ReplayError> {
         let left = self.bytes.len() - self.pos;
         if n > left {
             return Err(ReplayError::Truncated {
@@ -1098,23 +1220,23 @@ impl<'a> Reader<'a> {
         Ok(a)
     }
 
-    fn u8(&mut self) -> Result<u8, ReplayError> {
+    pub fn u8(&mut self) -> Result<u8, ReplayError> {
         Ok(self.array::<1>()?[0])
     }
 
-    fn u32(&mut self) -> Result<u32, ReplayError> {
+    pub fn u32(&mut self) -> Result<u32, ReplayError> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
-    fn u64(&mut self) -> Result<u64, ReplayError> {
+    pub fn u64(&mut self) -> Result<u64, ReplayError> {
         Ok(u64::from_le_bytes(self.array()?))
     }
 
-    fn f64(&mut self) -> Result<f64, ReplayError> {
+    pub fn f64(&mut self) -> Result<f64, ReplayError> {
         Ok(f64::from_bits(self.u64()?))
     }
 
-    fn string(&mut self) -> Result<String, ReplayError> {
+    pub fn string(&mut self) -> Result<String, ReplayError> {
         let len = self.u32()?;
         if len > MAX_RECEIPT_FIELD {
             return Err(ReplayError::TooLarge {
@@ -1137,6 +1259,10 @@ pub struct Recorder {
     events: Vec<Event>,
     tick: u64,
     moon_mass: f64,
+    /// Every moon, and whether they pull on each other yet.
+    moons: Living,
+    preset: String,
+    start: Start,
     /// Tests only: events counted as already recorded, so the
     /// [`MAX_EVENTS`] refusal can be reached without 2²⁴ allocations.
     #[cfg(test)]
@@ -1149,6 +1275,9 @@ impl Recorder {
         validate_receipt(&receipt)?;
         Ok(Self {
             moon_mass: header.moon_mass,
+            moons: Living::new(&header, &Start::Ring)?,
+            preset: String::new(),
+            start: Start::Ring,
             header,
             receipt,
             events: Vec::new(),
@@ -1158,8 +1287,89 @@ impl Recorder {
         })
     }
 
+    /// Record a run that starts with these moons instead of the ring's own.
+    /// `preset` is a name to show.
+    pub fn with_moons(
+        header: Header,
+        receipt: Receipt,
+        preset: &str,
+        moons: Vec<MoonState>,
+    ) -> Result<Self, ReplayError> {
+        let mut rec = Self::new(header, receipt)?;
+        rec.start = Start::Moons(moons);
+        rec.moons = Living::new(&header, &rec.start)?;
+        rec.preset = preset.into();
+        Ok(rec)
+    }
+
     pub fn header(&self) -> &Header {
         &self.header
+    }
+
+    /// Whether the moons pull on each other: from then on every change is a
+    /// [`MoonEvent`].
+    pub fn has_several(&self) -> bool {
+        self.moons.several
+    }
+
+    /// How many moons there are.
+    pub fn moon_count(&self) -> usize {
+        self.moons.alive.len()
+    }
+
+    /// The number the next added moon gets.
+    pub fn next_moon(&self) -> u32 {
+        self.moons.next
+    }
+
+    /// The mass of moon `id`, if it is there.
+    pub fn mass_of(&self, id: u32) -> Option<f64> {
+        let found = self.moons.alive.iter().find(|m| m.0 == id);
+        found.map(|m| m.1)
+    }
+
+    fn several(&self) -> Option<Several> {
+        self.moons.several.then(|| Several {
+            preset: self.preset.clone(),
+            start: self.start.clone(),
+            moons_hash: 0,
+        })
+    }
+
+    /// Check, without recording, that these may happen now, one after the
+    /// other.
+    pub fn check_moon_events(&self, events: &[MoonEvent]) -> Result<(), ReplayError> {
+        let mut moons = self.moons.clone();
+        for (k, e) in (0..).zip(events) {
+            let seq = self.room()? + k;
+            moons.take(seq, &Event::Moons(*e))?;
+        }
+        Ok(())
+    }
+
+    /// Record `e`. On error the recorder is unchanged.
+    pub fn moon_event(&mut self, e: MoonEvent) -> Result<(), ReplayError> {
+        self.check_moon_events(&[e])?;
+        self.push(Event::Moons(e));
+        Ok(())
+    }
+
+    /// Record a checked event.
+    fn push(&mut self, e: Event) {
+        let seq = self.events.len() as u64;
+        self.moons.take(seq, &e).expect("a checked event");
+        self.events.push(e);
+    }
+
+    /// Changes that name no moon are for a run with one.
+    fn check_one_moon(&self) -> Result<(), ReplayError> {
+        if !self.moons.several {
+            return Ok(());
+        }
+        Err(ReplayError::InvalidMove {
+            seq: self.events.len() as u64,
+            why: "this run has several moons",
+        })
     }
 
     /// Tests only: count `n` events as already recorded (see
@@ -1172,6 +1382,28 @@ impl Recorder {
     /// Completed steps so far.
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// This recorder as it was after its first `events` events.
+    pub(crate) fn cut(&self, events: usize) -> Result<Self, ReplayError> {
+        let mut new = self.clone();
+        new.events.clear();
+        new.tick = 0;
+        new.moon_mass = self.header.moon_mass;
+        new.moons = Living::new(&self.header, &self.start)?;
+        for &e in &self.events[..events] {
+            match e {
+                Event::Advance(steps) => new.tick += steps,
+                Event::Edit(m) => new.moon_mass = m.after,
+                Event::Move(_) | Event::Moons(_) => {}
+            }
+            new.push(e);
+        }
+        Ok(new)
     }
 
     /// Moon mass in effect.
@@ -1213,7 +1445,7 @@ impl Recorder {
         let tick = self.check_advance(steps)?;
         if steps > 0 {
             self.tick = tick;
-            self.events.push(Event::Advance(steps));
+            self.push(Event::Advance(steps));
         }
         Ok(())
     }
@@ -1221,6 +1453,7 @@ impl Recorder {
     /// Check, without recording, whether [`Recorder::set_moon_mass`] would
     /// accept `mass`: `Ok(true)` for an edit, `Ok(false)` for a no-op.
     pub fn check_moon_mass(&self, mass: f64) -> Result<bool, ReplayError> {
+        self.check_one_moon()?;
         let seq = self.events.len() as u64;
         if !is_valid_mass(mass) {
             return Err(ReplayError::InvalidMass {
@@ -1242,7 +1475,7 @@ impl Recorder {
         if !self.check_moon_mass(mass)? {
             return Ok(false);
         }
-        self.events.push(Event::Edit(MassEdit {
+        self.push(Event::Edit(MassEdit {
             tick: self.tick,
             before: self.moon_mass,
             after: mass,
@@ -1260,6 +1493,7 @@ impl Recorder {
             vel,
             close: CloseRule::Mark,
         };
+        self.check_one_moon()?;
         m.check(self.events.len() as u64, self.moon_mass)?;
         self.room()?;
         Ok(m)
@@ -1269,7 +1503,7 @@ impl Recorder {
     /// On error the recorder is unchanged.
     pub fn place_moon(&mut self, pos: [f64; 2], vel: [f64; 2]) -> Result<MoonMove, ReplayError> {
         let m = self.check_place(pos, vel)?;
-        self.events.push(Event::Move(m));
+        self.push(Event::Move(m));
         Ok(m)
     }
 
@@ -1278,13 +1512,16 @@ impl Recorder {
         self.place_moon(pos, MoonMove::circular(self.tick, pos, self.moon_mass).vel)
     }
 
-    /// The record so far. The recorder can keep going.
+    /// The record so far. The recorder can keep going. With several moons
+    /// their final state is not known here: `Session::replay` adds it.
     pub fn replay(&self) -> Replay {
         Replay {
             header: self.header,
             receipt: self.receipt.clone(),
             events: self.events.clone(),
             final_tick: self.tick,
+            several: self.several(),
+            checksum: false,
         }
     }
 }
@@ -1296,6 +1533,9 @@ pub enum Action {
     Edit(MassEdit),
     /// Place the moon now, at the current step boundary.
     Move(MoonMove),
+    /// Change one of several moons now, or for [`MoonEvent::Ended`] check
+    /// that the last advance ended it.
+    Moons(MoonEvent),
     /// Run one recorded batch from tick `start` as a single advance.
     Advance { start: u64, steps: u64 },
 }
@@ -1329,6 +1569,17 @@ impl Player {
             credit: 0,
         };
         Ok((player, scenario))
+    }
+
+    /// A player that has handed out all of `replay`, for a simulation that has
+    /// just made it.
+    pub(crate) fn at_end(replay: Arc<Replay>) -> Self {
+        Self {
+            next: replay.events.len(),
+            tick: replay.final_tick,
+            credit: 0,
+            replay,
+        }
     }
 
     /// The record being played.
@@ -1377,6 +1628,22 @@ impl Player {
         due
     }
 
+    /// Steps into the next recorded batch once [`Player::frame`] has had this
+    /// budget: how far the replay's time is past the state it shows. `None` if
+    /// no batch is left by then.
+    pub fn carried(&self, budget: u64) -> Option<u64> {
+        let mut credit = self.credit.saturating_add(budget);
+        for ev in &self.replay.events[self.next..] {
+            if let Event::Advance(n) = *ev {
+                if n > credit {
+                    return Some(credit);
+                }
+                credit -= n;
+            }
+        }
+        None
+    }
+
     /// Actions for one frame that adds `budget` steps of credit. Unspent
     /// credit carries over (saturating at `u64::MAX`), so many small frames
     /// add up to a whole batch: 400 one-step frames run batches of 150 and
@@ -1392,6 +1659,7 @@ impl Player {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
                 Event::Move(m) => out.push(Action::Move(m)),
+                Event::Moons(m) => out.push(Action::Moons(m)),
                 Event::Advance(n) => {
                     if n > self.credit {
                         break;
@@ -1460,6 +1728,7 @@ impl Player {
             match *ev {
                 Event::Edit(e) => out.push(Action::Edit(e)),
                 Event::Move(m) => out.push(Action::Move(m)),
+                Event::Moons(m) => out.push(Action::Moons(m)),
                 Event::Advance(n) => {
                     let Some(end) = self.tick.checked_add(n) else {
                         break;
@@ -1513,7 +1782,7 @@ impl Player {
     pub fn seek_done(&self, target: u64) -> bool {
         match self.replay.events.get(self.next) {
             None => true,
-            Some(Event::Edit(_) | Event::Move(_)) => false,
+            Some(Event::Edit(_) | Event::Move(_) | Event::Moons(_)) => false,
             Some(Event::Advance(n)) => self.tick.checked_add(*n).is_none_or(|end| end > target),
         }
     }

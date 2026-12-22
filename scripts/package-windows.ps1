@@ -110,14 +110,16 @@ function Add([string]$s) { [void]$n.Append($s.Replace("`r`n", "`n").Replace("`n"
 Add @"
 THIRD-PARTY NOTICES
 
-Cosmos Engine itself is under the MIT License (LICENSE.txt). It contains the
-open-source software and fonts listed here, each under its own licence.
+Cosmos Engine itself is under the MIT License (LICENSE.txt), except its star
+data (section 6). It contains the open-source software and fonts listed here,
+each under its own licence.
 
 1. Mozilla Public License 2.0: buildid
 2. Fonts
 3. Licence texts, each with the crates it covers
 4. Copyright, author and notice files that crates ship beside their licence
 5. Authors of crates that ship no licence file
+6. Star data
 
 The Rust standard library's notices are in RUST-LIBRARY-NOTICES.html.
 A crate's source code is at https://crates.io/crates/<name>/<version>.
@@ -166,6 +168,9 @@ foreach ($id in $noText.Keys | Sort-Object) {
     Add "$id  ($($p.license))  Copyright (c) $who`n    $($p.repository)"
 }
 
+Add "`n$rule`n6. STAR DATA`n$rule"
+Add "`nStar data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991),`nvia VizieR, CDS Strasbourg.`n`nThe program contains the positions, magnitudes and colours of 9,096 stars from`nthis catalogue. The MIT License does not cover them. The catalogue states no`nlicence."
+
 # --- The zip ----------------------------------------------------------------
 $Stage = Join-Path $Out $Name
 $Zip = "$Stage.zip"
@@ -180,7 +185,16 @@ foreach ($pair in @(@('LICENSE', 'LICENSE.txt'), @('docs\PLAYING.md', 'PLAYING.t
 }
 [IO.File]::WriteAllText((Join-Path $Stage 'THIRD-PARTY-NOTICES.txt'), $n.ToString(), $utf8)
 Copy-Item (Join-Path $Sysroot 'share\doc\rust\COPYRIGHT-library.html') (Join-Path $Stage 'RUST-LIBRARY-NOTICES.html')
-Compress-Archive -Path $Stage -DestinationPath $Zip
+# Compress-Archive in Windows PowerShell writes backslashes in the names, which
+# the zip format does not allow.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::Open($Zip, 'Create')
+try {
+    foreach ($file in Get-ChildItem $Stage -File) {
+        $entry = "$(Split-Path $Stage -Leaf)/$($file.Name)"
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry)
+    }
+} finally { $archive.Dispose() }
 
 $hash = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower()
 Write-Host "`n$Zip`n$((Get-Item $Zip).Length) bytes, SHA-256 $hash"

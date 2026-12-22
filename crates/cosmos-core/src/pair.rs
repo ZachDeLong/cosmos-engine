@@ -21,6 +21,7 @@
 //! primary, not where a twin was replayed.
 
 use crate::replay::{Event, MassEdit, MoonMove, Replay, ReplayError};
+use crate::run4::{MoonEvent, Start};
 use std::sync::Arc;
 
 /// Which twin of a primary run.
@@ -54,8 +55,13 @@ pub fn no_moon_control(primary: &Replay) -> Result<Replay, ReplayError> {
     Replay::new(*h, events, primary.receipt().clone())
 }
 
-/// The unedited twin of `primary`.
+/// The unedited twin of `primary`. Refused for a run that started with
+/// several moons: their ends are part of a record, and only a simulation could
+/// say what they would have been without the edits.
 pub fn unedited_twin(primary: &Replay) -> Result<Replay, ReplayError> {
+    if let Some(Start::Moons(_)) = primary.several().map(|s| &s.start) {
+        return Err(ReplayError::HeaderMismatch("start with one moon"));
+    }
     Replay::new(
         *primary.header(),
         primary.advances().map(Event::Advance).collect(),
@@ -132,6 +138,9 @@ pub struct InputDifference {
     /// Moon moves each run applies at that tick, in order.
     pub moves_a: Vec<MoonMove>,
     pub moves_b: Vec<MoonMove>,
+    /// Changes of several moons at that tick, in order (ADR-040).
+    pub moons_a: Vec<MoonEvent>,
+    pub moons_b: Vec<MoonEvent>,
     /// Moon mass in effect after the boundary in each run.
     pub mass_a: f64,
     pub mass_b: f64,
@@ -144,6 +153,8 @@ impl InputDifference {
         self.mass_a.to_bits() == self.mass_b.to_bits()
             && self.moves_a.is_empty()
             && self.moves_b.is_empty()
+            && self.moons_a.is_empty()
+            && self.moons_b.is_empty()
     }
 }
 
@@ -160,6 +171,9 @@ fn edit_groups(r: &Replay) -> Vec<(u64, Vec<Event>, f64)> {
                 m.tick
             }
             Event::Move(m) => m.tick,
+            // An outcome, not an input.
+            Event::Moons(MoonEvent::Ended { .. }) => continue,
+            Event::Moons(m) => m.tick(),
         };
         match out.last_mut() {
             Some((t, v, m)) if *t == tick => {
@@ -181,20 +195,22 @@ fn same_edit(a: &Event, b: &Event) -> bool {
         (Event::Move(a), Event::Move(b)) => {
             a.tick == b.tick && bits(a.pos) == bits(b.pos) && bits(a.vel) == bits(b.vel)
         }
+        (Event::Moons(a), Event::Moons(b)) => a == b,
         _ => false,
     }
 }
 
-fn split(v: Vec<Event>) -> (Vec<MassEdit>, Vec<MoonMove>) {
-    let (mut edits, mut moves) = (Vec::new(), Vec::new());
+fn split(v: Vec<Event>) -> (Vec<MassEdit>, Vec<MoonMove>, Vec<MoonEvent>) {
+    let (mut edits, mut moves, mut moons) = (Vec::new(), Vec::new(), Vec::new());
     for e in v {
         match e {
             Event::Edit(m) => edits.push(m),
             Event::Move(m) => moves.push(m),
+            Event::Moons(m) => moons.push(m),
             Event::Advance(_) => {}
         }
     }
-    (edits, moves)
+    (edits, moves, moons)
 }
 
 /// Where `a` and `b` first receive different edits, or `None` if their
@@ -232,13 +248,16 @@ pub fn first_input_difference(a: &Replay, b: &Replay) -> Option<InputDifference>
         }
         let same = ea.len() == eb.len() && ea.iter().zip(&eb).all(|(x, y)| same_edit(x, y));
         if !same {
-            let ((edits_a, moves_a), (edits_b, moves_b)) = (split(ea), split(eb));
+            let (edits_a, moves_a, moons_a) = split(ea);
+            let (edits_b, moves_b, moons_b) = split(eb);
             return Some(InputDifference {
                 tick,
                 edits_a,
                 edits_b,
                 moves_a,
                 moves_b,
+                moons_a,
+                moons_b,
                 mass_a: ma,
                 mass_b: mb,
             });

@@ -132,7 +132,7 @@ fn timeline(events: &[Event]) -> Vec<Ev> {
                 before: m.before,
                 after: m.after,
             },
-            Event::Move(_) => panic!("no moves in these cases"),
+            Event::Move(_) | Event::Moons(_) => panic!("no moves in these cases"),
         })
         .collect()
 }
@@ -206,7 +206,7 @@ fn spent(actions: &[Action]) -> u64 {
         .iter()
         .map(|a| match a {
             Action::Advance { steps, .. } => *steps,
-            Action::Edit(_) | Action::Move(_) => 0,
+            Action::Edit(_) | Action::Move(_) | Action::Moons(_) => 0,
         })
         .sum()
 }
@@ -524,7 +524,7 @@ fn small_irregular_budgets_hand_out_exact_batches() {
         for a in &actions {
             match *a {
                 Action::Advance { start, steps } => paid_at.push((f, start, steps)),
-                Action::Edit(_) | Action::Move(_) => panic!("no edits in the split case"),
+                _ => panic!("no edits in the split case"),
             }
         }
         assert_eq!(cumulative(f), p.tick() + p.credit(), "frame {f}");
@@ -679,6 +679,64 @@ fn layout_offsets_match_the_documented_format() {
     );
 }
 
+/// The checksum of formats 1 and 3: where it is stored, what a record without
+/// one looks like, and that damage cannot change the run.
+#[test]
+fn a_checksum_finds_damage_and_older_readers_still_accept_the_file() {
+    let by = Receipt {
+        revision: "0123456789ab (cosmos-viewer)".into(),
+        backend: "a card".into(),
+        driver: "a driver".into(),
+    };
+    let mut rec = Recorder::new(header(12), by.clone()).unwrap();
+    for version in [1, 3] {
+        rec.advance(150).unwrap();
+        rec.set_moon_mass(6e-5 * f64::from(version)).unwrap();
+        if version == 3 {
+            rec.move_moon([0.7, 0.0]).unwrap();
+        }
+        let plain = rec.replay();
+        let mut run = plain.clone();
+        run.add_checksum();
+        let bytes = run.encode();
+        assert_eq!(bytes[off::VERSION], version);
+
+        // All that differs is the revision text, 23 bytes longer.
+        let (at, old) = (off::RECEIPT + 4 + by.revision.len(), plain.encode());
+        let text = std::str::from_utf8(&bytes[at..at + 23]).unwrap();
+        let digits = text.strip_prefix(" check:").unwrap();
+        assert!(digits.bytes().all(|d| d.is_ascii_hexdigit()));
+        assert_eq!(bytes[off::RECEIPT + 4..at], old[off::RECEIPT + 4..at]);
+        assert_eq!(bytes[at + 23..], old[at..]);
+
+        // It is not part of the receipt, and saving again keeps every byte.
+        let back = Replay::decode(&bytes).unwrap();
+        assert_eq!((&back, back.receipt()), (&run, &by));
+        assert_eq!(back.encode(), bytes);
+        assert_eq!(Replay::decode(&old).unwrap().encode(), old);
+
+        // Damage to the mark itself hides the checksum, and then the run must
+        // be the same. Everywhere else it is found.
+        for (k, bit) in (0..bytes.len()).flat_map(|k| (0..8).map(move |b| (k, b))) {
+            let mut bad = bytes.clone();
+            bad[k] ^= 1 << bit;
+            if let Ok(r) = Replay::decode(&bad) {
+                assert!((at..at + 7).contains(&k), "byte {k} bit {bit}");
+                assert_eq!((r.header(), r.events()), (run.header(), run.events()));
+            }
+        }
+        // For example the mass of the last edit, which nothing else guards.
+        let edit = bytes.len() - 8 - if version == 3 { 49 } else { 0 } - 8;
+        for (file, ok) in [(&old, true), (&bytes, false)] {
+            let mut bad = file.clone();
+            let last = edit + bad.len() - bytes.len();
+            bad[last] ^= 1;
+            assert_eq!(Replay::decode(&bad).is_ok(), ok, "format {version}");
+        }
+        assert!(run.to_string().contains("(cosmos-viewer)"));
+    }
+}
+
 fn put_u64(b: &mut [u8], at: usize, v: u64) {
     b[at..at + 8].copy_from_slice(&v.to_le_bytes());
 }
@@ -706,8 +764,8 @@ fn decode_rejects_malformed_bytes() {
     assert_eq!(decode(&b), Err(ReplayError::BadMagic));
 
     let mut b = good.clone();
-    b[off::VERSION..off::VERSION + 4].copy_from_slice(&4u32.to_le_bytes());
-    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(4)));
+    b[off::VERSION..off::VERSION + 4].copy_from_slice(&5u32.to_le_bytes());
+    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(5)));
 
     // Version 2 is only for records that move the moon.
     let mut b = good.clone();

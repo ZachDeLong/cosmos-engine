@@ -1,0 +1,20 @@
+Test 4 of ring-patch-gravity.md: the fourth CPU seed, finished on the Mac on 21 December 2026, measured with b2725cf.
+
+a10-4 contact=Together tau=0.5 size=400.7 n=25554 steps=500 eps=0.5 seed=4 real=32 hill=0.81 push=0 c2=29.6125~0.4480 Wxx=62.1412~1.0291 Wyy=18.9785~0.2799 Wzz=7.7178~0.0865 Wxy=6.9589~0.2028 nu=6.7464~0.1526 FF0=0.1328~0.0006 overlap=0.0121~0.0004 halves=29.284/29.941 rate=86.45 shared=0.7022 deepest=1.972 seconds=1668.7 bins=256 shots=151
+s10-4 contact=Together tau=0.6 size=278.3 n=14792 steps=500 eps=0.4 seed=4 real=32 hill=0.675 push=0 c2=4.6120~0.0772 Wxx=8.9241~0.1748 Wyy=3.3467~0.0528 Wzz=1.5653~0.0095 Wxy=1.0747~0.0190 nu=1.8929~0.0158 FF0=0.2537~0.0006 overlap=0.0027~0.0000 halves=4.541/4.683 rate=58.70 shared=0.4605 deepest=0.389 seconds=573.9 bins=256 shots=151
+
+a10-4: tau 0.5 hill 0.81 eps 0.5 Together steps 500 seed 4 n 25554 patch 10.00 lambda_cr | inner 27.2 outer 11.5 break 0.32 (starts within 0.0, halves 26.8/27.6 4.7/13.9) | lean at 0.5: 23.0 at 1: 19.2 | c2 29.613 nu 6.746 Q 2.31 deepest 1.97 | spacing 1.48 (1.16 to 1.82), side peak seen 82%, in the averaged map nan 2.14
+s10-4: tau 0.6 hill 0.675 eps 0.4 Together steps 500 seed 4 n 14792 patch 10.00 lambda_cr | inner 20.8 outer 12.1 break 0.21 (starts within 0.0, halves 21.2/20.5 13.0/11.3) | lean at 0.5: 18.5 at 1: 16.3 | c2 4.612 nu 1.893 Q 1.26 deepest 0.39 | spacing 1.29 (1.03 to 1.65), side peak seen 50%, in the averaged map 1.19 nan
+
+All four seeds on each side (limit: largest minus smallest CPU seed):
+a10 c2 gpu 30.7157 cpu 30.9967 (n=4) diff 0.2810 spread 3.0520 ok
+a10 nu gpu 6.7807 cpu 6.8208 (n=4) diff 0.0400 spread 0.3730 ok
+a10 inner gpu 26.8500 cpu 27.0000 (n=4) diff 0.1500 spread 0.4000 ok
+a10 outer gpu 9.4000 cpu 9.2000 (n=4) diff 0.2000 spread 4.7000 ok
+a10 lean5 gpu 22.8750 cpu 22.8000 (n=4) diff 0.0750 spread 0.5000 ok
+a10 lean1 gpu 19.1500 cpu 19.0000 (n=4) diff 0.1500 spread 0.4000 ok
+s10 c2 gpu 4.5442 cpu 4.5862 (n=4) diff 0.0420 spread 0.1710 ok
+s10 nu gpu 1.8855 cpu 1.8900 (n=4) diff 0.0045 spread 0.0240 ok
+s10 lean5 gpu 18.4250 cpu 18.4500 (n=4) diff 0.0250 spread 0.2000 ok
+s10 lean1 gpu 16.2750 cpu 16.3000 (n=4) diff 0.0250 spread 0.3000 ok
+s10 spacing gpu 1.1825 cpu 1.1975 (n=4) diff 0.0150 spread 0.1400 ok

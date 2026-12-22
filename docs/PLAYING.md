@@ -1,12 +1,12 @@
 # Playing with the Cosmos Engine sandbox
 
-A planet, a moon and a ring of a million particles. Move or throw the moon and see what it does to the ring.
+A planet, up to eight moons and a ring of a million particles. Move or throw a moon and see what it does to the ring.
 
 ## Requirements
 
 - 64-bit Windows 10 or 11.
 - A graphics card with a Vulkan driver from its maker. Built for and tested on an NVIDIA RTX 5060 Ti. It also ran on the AMD graphics built into a Ryzen 7 9700X, at about 15 frames per second in a large window. Nothing else has been tried.
-- For more than 1 million particles, about 1 GB of graphics memory per 14 million particles plus 0.7 GB, and a fast card.
+- For more than 1 million particles, about 1 GB of graphics memory per 17 million particles plus 0.7 GB, and a fast card.
 
 ## Start
 
@@ -16,31 +16,56 @@ A planet, a moon and a ring of a million particles. Move or throw the moon and s
 ## Controls
 
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
-- Drag the moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
+- Drag a moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
-- **M** changes the colours, **O** hides the moon's orbit, **H** hides the panels.
-- The Controls panel also sets the number of particles and the moon's mass, and saves and replays runs. **More details** on the left panel shows timings and settings.
+- Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
+- **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
+- **F** turns the view with the selected moon. **T** switches the tint off and on.
+- **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
+- The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
 
-1. Let it run for a minute. The moon slowly shapes the ring.
-2. Drag the moon into the ring and let go while the mouse is moving. Tinted particles have passed close to it.
-3. Raise the moon mass, press **Apply**, and throw it again.
-4. Press **Save**, then **Open and replay**: the same run plays back exactly.
+1. Drag the moon through the ring and let go while the mouse is moving. Tinted particles have passed close to it.
+2. Let it run for a minute. The moon slowly shapes the ring.
+3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
+4. Raise the moon mass, press **Apply**, and throw it again.
+5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
+6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
+7. Press **Save**, then **Open and replay**: the same run plays back exactly.
+
+## Ring patch: particles up close
+
+Press **Ring patch** in the Controls panel. You see a small square of ring, repeated in every direction, whose particles bounce off each other and pull on each other. The big ring waits until you press **Back to the big ring**.
+
+1. Watch for ten seconds. Gravity gathers the particles into slanted clumps that keep forming and tearing apart. These are self-gravity wakes, and Saturn's A and B rings have them.
+2. Press **G** to turn gravity off. The clumps dissolve. Press **G** again and they come back.
+3. Zoom in with the wheel until you see single particles, then press **[** a few times for slow motion.
+4. Lower **Distance from the planet**. Closer in, the planet's tide wins and clumps stay small.
+5. Raise the density, or lower the bounciness.
+
+Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
+
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Far away, where they would be smaller than a pixel, a few larger ones stand for all of them. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
 
 ## More particles
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-10 million is a good next step. 50 million ran at about 80 frames per second on an RTX 5060 Ti. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
+10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. Large rings take several seconds to load; the window says so and does not respond until they are ready. If a large ring fails to load, you get a message and play on with the ring you had, or with 1 million.
 
 ## What it does not model
 
-- Particles feel the planet and the moon, but **not each other**: no collisions, clumping or ring gravity. The moon does not feel them.
-- The planet and moon are points. Their size, bands and shadows are decoration, so nothing lands on them.
+- In the big ring, particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The ring patch has those. The moons feel each other, but not the particles.
+- So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
+- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles do not land on them.
+- The flash, shock ring and debris of a collision are decoration, like the planet's bands and the shadows. The particles do not feel them.
+- The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of tinted particles are not reliable one by one.
 
 ## Files
 
 Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
+
+A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons. A damaged file is refused.
