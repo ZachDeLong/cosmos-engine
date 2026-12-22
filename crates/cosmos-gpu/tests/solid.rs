@@ -3,7 +3,7 @@
 
 use cosmos_core::Vec3;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header, Receipt, Replay};
-use cosmos_core::run4::MoonState;
+use cosmos_core::run4::{MoonState, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
@@ -65,7 +65,11 @@ fn started(
     solid: bool,
 ) -> GpuRing {
     let mut ring = ring(ctx, sc, dt, chunk);
-    ring.set_solid(solid).unwrap();
+    let method = match solid {
+        true => TracerMethod::Solid,
+        false => TracerMethod::Kicks,
+    };
+    ring.set_method(method).unwrap();
     let states: Vec<MoonState> = moons.iter().map(Moon::state).collect();
     ring.start_moons(&states).unwrap();
     ring
@@ -88,6 +92,82 @@ fn view() -> View {
         size: (640, 640),
         radial: false,
         gain: 10.0,
+    }
+}
+
+/// The size of every particle's orbit, or `None` for a lost one.
+fn sizes(r: &GpuRing) -> Vec<Option<f64>> {
+    let (state, params) = (r.sim.read_state(r.client()), r.sim.read_params(r.client()));
+    let each = state.iter().zip(&params).map(|(s, p)| {
+        let [dr, u, w] = [s[0] as f64, s[1] as f64, s[2] as f64];
+        let (d, vc) = (p[0] as f64 * (1.0 + dr), p[1] as f64);
+        let a = 1.0 / (2.0 / d - vc * vc * (u * u + (1.0 + w) * (1.0 + w)));
+        (a > 0.0 && a.is_finite()).then_some(a)
+    });
+    each.collect()
+}
+
+/// A moon that is set down in the ring loses none of the particles it covers. A
+/// kick as from a point, as in old files, throws some of them out at once.
+#[test]
+fn a_solid_moon_loses_nothing_it_is_set_down_on() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(17, 1_000_000).unwrap();
+    for gm in [1e-5, 3e-4] {
+        for chunk in [None, Some(300_000)] {
+            let lost = |solid| {
+                let moon = [at(0, gm, 0.7, 0.3)];
+                let mut r = started(ctx, &sc, h.dt, chunk, &moon, solid);
+                r.advance_batches(&[1, 3, 36], true).unwrap();
+                sizes(&r).iter().filter(|a| a.is_none()).count()
+            };
+            let (ball, point) = (lost(true), lost(false));
+            println!("{gm:e}: {ball} lost, with a point {point}");
+            assert!(ball == 0 && point > 0);
+        }
+    }
+}
+
+/// Particles that never touch a solid moon end as they do with steps about the
+/// moon: the disc covers the place where those are taken. So nobody has to choose
+/// between the two.
+#[test]
+fn what_only_passes_by_goes_as_with_steps_about_the_moon() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(23, 200_000).unwrap();
+    let heavy = Moon {
+        gm: 3e-4,
+        ..thrown(0.1)
+    };
+    for moon in [
+        thrown(0.1),
+        heavy,
+        at(0, 1e-5, 0.7, 0.0),
+        at(0, 3e-4, 0.7, 0.0),
+    ] {
+        let end = |method| {
+            let mut r = ring(ctx, &sc, h.dt, None);
+            r.set_method(method).unwrap();
+            r.start_moons(&[moon.state()]).unwrap();
+            // Twenty periods of the ring's own moon.
+            (0..98).for_each(|_| r.advance(8).unwrap());
+            (sizes(&r), r.sim.read_tilts(r.client()))
+        };
+        let (solid, tilts) = end(TracerMethod::Solid);
+        let (about, _) = end(TracerMethod::AboutMoons);
+        let tilts = tilts.unwrap();
+        let share = |all: &[Option<f64>], is: &dyn Fn(Option<f64>) -> bool| {
+            let some = all.iter().zip(&tilts).filter(|(a, t)| **t == 0 && is(**a));
+            100.0 * some.count() as f64 / all.len() as f64
+        };
+        let far = |a: Option<f64>| a.is_some_and(|a| !(0.5..0.9).contains(&a));
+        let lost = |a: Option<f64>| a.is_none();
+        let [a, b] = [&solid, &about].map(|all| (share(all, &far), share(all, &lost)));
+        let here = share(&solid, &|_| true);
+        println!("{here:.1}% never touched it; far and lost {a:.3?}, about it {b:.3?}");
+        assert!((a.0 - b.0).abs() < 0.3 && (a.1 - b.1).abs() < 0.05);
     }
 }
 
@@ -318,7 +398,7 @@ fn plays_back(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
     s.frame(20).unwrap();
     s.set_solid(true).unwrap();
     s.throw_moon_of(0, [0.95, 0.0], [-0.28, 0.0]).unwrap();
-    assert!(!s.can_set_solid() && s.set_solid(false).is_err());
+    assert!(!s.can_use_method() && s.set_solid(false).is_err());
     for b in [1, 1, 1, 4, 9] {
         s.frame(b).unwrap();
         stops.push((s.tick(), sum(&s)));
@@ -338,7 +418,7 @@ fn plays_back(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
     drop(s);
 
     let r = Arc::new(Replay::decode(&bytes).unwrap());
-    assert!(r.format_version() == 4 && r.several().unwrap().solid);
+    assert_eq!((r.format_version(), r.method()), (5, TracerMethod::Solid));
     let mut each = SeekCandidates::QUALIFIED;
     each.keyframes = chunk.is_none();
     let end = *stops.last().unwrap();

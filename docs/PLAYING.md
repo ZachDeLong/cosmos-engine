@@ -13,6 +13,8 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 1. Extract the whole zip into a folder of your own, such as Documents. Do not run it from inside the zip: saved runs would be lost.
 2. Open `cosmos-engine.exe`. Windows may say "Windows protected your PC", because the program is not signed. If you got it from the project's own GitHub page, choose **More info**, then **Run anyway**.
 
+It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. For an untouched ring, choose **One moon outside the ring** under **Start with**.
+
 ## Controls
 
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
@@ -65,7 +67,8 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - The flash, shock ring and debris of a collision between moons are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
-- Paths of tinted particles are not reliable one by one.
+- Paths of tinted particles are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.
+- Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles and time running fast, frames take a third longer, or up to two thirds with the heaviest moon.
 
 ## Files
 
@@ -73,4 +76,4 @@ Clips go into your Videos folder as `Cosmos Engine clip.mp4`, `Cosmos Engine cli
 
 Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
 
-A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons. A damaged file is refused.
+A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons, and v0.2.0 none in which a moon was moved with a newer version. Runs that were saved with v0.2.0 or before open here and play back as they were, also where that version lost too many particles near a moon. A damaged file is refused.

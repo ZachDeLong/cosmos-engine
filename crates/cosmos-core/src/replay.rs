@@ -37,7 +37,8 @@
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
 //! format version   u32      1 if the run never moves the moon, else 3
-//!                           (2 in files written before ADR-038)
+//!                           (2 in files written before ADR-038). Since
+//!                           ADR-046 a new run that moves it is in version 5
 //! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true)
 //! seed             u64
 //! tracers          u64
@@ -75,10 +76,12 @@
 //! (ADR-038), and those tracers stay and are marked. A version 2 file is
 //! still read, replayed and written back as version 2.
 //!
-//! Version 4 holds runs with several moons. Its layout is in [`crate::run4`].
+//! Version 4 holds runs with several moons, and version 5 runs whose tracers
+//! take steps about the moons. Their layout is in [`crate::run4`].
 
 use crate::hash::{StableHasher, state_hash};
-use crate::run4::{self, FORMAT_VERSION_MOONS, Living, MoonEvent, MoonState, Several, Start};
+use crate::run4::{self, FORMAT_VERSION_METHOD, FORMAT_VERSION_MOONS};
+use crate::run4::{Living, MoonEvent, MoonState, Several, Start, TracerMethod};
 use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
 use crate::state::{ForceModel, Softening};
 use crate::units::Units;
@@ -483,7 +486,7 @@ pub enum Event {
     Advance(u64),
     Edit(MassEdit),
     Move(MoonMove),
-    /// Only in a record with several moons (format 4).
+    /// Only in a record with several moons (formats 4 and 5).
     Moons(MoonEvent),
 }
 
@@ -499,6 +502,10 @@ pub enum ReplayError {
     /// The file's checksum is not that of its contents.
     Damaged,
     UnsupportedVersion(u32),
+    /// A [`TracerMethod`] this version does not have, by number.
+    UnsupportedMethod(u32),
+    /// A run with solid moons from a preview ([`run4::PREVIEW_METHOD`]).
+    Preview,
     UnsupportedGenerator(u32),
     UnknownCode {
         field: &'static str,
@@ -592,9 +599,21 @@ impl fmt::Display for ReplayError {
                 f,
                 "the file is damaged or cut short: its checksum does not match"
             ),
+            UnsupportedVersion(v) if *v > FORMAT_VERSION_METHOD => write!(
+                f,
+                "a newer version of this program made this run: its format is {v}, and this version reads {FORMAT_VERSION} to {FORMAT_VERSION_METHOD}"
+            ),
             UnsupportedVersion(v) => write!(
                 f,
-                "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_MOONS})"
+                "replay format version {v} is not supported (expected {FORMAT_VERSION} to {FORMAT_VERSION_METHOD})"
+            ),
+            UnsupportedMethod(n) => write!(
+                f,
+                "another version of this program made this run: it steps the ring by method {n}, which this version does not have"
+            ),
+            Preview => write!(
+                f,
+                "a preview of this program made this run: its ring splashes off the moons in an earlier way, which this version does not have. The preview can still play it"
             ),
             UnsupportedGenerator(v) => write!(
                 f,
@@ -786,9 +805,11 @@ pub struct Replay {
     receipt: Receipt,
     events: Vec<Event>,
     final_tick: u64,
-    /// What format 4 adds, for a run with several moons.
+    /// What a run with several moons has besides.
     several: Option<Several>,
-    /// Formats 1 to 3: the file carries a checksum. Format 4 always does.
+    /// How tracers are stepped after the first move or the hand-over.
+    method: TracerMethod,
+    /// Formats 1 to 3: the file carries a checksum. The others always do.
     checksum: bool,
 }
 
@@ -803,6 +824,7 @@ impl Replay {
             events,
             final_tick,
             several: None,
+            method: TracerMethod::Kicks,
             checksum: false,
         })
     }
@@ -822,12 +844,38 @@ impl Replay {
             events,
             final_tick,
             several: Some(several),
+            method: TracerMethod::Kicks,
             checksum: false,
         })
     }
 
-    /// What format 4 adds; `None` for a run that only ever has the ring's own
-    /// moon.
+    /// This record for a run whose tracers are stepped by `method` after the
+    /// first move or the hand-over. Refused for a run that has neither, which
+    /// is stepped the same way by all, and for one that removes tracers. Solid
+    /// moons always pull on each other once one has been thrown.
+    pub fn with_method(mut self, method: TracerMethod) -> Result<Self, ReplayError> {
+        let marks = |m: MoonMove| m.close == CloseRule::Mark;
+        let thrown_alone = self.several.is_none() || self.moves().next().is_some();
+        if method == TracerMethod::Solid && thrown_alone {
+            return Err(ReplayError::HeaderMismatch("list of moons"));
+        }
+        if method != TracerMethod::Kicks {
+            if self.several.is_none() && !self.moves().next().is_some_and(marks) {
+                return Err(ReplayError::HeaderMismatch("format version"));
+            }
+            self.checksum = false;
+        }
+        self.method = method;
+        Ok(self)
+    }
+
+    /// How tracers are stepped after the first move or the hand-over.
+    pub fn method(&self) -> TracerMethod {
+        self.method
+    }
+
+    /// What a run with several moons has besides; `None` for a run that only
+    /// ever has the ring's own moon.
     pub fn several(&self) -> Option<&Several> {
         self.several.as_ref()
     }
@@ -874,8 +922,8 @@ impl Replay {
 
     /// The byte format this record is written in.
     pub fn format_version(&self) -> u32 {
-        if self.several.is_some() {
-            return FORMAT_VERSION_MOONS;
+        if self.several.is_some() || self.method != TracerMethod::Kicks {
+            return self.method.format_version();
         }
         match self.moves().next().map(|m| m.close) {
             None => FORMAT_VERSION,
@@ -908,13 +956,14 @@ impl Replay {
     /// byte for byte as before checksums existed.
     pub fn add_checksum(&mut self) {
         let room = MAX_RECEIPT_FIELD as usize - CHECK_MARK.len() - CHECK_DIGITS;
-        self.checksum = self.several.is_none() && self.receipt.revision.len() <= room;
+        let own = self.format_version() >= FORMAT_VERSION_MOONS;
+        self.checksum = !own && self.receipt.revision.len() <= room;
     }
 
     /// Encode in [`Replay::format_version`].
     pub fn encode(&self) -> Vec<u8> {
-        if let Some(part) = &self.several {
-            return run4::encode(self, part);
+        if self.format_version() >= FORMAT_VERSION_MOONS {
+            return run4::encode(self);
         }
         let h = &self.header;
         let mut out = Vec::with_capacity(128 + self.events.len() * 33);
@@ -970,7 +1019,7 @@ impl Replay {
                         out.extend_from_slice(&v.to_bits().to_le_bytes());
                     }
                 }
-                Event::Moons(_) => unreachable!("only in format 4"),
+                Event::Moons(_) => unreachable!("only in formats 4 and 5"),
             }
         }
         out.extend_from_slice(&self.final_tick.to_le_bytes());
@@ -993,7 +1042,7 @@ impl Replay {
             FORMAT_VERSION => None,
             FORMAT_VERSION_REMOVE => Some(CloseRule::Remove),
             FORMAT_VERSION_MARK => Some(CloseRule::Mark),
-            FORMAT_VERSION_MOONS => return run4::decode(bytes),
+            FORMAT_VERSION_MOONS | FORMAT_VERSION_METHOD => return run4::decode(bytes),
             _ => return Err(ReplayError::UnsupportedVersion(version)),
         };
         let generator_version = r.u32()?;
@@ -1160,6 +1209,9 @@ impl fmt::Display for Replay {
             bits(h.dt),
             bits(h.encounter_hill_factor)
         )?;
+        if self.method == TracerMethod::AboutMoons {
+            writeln!(f, "            then wh_near: close steps about the moons")?;
+        }
         writeln!(f, "moon mass   {}", bits(h.moon_mass))?;
         writeln!(f, "state hash  {:#018x}", h.initial_hash)?;
         writeln!(
@@ -1280,7 +1332,8 @@ pub struct Recorder {
     moons: Living,
     preset: String,
     start: Start,
-    solid: bool,
+    /// How the simulation steps tracers once a moon is moved or others join.
+    method: TracerMethod,
     /// Tests only: events counted as already recorded, so the
     /// [`MAX_EVENTS`] refusal can be reached without 2²⁴ allocations.
     #[cfg(test)]
@@ -1296,7 +1349,7 @@ impl Recorder {
             moons: Living::new(&header, &Start::Ring)?,
             preset: String::new(),
             start: Start::Ring,
-            solid: false,
+            method: TracerMethod::Kicks,
             header,
             receipt,
             events: Vec::new(),
@@ -1325,6 +1378,16 @@ impl Recorder {
         &self.header
     }
 
+    /// Say how the simulation steps tracers once a moon is moved or others
+    /// join. Not once that has happened ([`Recorder::uses_method`]).
+    pub fn set_method(&mut self, method: TracerMethod) {
+        self.method = method;
+    }
+
+    pub fn method(&self) -> TracerMethod {
+        self.method
+    }
+
     /// Whether the moons pull on each other: from then on every change is a
     /// [`MoonEvent`].
     pub fn has_several(&self) -> bool {
@@ -1333,12 +1396,14 @@ impl Recorder {
 
     /// Whether tracers splash off the moons once they pull on each other.
     pub fn is_solid(&self) -> bool {
-        self.solid
+        self.method == TracerMethod::Solid
     }
 
-    /// See [`crate::session::Session::set_solid`], which checks that it may.
-    pub(crate) fn set_solid(&mut self, on: bool) {
-        self.solid = on;
+    /// Whether a moon has been moved or others have joined it. Until then every
+    /// method steps tracers the same way.
+    pub fn uses_method(&self) -> bool {
+        let moved = |e: &Event| matches!(e, Event::Move(_));
+        self.moons.several || self.events.iter().any(moved)
     }
 
     /// How many moons there are.
@@ -1362,7 +1427,6 @@ impl Recorder {
             preset: self.preset.clone(),
             start: self.start.clone(),
             moons_hash: 0,
-            solid: self.solid,
         })
     }
 
@@ -1551,6 +1615,11 @@ impl Recorder {
             events: self.events.clone(),
             final_tick: self.tick,
             several: self.several(),
+            method: if self.uses_method() {
+                self.method
+            } else {
+                TracerMethod::Kicks
+            },
             checksum: false,
         }
     }

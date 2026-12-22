@@ -3,8 +3,9 @@
 //!
 //! ```text
 //! solid_fault cpu [TRACERS]    f64: today's step, short steps, no pull; 20,000
-//! solid_fault ball [TRACERS]   f64: a moon that pulls like a ball, also one that
-//!                              several have merged into; 20,000
+//! solid_fault ball [TRACERS]   f64: a moon that pulls like a ball inside its disc,
+//!                              or like a point as before, also one that several
+//!                              have merged into; 20,000
 //! solid_fault giants [TRACERS] f64: three and four of the heaviest, merged
 //! solid_fault out [TRACERS]    f64: moons thrown far out, where the Hill radius
 //!                              is larger than the disc
@@ -27,7 +28,7 @@
 
 use cosmos_core::Vec3;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header, MoonMove};
-use cosmos_core::run4::MoonState;
+use cosmos_core::run4::{MoonState, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
@@ -108,9 +109,9 @@ enum How {
     Steps(u32),
     /// The moons have discs but do not pull on the tracers.
     NoPull,
-    /// Inside its disc a moon pulls as a ball of even density does: less and
-    /// less towards the middle.
-    Ball,
+    /// Also inside its disc a moon pulls as a point, as it did at first, and not
+    /// as a ball of even density does.
+    Point,
     NotSolid,
     /// This many times shorter while a moon's Hill radius is wider than its disc,
     /// or only while none is.
@@ -124,13 +125,13 @@ fn is_out(moons: &Moons) -> bool {
     moons.list.iter().any(one)
 }
 
-/// What is to be added to half a step's pull at `r` for [`How::Ball`].
-fn soften(moons: &Moons, r: Vec3) -> Vec3 {
+/// What is to be added to half a step's pull at `r` for [`How::Point`].
+fn sharpen(moons: &Moons, r: Vec3) -> Vec3 {
     let one = |m: &Moon| {
         let (d, disc) = (m.r - r, disc_radius(m.gm));
         let far = d.norm().max(1e-12);
-        let less = (disc.powi(-3) - far.powi(-3)).min(0.0);
-        d * (m.gm * less * 0.5 * moons.dt)
+        let more = (far.powi(-3) - disc.powi(-3)).max(0.0);
+        d * (m.gm * more * 0.5 * moons.dt)
     };
     moons.list.iter().fold(Vec3::ZERO, |a, m| a + one(m))
 }
@@ -139,7 +140,8 @@ fn soften(moons: &Moons, r: Vec3) -> Vec3 {
 fn kick(moons: &Moons, r: Vec3) -> Vec3 {
     let one = |m: &Moon| {
         let (d, d2) = (m.r - r, m.r.norm2());
-        let direct = d * (m.gm / (d.norm2() * d.norm()));
+        let far = d.norm().max(disc_radius(m.gm));
+        let direct = d * (m.gm / (far * far * far));
         (direct - m.r * (m.gm / (d2 * d2.sqrt()))) * (0.5 * moons.dt)
     };
     moons.list.iter().fold(Vec3::ZERO, |a, m| a + one(m))
@@ -150,7 +152,7 @@ fn change(t: &mut MoonTracers, how: How) {
     for (r, v) in t.r.iter().zip(&mut t.v) {
         match how {
             How::NoPull => *v -= kick(&t.moons, *r),
-            How::Ball => *v += soften(&t.moons, *r),
+            How::Point => *v += sharpen(&t.moons, *r),
             _ => {}
         }
     }
@@ -210,8 +212,8 @@ const FAULT: &[Plan] = &[
     ("not solid", How::NotSolid, &[20, 100]),
 ];
 const BALL: &[Plan] = &[
+    ("like a point", How::Point, &[20, 100]),
     ("today's step", How::Steps(1), &[20, 100]),
-    ("like a ball", How::Ball, &[20, 100]),
     ("steps 16 times shorter", How::Steps(16), &[20]),
 ];
 
@@ -378,7 +380,12 @@ fn gpu(n: u64, setups_to_run: usize) {
         for solid in [true, false] {
             let mut ring =
                 GpuRing::new(&ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).expect("ring");
-            ring.set_solid(solid).expect("solid");
+            // Not solid is a kick as before there were steps about the moons.
+            let method = match solid {
+                true => TracerMethod::Solid,
+                false => TracerMethod::Kicks,
+            };
+            ring.set_method(method).expect("method");
             let states: Vec<MoonState> = moons.iter().map(Moon::state).collect();
             ring.start_moons(&states).expect("moons");
             let mut done = 0;

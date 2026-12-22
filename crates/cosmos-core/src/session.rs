@@ -24,6 +24,10 @@
 //! hand-over first. Moons that end by themselves, for example by merging, are
 //! recorded as they happen, and a playback halts if they end differently.
 //!
+//! **Steps about the moons** (ADR-046). A new run tells its backend, before the
+//! first step, to step tracers by the newest method it has once a moon is moved
+//! or others join. A playback tells it the method in the file.
+//!
 //! Display scheduling stays outside: the caller decides each frame's step
 //! budget from wall time; the session never reads a clock.
 
@@ -31,7 +35,7 @@ use crate::replay::{
     Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
     is_valid_mass,
 };
-use crate::run4::{MoonEvent, MoonState, Start, hash_moons};
+use crate::run4::{MoonEvent, MoonState, Start, TracerMethod, hash_moons};
 use crate::scenario::Scenario;
 use std::fmt;
 use std::sync::Arc;
@@ -93,10 +97,16 @@ pub trait RingBackend {
         Err(ONE_MOON.into())
     }
 
-    /// Let ring particles splash off the moons, or not, from the hand-over on
-    /// (ADR-043). Only called before it, or at tick 0.
-    fn set_solid(&mut self, on: bool) -> Result<(), Self::Error> {
-        if on { Err(NOT_SOLID.into()) } else { Ok(()) }
+    /// Step tracers by `method` once a moon is moved or others join. Called
+    /// before that has happened, or at the start of a run that starts with
+    /// several moons. An error means that this simulation does not have the
+    /// method, and changes nothing.
+    fn set_method(&mut self, method: TracerMethod) -> Result<(), Self::Error> {
+        match method {
+            TracerMethod::Kicks => Ok(()),
+            TracerMethod::AboutMoons => Err(ONLY_KICKS.into()),
+            TracerMethod::Solid => Err(NOT_SOLID.into()),
+        }
     }
 
     /// Change the moons at the current step boundary. Never called with
@@ -114,6 +124,9 @@ pub trait RingBackend {
 
 const ONE_MOON: &str = "this simulation takes one moon only";
 const NOT_SOLID: &str = "this simulation has no solid moons";
+/// How a new run steps tracers if nobody asks for solid moons.
+const NEWEST: TracerMethod = TracerMethod::AboutMoons;
+const ONLY_KICKS: &str = "this simulation has no steps about a moon";
 
 /// Why a session call was refused.
 #[derive(Debug, PartialEq)]
@@ -204,15 +217,65 @@ pub struct Session<B> {
 }
 
 impl<B: RingBackend> Session<B> {
-    /// Start recording a fresh run. `backend` must have been built from the
+    /// Start recording a fresh run, with the newest [`TracerMethod`] that the
+    /// backend has. `backend` must have been built from the
     /// fixture `header` describes ([`Header::ring_scenario`] gives both).
     pub fn record(backend: B, header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
-        Ok(Self {
+        let rec = Recorder::new(header, receipt)?;
+        Ok(Self::recording(backend, rec))
+    }
+
+    fn recording(mut backend: B, mut rec: Recorder) -> Self {
+        if backend.set_method(NEWEST).is_ok() {
+            rec.set_method(NEWEST);
+        }
+        Self {
             backend,
-            state: State::Recording(Box::new(Recorder::new(header, receipt)?)),
+            state: State::Recording(Box::new(rec)),
             halted: None,
             aside: None,
-        })
+        }
+    }
+
+    /// Step tracers by `method` in this run instead of by the newest. Possible
+    /// until a moon is first moved or others join ([`Session::can_use_method`]).
+    pub fn use_method(&mut self, method: TracerMethod) -> Result<(), SessionError<B::Error>> {
+        self.check_running()?;
+        let allowed = self.can_use_method();
+        let rec = match &mut self.state {
+            State::Recording(rec) => rec,
+            State::Unrecorded { reason, .. } => return Err(SessionError::NotRecorded(reason)),
+            State::Playback { .. } => return Err(SessionError::Playback),
+        };
+        if !allowed {
+            let (seq, why) = (rec.tick(), "a moon has been moved already");
+            return Err(ReplayError::InvalidMove { seq, why }.into());
+        }
+        let set = self.backend.set_method(method);
+        set.map_err(SessionError::Backend)?;
+        rec.set_method(method);
+        Ok(())
+    }
+
+    /// Whether [`Session::use_method`] is possible now: in a recorded live run
+    /// in which no moon has been moved yet and none has joined, because until
+    /// then every method steps the same way. In one that starts with its own
+    /// moons, only before anything has happened.
+    pub fn can_use_method(&self) -> bool {
+        match &self.state {
+            State::Recording(rec) => rec.events().is_empty() || !rec.uses_method(),
+            _ => false,
+        }
+    }
+
+    /// How tracers are stepped in this run once a moon is moved or others join.
+    pub fn method(&self) -> TracerMethod {
+        match (&self.state, &self.aside) {
+            // Before its first move the record itself does not say.
+            (State::Recording(rec), _) | (_, Some(rec)) => rec.method(),
+            (State::Playback { player, .. }, None) => player.replay().method(),
+            (State::Unrecorded { .. }, None) => TracerMethod::Kicks,
+        }
     }
 
     /// [`Session::record`] of a run that starts with `moons` instead of the
@@ -226,12 +289,7 @@ impl<B: RingBackend> Session<B> {
     ) -> Result<Self, SessionError<B::Error>> {
         let rec = Recorder::with_moons(header, receipt, preset, moons.clone())?;
         backend.start_moons(&moons).map_err(SessionError::Backend)?;
-        Ok(Self {
-            backend,
-            state: State::Recording(Box::new(rec)),
-            halted: None,
-            aside: None,
-        })
+        Ok(Self::recording(backend, rec))
     }
 
     /// A live run that is not recorded, for configurations the record
@@ -289,9 +347,8 @@ impl<B: RingBackend> Session<B> {
         let player = Player::unchecked(replay);
         let (made, mut backend) = make(player.replay())?;
         player.replay().header().check(&made)?;
-        if player.replay().several().is_some_and(|s| s.solid) {
-            backend.set_solid(true).map_err(SessionError::Backend)?;
-        }
+        let method = player.replay().method();
+        backend.set_method(method).map_err(SessionError::Backend)?;
         if let Some(Start::Moons(list)) = player.replay().several().map(|s| &s.start) {
             backend.start_moons(list).map_err(SessionError::Backend)?;
         }
@@ -496,50 +553,24 @@ impl<B: RingBackend> Session<B> {
         self.place_moon(pos, MoonMove::thrown(0, pos, push, self.moon_mass()).vel)
     }
 
-    /// Whether ring particles splash off the moons once they pull on each other.
+    /// Whether ring particles splash off the moons once one has been thrown.
     pub fn is_solid(&self) -> bool {
-        match &self.state {
-            State::Recording(rec) => rec.is_solid(),
-            // Before its first throw the record itself does not say.
-            State::Playback { player, .. } => match &self.aside {
-                Some(rec) => rec.is_solid(),
-                None => player.replay().several().is_some_and(|s| s.solid),
-            },
-            State::Unrecorded { .. } => false,
-        }
+        self.method() == TracerMethod::Solid
     }
 
-    /// Whether [`Session::set_solid`] is possible now: in a recorded live run
-    /// until the moons pull on each other, or before the first step.
-    pub fn can_set_solid(&self) -> bool {
-        match &self.state {
-            State::Recording(rec) => rec.tick() == 0 || !rec.has_several(),
-            _ => false,
-        }
-    }
-
-    /// Let ring particles splash off the moons, or not (ADR-043). With it on the
-    /// first throw is a hand-over, so the run is saved in format 4.
+    /// Let ring particles splash off the moons, or not (ADR-043), as far as
+    /// [`Session::can_use_method`] says. With it on, the first throw is a
+    /// hand-over.
     pub fn set_solid(&mut self, on: bool) -> Result<(), SessionError<B::Error>> {
         self.check_running()?;
         if on == self.is_solid() {
             return Ok(());
         }
-        let allowed = self.can_set_solid();
-        let rec = match &mut self.state {
-            State::Recording(rec) => rec,
-            State::Unrecorded { reason, .. } => return Err(SessionError::NotRecorded(reason)),
-            State::Playback { .. } => return Err(SessionError::Playback),
-        };
-        if !allowed {
-            return Err(SessionError::Replay(ReplayError::InvalidMove {
-                seq: rec.tick(),
-                why: "moons can be made solid only before they pull on each other",
-            }));
+        if on {
+            return self.use_method(TracerMethod::Solid);
         }
-        self.backend.set_solid(on).map_err(SessionError::Backend)?;
-        rec.set_solid(on);
-        Ok(())
+        self.use_method(NEWEST)
+            .or_else(|_| self.use_method(TracerMethod::Kicks))
     }
 
     /// Change the moons at the current step boundary, in a recorded live run.

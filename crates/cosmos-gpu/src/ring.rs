@@ -24,7 +24,7 @@ use crate::wh::{
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
 use cosmos_core::replay::CloseRule;
-use cosmos_core::run4::MoonEvent;
+use cosmos_core::run4::{MoonEvent, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::state::{State, Tracers};
 use cosmos_reference::moons::{Moon, Moons};
@@ -477,10 +477,12 @@ pub struct RingSim {
     /// one-word stand-ins.
     pub(crate) compact: Option<Compact>,
     /// Set by a hand-over (ADR-040): the moons pull on each other and are kept
-    /// here. `two_body` then says where the first moon was.
+    /// here. `two_body` then says where the first moon was. A moved moon that
+    /// tracers step about is kept here too, on its exact orbit.
     several: Option<Several>,
-    /// From the hand-over on, particles splash off the moons (ADR-043).
-    solid: bool,
+    /// How particles are stepped once a moon is moved or others join: about the
+    /// moons (ADR-046), or splashing off them (ADR-043).
+    method: TracerMethod,
 }
 
 impl RingSim {
@@ -544,7 +546,7 @@ impl RingSim {
             trig: None,
             compact: Some(store),
             several: None,
-            solid: false,
+            method: TracerMethod::Kicks,
         })
     }
 
@@ -632,7 +634,7 @@ impl RingSim {
             trig: None,
             compact: None,
             several: None,
-            solid: false,
+            method: TracerMethod::Kicks,
         };
         // A zero-step dispatch writes the drawable outputs for step 0.
         sim.dispatch(client, 0);
@@ -689,7 +691,7 @@ impl RingSim {
             trig: Some(upload_f32(client, &init.trig)),
             compact: None,
             several: None,
-            solid: false,
+            method: TracerMethod::Kicks,
         };
         sim.dispatch(client, 0);
         Ok(sim)
@@ -786,6 +788,61 @@ impl RingSim {
             .expect("the shipped kernel");
     }
 
+    /// Step particles by `method` once a moon is moved or others join. Not once
+    /// that has happened, except before the first step.
+    pub fn set_method(&mut self, client: &Client, method: TracerMethod) -> Result<(), GpuWhError> {
+        let why = if method == self.method {
+            return Ok(());
+        } else if self.kernel.is_some() {
+            "a candidate kernel knows no other method"
+        } else if self.moon_moved() && self.step > 0 {
+            "a moon has been moved already"
+        } else {
+            self.method = method;
+            self.fit_solid(client);
+            return Ok(());
+        };
+        Err(GpuWhError::Setup(why.into()))
+    }
+
+    /// Whether particles take steps about the moons once one has been moved.
+    fn is_near(&self) -> bool {
+        self.method == TracerMethod::AboutMoons
+    }
+
+    /// How particles are stepped now, if a moon has been moved or others joined:
+    /// before that every method is the same.
+    pub fn method_now(&self) -> Option<TracerMethod> {
+        self.moon_moved().then_some(self.method)
+    }
+
+    /// Whether tracers take steps about the moons now.
+    pub fn steps_about_moons(&self) -> bool {
+        self.is_near() && self.several.is_some()
+    }
+
+    /// The one moon has just been moved: from now on tracers step about it, if
+    /// they are to.
+    pub(crate) fn begin_steps_about(&mut self, client: &Client) -> Result<(), GpuWhError> {
+        if !self.is_near() || self.several.is_some() || self.close_rule != Some(CloseRule::Mark) {
+            return Ok(());
+        }
+        self.take_several(client, Mover::OneMoon(self.two_body), true)
+    }
+
+    /// Tests and timings only: use the kernel for steps about the moons from now
+    /// on, although no moon has moved, or stop using it.
+    #[doc(hidden)]
+    pub fn use_near_kernel(&mut self, client: &Client, on: bool) {
+        self.method = match on {
+            true => TracerMethod::AboutMoons,
+            false => TracerMethod::Kicks,
+        };
+        if self.several.is_none() {
+            self.use_moons_kernel(client);
+        }
+    }
+
     fn take_several(
         &mut self,
         client: &Client,
@@ -796,6 +853,11 @@ impl RingSim {
             return Err(GpuWhError::Setup(
                 "several moons need the standard kernel".into(),
             ));
+        }
+        if let Some(s) = &mut self.several {
+            // One moved moon was kept here already.
+            (s.mover, s.marking) = (mover, marking);
+            return Ok(());
         }
         let plain = (!self.is_compact()).then_some(Plain {
             n: self.n,
@@ -808,31 +870,19 @@ impl RingSim {
         self.several = Some(Several::new(client, mover, marking, plain));
         self.fit_solid(client);
         // From here on closest approaches are counted in another unit.
-        for c in &self.store().expect("chunks").chunks {
-            compact::fill(client, &c.emin, 0, c.n, f32::MAX.to_bits());
-        }
+        self.forget_closest(client);
         Ok(())
     }
 
-    /// Let particles splash off the moons, or not, from the hand-over on. Only
-    /// before it, or at the start of a run that starts with several moons.
-    pub fn set_solid(&mut self, client: &Client, on: bool) -> Result<(), GpuWhError> {
-        if on == self.solid {
-            return Ok(());
+    fn forget_closest(&self, client: &Client) {
+        for c in &self.store().expect("chunks").chunks {
+            compact::fill(client, &c.emin, 0, c.n, f32::MAX.to_bits());
         }
-        if self.kernel.is_some() || (self.several.is_some() && self.step > 0) {
-            return Err(GpuWhError::Setup(
-                "moons can be made solid only before they pull on each other".into(),
-            ));
-        }
-        self.solid = on;
-        self.fit_solid(client);
-        Ok(())
     }
 
     /// Whether particles splash off the moons, once these pull on each other.
     pub fn is_solid(&self) -> bool {
-        self.solid
+        self.method == TracerMethod::Solid
     }
 
     /// Draw what happens near solid moons within a step, for when a step lasts
@@ -855,7 +905,7 @@ impl RingSim {
     }
 
     fn fit_solid(&mut self, client: &Client) {
-        let new = self.solid.then(|| {
+        let new = self.is_solid().then(|| {
             let store = self.store()?;
             Some(Arc::new(Solid::new(client, store, !self.is_compact())))
         });
@@ -899,6 +949,7 @@ impl RingSim {
             dt: self.dt,
             encounter_radius: self.encounter_radius,
             edits: self.edits.len(),
+            near: self.is_near(),
         }
     }
 
@@ -946,6 +997,9 @@ impl RingSim {
     fn run_moons(&mut self, client: &Client, batches: &[u64], may_draw: bool, outputs: bool) {
         let from = self.start();
         let mut several = self.several.take().expect("several moons");
+        if let Mover::OneMoon(p) = &mut several.mover {
+            *p = self.two_body;
+        }
         let plain = several.plain.clone();
         let store = self.compact.as_ref().or(plain.as_deref()).expect("chunks");
         let (bytes, dispatches, end) = several.run(client, store, &from, batches, may_draw);
@@ -966,24 +1020,25 @@ impl RingSim {
         self.step = end;
     }
 
-    /// How many moons the next step loops over, once there may be several.
-    pub(crate) fn moon_count(&self) -> Option<usize> {
-        Some(self.several.as_ref()?.count())
+    /// Bytes that stepping `batches` uploads, once there may be several moons.
+    pub(crate) fn moon_upload_bytes(&self, batches: &[u64]) -> Option<u64> {
+        let several = self.several.as_ref()?;
+        Some(several.upload_bytes(batches, self.is_near()))
     }
 
     /// Compile the kernel for `moons` moons ahead of its first use.
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
-        if self.solid {
+        if self.is_solid() {
             let _ = (0..).find(|&form| !self.prepare_solid(client, moons, form));
             return;
         }
         if let Some(c) = &self.compact {
             for draw in [false, true] {
-                moons::prepare(client, &c.chunks[0], moons, draw);
+                moons::prepare(client, &c.chunks[0], moons, draw, self.is_near());
             }
             return;
         }
-        moons::prepare(client, &self.chunk(client), moons, false);
+        moons::prepare(client, &self.chunk(client), moons, false, self.is_near());
     }
 
     /// Compile one of the kernels that `moons` solid moons need, ahead of its
@@ -994,7 +1049,8 @@ impl RingSim {
         }
         let chunk = self.chunk(client);
         if form == 0 {
-            moons::prepare_move(client, &chunk, &self.diag);
+            let plain = Some((self.chunk(client), &self.diag));
+            moons::prepare_move(client, plain, [&self.out_pos, &self.out_vel]);
         }
         crate::solid::prepare(client, &chunk, moons, false, form)
     }
@@ -1065,6 +1121,14 @@ impl RingSim {
         if !self.moon_moved() {
             return;
         }
+        // Kernels that take moons in rows keep it in marking distances, have
+        // marked whoever came close, and count the present distance themselves.
+        if let Some(s) = &self.several {
+            if let Mover::OneMoon(_) = s.mover {
+                self.forget_closest(client);
+            }
+            return;
+        }
         let moon = self.moon_relative(self.time());
         let limit = self.encounter_radius;
         if let Some(c) = &self.compact {
@@ -1095,6 +1159,10 @@ impl RingSim {
     pub fn prepare_move(&self, client: &Client) {
         let one = || (CubeCount::Static(1, 1, 1), CubeDim::new_1d(CUBE));
         let (groups, dim) = one();
+        if self.method != TracerMethod::Kicks {
+            let plain = (!self.is_compact()).then(|| (self.chunk(client), &self.diag));
+            return moons::prepare_move(client, plain, [&self.out_pos, &self.out_vel]);
+        }
         if let Some(c) = &self.compact {
             return c.prepare_move(client);
         }
@@ -1678,11 +1746,12 @@ impl RingSim {
                 encounter_steps: t.encounter_steps,
                 encounter_tracers: t.met,
                 newton_max: t.newton_max,
-                // With several moons it is not kept as a distance.
-                min_moon_distance: if t.closest == f32::MAX || self.several.is_some() {
-                    f64::INFINITY
-                } else {
-                    t.closest as f64
+                min_moon_distance: match self.several.as_ref().map(|s| &s.mover) {
+                    _ if t.closest == f32::MAX => f64::INFINITY,
+                    None => t.closest as f64,
+                    Some(Mover::OneMoon(_)) => (t.closest as f64).sqrt() * self.encounter_radius,
+                    // With several moons it is not kept as a distance.
+                    Some(Mover::Moons(_)) => f64::INFINITY,
                 },
                 close_rule: self.close_rule,
                 removed_tracers: of(CloseRule::Remove, t.marked),

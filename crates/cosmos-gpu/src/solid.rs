@@ -187,6 +187,18 @@ fn frame(th: f32, cn: f32, sn: f32, ci: f32, si: f32) -> (f32, f32, f32, f32, f3
     )
 }
 
+/// G m / d³ at the squared distance `d2`, and inside the disc of radius `rad` what
+/// a ball of even density has there. Only particles that a moon was set down on
+/// are inside. A point would throw them out of the ring.
+#[cube]
+fn over_cube(gm: f32, d2: f32, rad: f32) -> f32 {
+    let mut far = d2;
+    if far < rad * rad {
+        far = rad * rad;
+    }
+    gm / (far * f32::sqrt(far))
+}
+
 /// The pull of the moons at `row` on a particle, as they pull on the ring.
 #[cube]
 fn pull(moons: &[V4], row: u32, x: f32, y: f32, z: f32, #[comptime] nm: u32) -> (f32, f32, f32) {
@@ -205,8 +217,7 @@ fn pull(moons: &[V4], row: u32, x: f32, y: f32, z: f32, #[comptime] nm: u32) -> 
             let dx = mx - x;
             let dy = my - y;
             let dz = 0.0f32 - z;
-            let d2 = dx * dx + dy * dy + dz * dz;
-            let g = gm / (d2 * f32::sqrt(d2));
+            let g = over_cube(gm, dx * dx + dy * dy + dz * dz, one.extract(2usize));
             ax += dx * g - mx * ind;
             ay += dy * g - my * ind;
             az += dz * g;
@@ -815,7 +826,7 @@ fn wh_solid(
                     let dx = mx - x;
                     let dy = my - y;
                     let d2 = dx * dx + dy * dy + z * z;
-                    let g = gm / (d2 * f32::sqrt(d2));
+                    let g = over_cube(gm, d2, one.extract(2usize));
                     ax += dx * g - mx * ind;
                     ay += dy * g - my * ind;
                     az += (0.0f32 - z) * g;
@@ -904,7 +915,7 @@ fn wh_solid(
                                 q = near2;
                             }
                             let d2 = dx * dx + dy * dy + dz1 * dz1;
-                            let g = gm / (d2 * f32::sqrt(d2));
+                            let g = over_cube(gm, d2, one.extract(2usize));
                             ax += dx * g - mx * ind;
                             ay += dy * g - my * ind;
                             az += dz1 * g;

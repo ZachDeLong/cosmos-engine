@@ -694,6 +694,9 @@ impl App {
                     // At 150% display scaling the panels hide most of the ring
                     // in a window of the default size.
                     .with_maximized(cfg!(feature = "package") && self.args.window.is_none())
+                    // A run from a script leaves the keyboard to whoever is
+                    // using the computer.
+                    .with_active(self.args.frames.is_none())
                     .with_resizable(!fixed),
             )
             .expect("window"),
@@ -1237,6 +1240,7 @@ impl Gfx {
             if let Some(ms) = ms {
                 let per_step = ms / *n as f64;
                 self.stats.physics_ms_per_step = Some(per_step);
+                self.clock.timed = (ms > 0.0).then_some((*n, ms));
                 if let Some(b) = self.bench.as_mut() {
                     b.physics_sample(per_step);
                 }
@@ -1519,7 +1523,7 @@ impl Gfx {
         }
         if actions.solid && !self.clock.want_solid(&self.ctx, self.display.solid) {
             // Refused, unless it only has to wait for the next run.
-            if self.clock.run.can_set_solid() {
+            if self.clock.run.can_use_method() {
                 self.display.solid = self.clock.run.is_solid();
             }
         }

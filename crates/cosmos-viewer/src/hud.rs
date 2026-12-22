@@ -8,7 +8,7 @@ use crate::render::Theme;
 use crate::sim::MoonChange;
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius, limit_message, limit_notice};
 use cosmos_core::replay::{CloseRule, MoonMove};
-use cosmos_core::run4::{End, MAX_MOONS, MoonEvent};
+use cosmos_core::run4::{End, MAX_MOONS, MoonEvent, TracerMethod};
 use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
 use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
@@ -334,12 +334,14 @@ fn orbit_text(a: f64, e: f64) -> String {
 }
 
 /// The line shown for the rest of a run once the moon has been moved, and
-/// its hover text.
+/// its hover text. `about`: with steps about the moons, as every new run; without
+/// them it is a file from before.
 pub fn moved_text(
     sum: &Summary,
     rule: CloseRule,
     tracers: usize,
     several: bool,
+    method: TracerMethod,
 ) -> (String, String) {
     let moon = if several { "a moon" } else { "the moon" };
     let share = |count: u64| 100.0 * count as f64 / tracers.max(1) as f64;
@@ -366,6 +368,27 @@ pub fn moved_text(
             } else {
                 format!("{close:.0}%")
             };
+            let (why, how_far) = match method {
+                TracerMethod::AboutMoons => (
+                    "the exact path of a single one cannot be predicted",
+                    "For the ring as a whole, tests against a much finer method found the lost \
+                     within 1% of the ring and the density of every narrow band within 10%, for \
+                     up to 100 moon periods after the last change. In much longer runs a heavy \
+                     moon loses too many.",
+                ),
+                TracerMethod::Solid => (
+                    "a simple made-up rule says where those go that splash off it",
+                    "Against steps 16 times shorter, the share that sprays far is right within \
+                     1.5% of the ring for one moon, for up to 100 moon periods. This checks the \
+                     steps, not the rule.",
+                ),
+                TracerMethod::Kicks => (
+                    "the version that made this run did not resolve such close passes",
+                    "In reality almost all of those would stay. Compared with a much finer method \
+                     over 20 moon periods, the heaviest moon threw out up to 8% of the ring \
+                     instead of almost none, and more in longer runs. New runs no longer do that.",
+                ),
+            };
             (
                 format!(
                     "Exploratory: {close} of the ring has passed close to {moon}. Their exact \
@@ -373,12 +396,9 @@ pub fn moved_text(
                 ),
                 format!(
                     "Since a moon was first moved or added, {} tracers have come within {hill} \
-                     Hill radii of {moon}. They are tinted for the rest of the run (in the Density colours), \
-                     because this simulation does not resolve such close passes. {} of them are \
-                     lost: their orbit failed or escaped, and they are no longer drawn. In \
-                     reality almost all of those would stay. Compared with a much finer method \
-                     over 20 moon periods, the heaviest moon threw out up to 8% of the ring \
-                     instead of almost none, and more in longer runs.",
+                     Hill radii of {moon}. They are tinted for the rest of the run (in the Density \
+                     colours), because {why}. {} of them are lost: their orbit failed or escaped, \
+                     and they are no longer drawn. {how_far}",
                     grouped(sum.marked_tracers),
                     grouped(sum.lost_tracers)
                 ),
@@ -964,7 +984,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let moved = clock.sim().close_rule().map(|rule| {
         let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
-        let mut text = moved_text(&clock.summary, rule, clock.sim().n, several);
+        let (n, method) = (clock.sim().n, clock.sim().method_now().unwrap_or_default());
+        let mut text = moved_text(&clock.summary, rule, n, several, method);
         if clock.moon_out_of_range() {
             text.0
                 .push_str(" A moon has left the tested range of orbits.");
@@ -1519,7 +1540,9 @@ fn inspection(
                     .small(),
             );
             ui.collapsing("Model limits", |ui| {
-                let more = report::move_limits(clock.sim().close_rule());
+                let sim = clock.sim();
+                let method = sim.method_now().unwrap_or_default();
+                let more = report::move_limits(sim.close_rule(), method);
                 let several: &[&str] = match clock.sim().moons() {
                     Some(_) => report::SEVERAL_LIMITS,
                     None => &[],
@@ -1756,10 +1779,18 @@ fn comparison(
                          (counted below as non-finite), so a deficit there shows the removal rule, \
                          not a predicted gap"
                     }
+                    _ if clock.sim().steps_about_moons() => {
+                        "the moon was moved: a finer method gave densities up to about 10% \
+                         different in a bin; lost tracers are counted below as non-finite"
+                    }
+                    _ if clock.sim().splashes() => {
+                        "the moon is solid: what splashed off it is where a simple made-up rule \
+                         sent it; lost tracers are counted below as non-finite"
+                    }
                     _ => {
-                        "the moon was moved: close passes are not resolved, and a finer method \
-                         gave densities up to about 10% different in a bin; lost tracers are \
-                         counted below as non-finite"
+                        "the moon was moved in this older run: it throws out tracers that really \
+                         stay, and a finer method gave densities up to 40% different in a bin; \
+                         lost tracers are counted below as non-finite"
                     }
                 };
                 caveats.push(caveat.to_string());
@@ -2115,6 +2146,7 @@ fn transport(
 mod tests {
     use super::*;
 
+    const ABOUT: TracerMethod = TracerMethod::AboutMoons;
     const SIZES: [(f32, f32); 2] = [(1600.0, 960.0), (1280.0, 720.0)];
 
     /// Run `f` for a few frames of a headless screen (egui sizes a new area
@@ -2281,7 +2313,8 @@ mod tests {
                         assert_eq!(d.first_move, None, "the next run starts anew");
                         continue;
                     };
-                    let mut want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false).0;
+                    let mut want =
+                        moved_text(&clock.summary, CloseRule::Mark, clock.n, false, ABOUT).0;
                     want.push_str(["", TINT_HIDDEN][color_mode as usize]);
                     if first {
                         want = FIRST_MOVE.into();
@@ -2589,20 +2622,30 @@ mod tests {
             removed_tracers: 205_263,
             ..Default::default()
         };
-        let (line, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false);
+        let (line, hover) =
+            moved_text(&sum, CloseRule::Mark, 1_000_000, false, TracerMethod::Kicks);
         assert_eq!(
             line,
             "Exploratory: 62% of the ring has passed close to the moon. Their exact paths are \
              not reliable."
         );
         assert!(hover.contains("instead of almost none") && hover.contains(&grouped(1_234)));
-        let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000, false);
+        let (same, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, ABOUT);
+        assert!(same == line && !hover.contains("instead of almost none"));
+        assert!(hover.contains("loses too many") && hover.contains(&grouped(1_234)));
+        let (line, _) = moved_text(
+            &sum,
+            CloseRule::Remove,
+            1_000_000,
+            false,
+            TracerMethod::Kicks,
+        );
         assert!(line.contains("removed near the moon (20.5%)"), "{line}");
         let few = Summary {
             marked_tracers: 3,
             ..sum
         };
-        let (line, _) = moved_text(&few, CloseRule::Mark, 1_000_000, true);
+        let (line, _) = moved_text(&few, CloseRule::Mark, 1_000_000, true, ABOUT);
         assert!(line.contains("Under 1% of the ring"), "{line}");
         assert!(line.contains("close to a moon."), "{line}");
 

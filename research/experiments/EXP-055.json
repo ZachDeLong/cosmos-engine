@@ -1,0 +1,27 @@
+{
+  "id": "EXP-055",
+  "title": "Steps about the moons on rings and moons that were not used to find them",
+  "date": "2026-12-22",
+  "status": "planned",
+  "summary": "Prediction, from the trial: in all 38 judged cases what is lost and what is scattered far is within 1 point of a much finer reference, and every band within 10%, on the RTX 5060 Ti and on the built-in AMD graphics. Falsely lost: under 0.1 points up to 4e-5, under 0.3 at 2e-4 and up to 0.7 for the steep orbit at 3e-4. The old method fails most cases from 4e-5 up. Two cases are only reported and expected to miss: a throw of 2e-4 over 1,000 periods, and the giant two of the heaviest moons merge into. Registered on 22 December 2026 before any case was run. Zach allowed it that day, knowing that the question is related to that of EXP-037, 039, 040, 042 and 043.",
+  "rationale": "A change to the default method for moved moons needs a preregistered study on fixtures that were not used to find it (ADR-036). The trial set the levels on 56 cases and nine systems of its own.",
+  "alternatives": "Accept the trial as it is, which tested the method on the cases that shaped it. Judge single paths, which the method does not promise. Only REBOUND as the reference: it is the outside check here, in five cases.",
+  "limits": "Up to 3e-4 of the planet's mass and 100 periods after the last change; 1,000 periods only for the usual moon and only for what is lost. One to seven moons, one shape of ring, one plane, massless tracers. Not judged: single paths, patterns around the ring, the tint, times.",
+  "revisit": "On any change of the kernel, the step, the reach or the number of parts of a step.",
+  "depends_on": [
+    "ADR-036",
+    "ADR-038",
+    "ADR-040",
+    "ADR-046"
+  ],
+  "evidence": [
+    "docs/validation/near-moon-protocol.md",
+    "research/notes/near-moon.md",
+    "research/notes/near-moon.py"
+  ],
+  "commits": [
+    "bc0e64ce6f354900ac60d5530cf365c8c32bd8e9"
+  ],
+  "design": "preregistered",
+  "reproduce": "docs/validation/near-moon-protocol.md: cargo build --release -p cosmos-gpu --example exp055 -p cosmos-viewer, then bash scripts/exp055.sh fine outside card amd exact large long time top check."
+}

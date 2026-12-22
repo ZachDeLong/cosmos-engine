@@ -78,6 +78,8 @@ Outside 3 Hill radii the error in orbit size was at most 0.5% of the moons' real
 
 ## 5. Run files: format 4
 
+Since [ADR-046](../decisions/ADR-046.json) new runs with moved or several moons are written as **format 5**. It has the same layout and another number for the way particles are stepped near a moon ([how](NEAR-MOON.md)). Format 4 files play back as before.
+
 A run that only ever has the ring's own moon is still written as format 1 or 3, and formats 1 to 3 are read by the code that reads them today. Format 4 adds:
 
 - **Which ring.** A kind number and a parameter block. Only the standard ring exists now; other kinds are refused, so new rings need no new format.

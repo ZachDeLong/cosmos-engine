@@ -764,8 +764,8 @@ fn decode_rejects_malformed_bytes() {
     assert_eq!(decode(&b), Err(ReplayError::BadMagic));
 
     let mut b = good.clone();
-    b[off::VERSION..off::VERSION + 4].copy_from_slice(&5u32.to_le_bytes());
-    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(5)));
+    b[off::VERSION..off::VERSION + 4].copy_from_slice(&6u32.to_le_bytes());
+    assert_eq!(decode(&b), Err(ReplayError::UnsupportedVersion(6)));
 
     // Version 2 is only for records that move the moon.
     let mut b = good.clone();

@@ -10,7 +10,7 @@
 
 use cosmos_core::hash::StableHasher;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header};
-use cosmos_core::run4::{MoonEvent, MoonState};
+use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::View;
@@ -93,7 +93,7 @@ fn main() {
             let mut ring =
                 GpuRing::new(&ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).expect("ring");
             drop(sc);
-            ring.set_solid(true).expect("solid");
+            ring.set_method(TracerMethod::Solid).expect("solid");
             let mut moons: Vec<Moon> = match name {
                 "eight" => (0..8)
                     .map(|k| {

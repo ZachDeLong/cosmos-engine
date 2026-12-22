@@ -13,6 +13,7 @@ use crate::moons;
 use crate::ring_session::GpuRing;
 use crate::solid::{self, FORMS};
 use cosmos_core::replay::MoonMove;
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::RingBackend;
 use cosmos_reference::moons::MAX_MOONS;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -20,9 +21,11 @@ use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 
 /// The parts of [`play`] that every ring needs, the others being for several
-/// moons.
+/// moons: in a new run, and then in one from a file that was made before steps
+/// about the moons.
 const FIRST: usize = 9;
-const ALL: usize = FIRST + 2 * (MAX_MOONS + 1);
+const SEVERAL: usize = 2 * (MAX_MOONS + 1);
+const ALL: usize = FIRST + 2 * SEVERAL;
 /// Behind those, the parts for solid moons, [`FORMS`] for each number of them.
 const SOLID: usize = ALL + FORMS * (MAX_MOONS + 1);
 
@@ -45,9 +48,15 @@ impl Rehearsal {
             let Some(ctx) = ctx.aside() else { return };
             let ring = ring_in(&ctx, 0, 64, CHUNK, 1, &Progress::default());
             let Ok((_, mut ring)) = ring else { return };
-            // One solid moon comes right after what every ring needs.
+            if ring.set_method(TracerMethod::AboutMoons).is_err() {
+                return;
+            }
+            // One solid moon comes right after what every ring needs, and old
+            // files last.
             let one = ALL + FORMS..ALL + 2 * FORMS;
-            let parts = (0..FIRST).chain(one.clone()).chain(FIRST..SOLID);
+            let new = FIRST..FIRST + SEVERAL;
+            let parts = (0..FIRST).chain(one.clone()).chain(new);
+            let parts = parts.chain(ALL..SOLID).chain(FIRST + SEVERAL..ALL);
             for (done, part) in parts.enumerate() {
                 if let Some(k) = [FIRST, FIRST + one.len()].iter().position(|&d| d == done) {
                     tell[k].get_or_init(|| ());
@@ -132,7 +141,8 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
         _ => {
             let k = part - FIRST;
             let chunk = &ring.sim.compact.as_ref()?.chunks[0];
-            moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1);
+            let (k, near) = (k % SEVERAL, k < SEVERAL);
+            moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1, near);
         }
     }
     Some(())
