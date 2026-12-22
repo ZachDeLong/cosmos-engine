@@ -508,7 +508,7 @@ pub const REMOVE_LIMITS: &[&str] = &[
 /// tracers are marked (ADR-038).
 pub const MARK_LIMITS: &[&str] = &[
     "The moon was moved or thrown by hand (exploratory, ADR-038). Tracers that come within the encounter radius after that stay in the ring and are marked. Their close passes are not resolved, so their exact paths are not reliable.",
-    "In an exploratory f64 comparison (research/notes/moon-throw.md) this method scattered close tracers about a third too weakly, and the ring's density was off by 2 to 10.5% in its worst radial bin after 20 moon periods.",
+    "A moon in the ring throws out tracers that should stay. In an exploratory f64 comparison over 20 moon periods (research/notes/heavy-moon.md), the heaviest moon threw out up to 8% of the ring where almost none is really lost, and the ring's density was off by up to 40% in its worst radial bin.",
     "Lost tracers are missing from the radial profiles and are counted there as non-finite.",
     "This run file is format 3, because it moves the moon.",
 ];
