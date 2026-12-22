@@ -51,6 +51,11 @@
   },
   {
     "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
+    "entry_point": "sky_fs",
+    "wgsl_entry_point": "sky_fs"
+  },
+  {
+    "source_path": "../../crates/cosmos-gpu/shaders/cosmos_draw.spv",
     "entry_point": "tone_fs",
     "wgsl_entry_point": "tone_fs"
   },
