@@ -1,6 +1,6 @@
 # Playing with the Cosmos Engine sandbox
 
-A planet, a moon and a ring of a million particles. Move or throw the moon and see what it does to the ring.
+A planet, up to eight moons and a ring of a million particles. Move or throw a moon and see what it does to the ring.
 
 ## Requirements
 
@@ -16,17 +16,21 @@ A planet, a moon and a ring of a million particles. Move or throw the moon and s
 ## Controls
 
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
-- Drag the moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
+- Drag a moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
-- **M** changes the colours, **O** hides the moon's orbit, **H** hides the panels.
-- The Controls panel also sets the number of particles and the moon's mass, and saves and replays runs. **More details** on the left panel shows timings and settings.
+- **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
+- **F** turns the view with the selected moon. **T** switches the tint off and on.
+- **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
+- The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
 
 1. Let it run for a minute. The moon slowly shapes the ring.
 2. Drag the moon into the ring and let go while the mouse is moving. Tinted particles have passed close to it.
 3. Raise the moon mass, press **Apply**, and throw it again.
-4. Press **Save**, then **Open and replay**: the same run plays back exactly.
+4. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
+5. Press **A** a few times and throw the moons at each other. Moons that touch merge.
+6. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## More particles
 
@@ -36,8 +40,9 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 ## What it does not model
 
-- Particles feel the planet and the moon, but **not each other**: no collisions, clumping or ring gravity. The moon does not feel them.
-- The planet and moon are points. Their size, bands and shadows are decoration, so nothing lands on them.
+- Particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The moons feel each other, but not the particles.
+- So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
+- The planet and moons are points. Their size, bands and shadows are decoration, so nothing lands on them.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of tinted particles are not reliable one by one.
 

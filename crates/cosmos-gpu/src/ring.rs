@@ -14,6 +14,7 @@
 
 use crate::compact::{self, Compact, Pass, View};
 use crate::context::{Client, GpuContext};
+use crate::moons::{self, Mover, Plain, Several};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
 use crate::wh::{
     CUBE, DIAG_U, GpuWhError, arg, polar_ephemeris, polar_init, read_f32, read_u32, turn_angle,
@@ -22,8 +23,10 @@ use crate::wh::{
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
 use cosmos_core::replay::CloseRule;
+use cosmos_core::run4::MoonEvent;
 use cosmos_core::scenario::Scenario;
 use cosmos_core::state::{State, Tracers};
+use cosmos_reference::moons::{Moon, Moons};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -382,7 +385,8 @@ pub struct Summary {
     pub encounter_steps: u64,
     pub encounter_tracers: u64,
     pub newton_max: u32,
-    /// Closest approach of any tracer to the moon (∞ without a moon).
+    /// Closest approach of any tracer to the moon (∞ without a moon, or with
+    /// several).
     pub min_moon_distance: f64,
     /// What happens to close tracers, once the moon has been moved.
     pub close_rule: Option<CloseRule>,
@@ -427,12 +431,14 @@ pub const FUSE_MAX_STEPS: u64 = 1024;
 /// Device copies of a ring's mutable buffers plus its CPU fields at one
 /// step (EXP-047 B tick-0 snapshot and C keyframes).
 pub struct Snapshot {
-    bufs: Vec<Handle>,
+    /// Each copy and its word count.
+    bufs: Vec<(Handle, usize)>,
     pub step: u64,
     pub two_body: TwoBody,
     pub edits: Vec<Edit>,
     pub encounter_radius: f64,
     close_rule: Option<CloseRule>,
+    several: Option<Several>,
 }
 
 pub struct RingSim {
@@ -467,7 +473,10 @@ pub struct RingSim {
     trig: Option<Handle>,
     /// The device state of a large ring (ADR-039). The buffers above are then
     /// one-word stand-ins.
-    compact: Option<Compact>,
+    pub(crate) compact: Option<Compact>,
+    /// Set by a hand-over (ADR-040): the moons pull on each other and are kept
+    /// here. `two_body` then says where the first moon was.
+    several: Option<Several>,
 }
 
 impl RingSim {
@@ -519,6 +528,7 @@ impl RingSim {
             offs: None,
             trig: None,
             compact: Some(store),
+            several: None,
         })
     }
 
@@ -535,6 +545,7 @@ impl RingSim {
             encounter_radius: self.encounter_radius,
             rule: self.close_rule,
             edits: self.edits.len(),
+            moons: self.moons().cloned(),
         }
     }
 
@@ -595,6 +606,7 @@ impl RingSim {
             offs: None,
             trig: None,
             compact: None,
+            several: None,
         };
         // A zero-step dispatch writes the drawable outputs for step 0.
         sim.dispatch(client, 0);
@@ -650,6 +662,7 @@ impl RingSim {
             offs: Some(upload_u32(client, &vec![0u32; offs_len])),
             trig: Some(upload_f32(client, &init.trig)),
             compact: None,
+            several: None,
         };
         sim.dispatch(client, 0);
         Ok(sim)
@@ -700,7 +713,157 @@ impl RingSim {
         Ok(())
     }
 
-    /// Whether the moon has been moved in this run.
+    /// Every moon, once there may be several (ADR-040).
+    pub fn moons(&self) -> Option<&Moons> {
+        self.several.as_ref()?.moons()
+    }
+
+    /// The moons at `tau` past the present step, for drawing. In a run with
+    /// one moon it is number 0.
+    pub fn shown_moons(&self, tau: f64) -> Vec<Moon> {
+        match self.moons() {
+            Some(m) => m.ahead(tau),
+            None => vec![Moon {
+                id: 0,
+                gm: self.moon_gm(),
+                r: self.moon_relative(self.time() + tau),
+                v: Vec3::ZERO,
+            }],
+        }
+    }
+
+    /// From now on these moons pull on each other and on the tracers, and
+    /// tracers that pass close to any of them are marked. Tracers marked so far
+    /// stay marked.
+    pub fn hand_over(&mut self, client: &Client, list: Vec<Moon>) -> Result<(), GpuWhError> {
+        let moons = Moons::new(self.two_body.gm_central, self.dt, list);
+        self.take_several(client, Mover::Moons(moons), true)?;
+        self.close_rule = Some(CloseRule::Mark);
+        Ok(())
+    }
+
+    /// Tests only: step the one moon's ring with the kernel for several.
+    #[doc(hidden)]
+    pub fn use_moons_kernel(&mut self, client: &Client) {
+        let mover = Mover::OneMoon(self.two_body);
+        self.take_several(client, mover, self.moon_moved())
+            .expect("the shipped kernel");
+    }
+
+    fn take_several(
+        &mut self,
+        client: &Client,
+        mover: Mover,
+        marking: bool,
+    ) -> Result<(), GpuWhError> {
+        if self.kernel.is_some() {
+            return Err(GpuWhError::Setup(
+                "several moons need the standard kernel".into(),
+            ));
+        }
+        let plain = (!self.is_compact()).then_some(Plain {
+            n: self.n,
+            state: &self.state,
+            params: &self.params,
+            clock: &self.clock,
+            diag: &self.diag,
+            emin: &self.emin,
+        });
+        self.several = Some(Several::new(client, mover, marking, plain));
+        // From here on closest approaches are counted in another unit.
+        for c in &self.store().expect("chunks").chunks {
+            compact::fill(client, &c.emin, 0, c.n, f32::MAX.to_bits());
+        }
+        Ok(())
+    }
+
+    /// The chunks of a large ring, or of a plain one with several moons.
+    fn store(&self) -> Option<&Compact> {
+        let plain = || self.several.as_ref()?.plain.as_deref();
+        self.compact.as_ref().or_else(plain)
+    }
+
+    /// Change the moons at the present step.
+    pub fn change_moons(&mut self, e: &MoonEvent) -> Result<(), &'static str> {
+        let Some(Several {
+            mover: Mover::Moons(moons),
+            ..
+        }) = &mut self.several
+        else {
+            return Err("only one moon so far");
+        };
+        let (id, moved_to) = match *e {
+            MoonEvent::Mass { id, .. } | MoonEvent::Remove { id, .. } => (id, None),
+            MoonEvent::Move { id, pos, .. } => (id, Some(pos[0].hypot(pos[1]))),
+            MoonEvent::Add { moon, .. } => (moon.id, None),
+            MoonEvent::HandOver { .. } | MoonEvent::Ended { .. } => return Ok(()),
+        };
+        let gm = |m: &Moons| m.get(id).map_or(0.0, |m| m.gm);
+        let gm_before = gm(moons);
+        moons.change(e)?;
+        self.edits.push(Edit {
+            step: self.step,
+            gm_before,
+            gm_after: gm(moons),
+            moved_to,
+        });
+        Ok(())
+    }
+
+    /// The moons that ended since the last call.
+    pub fn take_ended(&mut self) -> Vec<MoonEvent> {
+        let ended = self.several.as_mut().map(|s| &mut s.ended);
+        ended.map(std::mem::take).unwrap_or_default()
+    }
+
+    /// Step with several moons. `outputs`: also write what a plain ring's
+    /// sprites are drawn from.
+    fn run_moons(&mut self, client: &Client, batches: &[u64], may_draw: bool, outputs: bool) {
+        let from = moons::Start {
+            step: self.step,
+            dt: self.dt,
+            encounter_radius: self.encounter_radius,
+            edits: self.edits.len(),
+        };
+        let mut several = self.several.take().expect("several moons");
+        let plain = several.plain.clone();
+        let store = self.compact.as_ref().or(plain.as_deref()).expect("chunks");
+        let (bytes, dispatches, end) = several.run(client, store, &from, batches, may_draw);
+        if plain.is_some() && outputs && dispatches > 0 {
+            moons::outputs(client, store, &self.out_pos, &self.out_vel, end);
+            self.dispatches += 1;
+        }
+        self.several = Some(several);
+        self.upload_bytes += bytes;
+        self.dispatches += dispatches;
+        self.step = end;
+    }
+
+    /// How many moons the next step loops over, once there may be several.
+    pub(crate) fn moon_count(&self) -> Option<usize> {
+        Some(self.several.as_ref()?.count())
+    }
+
+    /// Compile the kernel for `moons` moons ahead of its first use.
+    pub fn prepare_moons(&self, client: &Client, moons: usize) {
+        if let Some(c) = &self.compact {
+            for draw in [false, true] {
+                moons::prepare(client, &c.chunks[0], moons, draw);
+            }
+            return;
+        }
+        let chunk = compact::Chunk {
+            n: self.n,
+            state: self.state.clone(),
+            params: self.params.clone(),
+            clock: self.clock.clone(),
+            emin: self.emin.clone(),
+            flags: client.empty(self.n * 4),
+        };
+        moons::prepare(client, &chunk, moons, false);
+    }
+
+    /// Whether the moon has been moved in this run, or others have joined it.
     pub fn moon_moved(&self) -> bool {
         self.close_rule.is_some()
     }
@@ -862,6 +1025,10 @@ impl RingSim {
     /// the last supported tick (EXP-050; `cosmos_core::replay::check_limit`).
     pub fn try_advance(&mut self, client: &Client, steps: u64) -> Result<(), GpuWhError> {
         self.check_request(steps)?;
+        if self.several.is_some() {
+            self.run_moons(client, &[steps], true, true);
+            return Ok(());
+        }
         if self.is_compact() {
             self.run_compact(client, &[steps], true);
             return Ok(());
@@ -1033,6 +1200,11 @@ impl RingSim {
     }
 
     fn run_batches(&mut self, client: &Client, batches: &[u64], mode: ReplayMode, draw_last: bool) {
+        if self.several.is_some() {
+            let outputs = draw_last || !mode.skip_draw;
+            self.run_moons(client, batches, draw_last, outputs);
+            return;
+        }
         if self.is_compact() {
             // One window, fused, drawn at most once, whatever the mode.
             self.run_compact(client, batches, draw_last);
@@ -1213,17 +1385,17 @@ impl RingSim {
         self.copy_bytes += words as u64 * 4;
     }
 
-    /// Word counts of the mutable buffers a [`Snapshot`] holds.
-    fn snapshot_words(&self) -> Vec<usize> {
-        self.changing().into_iter().map(|(_, w)| w).collect()
-    }
-
     /// The mutable buffers: state, diagnostics, encounter minimum and drawable
     /// outputs, or for a large ring each chunk's state, encounter minimum and
     /// packed diagnostics.
     fn changing(&self) -> Vec<(Handle, usize)> {
-        if let Some(c) = &self.compact {
-            return c.changing();
+        if let Some(c) = self.store() {
+            let mut all = c.changing();
+            if !self.is_compact() {
+                all.push((self.out_pos.clone(), self.n * 4));
+                all.push((self.out_vel.clone(), self.n * 4));
+            }
+            return all;
         }
         vec![
             (self.state.clone(), self.n * 4),
@@ -1246,7 +1418,7 @@ impl RingSim {
         for (src, words) in self.changing() {
             let to = client.empty(words * 4);
             self.copy(client, &src, &to, words);
-            bufs.push(to);
+            bufs.push((to, words));
         }
         Some(Snapshot {
             bufs,
@@ -1255,15 +1427,19 @@ impl RingSim {
             edits: self.edits.clone(),
             encounter_radius: self.encounter_radius,
             close_rule: self.close_rule,
+            several: self.several.clone(),
         })
     }
 
     /// Restore a [`Snapshot`] of this ring by device copies. Counters
     /// (dispatches, uploads, copies) keep counting.
     pub fn restore(&mut self, client: &Client, s: &Snapshot) {
+        // First, because it decides which buffers are live.
+        self.several.clone_from(&s.several);
         let live = self.changing();
         assert_eq!(live.len(), s.bufs.len(), "a snapshot of another ring");
-        for (from, (to, words)) in s.bufs.iter().zip(&live) {
+        for ((from, had), (to, words)) in s.bufs.iter().zip(&live) {
+            assert_eq!(had, words, "a snapshot of another ring");
             self.copy(client, from, to, *words);
         }
         if let Some(c) = &self.compact {
@@ -1278,7 +1454,7 @@ impl RingSim {
 
     /// Device bytes a [`Snapshot`] of this ring holds.
     pub fn snapshot_bytes(&self) -> u64 {
-        self.snapshot_words().iter().sum::<usize>() as u64 * 4
+        self.changing().iter().map(|(_, w)| *w as u64 * 4).sum()
     }
 
     /// 64-bit checksum of a snapshot's device buffers (two 32-bit sums of
@@ -1291,40 +1467,38 @@ impl RingSim {
     /// [`RingSim::checksum`] of the ring's live buffers (equal to a
     /// snapshot's checksum exactly when their words are equal).
     pub fn checksum_live(&self, client: &Client) -> u64 {
-        let live: Vec<Handle> = self.changing().into_iter().map(|(h, _)| h).collect();
-        self.checksum_of(client, &live)
+        self.checksum_of(client, &self.changing())
     }
 
     /// Verification test only (EXP-047 V5): flip bit `bit` of word 0 of
     /// buffer `buf` (0 state, 1 diagnostics, 2 encounter minimum, 3–4
     /// outputs) of a stored snapshot.
     pub fn corrupt_snapshot_word(&self, client: &Client, s: &Snapshot, buf: usize, bit: u32) {
-        let w0 = read_u32(client, &s.bufs[buf], 1)[0] ^ (1u32 << (bit % 32));
+        let w0 = read_u32(client, &s.bufs[buf].0, 1)[0] ^ (1u32 << (bit % 32));
         let one = upload_u32(client, &[w0]);
         copy_words::launch(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(WORD_CUBE),
             arg(&one, 1),
-            arg(&s.bufs[buf], 1),
+            arg(&s.bufs[buf].0, 1),
             1u32,
         );
     }
 
-    fn checksum_of(&self, client: &Client, bufs: &[Handle]) -> u64 {
-        let w = self.snapshot_words();
+    fn checksum_of(&self, client: &Client, bufs: &[(Handle, usize)]) -> u64 {
         let mut h = cosmos_core::hash::StableHasher::default();
-        for k in 0..w.len() {
+        for (buf, words) in bufs {
             let sums = upload_u32(client, &[0u32, 0u32]);
-            let groups = (w[k] as u32).div_ceil(WORD_CUBE).min(256);
+            let groups = (*words as u32).div_ceil(WORD_CUBE).min(256);
             let stride = groups * WORD_CUBE;
             checksum_words::launch(
                 client,
                 CubeCount::Static(groups, 1, 1),
                 CubeDim::new_1d(WORD_CUBE),
-                arg(&bufs[k], w[k]),
+                arg(buf, *words),
                 arg(&sums, 2),
-                w[k] as u32,
+                *words as u32,
                 stride,
             );
             let v = read_u32(client, &sums, 2);
@@ -1336,7 +1510,7 @@ impl RingSim {
 
     /// Reduce diagnostics on the GPU and read back one 32-byte record.
     pub fn summary(&self, client: &Client) -> Summary {
-        if let Some(c) = &self.compact {
+        if let Some(c) = self.store() {
             let t = c.totals(client);
             let of = |rule, count| {
                 if self.close_rule == Some(rule) {
@@ -1352,7 +1526,8 @@ impl RingSim {
                 encounter_steps: t.encounter_steps,
                 encounter_tracers: t.met,
                 newton_max: t.newton_max,
-                min_moon_distance: if t.closest == f32::MAX {
+                // With several moons it is not kept as a distance.
+                min_moon_distance: if t.closest == f32::MAX || self.several.is_some() {
                     f64::INFINITY
                 } else {
                     t.closest as f64
@@ -1564,7 +1739,7 @@ impl RingSim {
     /// (1), or marked (1) or lost (2).
     /// Blocking readback; verification and instrumentation only.
     pub fn read_diag(&self, client: &Client) -> Vec<u32> {
-        if let Some(c) = &self.compact {
+        if let Some(c) = self.store() {
             return c.read_diag(client);
         }
         read_u32(client, &self.diag, self.n * DIAG_U)
@@ -1587,7 +1762,8 @@ impl RingSim {
         }
     }
 
-    /// Per-tracer closest approach to the moon (blocking readback).
+    /// Per-tracer closest approach to the moon (blocking readback). With
+    /// several moons: the smallest (distance / marking distance)² to any.
     pub fn read_enc_min(&self, client: &Client) -> Vec<f32> {
         if let Some(c) = &self.compact {
             return c.read_enc_min(client);

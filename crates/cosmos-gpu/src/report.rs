@@ -513,6 +513,13 @@ pub const MARK_LIMITS: &[&str] = &[
     "This run file is format 3, because it moves the moon.",
 ];
 
+/// Further limits of a format 4 run, which may have several moons (ADR-040).
+pub const SEVERAL_LIMITS: &[&str] = &[
+    "Several moons (exploratory, ADR-040): up to eight, in one plane, pulling on each other. Their paths are computed in f64; the tracers feel each of them once a step.",
+    "Two moons merge when they come within a fifth of their combined Hill radius, which is several times the size real moons would have. The merged moon keeps their mass and momentum; real moons may bounce, break up or be torn apart by tides.",
+    "Where close moons go is chaotic: a run repeats exactly from its file, but a tiny change of the start gives another history.",
+];
+
 /// The further limits that go with a run's [`CloseRule`].
 pub fn move_limits(rule: Option<CloseRule>) -> &'static [&'static str] {
     match rule {
@@ -553,7 +560,10 @@ impl Report {
     ) -> Self {
         let timeline = Timeline::new(replay);
         let epoch = timeline.epoch_at(tick);
+        // Runs with several moons mark from the first tick there may be two.
+        let several = replay.several().is_some();
         let rule = replay.moves().next().map(|m| m.close);
+        let rule = rule.or(several.then_some(CloseRule::Mark));
         for p in profiles.iter_mut().filter(|p| timeline.moved_at(p.tick)) {
             p.label.observable.push_str(match rule {
                 Some(CloseRule::Mark) => {
@@ -566,6 +576,9 @@ impl Report {
         }
         let mut limits = MODEL_LIMITS.to_vec();
         limits.extend(move_limits(rule));
+        if several {
+            limits.extend(SEVERAL_LIMITS);
+        }
         Self {
             schema: SCHEMA,
             generated_by: generated_by.into(),

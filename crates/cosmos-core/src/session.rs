@@ -19,6 +19,11 @@
 //! edit is refused, the simulation no longer matches any record. The session
 //! halts: it refuses further steps and edits, and says why.
 //!
+//! **Several moons** (ADR-040). A run keeps its one moon and today's code until
+//! something needs the moons to pull on each other. The session then records a
+//! hand-over first. Moons that end by themselves, for example by merging, are
+//! recorded as they happen, and a playback halts if they end differently.
+//!
 //! Display scheduling stays outside: the caller decides each frame's step
 //! budget from wall time; the session never reads a clock.
 
@@ -26,13 +31,14 @@ use crate::replay::{
     Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
     is_valid_mass,
 };
+use crate::run4::{MoonEvent, MoonState, Start, hash_moons};
 use crate::scenario::Scenario;
 use std::fmt;
 use std::sync::Arc;
 
 /// A ring simulation the session can step and edit.
 pub trait RingBackend {
-    type Error: fmt::Display;
+    type Error: fmt::Display + From<&'static str>;
 
     /// Complete `steps` (never zero) whole fixed steps as one batch. On
     /// error the session halts.
@@ -66,7 +72,38 @@ pub trait RingBackend {
     fn restore_start(&mut self) -> Result<bool, Self::Error> {
         Ok(false)
     }
+
+    /// The moons, once they pull on each other (ADR-040). `None` while the run
+    /// has its one moon, and always for a backend that knows no others.
+    fn moons(&self) -> Option<Vec<MoonState>> {
+        None
+    }
+
+    /// Where the one moon is now, exactly, to record a hand-over.
+    fn first_moon(&self) -> Result<MoonState, Self::Error> {
+        Err(ONE_MOON.into())
+    }
+
+    /// At tick 0: start with these moons instead of the ring's own.
+    fn start_moons(&mut self, moons: &[MoonState]) -> Result<(), Self::Error> {
+        let _ = moons;
+        Err(ONE_MOON.into())
+    }
+
+    /// Change the moons at the current step boundary. Never called with
+    /// [`MoonEvent::Ended`]. On error the backend must be unchanged.
+    fn moon_event(&mut self, e: &MoonEvent) -> Result<(), Self::Error> {
+        let _ = e;
+        Err(ONE_MOON.into())
+    }
+
+    /// The moons that ended since the last call, as [`MoonEvent::Ended`].
+    fn take_ended(&mut self) -> Vec<MoonEvent> {
+        Vec::new()
+    }
 }
+
+const ONE_MOON: &str = "this simulation takes one moon only";
 
 /// Why a session call was refused.
 #[derive(Debug, PartialEq)]
@@ -131,7 +168,7 @@ pub struct Frame {
 }
 
 enum State {
-    Recording(Recorder),
+    Recording(Box<Recorder>),
     Unrecorded {
         reason: &'static str,
         tick: u64,
@@ -157,7 +194,25 @@ impl<B: RingBackend> Session<B> {
     pub fn record(backend: B, header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
         Ok(Self {
             backend,
-            state: State::Recording(Recorder::new(header, receipt)?),
+            state: State::Recording(Box::new(Recorder::new(header, receipt)?)),
+            halted: None,
+        })
+    }
+
+    /// [`Session::record`] of a run that starts with `moons` instead of the
+    /// ring's own. `preset` is a name to show.
+    pub fn record_with_moons(
+        mut backend: B,
+        header: Header,
+        receipt: Receipt,
+        preset: &str,
+        moons: Vec<MoonState>,
+    ) -> Result<Self, SessionError<B::Error>> {
+        let rec = Recorder::with_moons(header, receipt, preset, moons.clone())?;
+        backend.start_moons(&moons).map_err(SessionError::Backend)?;
+        Ok(Self {
+            backend,
+            state: State::Recording(Box::new(rec)),
             halted: None,
         })
     }
@@ -199,7 +254,10 @@ impl<B: RingBackend> Session<B> {
         // before the fixture or the backend is built.
         check_limit(0, replay.final_tick())?;
         let (player, scenario) = Player::shared(replay)?;
-        let backend = build(player.replay(), scenario).map_err(SessionError::Backend)?;
+        let mut backend = build(player.replay(), scenario).map_err(SessionError::Backend)?;
+        if let Some(Start::Moons(list)) = player.replay().several().map(|s| &s.start) {
+            backend.start_moons(list).map_err(SessionError::Backend)?;
+        }
         let moon_mass = player.replay().header().moon_mass;
         Ok(Self {
             backend,
@@ -242,7 +300,13 @@ impl<B: RingBackend> Session<B> {
         }
     }
 
-    /// Moon mass in effect.
+    /// Every moon, once they pull on each other; `None` in a run with the
+    /// ring's one moon.
+    pub fn moons(&self) -> Option<Vec<MoonState>> {
+        self.backend.moons()
+    }
+
+    /// Moon mass in effect, in a run with one moon.
     pub fn moon_mass(&self) -> f64 {
         match &self.state {
             State::Recording(r) => r.moon_mass(),
@@ -272,16 +336,24 @@ impl<B: RingBackend> Session<B> {
     /// replayed (unchanged by playback).
     pub fn replay(&self) -> Result<Replay, SessionError<B::Error>> {
         match &self.state {
-            State::Recording(r) => Ok(r.replay()),
+            State::Recording(r) => Ok(self.recorded(r)),
             State::Playback { player, .. } => Ok((**player.replay()).clone()),
             State::Unrecorded { reason, .. } => Err(SessionError::NotRecorded(reason)),
         }
     }
 
+    fn recorded(&self, r: &Recorder) -> Replay {
+        let mut replay = r.replay();
+        if let Some(moons) = self.backend.moons() {
+            replay.set_final_moons(&moons);
+        }
+        replay
+    }
+
     /// Encoded record, ready to write to a file.
     pub fn encode(&self) -> Result<Vec<u8>, SessionError<B::Error>> {
         match &self.state {
-            State::Recording(r) => Ok(r.replay().encode()),
+            State::Recording(r) => Ok(self.recorded(r).encode()),
             State::Playback { player, .. } => Ok(player.replay().encode()),
             State::Unrecorded { reason, .. } => Err(SessionError::NotRecorded(reason)),
         }
@@ -379,6 +451,117 @@ impl<B: RingBackend> Session<B> {
         self.place_moon(pos, MoonMove::thrown(0, pos, push, self.moon_mass()).vel)
     }
 
+    /// Change the moons at the current step boundary, in a recorded live run.
+    /// If the run still has its one moon, the hand-over comes first. On an
+    /// error in the changes nothing has happened.
+    fn change_moons(&mut self, changes: &[MoonEvent]) -> Result<(), SessionError<B::Error>> {
+        self.check_running()?;
+        let rec = match &mut self.state {
+            State::Recording(rec) => rec,
+            State::Unrecorded { reason, .. } => return Err(SessionError::NotRecorded(reason)),
+            State::Playback { .. } => return Err(SessionError::Playback),
+        };
+        let mut events = Vec::new();
+        if !rec.has_several() {
+            let first = self.backend.first_moon().map_err(SessionError::Backend)?;
+            let tick = rec.tick();
+            events.push(MoonEvent::HandOver { tick, first });
+        }
+        events.extend_from_slice(changes);
+        rec.check_moon_events(&events)?;
+        for (k, e) in events.iter().enumerate() {
+            if let Err(err) = self.backend.moon_event(e) {
+                if k > 0 {
+                    self.halted = Some(format!("changing the moons failed: {err}"));
+                }
+                return Err(SessionError::Backend(err));
+            }
+            rec.moon_event(*e)?;
+        }
+        Ok(())
+    }
+
+    /// Add a moon at `pos` on the circular orbit there with `push` added, as
+    /// [`Session::throw_moon`] does. Returns its number.
+    pub fn add_moon(
+        &mut self,
+        mass: f64,
+        pos: [f64; 2],
+        push: [f64; 2],
+    ) -> Result<u32, SessionError<B::Error>> {
+        let tick = self.tick();
+        let id = match &self.state {
+            State::Recording(rec) => rec.next_moon(),
+            _ => 0,
+        };
+        let vel = MoonMove::thrown(tick, pos, push, mass).vel;
+        let moon = MoonState { id, mass, pos, vel };
+        self.change_moons(&[MoonEvent::Add { tick, moon }])?;
+        Ok(id)
+    }
+
+    /// Take moon `id` out of the run.
+    pub fn remove_moon(&mut self, id: u32) -> Result<(), SessionError<B::Error>> {
+        let tick = self.tick();
+        self.change_moons(&[MoonEvent::Remove { tick, id }])
+    }
+
+    /// [`Session::edit_moon_mass`] for moon `id`. The ring's one moon is 0.
+    pub fn edit_mass_of(&mut self, id: u32, after: f64) -> Result<bool, SessionError<B::Error>> {
+        let before = match &self.state {
+            State::Recording(rec) if rec.has_several() => rec.mass_of(id),
+            _ if id == 0 => return self.edit_moon_mass(after),
+            _ => None,
+        };
+        if before.map(f64::to_bits) == Some(after.to_bits()) {
+            return Ok(false);
+        }
+        self.change_moons(&[MoonEvent::Mass {
+            tick: self.tick(),
+            id,
+            before: before.unwrap_or(0.0),
+            after,
+        }])?;
+        Ok(true)
+    }
+
+    /// [`Session::throw_moon`] for moon `id`. The ring's one moon is 0.
+    pub fn throw_moon_of(
+        &mut self,
+        id: u32,
+        pos: [f64; 2],
+        push: [f64; 2],
+    ) -> Result<(), SessionError<B::Error>> {
+        let mass = match &self.state {
+            State::Recording(rec) if rec.has_several() => rec.mass_of(id).unwrap_or(0.0),
+            _ if id == 0 => return self.throw_moon(pos, push).map(|_| ()),
+            _ => 0.0,
+        };
+        let tick = self.tick();
+        let vel = MoonMove::thrown(tick, pos, push, mass).vel;
+        self.change_moons(&[MoonEvent::Move { tick, id, pos, vel }])
+    }
+
+    /// At the end of a record the moons must be exactly where they were.
+    fn check_end(&mut self, done: &Frame) -> Result<(), SessionError<B::Error>> {
+        let State::Playback { player, .. } = &self.state else {
+            return Ok(());
+        };
+        let Some(several) = player.replay().several() else {
+            return Ok(());
+        };
+        if !player.is_finished() || done.steps + done.edits == 0 {
+            return Ok(());
+        }
+        let moons = self.backend.moons().unwrap_or_default();
+        if hash_moons(&moons) == several.moons_hash {
+            return Ok(());
+        }
+        let why = "the moons did not end where the file says".to_string();
+        self.halted = Some(why.clone());
+        Err(SessionError::Halted(why))
+    }
+
     /// Run one presentation frame with a budget of `budget` steps.
     ///
     /// A live run completes exactly `budget` steps as one batch (zero does
@@ -401,6 +584,12 @@ impl<B: RingBackend> Session<B> {
                     return Err(SessionError::Backend(e));
                 }
                 rec.advance(budget)?;
+                for e in self.backend.take_ended() {
+                    if let Err(e) = rec.moon_event(e) {
+                        self.halted = Some(format!("the end of a moon was not recorded: {e}"));
+                        return Err(e.into());
+                    }
+                }
                 done.steps = budget;
                 done.batches = 1;
             }
@@ -437,6 +626,7 @@ impl<B: RingBackend> Session<B> {
                     actions,
                     &mut done,
                 )?;
+                self.check_end(&done)?;
             }
         }
         Ok(done)
@@ -488,6 +678,7 @@ impl<B: RingBackend> Session<B> {
                     actions,
                     &mut done,
                 )?;
+                self.check_end(&done)?;
                 Ok(done)
             }
             _ => Err(SessionError::NotPlayback),
@@ -527,6 +718,7 @@ impl<B: RingBackend> Session<B> {
                     actions,
                     &mut done,
                 )?;
+                self.check_end(&done)?;
                 Ok(done)
             }
             _ => Err(SessionError::NotPlayback),
@@ -643,6 +835,43 @@ fn check_actions(start: u64, actions: &[Action]) -> Result<(), ReplayError> {
     Ok(())
 }
 
+/// Follow one recorded change of the moons, or compare a recorded end with
+/// `due`, the ends that happened in the last advance.
+fn apply_moons<B: RingBackend>(
+    backend: &mut B,
+    halted: &mut Option<String>,
+    due: &mut Vec<MoonEvent>,
+    e: &MoonEvent,
+    done: &mut Frame,
+) -> Result<(), SessionError<B::Error>> {
+    if let MoonEvent::Ended { .. } = e {
+        if due.first() != Some(e) {
+            let why = format!("the file says {e:?}, which did not happen again");
+            *halted = Some(why.clone());
+            return Err(SessionError::Halted(why));
+        }
+        due.remove(0);
+        return Ok(());
+    }
+    nothing_due(halted, due)?;
+    if let Err(err) = backend.moon_event(e) {
+        *halted = Some(format!("replayed {e:?} failed: {err}"));
+        return Err(SessionError::Backend(err));
+    }
+    done.edits += 1;
+    Ok(())
+}
+
+/// A moon that ended must be in the file.
+fn nothing_due<E>(halted: &mut Option<String>, due: &[MoonEvent]) -> Result<(), SessionError<E>> {
+    let Some(e) = due.first() else {
+        return Ok(());
+    };
+    let why = format!("{e:?} is not in the file");
+    *halted = Some(why.clone());
+    Err(SessionError::Halted(why))
+}
+
 /// [`apply`], with each run of consecutive advances handed to the backend as
 /// one [`RingBackend::advance_batches`] call.
 fn apply_grouped<B: RingBackend>(
@@ -657,8 +886,13 @@ fn apply_grouped<B: RingBackend>(
         .iter()
         .rposition(|a| matches!(a, Action::Advance { .. }));
     let mut i = 0;
+    let mut due = Vec::new();
     while i < actions.len() {
         match actions[i] {
+            Action::Moons(e) => {
+                apply_moons(backend, halted, &mut due, &e, done)?;
+                i += 1;
+            }
             Action::Edit(e) => {
                 if let Err(err) = backend.set_moon_mass(e.after) {
                     *halted = Some(format!(
@@ -683,6 +917,7 @@ fn apply_grouped<B: RingBackend>(
                 i += 1;
             }
             Action::Advance { start, .. } => {
+                nothing_due(halted, &due)?;
                 debug_assert_eq!(start, *tick);
                 let mut j = i;
                 let mut group = Vec::new();
@@ -695,6 +930,7 @@ fn apply_grouped<B: RingBackend>(
                     *halted = Some(format!("replayed batches from tick {start} failed: {err}"));
                     return Err(SessionError::Backend(err));
                 }
+                due = backend.take_ended();
                 let steps: u64 = group.iter().sum();
                 *tick = start + steps;
                 done.steps += steps;
@@ -703,7 +939,7 @@ fn apply_grouped<B: RingBackend>(
             }
         }
     }
-    Ok(())
+    nothing_due(halted, &due)
 }
 
 /// Execute playback actions on the backend, halting the session on failure.
@@ -715,8 +951,10 @@ fn apply<B: RingBackend>(
     actions: Vec<Action>,
     done: &mut Frame,
 ) -> Result<(), SessionError<B::Error>> {
+    let mut due = Vec::new();
     for action in actions {
         match action {
+            Action::Moons(e) => apply_moons(backend, halted, &mut due, &e, done)?,
             Action::Edit(e) => {
                 if let Err(err) = backend.set_moon_mass(e.after) {
                     *halted = Some(format!(
@@ -739,6 +977,7 @@ fn apply<B: RingBackend>(
                 done.edits += 1;
             }
             Action::Advance { start, steps } => {
+                nothing_due(halted, &due)?;
                 debug_assert_eq!(start, *tick);
                 if let Err(err) = backend.advance(steps) {
                     *halted = Some(format!(
@@ -746,13 +985,14 @@ fn apply<B: RingBackend>(
                     ));
                     return Err(SessionError::Backend(err));
                 }
+                due = backend.take_ended();
                 *tick = start + steps;
                 done.steps += steps;
                 done.batches += 1;
             }
         }
     }
-    Ok(())
+    nothing_due(halted, &due)
 }
 
 #[cfg(test)]
