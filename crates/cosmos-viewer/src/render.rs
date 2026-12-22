@@ -18,8 +18,11 @@ pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const ORBIT_POINTS: usize = 512;
 const QUERY_SLOTS: usize = 4;
+/// Towards the sun, in world space (z is the ring's normal). Decoration: from
+/// the starting view it lights the planet from the left, low over the ring.
+const SUN: Vec3 = Vec3::new(0.03, -0.95, 0.30);
 
-/// Host mirror of the shader `Frame` uniform (std140, 176 bytes).
+/// Host mirror of the shader `Frame` uniform (std140, 208 bytes).
 #[derive(Clone, Copy, Debug)]
 pub struct FrameUniform {
     pub view_proj: Mat4,
@@ -35,6 +38,8 @@ pub struct FrameUniform {
     pub line: [f32; 4],
     /// Light per counter unit of a large ring's image.
     pub light: f32,
+    pub eye: Vec3,
+    pub planet_radius: f32,
 }
 
 /// What the ring is drawn from.
@@ -47,10 +52,13 @@ pub enum RingSource<'a> {
 
 impl FrameUniform {
     fn bytes(&self) -> Vec<u8> {
-        let mut f = Vec::with_capacity(44);
+        // Tangents of half the field of view, from the projection's scale.
+        let tan = |row: usize| self.view_proj.row(row).truncate().length_recip();
+        let sun = SUN.normalize();
+        let mut f = Vec::with_capacity(52);
         f.extend_from_slice(&self.view_proj.to_cols_array());
-        f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, 0.0]);
-        f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, 0.0]);
+        f.extend_from_slice(&[self.right.x, self.right.y, self.right.z, tan(0)]);
+        f.extend_from_slice(&[self.up.x, self.up.y, self.up.z, tan(1)]);
         f.extend_from_slice(&[self.viewport[0], self.viewport[1], self.sprite_px, self.tau]);
         f.extend_from_slice(&[
             self.intensity,
@@ -60,6 +68,8 @@ impl FrameUniform {
         ]);
         f.extend_from_slice(&self.line);
         f.extend_from_slice(&[self.light, 0.0, 0.0, 0.0]);
+        f.extend_from_slice(&[self.eye.x, self.eye.y, self.eye.z, self.planet_radius]);
+        f.extend_from_slice(&[sun.x, sun.y, sun.z, 0.0]);
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
 }
@@ -96,6 +106,7 @@ pub struct Renderer {
     light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
     disc_pipe: wgpu::RenderPipeline,
+    halo_pipe: wgpu::RenderPipeline,
     line_bind: wgpu::BindGroup,
     line_pipe: wgpu::RenderPipeline,
     tone_layout: wgpu::BindGroupLayout,
@@ -209,7 +220,7 @@ impl Renderer {
         };
         let uniform = buf(
             "frame",
-            176,
+            208,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
         let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
@@ -295,9 +306,20 @@ impl Renderer {
             "disc_vs",
             "disc_fs",
             HDR_FORMAT,
-            None,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             tri,
             Some((true, wgpu::CompareFunction::Less)),
+        );
+        let halo_pipe = pipeline(
+            device,
+            &module,
+            &one_storage,
+            "disc_vs",
+            "halo_fs",
+            HDR_FORMAT,
+            Some(additive),
+            tri,
+            Some((false, wgpu::CompareFunction::LessEqual)),
         );
         let line_pipe = pipeline(
             device,
@@ -382,6 +404,7 @@ impl Renderer {
             light_pipe,
             disc_bind,
             disc_pipe,
+            halo_pipe,
             line_bind,
             line_pipe,
             tone_layout,
@@ -550,6 +573,9 @@ impl Renderer {
             pass.set_pipeline(&self.disc_pipe);
             pass.set_bind_group(0, &self.disc_bind, &[]);
             pass.draw(0..6, 0..2);
+            // The planet's atmosphere; it hides nothing.
+            pass.set_pipeline(&self.halo_pipe);
+            pass.draw(0..6, 0..1);
             if show_orbit {
                 pass.set_pipeline(&self.line_pipe);
                 pass.set_bind_group(0, &self.line_bind, &[]);

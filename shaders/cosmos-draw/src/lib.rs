@@ -7,10 +7,13 @@
 //! Nothing here changes physics. The ring vertex stage may advance each
 //! tracer along its own circular motion by a sub-step `tau` purely for
 //! display, so motion stays smooth when a frame falls between physics steps.
+//!
+//! The planet's bands and atmosphere, the moon's surface and the sunlight are
+//! decoration. In the simulation both bodies are point masses.
 
 #![no_std]
 
-use spirv_std::glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec4};
+use spirv_std::glam::{vec2, vec4, Mat4, Vec2, Vec3, Vec4};
 use spirv_std::num_traits::Float;
 use spirv_std::spirv;
 use spirv_std::{Image, Sampler};
@@ -31,12 +34,13 @@ pub fn point_fs(out_color: &mut Vec4) {
     *out_color = Vec4::ONE;
 }
 
-/// Per-frame uniforms, std140, 176 bytes. Mirrored on the host.
+/// Per-frame uniforms, std140, 208 bytes. Mirrored on the host.
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct Frame {
     pub view_proj: Mat4,
-    /// Camera right and up in world space (w unused).
+    /// Camera right and up in world space (w: tangent of half the field of
+    /// view, across and up).
     pub right: Vec4,
     pub up: Vec4,
     /// (viewport width px, viewport height px, sprite size px, tau)
@@ -47,6 +51,54 @@ pub struct Frame {
     pub line: Vec4,
     /// (light per counter unit of a large ring, 0, 0, 0)
     pub light: Vec4,
+    /// (the camera's position, the planet's drawn radius)
+    pub eye: Vec4,
+    /// (unit vector towards the sun, 0)
+    pub sun: Vec4,
+}
+
+/// Direction from the eye through a pixel, not normalised.
+fn ray(frame: &Frame, at: Vec4) -> Vec3 {
+    let right = frame.right.truncate();
+    let up = frame.up.truncate();
+    let x = (2.0 * at.x / frame.p0.x - 1.0) * frame.right.w;
+    let y = (1.0 - 2.0 * at.y / frame.p0.y) * frame.up.w;
+    up.cross(right) + right * x + up * y
+}
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).max(0.0).min(1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    a + (b - a) * t
+}
+
+/// Pseudorandom number in [0, 1) for a lattice point.
+fn hash(x: i32, y: i32, z: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8da6_b343)
+        ^ (y as u32).wrapping_mul(0xd816_3841)
+        ^ (z as u32).wrapping_mul(0xcb1a_b31f);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// Smooth noise in [0, 1], about one feature per unit.
+fn noise(p: Vec3) -> f32 {
+    let f = p.floor();
+    let t = p - f;
+    let t = t * t * (Vec3::splat(3.0) - t * 2.0);
+    let (x, y, z) = (f.x as i32, f.y as i32, f.z as i32);
+    let edge = |dy: i32, dz: i32| {
+        let a = hash(x, y + dy, z + dz);
+        a + (hash(x + 1, y + dy, z + dz) - a) * t.x
+    };
+    let near = edge(0, 0) + (edge(1, 0) - edge(0, 0)) * t.y;
+    let far = edge(0, 1) + (edge(1, 1) - edge(0, 1)) * t.y;
+    near + (far - near) * t.z
 }
 
 const QUAD: [Vec2; 6] = [
@@ -161,8 +213,10 @@ pub fn light_fs(
     *out = (rgb * frame.light.x).extend(0.0);
 }
 
-/// Sphere impostors for the planet and moon. `discs[2i]` = (centre, radius),
-/// `discs[2i + 1]` = (colour, 0). Depth is the billboard plane at the centre.
+/// Sphere impostors: the planet (instance 0) and the moon. `discs[2i]` =
+/// (centre, radius), `discs[2i + 1]` = (colour, 0). The quad faces the camera
+/// and is a little larger than the sphere, to hold its perspective outline and
+/// the planet's atmosphere. Depth is the quad's plane, through the centre.
 #[spirv(vertex)]
 pub fn disc_vs(
     #[spirv(vertex_index)] vertex_index: u32,
@@ -170,31 +224,133 @@ pub fn disc_vs(
     #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] discs: &[Vec4],
     #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
     #[spirv(position)] out_pos: &mut Vec4,
-    out_uv: &mut Vec2,
+    out_disc: &mut Vec4,
     out_color: &mut Vec4,
 ) {
     let d = discs[(instance_index * 2) as usize];
     let col = discs[(instance_index * 2 + 1) as usize];
     let corner = quad_corner(vertex_index);
+    let away = (d.truncate() - frame.eye.truncate()).length();
+    let near = d.w / away.max(1e-6);
+    let grow = 1.3 / (1.0 - near * near).max(0.05).sqrt();
     let world = d.truncate()
-        + (frame.right.truncate() * corner.x + frame.up.truncate() * corner.y) * d.w;
+        + (frame.right.truncate() * corner.x + frame.up.truncate() * corner.y) * d.w * grow;
     *out_pos = frame.view_proj * world.extend(1.0);
-    *out_uv = corner;
-    *out_color = col;
+    *out_disc = d;
+    let planet = if instance_index == 0 { 1.0 } else { 0.0 };
+    *out_color = col.truncate().extend(planet);
+}
+
+/// Where a ray passes a sphere: the unit normal where it enters (or, just
+/// outside the outline, where it comes closest), the distance of closest
+/// approach in radii, and the size of a pixel there in radii.
+struct Pass {
+    normal: Vec3,
+    miss: f32,
+    pixel: f32,
+}
+
+fn pass_sphere(frame: &Frame, dir: Vec3, disc: Vec4) -> Pass {
+    let to = disc.truncate() - frame.eye.truncate();
+    let along = to.dot(dir);
+    let miss = (to - dir * along).length() / disc.w;
+    let depth = (1.0 - miss * miss).max(0.0).sqrt() * disc.w;
+    let mut miss_out = miss;
+    // The camera is inside the sphere, or the sphere is behind it.
+    if along - depth <= 0.0 {
+        miss_out = 1e6;
+    }
+    Pass {
+        normal: (dir * (along - depth) - to).normalize(),
+        miss: miss_out,
+        pixel: along * 2.0 * frame.up.w / frame.p0.y / disc.w,
+    }
+}
+
+/// Sunlight on a surface facing `mu` = cos(angle to the sun), fading gently
+/// over the edge of the night side.
+fn daylight(mu: f32) -> f32 {
+    let x = ((mu + 0.14) / 1.14).max(0.0);
+    1.14 * x * x / (x + 0.14)
+}
+
+/// Decoration: cloud bands by latitude. `pixel` fades detail too fine to show.
+fn bands(n: Vec3, pixel: f32) -> Vec3 {
+    let stir = noise(Vec3::new(n.x * 4.0, n.y * 4.0, n.z * 16.0)) - 0.5;
+    let fine = noise(Vec3::new(n.x * 11.0, n.y * 11.0, n.z * 70.0)) - 0.5;
+    let detail = (1.0 - pixel * 25.0).max(0.0);
+    let z = n.z + stir * 0.018 + fine * 0.006 * detail;
+    let wave = 0.42 * (z * 9.0 + 0.9).sin()
+        + 0.30 * (z * 21.0 + 2.1).sin()
+        + (0.20 * (z * 43.0 + 0.4).sin() + 0.12 * (z * 88.0 + 1.3).sin()) * detail;
+    let t = 0.5 + 0.55 * wave + 0.16 * fine * detail;
+    let tan = Vec3::new(0.50, 0.33, 0.165);
+    let cream = Vec3::new(0.88, 0.70, 0.44);
+    let mut c = mix(tan, cream, t.max(0.0).min(1.0));
+    // The poles are greyer and a little darker.
+    c = mix(
+        c,
+        Vec3::new(0.40, 0.37, 0.29),
+        0.75 * smoothstep(0.72, 0.98, z.abs()),
+    );
+    c
 }
 
 #[spirv(fragment)]
-pub fn disc_fs(uv: Vec2, color: Vec4, out: &mut Vec4) {
-    let r2 = uv.dot(uv);
-    if r2 > 1.0 {
+pub fn disc_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
+    disc: Vec4,
+    color: Vec4,
+    out: &mut Vec4,
+) {
+    let dir = ray(frame, at).normalize();
+    let hit = pass_sphere(frame, dir, disc);
+    let cover = ((1.0 - hit.miss) / hit.pixel + 0.5).min(1.0);
+    if cover <= 0.0 {
         spirv_std::arch::kill();
     }
-    let n = Vec3::new(uv.x, uv.y, (1.0 - r2).sqrt());
-    let light = Vec3::new(-0.45, 0.55, 0.70).normalize();
-    let lambert = n.dot(light).max(0.0);
-    let rim = (1.0 - n.z).powf(3.0) * 0.08;
-    let shade = 0.04 + 0.96 * lambert + rim;
-    *out = (color.truncate() * shade).extend(1.0);
+    let n = hit.normal;
+    let sun = daylight(n.dot(frame.sun.truncate()));
+    let facing = (-n.dot(dir)).max(0.0);
+    let rgb = if color.w > 0.5 {
+        let rim = (1.0 - facing).powf(3.5) * sun;
+        let limb = 0.55 + 0.45 * facing.sqrt();
+        // Low sun is warmer, as through more air.
+        let low = mix(
+            Vec3::new(1.0, 0.66, 0.42),
+            Vec3::ONE,
+            smoothstep(0.0, 0.35, sun),
+        );
+        bands(n, hit.pixel) * low * (1.45 * sun * limb)
+            + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)
+            + Vec3::new(0.0035, 0.0045, 0.0075)
+    } else {
+        // The moon is a handle, so its night side stays visible.
+        let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
+        color.truncate() * (spots * (0.10 + 1.25 * sun))
+    };
+    *out = (rgb * cover).extend(cover);
+}
+
+/// Decoration: the planet's atmosphere just outside its outline.
+#[spirv(fragment)]
+pub fn halo_fs(
+    #[spirv(frag_coord)] at: Vec4,
+    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
+    disc: Vec4,
+    _color: Vec4,
+    out: &mut Vec4,
+) {
+    let dir = ray(frame, at).normalize();
+    let hit = pass_sphere(frame, dir, disc);
+    let high = hit.miss - 1.0;
+    if high <= 0.0 || high > 0.2 {
+        spirv_std::arch::kill();
+    }
+    let sun = daylight(hit.normal.dot(frame.sun.truncate()) + 0.08);
+    let glow = 0.17 * (-high / 0.014).exp() + 0.025 * (-high / 0.05).exp();
+    *out = (Vec3::new(0.50, 0.68, 1.0) * (glow * sun)).extend(0.0);
 }
 
 /// Line strip through `points` in world space (the moon's orbit).

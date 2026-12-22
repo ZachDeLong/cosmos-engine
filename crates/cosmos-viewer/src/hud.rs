@@ -930,7 +930,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag the moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nPlanet and moon discs are markers; both are point masses. T_moon = {:.4}",
+                    "Drag: orbit view · Drag the moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · R reset · C view · [ ] speed · M colour · H HUD\nThe planet's bands and the sunlight are decoration: planet and moon are point masses. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
