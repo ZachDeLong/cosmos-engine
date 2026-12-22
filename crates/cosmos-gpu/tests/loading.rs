@@ -8,7 +8,7 @@ use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{self, Progress, Stopped};
 use cosmos_gpu::rehearsal::Rehearsal;
-use cosmos_gpu::ring_session::GpuRing;
+use cosmos_gpu::ring_session::{GpuRing, memory_held};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 fn turn() -> Option<(&'static GpuContext, MutexGuard<'static, ()>)> {
@@ -59,6 +59,24 @@ fn the_ring_is_the_same_to_the_last_bit() {
     }
 }
 
+/// The same at full size, where the kernels' sums were recorded. It takes about
+/// 6 GB of ordinary memory: `cargo test --release -p cosmos-gpu --test loading
+/// -- --ignored`.
+#[test]
+#[ignore]
+fn fifty_million_are_the_same_to_the_last_bit() {
+    let Some((ctx, _turn)) = turn() else { return };
+    let n = 50_000_000;
+    let words = |r: GpuRing| r.sim.read_device(&ctx.client).expect("a large ring");
+    let (made, new) = loading::ring(ctx, 12, n, &Progress::default()).unwrap();
+    let new = words(new);
+    let (header, sc) = Header::ring_scenario(12, n).unwrap();
+    assert_eq!(made, header);
+    let old = GpuRing::new(ctx, &sc, header.dt, header.encounter_hill_factor, None);
+    drop(sc);
+    assert!(new == words(old.unwrap()));
+}
+
 /// A cancelled ring stops early, and the next one is not affected.
 #[test]
 fn a_ring_can_be_cancelled() {
@@ -106,4 +124,29 @@ fn a_rehearsal_leaves_a_running_ring_alone() {
         }
         assert!(words(&beside) == words(&alone), "after {steps} batches");
     }
+}
+
+/// The free memory the driver reports goes down by what is taken, and comes
+/// back.
+#[test]
+fn free_memory_follows_what_is_taken() {
+    let Some((ctx, _turn)) = turn() else { return };
+    let free = || {
+        ctx.client.memory_cleanup().unwrap();
+        ctx.free_memory(u64::MAX).map(|b| b as f64 / 1e9)
+    };
+    let Some(before) = free() else { return };
+    let (n, progress) = (10_000_000, Progress::default());
+    let takes = memory_held(n) as f64 / 1e9 * 34.0 / 58.0;
+    if before < 2.0 * takes {
+        return;
+    }
+    let ring = loading::ring(ctx, 12, n, &progress).unwrap();
+    let with = free().unwrap();
+    drop(ring);
+    let after = free().unwrap();
+    println!("{before:.2} GB, {with:.2} with {takes:.2} taken, {after:.2} after");
+    assert!((before - with - takes).abs() < 0.3 * takes);
+    assert!((before - after).abs() < 0.3 * takes);
+    assert_eq!(ctx.free_memory(1), Some(1), "counted only as far as asked");
 }

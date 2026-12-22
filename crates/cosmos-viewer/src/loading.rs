@@ -120,8 +120,8 @@ impl Desk {
     /// [`LARGE_RING`] tracers from `preset` stands in for it.
     pub fn prepare(&self, n: u64, preset: usize) -> Result<(), String> {
         self.make_room(n, preset)?;
-        if n > LARGE_RING as u64 && self.shown <= LARGE_RING {
-            self.rehearsal.get_or_init(|| Rehearsal::start(&self.ctx));
+        if n > LARGE_RING as u64 {
+            rehearse(&self.rehearsal, &self.ctx, self.shown);
         }
         Ok(())
     }
@@ -146,6 +146,14 @@ impl Desk {
         let gone = |_| CANCELLED.to_string();
         self.news.send(news).map_err(|_| gone(()))?;
         self.dropped.recv().map_err(|_| gone(()))
+    }
+}
+
+/// Get the kernels of large rings compiled, unless the ring on screen has had
+/// that done.
+fn rehearse(once: &OnceLock<Rehearsal>, ctx: &GpuContext, shown: usize) {
+    if shown <= LARGE_RING {
+        once.get_or_init(|| Rehearsal::start(ctx));
     }
 }
 
@@ -181,7 +189,7 @@ pub struct Shown {
 }
 
 const STANDS_IN: &str = "The graphics memory cannot hold both rings, so the old one is gone. \
-     1 million particles stand in until the new ring is ready.";
+     1\u{a0}million particles stand in until the new ring is ready.";
 /// What failing or stopping leaves then.
 const LEFT: &str = "Continuing with 1 million.";
 
@@ -320,6 +328,11 @@ impl Loader {
         self.now.is_some()
     }
 
+    /// The player looks at the list of sizes, and may pick a large one.
+    pub fn get_ready(&self, ctx: &GpuContext, shown: &Clock) {
+        rehearse(&self.rehearsal, ctx, shown.n);
+    }
+
     /// Whether the kernels of large rings are compiled here, so that the window
     /// need not do it ahead of their use.
     pub fn rehearses(&self) -> bool {
@@ -363,8 +376,10 @@ impl Loader {
             News::Done(Err(e)) if now.stands_in => News::Done(Err(format!("{e} {LEFT}"))),
             done => done,
         };
-        if let (News::Done(_), Some(w)) = (&news, self.watch.as_mut()) {
-            w.ready = Some((w.since.elapsed().as_secs_f64(), 0));
+        match (&news, self.watch.as_mut()) {
+            (News::Done(Err(_)), _) => self.watch = None,
+            (News::Done(_), Some(w)) => w.ready = Some((w.since.elapsed().as_secs_f64(), 0)),
+            _ => {}
         }
         Some((now.job.clone(), news))
     }

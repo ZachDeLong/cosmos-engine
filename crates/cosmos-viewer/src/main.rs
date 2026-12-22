@@ -900,8 +900,9 @@ impl Gfx {
         let sim = self.clock.sim();
         let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
-        let elsewhere = sim.is_compact() && self.loader.rehearses();
-        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !elsewhere {
+        // A small ring may only stand in for one that is loading.
+        let not_now = self.loader.is_loading() || sim.is_compact() && self.loader.rehearses();
+        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !not_now {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
@@ -1494,11 +1495,10 @@ impl Gfx {
             el.exit();
             return;
         }
-        if actions.cancel_loading {
-            self.stop();
+        if actions.cancel_loading || actions.open_patch {
+            self.stop_loading();
         }
         if actions.open_patch {
-            self.stop();
             self.open_patch(&patch_mode::Plan::default());
         }
         if actions.start.is_some() || actions.preset.is_some() {
@@ -1511,6 +1511,7 @@ impl Gfx {
         if actions.find_room && !self.loader.is_loading() {
             let most = *hud::COUNTS.last().expect("counts");
             self.display.room = Some(self.clock.room(&self.ctx, most));
+            self.loader.get_ready(&self.ctx, &self.clock);
         }
         if actions.save_run {
             let path = sim::unused_path(&PathBuf::from(self.display.run_path.trim()));
@@ -1970,11 +1971,16 @@ impl Gfx {
         self.loader.dropped(done);
     }
 
-    /// Stop loading, or else a seek.
+    /// What Escape stops: loading, or else a seek.
     fn stop(&mut self) {
-        if !self.loader.is_loading() {
-            self.clock.cancel_seek();
-        } else if let Some(left) = self.loader.cancel() {
+        match self.loader.is_loading() {
+            true => self.stop_loading(),
+            false => drop(self.clock.cancel_seek()),
+        }
+    }
+
+    fn stop_loading(&mut self) {
+        if let Some(left) = self.loader.cancel() {
             self.display.start_error = Some(left);
         }
     }
