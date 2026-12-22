@@ -163,7 +163,7 @@ fn scan(from: &mut [u32], base: &[u32], into: &mut [u32], len: u32, #[comptime] 
     for bit in 0..8u32 {
         if (lane >> bit) & 1u32 == 1u32 {
             let low = ((lane >> bit) << bit) - 1u32;
-            sh[lane as usize] = sh[lane as usize] + sh[low as usize];
+            sh[lane as usize] += sh[low as usize];
         }
         sync_cube();
     }
@@ -344,8 +344,8 @@ fn contacts(
             vel_to[i as usize] = v4(u + du, v + dv, w + dw, 0.0f32);
             if comptime![measure] {
                 let t = (i * 2) as usize;
-                tally[t] = tally[t] + flow;
-                tally[t + 1] = tally[t + 1] + hits;
+                tally[t] += flow;
+                tally[t + 1] += hits;
             }
         }
     }
