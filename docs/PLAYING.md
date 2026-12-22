@@ -30,7 +30,8 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 3. Raise the moon mass, press **Apply**, and throw it again.
 4. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 5. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-6. Press **Save**, then **Open and replay**: the same run plays back exactly.
+6. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
+7. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## More particles
 
@@ -42,8 +43,9 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 - Particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
-- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles do not land on them.
-- The flash, shock ring and debris of a collision are decoration, like the planet's bands and the shadows. The particles do not feel them.
+- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles go through them, unless the moons are solid.
+- With solid moons, particles splash off a moon by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.
+- The flash, shock ring and debris of a collision between moons are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of tinted particles are not reliable one by one.

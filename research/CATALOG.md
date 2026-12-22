@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 40 records
+### [Architecture decisions](#architecture-decisions), 41 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -95,6 +95,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-039](#adr-039) · **accepted** · Run rings above 1 million tracers with a compact kernel that draws light into the image
 - [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
+- [ADR-043](#adr-043) · **provisional** · Solid moons: ring particles splash off a moon by a simple rule
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2035,7 +2036,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
-**Used by** [ADR-040](#adr-040)
+**Used by** [ADR-040](#adr-040) · [ADR-043](#adr-043)
 
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
@@ -2054,6 +2055,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If people read the marked paths as predictions, or if collisions between tracers are built, which would open the presets left out here.
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
+
+**Used by** [ADR-043](#adr-043)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2074,6 +2077,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt)
+
+### ADR-043
+
+**Solid moons: ring particles splash off a moon by a simple rule** · 2026-12-22 · provisional · [record](../decisions/ADR-043.json)
+
+**Decision** With a switch that is off by default, a ring particle whose way through a step meets a moon's drawn disc leaves from that point with 20 to 60% of the speed it came with, scattered around the surface's normal. The chance comes from the particle's number and the step, so a run repeats. A copy of the several-moons kernel (crates/cosmos-gpu/src/solid.rs) does this in the big ring, 1 million to 50 million particles, with one more word per particle for the tilt of its new orbit, so that a splash rises out of the ring's plane. Drawing works out the coming step and stops it on the way, so that slow motion shows each particle meet the moon and leave it. Splashed particles are drawn ten times brighter. The run goes into slow motion by itself while a thrown moon crosses the ring. Run-file format 4 records it as particle method 2. Runs without it, wh_polar and the default solver are unchanged. Built on a branch of its own until Zach has tried it (docs/COLLISIONS.md, a draft).
+
+**Why** Zach asked for rings that explode when a moon goes into them. In reality a moon thrown through a ring sweeps a lane clean, because the ice hits it at kilometres per second. The kernel already finds how near each particle comes to each moon within a step, so contact costs little. A step is short enough: with steps of a quarter the length as many particles are hit. On the GPU the hits and the momentum they give agree with an f64 version within 0.4%. At 1 million particles the frame time does not change. At 50 million one thrown moon adds about 1 ms. The brightness is there because the splash was otherwise too faint to see.
+
+**Alternatives** A bounce like a billiard ball: keeps too much speed and leaves in one direction. Removing what is hit: a lane without an explosion. Full 3D positions for every particle: twice the memory for the one percent that is hit. Contacts between particles across the big ring: about 40 ms a step at 50 million particles. The splash as decoration only: the particles would then go on through the moon.
+
+**Limits** No accuracy claim. The splash rule is invented and decides what the explosion looks like. Every particle stays one particle; real ice breaks and turns to vapour. Splashed particles fly through the ring and each other, where in a dense ring they would soon hit something. The moon is not slowed down, moons are drawn and touched at about four times their natural size, and throws stay in the ring's plane. A moon's pull out of the plane of a splashed particle's orbit is left out. The brightness is chosen by eye.
+
+**Revisit** When Zach has tried it: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, or throws leave the plane.
+
+**Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Evidence** [solid-moons.md](../research/notes/solid-moons.md)
 
 ## Assumptions
 
