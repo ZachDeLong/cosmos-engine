@@ -831,6 +831,7 @@ fn planet_and_sky(
             distance: 1e-3,
             ..scene.camera.now
         },
+        fov_y: scene.camera.fov_y,
         ..Camera::new()
     };
     let (view_proj, right, up) = camera.matrices(size.0 as f32 / size.1 as f32);
@@ -1062,6 +1063,34 @@ mod tests {
         }
     }
 
+    /// A frame as the GPU has it, four bytes a pixel: the picture, and the
+    /// sphere in each pixel, 0 for none. The last is the length of a row.
+    fn frame(
+        ctx: &GpuContext,
+        draw: &mut PatchDraw,
+        backdrop: &mut Renderer,
+        size: (u32, u32),
+        scene: &Scene<'_>,
+    ) -> ([Vec<u8>; 2], usize) {
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let out = make_texture(&ctx.device, "out", size, 1, format);
+        let mut enc = ctx.device.create_command_encoder(&Default::default());
+        let view = out.create_view(&Default::default());
+        draw.encode(ctx, backdrop, &mut enc, &view, size, scene);
+        let ids = &draw.targets.as_ref().expect("made").id_texture;
+        let copies = [&out, ids].map(|t| crate::bench::encode_capture(&ctx.device, &mut enc, t));
+        ctx.queue.submit([enc.finish()]);
+        let row = copies[0].row as usize;
+        let read = copies.map(|c| {
+            let all = c.buffer.slice(..);
+            all.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
+            let done = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+            done.expect("poll");
+            all.get_mapped_range().expect("mapped").to_vec()
+        });
+        (read, row)
+    }
+
     /// A picture in linear light, and the sphere in each pixel, 0 for none.
     struct Shot {
         size: (u32, u32),
@@ -1076,23 +1105,10 @@ mod tests {
         size: (u32, u32),
         scene: &Scene<'_>,
     ) -> Shot {
-        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let out = make_texture(&ctx.device, "out", size, 1, format);
-        let mut enc = ctx.device.create_command_encoder(&Default::default());
-        let view = out.create_view(&Default::default());
-        draw.encode(ctx, backdrop, &mut enc, &view, size, scene);
-        let ids = &draw.targets.as_ref().expect("made").id_texture;
-        let copies = [&out, ids].map(|t| crate::bench::encode_capture(&ctx.device, &mut enc, t));
-        ctx.queue.submit([enc.finish()]);
-        let [color, ids] = copies.map(|c| {
-            let all = c.buffer.slice(..);
-            all.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-            let done = ctx.device.poll(wgpu::PollType::wait_indefinitely());
-            done.expect("poll");
-            let data = all.get_mapped_range().expect("mapped");
-            let rows = data.chunks(c.row as usize);
-            let wide = 4 * size.0 as usize;
-            let pixels = rows.flat_map(|row| row[..wide].as_chunks::<4>().0.to_vec());
+        let (read, row) = frame(ctx, draw, backdrop, size, scene);
+        let [color, ids] = read.map(|bytes| {
+            let rows = bytes.chunks(row);
+            let pixels = rows.flat_map(|r| r.as_chunks::<4>().0[..size.0 as usize].to_vec());
             pixels.collect::<Vec<[u8; 4]>>()
         });
         let linear = |b: u8| {
@@ -1260,7 +1276,7 @@ mod tests {
     }
 
     /// The big ring's shader for the planet has no number for its very middle
-    /// now and then. That may not leave a hole.
+    /// now and then, as in some of the views here. That may not leave a hole.
     #[test]
     fn the_middle_of_the_planet_leaves_no_hole() {
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
@@ -1272,15 +1288,14 @@ mod tests {
         let mut patch = clumped(ctx, 1_000, 1);
         let shown = patch.shown(&ctx.client, 0.0);
         let mut camera = Camera::new();
-        // Pixels as wide as in a window with 1080 rows. It takes one very close
-        // to the middle.
-        camera.fov_y = 0.115;
-        for k in 0..400 {
-            // Up here only the planet is in the middle of the picture.
+        let size = (1920u32, 1080u32);
+        for k in 0..240 {
+            // Off to one side, where rounding has more to do, and so high up
+            // that nothing is in front of it.
             camera.now = Pose {
                 target: Vec3::new(0.0, 0.0, 30.0),
-                yaw: 1e-5 * k as f32,
-                pitch: 7e-6 * k as f32,
+                yaw: 0.4 + 0.5e-3 * k as f32,
+                pitch: 0.28 - 1e-5 * k as f32,
                 distance: 1.0,
             };
             let scene = Scene {
@@ -1292,12 +1307,18 @@ mod tests {
                 distance: 1.6,
                 exposure: 1.0,
             };
-            let shot = shoot(ctx, &mut draw, &mut backdrop, (320, 180), &scene);
-            let middle = (60..120).flat_map(|y| (130..190).map(move |x| (y * 320 + x) as usize));
-            let dark = middle
-                .map(|k| shot.color[k].max_element())
-                .fold(1.0, f32::min);
-            assert!(dark > 0.02, "{dark} in view {k}");
+            let ([color, ids], row) = frame(ctx, &mut draw, &mut backdrop, size, &scene);
+            let to_planet = camera.eye() + Vec3::NEG_X * 10.0;
+            let clip = camera.matrices(16.0 / 9.0).0 * to_planet.extend(1.0);
+            let x = (0.5 + 0.5 * clip.x / clip.w) * size.0 as f32;
+            let y = (0.5 - 0.5 * clip.y / clip.w) * size.1 as f32;
+            for (dx, dy) in (0..400).map(|i| (i % 20 - 10, i / 20 - 10)) {
+                let (x, y) = (x as i32 + dx, y as i32 + dy);
+                assert!((0..1920).contains(&x) && (0..1080).contains(&y), "{x} {y}");
+                let at = y as usize * row + 4 * x as usize;
+                assert_eq!(ids[at..at + 4], [0; 4], "a particle in front");
+                assert!(color[at] > 40, "dark at {x} {y} in view {k}");
+            }
         }
     }
 
