@@ -34,6 +34,22 @@ To repeat the first table, build this in two versions of the code and compare th
 cargo run --release -p cosmos-gpu --example speed -- 50000000 8
 ```
 
+## Drawing without a step
+
+At normal speed most frames only draw: 50M at 1 period/s takes about 39 steps a second and shows over 140 frames. Since 22 December, later than v0.2.0, such a frame takes two writes per tracer instead of four, from 10 million tracers on ([`light.rs`](../crates/cosmos-gpu/src/light.rs)). The image is the same to the last bit.
+
+| Tracers | Draw only, ms, before | After | Viewer at 1 period/s, mean ms, before | After | Frames per second, before | After |
+|---:|---:|---:|---:|---:|---:|---:|
+| 50M | 5.8–5.9 | 4.7–4.8 | 6.8–6.9 | 5.7–5.8 | 146–147 | 172–175 |
+| 100M | 11.3 | 8.4 | 12.6–13.0 | 11.3–11.9 | 77–79 | 84–88 |
+
+Draw only: medians of whole calls without a window, in alternating runs of both builds, three at 50M and one at 100M. The third new run at 50M is left out, because other work disturbed it: its fastest calls agree, its medians doubled. Viewer: three alternating 30-second trials each, 1080p. [All viewer trials](../research/notes/large-ring-draw-results.txt).
+
+- **Why it was slow.** Without any writes to the image, drawing 50M took 3.4 ms instead of 5.7, and with one write per tracer the same. So four writes cost 2.3 ms.
+- **What changed.** Two pixels next to each other share one 32-bit word, 16 bits each, and one addition does both.
+- **What could go wrong.** 16 bits hold the light of 4,095 tracers. More would spill into the next pixel. A spill always takes light away, so the GPU compares the light added with the light in the image. If they differ, it draws that image and the next 60 with four writes. A test puts 200,000 tracers into a few pixels to force this.
+- **What is left.** The check and the pass that waits for a spill cost about 0.7 ms at 50M. Below 10 million tracers that is more than the two writes save, so smaller rings are drawn as before.
+
 ## What limits it
 
 One step reads and writes about 50 bytes per tracer. At 50M that is 2.5 GB, which takes about 5.6 ms at the card's 448 GB/s. So at one step per frame the time goes to moving data, and arithmetic only matters when a frame holds several steps. Drawing in the same pass costs almost nothing.
