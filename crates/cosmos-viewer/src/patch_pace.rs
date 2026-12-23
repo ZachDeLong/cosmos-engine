@@ -23,18 +23,28 @@ const PIECE: f64 = 1.0;
 /// A frame may do this much more than its share, to make up for one that did
 /// less.
 const OVER: f64 = 1.25;
-/// How quickly costs follow what is measured, and how far from what a step took
-/// at first. Clumps make it up to twice as long. Beyond that, something else
-/// keeps the card or the processor busy, and doing less would not help.
+/// How quickly costs follow what is measured. The first few times may correct
+/// them at once, because what a new patch starts with is no more than a guess.
 const LEARN: f64 = 0.2;
-const RANGE: std::ops::RangeInclusive<f64> = 0.3..=4.0;
+const FEW: u32 = 8;
+/// How many times as long as it needs a step may seem to take. Clumps make it up
+/// to twice as long. Beyond that, something else keeps the card or the processor
+/// busy, and doing less would not help.
+const MOST: f64 = 4.0;
+/// No card is ten times as fast as the one that [`Steps::costs`] is about.
+const FASTEST: f64 = 0.1;
+/// A step between all pairs takes at most about so many times as long in pieces.
+const CUT: f64 = 2.5;
+/// So many frames in pieces until a whole step is tried again, at first and at
+/// most.
+const AGAIN: [u32; 2] = [30, 1800];
 
 /// What is stepped: a patch, or a stand-in for one in tests.
 pub trait Steps {
     /// Milliseconds of each pass of a step on some card.
     fn costs(&self) -> Vec<f64>;
-    /// Whether a whole step always takes as long as at first, and one in pieces
-    /// longer: the sum over all pairs.
+    /// Whether a whole step always takes about as long, and one in pieces longer:
+    /// the sum over all pairs.
     fn is_steady(&self) -> bool;
     fn whole(&mut self);
     /// Start a step whose passes are cut into so many pieces.
@@ -76,18 +86,58 @@ impl Steps for OnCard<'_> {
 pub struct Pace {
     /// Milliseconds of each pass of a step on this card.
     costs: Vec<f64>,
-    /// The sum of what [`Steps::costs`] says, and how many times as long a step
-    /// took at first.
+    /// The sum of what [`Steps::costs`] says.
     plain: f64,
-    first: f64,
-    /// Costs learned before gravity was switched, by the number of passes.
-    others: BTreeMap<usize, Vec<f64>>,
+    /// How many times as long a whole step takes while nothing else is on. At
+    /// first that is what it took when the patch was made. That may have been a
+    /// bad moment, but no step can take less time than it needs. So this goes
+    /// down as soon as one does, and up slowly.
+    needs: f64,
+    /// Costs and needs learned before gravity was switched, by the number of
+    /// passes.
+    others: BTreeMap<usize, (Vec<f64>, f64)>,
+    /// How many times were measured.
+    times: u32,
+    again: Again,
     /// Milliseconds that drawing takes, and that the card waits for it.
     draw: f64,
     /// The passes of the last frame and what they were expected to take.
     done: Vec<(usize, f64)>,
-    /// The last frame did whole steps, or none.
+    /// The last frame did whole steps, or none, and perhaps only to try one.
     whole: bool,
+    trial: bool,
+    steady: bool,
+}
+
+/// In pieces a step between all pairs takes longer, so from them nobody learns
+/// that whole ones would fit. Now and then one is tried.
+struct Again {
+    /// Frames since the last one, and how many it takes until the next.
+    waited: u32,
+    patience: u32,
+    /// How long a step in pieces seemed to take then.
+    seemed: f64,
+}
+
+impl Again {
+    const NEW: Self = Self {
+        waited: 0,
+        patience: AGAIN[0],
+        seemed: 0.0,
+    };
+
+    /// Soon if something has changed for the better since the last one.
+    fn is_due(&self, seems: f64) -> bool {
+        self.waited >= self.patience || self.waited >= AGAIN[0] && seems < 0.8 * self.seemed
+    }
+
+    fn tried(&mut self, seems: f64) {
+        *self = Self {
+            waited: 0,
+            patience: (2 * self.patience).min(AGAIN[1]),
+            seemed: seems,
+        };
+    }
 }
 
 impl Pace {
@@ -100,11 +150,15 @@ impl Pace {
         Self {
             costs: plain.iter().map(|c| c * slower).collect(),
             plain: all,
-            first: slower,
+            needs: slower,
             others: BTreeMap::new(),
+            times: 0,
+            again: Again::NEW,
             draw,
             done: Vec::new(),
             whole: true,
+            trial: false,
+            steady: steps.is_steady(),
         }
     }
 
@@ -141,10 +195,13 @@ impl Pace {
         }
         let slower = self.slower();
         self.plain = plain.iter().sum();
-        let new = plain.iter().map(|c| c * slower).collect();
-        let new = self.others.remove(&plain.len()).unwrap_or(new);
-        let old = std::mem::replace(&mut self.costs, new);
-        self.others.insert(old.len(), old);
+        let new = || (plain.iter().map(|c| c * slower).collect(), self.needs);
+        let (costs, needs) = self.others.remove(&plain.len()).unwrap_or_else(new);
+        let old = (std::mem::replace(&mut self.costs, costs), self.needs);
+        self.others.insert(old.0.len(), old);
+        self.needs = needs;
+        self.steady = steps.is_steady();
+        self.again = Again::NEW;
         self.done.clear();
     }
 
@@ -158,12 +215,21 @@ impl Pace {
         let all = self.step_ms();
         let before = *part;
         let mut finished = 0.0;
-        let whole = match steps.is_steady() {
-            true => self.first * self.plain,
-            false => all,
+        let whole = if self.steady {
+            self.needs * self.plain
+        } else {
+            all
         };
         let fits = whole <= room + if self.whole { LATE } else { 0.0 };
-        self.whole = steps.next().is_none() && fits;
+        let mut again = false;
+        if fits {
+            self.again = Again::NEW;
+        } else if self.steady {
+            self.again.waited += 1;
+            again = all < CUT * room && self.again.is_due(all);
+        }
+        self.whole = steps.next().is_none() && (fits || again);
+        self.trial = self.whole && !fits;
         if self.whole {
             *part += asked;
             let most = (room / all).floor().max(1.0);
@@ -173,6 +239,9 @@ impl Pace {
                 self.done.extend(self.costs.iter().copied().enumerate());
             }
             *part -= finished;
+            if again && finished > 0.0 {
+                self.again.tried(all);
+            }
         } else {
             let can = room / all;
             let share = asked.min(can);
@@ -180,13 +249,15 @@ impl Pace {
             // it goes slower until that has caught up.
             let ahead = *part - self.share(steps);
             let mut want = *part + share.min(OVER * can - ahead).max(0.25 * share);
-            let mut spent = 0.0;
+            let (mut spent, mut mixed) = (0.0, false);
             loop {
                 let Some((pass, piece, of)) = steps.next() else {
-                    // A step of another kind starts with the next frame.
-                    let same = steps.costs().len() == self.costs.len();
-                    if want <= 0.0 || fits || !same {
+                    if want <= 0.0 || fits || again {
                         break;
+                    }
+                    if steps.costs().len() != self.costs.len() {
+                        self.follow(steps);
+                        mixed = true;
                     }
                     let pieces: Vec<u32> = (self.costs.iter())
                         .map(|c| (c / PIECE).ceil() as u32)
@@ -210,6 +281,10 @@ impl Pace {
                 spent += cost;
                 self.done.push((pass, cost));
             }
+            if mixed {
+                // Passes of two kinds of step: nothing to learn from their time.
+                self.done.clear();
+            }
             *part = want.max(0.0);
         }
         // A little late is only the frames' unevenness.
@@ -229,16 +304,33 @@ impl Pace {
     /// ms, if it says.
     pub fn took(&mut self, steps: Option<f64>, draw: Option<f64>) {
         let expected: f64 = self.done.iter().map(|d| d.1).sum();
-        if let Some(ms) = steps.filter(|_| expected > 0.05) {
-            // One odd frame must not count for much.
-            let by = (ms / expected).clamp(0.5, 2.0).powf(LEARN);
-            let mut passes: Vec<usize> = self.done.iter().map(|d| d.0).collect();
-            passes.sort_unstable();
-            passes.dedup();
-            passes.into_iter().for_each(|k| self.costs[k] *= by);
+        // A clock that shows no time at all is broken.
+        if let Some(ms) = steps.filter(|ms| expected > 0.05 && *ms > 0.0) {
+            let ratio = ms / expected;
+            if self.times < FEW && ratio < 0.4 {
+                // The first guess was far off, so all of it was.
+                let by = ratio.max(0.1).powf(0.75);
+                self.costs.iter_mut().for_each(|c| *c *= by);
+            } else if !self.trial {
+                // One odd frame must not count for much.
+                let by = ratio.clamp(0.5, 2.0).powf(LEARN);
+                let mut passes: Vec<usize> = self.done.iter().map(|d| d.0).collect();
+                passes.sort_unstable();
+                passes.dedup();
+                passes.into_iter().for_each(|k| self.costs[k] *= by);
+            }
+            self.times = self.times.saturating_add(1);
+            if self.whole && self.steady {
+                let steps = (self.done.len() / self.costs.len()) as f64;
+                let took = ms / (steps * self.plain);
+                self.needs = match took < self.needs {
+                    true => took,
+                    false => self.needs + 0.02 * (took.min(1.5 * self.needs) - self.needs),
+                };
+            }
             let now = self.slower();
-            let within = (now / self.first).clamp(*RANGE.start(), *RANGE.end());
-            let back = within * self.first / now;
+            self.needs = self.needs.min(now).max(FASTEST);
+            let back = now.clamp(FASTEST, MOST * self.needs) / now;
             self.costs.iter_mut().for_each(|c| *c *= back);
         }
         if let Some(ms) = draw {
@@ -253,8 +345,9 @@ impl Pace {
 /// built into a processor.
 pub struct Fineness {
     share: f64,
-    /// Milliseconds that the pixels take, smoothed, and for how many frames.
-    ms: f64,
+    /// Milliseconds that the pixels took in the last frames, and how many there
+    /// were since the last change.
+    ms: [f64; Fineness::JUDGE],
     frames: u32,
 }
 
@@ -262,7 +355,7 @@ impl Default for Fineness {
     fn default() -> Self {
         Self {
             share: 1.0,
-            ms: 0.0,
+            ms: [0.0; Self::JUDGE],
             frames: 0,
         }
     }
@@ -274,8 +367,9 @@ impl Fineness {
     const MOST: f64 = 10.0;
     const AIM: f64 = 6.5;
     const LEAST: f64 = 0.4;
-    /// Frames until a change is judged, and until there may be more pixels.
-    const JUDGE: u32 = 4;
+    /// Frames until a change is judged, by the middle one, and until there may be
+    /// more pixels. The first two times may still be those from before it.
+    const JUDGE: usize = 5;
     const PATIENCE: u32 = 120;
 
     pub fn share(&self) -> f64 {
@@ -284,15 +378,17 @@ impl Fineness {
 
     /// The passes that work on every pixel took so many ms in the last frame.
     pub fn took(&mut self, ms: f64) {
+        self.ms[self.frames as usize % Self::JUDGE] = ms;
         self.frames += 1;
-        self.ms = match self.frames {
-            // The first times may still be those of the share before.
-            0..=2 => ms,
-            _ => self.ms + (ms - self.ms) * 0.3,
-        };
-        let aim = self.share * (Self::AIM / self.ms.max(0.1)).sqrt();
+        if (self.frames as usize) < Self::JUDGE {
+            return;
+        }
+        let mut last = self.ms;
+        last.sort_unstable_by(f64::total_cmp);
+        let ms = last[Self::JUDGE / 2];
+        let aim = self.share * (Self::AIM / ms.max(0.1)).sqrt();
         let aim = ((aim * 20.0).floor() / 20.0).clamp(Self::LEAST, 1.0);
-        let fewer = self.ms > Self::MOST && self.frames >= Self::JUDGE && aim < self.share;
+        let fewer = ms > Self::MOST && aim < self.share;
         let more = aim > self.share + 0.08 && self.frames >= Self::PATIENCE;
         if fewer || more {
             (self.share, self.frames) = (aim, 0);
@@ -313,6 +409,9 @@ mod tests {
         cut: f64,
         now: Option<(usize, u32, Vec<u32>)>,
         steps: u32,
+        /// After every so many steps the last passes are done once more or once
+        /// less, as with a boulder that needs another number of moves.
+        changes: u32,
         /// Milliseconds of work since the last frame.
         spent: f64,
     }
@@ -329,7 +428,20 @@ mod tests {
                 cut: 1.0,
                 now: None,
                 steps: 0,
+                changes: u32::MAX,
                 spent: 0.0,
+            }
+        }
+
+        fn stepped(&mut self) {
+            self.steps += 1;
+            if self.steps.is_multiple_of(self.changes) {
+                for all in [&mut self.costs, &mut self.real] {
+                    match all.len() {
+                        10 => all.extend_from_within(6..),
+                        _ => all.truncate(10),
+                    }
+                }
             }
         }
     }
@@ -345,8 +457,8 @@ mod tests {
 
         fn whole(&mut self) {
             assert!(self.now.is_none());
-            self.steps += 1;
             self.spent += self.real.iter().sum::<f64>();
+            self.stepped();
         }
 
         fn begin(&mut self, pieces: &[u32]) {
@@ -368,7 +480,7 @@ mod tests {
             }
             if *pass == of.len() {
                 self.now = None;
-                self.steps += 1;
+                self.stepped();
                 return true;
             }
             false
@@ -435,6 +547,26 @@ mod tests {
             assert!(uneven < 0.25 * can, "{uneven}: {what}");
             let steps = f64::from(fake.steps) / 3000.0;
             assert!((steps / can - 1.0).abs() < 0.05, "{what}");
+        }
+    }
+
+    /// A boulder changes how many passes a step has, also in the middle of a
+    /// frame. Each kind of step runs as fast as it can alone, and no frame does
+    /// more than it may.
+    #[test]
+    fn steps_may_change_on_the_way() {
+        for (slower, asked) in [(1.0, 1.0), (1.9, 1.0), (3.5, 1.0), (1.9, 0.3)] {
+            let mut fake = Fake::new(slower);
+            fake.changes = 7;
+            let short: f64 = fake.real.iter().sum();
+            let long = short + fake.real[6..].iter().sum::<f64>();
+            let (speed, longest, _) = run(&mut fake, 3.0, asked, 3000);
+            let room = Pace::room_beside(3.0);
+            let [a, b] = [short, long].map(|ms| asked.min(room / ms));
+            let can = 2.0 * a * b / (a + b);
+            let what = format!("{speed} of {can}, longest {longest} ms");
+            assert!(longest < 3.0 + OVER * room + 0.1, "{what}");
+            assert!((speed / can - 1.0).abs() < 0.04, "{what}");
         }
     }
 
@@ -510,6 +642,119 @@ mod tests {
         assert!((pace.step_ms() / real - 1.0).abs() < 0.1);
     }
 
+    /// Speed in each of so many frames, as a share of what was asked for. The
+    /// card may take longer for the steps in some of them than they need.
+    fn speeds(
+        pace: &mut Pace,
+        fake: &mut Fake,
+        frames: usize,
+        late: impl Fn(usize) -> f64,
+    ) -> Vec<f64> {
+        let mut part = 0.0;
+        let mut one = |k| {
+            fake.spent = 0.0;
+            let passed = pace.frame(fake, &mut part, 1.0);
+            pace.took(
+                Some(fake.spent)
+                    .filter(|ms| *ms > 0.0)
+                    .map(|ms| ms + late(k)),
+                Some(2.0),
+            );
+            passed
+        };
+        (0..frames).map(&mut one).collect()
+    }
+
+    /// One absurd time, as when another program has the card for a second, is
+    /// forgotten at once. So is a whole second of them within the next one.
+    #[test]
+    fn an_absurd_time_is_soon_forgotten() {
+        for cut in [1.0, 2.0] {
+            for (many, lost) in [(1, 6.0), (60, 75.0)] {
+                let mut fake = Fake::new(1.2);
+                fake.cut = cut;
+                let real: f64 = fake.real.iter().sum();
+                let mut pace = Pace::new(&fake, real, 2.0);
+                let late = |k| {
+                    if (100..100 + many).contains(&k) {
+                        921.0
+                    } else {
+                        0.0
+                    }
+                };
+                let speeds = speeds(&mut pace, &mut fake, 300, late);
+                let what = format!("cut {cut}, {many} times");
+                assert!(
+                    speeds[100 + many + 60..]
+                        .iter()
+                        .all(|s| (s - 1.0).abs() < 1e-9),
+                    "{what}"
+                );
+                let all: f64 = speeds.iter().sum();
+                assert!(300.0 - all < lost, "{what}: {all}");
+                assert!(
+                    (pace.step_ms() / real - 1.0).abs() < 0.1,
+                    "{what}: {}",
+                    pace.step_ms()
+                );
+            }
+        }
+    }
+
+    /// The time that a new patch starts with was measured beside the old one,
+    /// perhaps at a bad moment. That is found out within a second.
+    #[test]
+    fn an_absurd_first_time_is_found_out() {
+        for cut in [1.0, 2.0] {
+            for slower in [1.4, 3.0, 90.0] {
+                let mut fake = Fake::new(1.2);
+                fake.cut = cut;
+                let real: f64 = fake.real.iter().sum();
+                let mut pace = Pace::new(&fake, slower * real, 2.0);
+                let speeds = speeds(&mut pace, &mut fake, 200, |_| 0.0);
+                let slow = speeds[60..]
+                    .iter()
+                    .filter(|s| (*s - 1.0).abs() > 1e-9)
+                    .count();
+                assert_eq!(slow, 0, "cut {cut}, {slower} times: {speeds:.2?}");
+            }
+        }
+    }
+
+    /// The same if whatever is on goes on for two seconds with the new patch.
+    #[test]
+    fn a_busy_start_is_made_up_for() {
+        for cut in [1.0, 2.0] {
+            let mut fake = Fake::new(1.2);
+            fake.cut = cut;
+            let real: f64 = fake.real.iter().sum();
+            let mut pace = Pace::new(&fake, 4.0 * real, 2.0);
+            let late = |k| if k < 120 { 20.0 } else { 0.0 };
+            let speeds = speeds(&mut pace, &mut fake, 300, late);
+            let slow = speeds[180..].iter().filter(|s| (*s - 1.0).abs() > 1e-9);
+            assert_eq!(slow.count(), 0, "cut {cut}: {speeds:.2?}");
+        }
+    }
+
+    /// If whole steps never fit, each one that is tried again makes a long
+    /// frame. There are few of those.
+    #[test]
+    fn what_never_fits_is_seldom_tried() {
+        let mut fake = Fake::new(1.7);
+        fake.cut = 1.3;
+        let real: f64 = fake.real.iter().sum();
+        assert!(real > Pace::room_beside(4.0) + LATE);
+        let mut pace = Pace::new(&fake, real, 4.0);
+        let (mut part, mut long) = (0.0, 0);
+        for k in 0..3600 {
+            fake.spent = 0.0;
+            pace.frame(&mut fake, &mut part, 1.0);
+            pace.took(Some(fake.spent), Some(4.0));
+            long += (k >= 30 && fake.spent + 4.0 > FRAME + 0.6) as u32;
+        }
+        assert!((1..=8).contains(&long), "{long} long frames in a minute");
+    }
+
     /// Whoever asks for more than fits gets what fits.
     #[test]
     fn asking_for_more_gets_what_fits() {
@@ -546,6 +791,12 @@ mod tests {
                 );
             }
             assert!(changes <= 1, "{changes} changes for {full} ms");
+        }
+        // One absurd time changes nothing.
+        let mut f = Fineness::default();
+        for k in 0..500 {
+            f.took(if k % 100 == 50 { 921.0 } else { 1.5 });
+            assert_eq!(f.share(), 1.0);
         }
         // The view gets easy again.
         let mut f = Fineness::default();

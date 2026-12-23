@@ -63,8 +63,9 @@ fn pairs(client: &Client, patch: &Patch) -> Option<u32> {
     nothing();
     let start = time(client, 4, nothing);
     let piece = |tries, of| {
-        let ms = time(client, tries, || patch.try_pairs(client, of)) - start;
-        ms.max(1e-3)
+        let ms = time(client, tries, || patch.try_pairs(client, of));
+        // If starting it seems to be most of that, it was timed at a bad moment.
+        (ms - start).max(0.5 * ms)
     };
     patch.try_pairs(client, u32::MAX);
     let mut best = PER_PAIR.lock().unwrap_or_else(PoisonError::into_inner);

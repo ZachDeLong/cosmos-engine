@@ -14,7 +14,7 @@ use crate::patch_mode::{Choice, MOST_HILL};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{Progress, spawn};
 use cosmos_gpu::patch::{Patch, scatter_watched};
-use cosmos_gpu::patch_fit::{Fit, fit};
+use cosmos_gpu::patch_fit::{Fit, MOST_PAIRS, fit};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
@@ -92,6 +92,17 @@ pub fn make(
         choice: *choice,
         fit,
     })
+}
+
+/// Find out how fast this card adds up all pairs, which it remembers. Beside a
+/// large patch that runs already it would look too slow for it.
+pub fn time_pairs(ctx: &GpuContext) {
+    let few = Choice {
+        particles: MOST_PAIRS,
+        ..Default::default()
+    };
+    // If it does not work now, it is tried again when it is needed.
+    let _ = make(ctx, ctx, &few, crate::SEED, &Stages::default());
 }
 
 /// A patch on its way.

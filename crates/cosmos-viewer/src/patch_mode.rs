@@ -15,7 +15,7 @@ use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
 use crate::hud::count_text;
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
-use crate::patch_load::{Loader, Made, Stages, make};
+use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
@@ -332,6 +332,9 @@ const WAITING: &str = "waiting for the processor";
 impl PatchMode {
     pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat, plan: &Plan) -> Self {
         let seed = crate::SEED;
+        if plan.choice.particles > MOST_PAIRS {
+            time_pairs(ctx);
+        }
         let made = make(ctx, ctx, &plan.choice, seed, &Stages::default());
         // The choices are within limits, and the smallest patch fits anywhere.
         let Made { mut patch, fit, .. } = made.unwrap_or_else(|e| crate::fatal::exit(&e));
