@@ -905,8 +905,9 @@ impl RingBackend for GpuRing {
         self.sim
             .set_method(&self.client, method)
             .map_err(|e| GpuRingError(format!("method: {e:?}")))?;
-        // The copy of a run that starts with several moons has their buffers.
-        if self.tick0.is_some() && self.sim.moons().is_some() {
+        // The copy of a run that starts with several moons has their buffers. The
+        // old one goes first, as in `start_moons`.
+        if self.sim.moons().is_some() && self.tick0.take().is_some() {
             self.tick0 = self.sim.snapshot(&self.client);
         }
         Ok(())
