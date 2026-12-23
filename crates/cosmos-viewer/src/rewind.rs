@@ -124,7 +124,8 @@ pub fn bar(
         .min_width(width)
         .max_width(width)
         .show(ctx, |ui| {
-            ui.horizontal(|ui| buttons_and_track(ui, clock, &tl, back, d, act));
+            // What comes and goes is above the buttons. The bar stands on the bottom
+            // of the screen, so they stay where they are, under the pointer.
             if clock.seek.is_some() {
                 ui.horizontal(|ui| {
                     act.cancel_seek |= ui.button("Stop").clicked();
@@ -141,6 +142,7 @@ pub fn bar(
                     ui.label(RichText::new(text).color(WARN));
                 });
             }
+            ui.horizontal(|ui| buttons_and_track(ui, clock, &tl, back, d, act));
         });
     clock.timeline = Some(tl);
     shown.map(|r| r.response.rect)
@@ -166,7 +168,9 @@ fn buttons_and_track(
         (true, false) => "Play",
         (true, true) => "Play from here",
     };
-    if ui.button(label).clicked() {
+    // As wide as its longest label.
+    let play = egui::Button::new(label).min_size(egui::vec2(104.0, 0.0));
+    if ui.add(play).clicked() {
         clock.toggle_pause();
     }
     crate::clip::button(ui, clock, act);
@@ -576,6 +580,62 @@ mod tests {
         let near: Vec<_> = near.collect();
         assert!(near.contains(&499));
         assert!(near.iter().any(|t| (501..=505).contains(t)), "{near:?}");
+    }
+
+    /// The buttons stay where they are when a player goes back and plays on: a second
+    /// click hits the same one.
+    #[test]
+    fn the_buttons_stay_under_the_pointer() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        (0..50).for_each(|_| _ = c.step(10));
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let mut d = Display::default();
+        // The words on the bar and where they begin.
+        let mut words = |c: &mut Clock| {
+            let mut out = None;
+            for _ in 0..4 {
+                let size = egui::vec2(1600.0, 960.0);
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut o = ctx.run_ui(raw, |ui| {
+                    bar(ui.ctx(), c, &mut d, &mut Actions::default());
+                });
+                o.textures_delta.clear();
+                out = Some(o);
+            }
+            let shapes = out.unwrap().shapes;
+            let all = shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => {
+                    let place = t.visual_bounding_rect().min;
+                    Some((t.galley.text().to_owned(), place))
+                }
+                _ => None,
+            });
+            all.collect::<Vec<_>>()
+        };
+        let place = |words: &[(String, egui::Pos2)], name: &str| {
+            let one = words.iter().find(|(w, _)| w == name);
+            one.unwrap_or_else(|| panic!("{name} in {words:?}")).1
+        };
+        let live = words(&mut c);
+        c.request_seek(gpu, 302).unwrap();
+        let seeks = words(&mut c);
+        go(gpu, &mut c, 300);
+        let back = words(&mut c);
+        assert!(place(&seeks, "Stop").y < place(&seeks, "Back 5 s").y);
+        assert!(place(&back, "Back to the end").y < place(&back, "Back 5 s").y);
+        for name in ["Back 5 s", "Save clip"] {
+            for now in [&seeks, &back] {
+                let moved = (place(now, name) - place(&live, name)).length();
+                assert!(moved < 0.5, "{name} moved by {moved}");
+            }
+        }
     }
 
     /// Changes close to each other, or to the end of the run, leave room for the
