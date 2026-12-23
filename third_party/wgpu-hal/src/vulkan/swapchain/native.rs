@@ -1,4 +1,7 @@
 //! Vulkan Surface and Swapchain implementation using native Vulkan surfaces.
+//!
+//! Changed for Cosmos Engine: `pending_acquire`, from
+//! <https://github.com/gfx-rs/wgpu/pull/11000>. See `third_party/README.md`.
 
 use alloc::{boxed::Box, sync::Arc, vec::Vec};
 use core::any::Any;

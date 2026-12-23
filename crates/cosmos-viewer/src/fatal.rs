@@ -48,6 +48,8 @@ pub fn if_lost(ctx: &cosmos_gpu::GpuContext) {
 /// Several threads may notice at once. The first one says it.
 fn exit_lost(detail: &str) {
     static SAID: std::sync::Once = std::sync::Once::new();
+    // CubeCL adds that there is no backtrace.
+    let detail = detail.split("\nBacktrace:").next().unwrap_or(detail);
     SAID.call_once(|| {
         exit(&format!("{LOST}\n\nDetails: {detail}"));
     });

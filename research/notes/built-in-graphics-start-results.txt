@@ -1,0 +1,80 @@
+Starts with a window, 23 December 2026. See built-in-graphics-start.md.
+Load: percent of the built-in card taken by other programs, just before the start and on average during it.
+Status 0: all frames drawn. 101: panic. 2: the plain message. -1: ended by the script after its time.
+
+time	card	build	load	seconds	status	first error	arguments
+13:47:15	amd	0.3.0 before (38269e4)	74/30%	21.6	0		--frames 200
+13:47:46	amd	0.3.0 before (38269e4)	0/54%	28.7	0		--frames 200 --opening 2
+13:47:58	amd	0.2.0 (the download)	0/19%	11	0		--frames 200
+13:48:20	amd	before, naming the first error	74/25%	12.8	101	wgpu-hal: Unexpected Vulkan error: TIMEOUT	--frames 120 --speed 300
+13:48:32	amd	0.3.0 before (38269e4)	9/21%	10.7	101	surface: Validation, then "The device is poisoned"	--frames 120 --speed 300
+13:49:04	amd	0.2.0 (the download)	44/33%	30.5	-1	surface: Validation, then "The device is poisoned"	--frames 120 --speed 300
+13:49:25	amd	before, naming the first error	0/0%	7.8	101	wgpu-hal: Unexpected Vulkan error: TIMEOUT	--frames 120 --speed 300
+13:50:18	amd	0.3.0 before (38269e4)	0/10%	9	0		--frames 200
+13:50:28	amd	0.3.0 before (38269e4)	0/0%	7.7	0		--frames 200
+13:50:39	amd	0.3.0 before (38269e4)	0/0%	9	0		--frames 200
+13:50:45	amd	0.3.0 before (38269e4)	0/0%	3.5	0		--frames 200 --tracers 100000
+13:50:51	amd	0.3.0 before (38269e4)	0/0%	3.1	0		--frames 200 --tracers 100000
+13:51:14	amd	0.3.0 before (38269e4)	0/0%	20.9	0		--frames 200 --tracers 100000 --speed 300
+13:51:43	amd	0.3.0 before (38269e4)	0/3%	23.3	0		--frames 200 --tracers 100000 --speed 300
+13:51:57	amd	0.3.0 before (38269e4)	0/0%	7.8	101	surface: Validation, then "The device is poisoned"	--frames 120 --speed 300
+13:52:09	amd	0.3.0 before (38269e4)	0/0%	7.8	101	surface: Validation, then "The device is poisoned"	--frames 120 --speed 300
+13:52:25	amd	0.3.0 before (38269e4)	0/2%	12.3	0		--frames 200 --opening 1
+13:52:39	amd	0.3.0 before (38269e4)	11/7%	10.7	0		--frames 200 --opening 1
+13:52:55	amd	0.3.0 before (38269e4)	0/0%	12.1	0		--frames 200 --preset 3 --solid
+13:53:17	amd	0.3.0 before (38269e4)	43/28%	18.3	0		--frames 200 --preset 3 --solid
+13:53:45	amd	0.2.0 (the download)	74/28%	21.5	0		--frames 200
+13:54:07	amd	0.2.0 (the download)	82/29%	17.1	0		--frames 200
+13:54:37	amd	0.2.0 (the download)	0/60%	25.2	-1	surface: Validation, then "The device is poisoned"	--frames 120 --speed 300
+13:55:01	amd	0.3.0 before (38269e4)	0/39%	19.7	0		--frames 200 --patch
+13:56:43	amd	wgpu-hal mended only	0/0%	61.6	-1	none (a late picture, several times)	--frames 40 --speed 300
+13:57:46	amd	wgpu-hal mended only	0/2%	61.2	-1	none (a late picture, several times)	--frames 40 --speed 300
+13:58:48	amd	wgpu-hal mended only	29/22%	61.1	-1	none (a late picture, several times)	--frames 40 --speed 300
+14:01:50	amd	mended	0/0%	25.8	0		--frames 120 --speed 300
+14:02:26	amd	mended	97/37%	32.8	0		--frames 120 --speed 300
+14:02:55	amd	0.3.0 before (38269e4)	106/55%	17.1	0		--frames 120
+14:03:13	amd	0.3.0 before (38269e4)	58/56%	15	0		--frames 120
+14:03:29	amd	0.3.0 before (38269e4)	87/51%	13.5	0		--frames 120
+14:03:43	amd	0.3.0 before (38269e4)	50/64%	10.6	0		--frames 60 --opening 2
+14:03:57	amd	0.3.0 before (38269e4)	75/56%	10.6	0		--frames 60 --opening 2
+14:04:10	amd	0.3.0 before (38269e4)	65/58%	10.6	0		--frames 60 --opening 2
+14:04:21	amd	0.2.0 (the download)	0/42%	8.1	0		--frames 60
+14:04:32	amd	0.2.0 (the download)	61/42%	7.7	0		--frames 60
+14:04:53	amd	test, old wgpu-hal	0/33%	5.1	101	lost, Unknown: Unexpected error variant (driver implementation is at fault)	--ignored --nocapture
+14:05:08	amd	test, mended	0/13%	13.9	0		--ignored --nocapture
+14:05:50	amd	0.3.0 before (38269e4)	141/92%	15	101	surface: Validation, then "The device is poisoned"	--frames 40 --opening 1
+14:06:20	amd	mended	81/87%	26.5	0		--frames 40 --opening 1
+14:06:35	amd	0.3.0 before (38269e4)	80/80%	12	0		--frames 40 --opening 1
+14:07:07	amd	mended	130/90%	28.2	0		--frames 40 --opening 1
+14:07:15	amd	0.3.0 before (38269e4)	103/90%	6.2	101	surface: Validation, then "The device is poisoned"	--frames 40 --opening 1
+14:07:41	amd	mended	98/90%	23.5	0		--frames 40 --opening 1
+14:08:00	amd	0.3.0 before (38269e4)	98/85%	16.3	101	surface: Validation, then "The device is poisoned"	--frames 40
+14:08:22	amd	mended	100/84%	19.4	0		--frames 40
+14:08:50	amd	0.2.0 (the download)	91/92%	26.1	-1	surface: Validation, then "The device is poisoned"	--frames 40
+14:11:16	amd	viewer mended, old wgpu-hal	1/61%	35.1	0		--frames 60 --speed 300
+14:12:18	rtx	0.3.0 before (38269e4)	99/98%	9.3	0		--speed 300 --frames 900 --window 1920x1080
+14:12:24	amd	mended	100/43%	59.8	0		--frames 700 --opening 1 --window 2560x1400
+14:12:34	rtx	mended	99/86%	13.2	0		--speed 300 --frames 900 --window 1920x1080
+14:12:43	rtx	0.3.0 before (38269e4)	99/99%	6.2	0		--speed 300 --frames 900 --window 1920x1080
+14:12:51	rtx	mended	100/100%	5.9	0		--speed 300 --frames 900 --window 1920x1080
+14:12:56	amd	mended	63/70%	29.5	0		--frames 700 --opening 1 --window 2560x1400 --tracers 100000
+14:13:28	rtx	0.3.0 before (38269e4)	99/82%	34.2	0		--tracers 50000000 --speed 16 --frames 600 --window 1920x1080
+14:13:43	amd	0.3.0 before (38269e4)	68/5%	40.7	-1		--frames 100 --tracers 5000000 --speed 60
+14:14:10	amd	mended	0/0%	23.6	0		--frames 100 --tracers 5000000 --speed 60
+14:14:14	rtx	mended	110/49%	42	0		--tracers 50000000 --speed 16 --frames 600 --window 1920x1080
+14:14:21	amd	mended	0/0%	8.9	0		--frames 300 --patch
+14:14:40	rtx	0.3.0 before (38269e4)	85/56%	23.6	0		--tracers 100000000 --speed 16 --frames 600 --window 1920x1080
+14:15:05	rtx	mended	81/10%	22	0		--tracers 100000000 --speed 16 --frames 600 --window 1920x1080
+14:15:15	rtx	0.3.0 before (38269e4)	54/26%	5.8	0		--tracers 100000 --speed 20 --frames 600 --script-edit 100:6e-5 --script-edit 250:0 --script-edit 400:1e-5 --save-on-exit rtx-a.cosmosrp
+14:15:23	rtx	0.3.0 before (38269e4)	0/0%	4.9	0		--preset 3 --solid --speed 3 --frames 600 --script-moon 100:throw,1,0.95,0,-0.28,0 --save-on-exit rtx-b.cosmosrp
+14:15:30	rtx	0.3.0 before (38269e4)	0/52%	4.6	0		--replay rtx-a.cosmosrp --speed 300 --frames 600
+14:15:36	rtx	mended	64/95%	4.5	0		--replay rtx-a.cosmosrp --speed 300 --frames 600
+14:15:42	rtx	0.3.0 before (38269e4)	100/100%	3.1	0		--replay rtx-b.cosmosrp --speed 300 --frames 600
+14:15:49	rtx	mended	52/17%	4.6	0		--replay rtx-b.cosmosrp --speed 300 --frames 600
+14:17:26	amd	mended	65/21%	18.4	0		--frames 260 --speed 60 --preset 3 --solid --script-moon 30:throw,1,0.95,0,-0.28,0 --script-seek 150:100
+14:17:42	amd	test, mended	0/0%	13.4	0		--ignored --nocapture
+14:18:04	amd	0.3.0 before (38269e4)	119/95%	9	101	surface: Validation, then "The device is poisoned"	--frames 40
+14:18:14	amd	mended	109/71%	7.8	0		--frames 40
+14:18:31	amd	viewer mended, old wgpu-hal	98/87%	15	2	The graphics card stopped answering, ...	--frames 40 --opening 1
+14:18:40	amd	0.3.0 before (38269e4)	102/101%	6.3	101	surface: Validation, then "The device is poisoned"	--frames 40
+14:18:44	amd	mended	97/97%	0.7	-1	ended by the script: somebody used the computer	--frames 40
