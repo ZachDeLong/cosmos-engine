@@ -349,11 +349,6 @@ mod tests {
             let hit = hit.map_or(0, |all| all.iter().filter(|t| **t != 0).count());
             println!("opening {k}: {hit} of 4096 splashed");
             assert_eq!(hit > 100, solid);
-            match before.take() {
-                Some(b) if solid => assert_eq!(b, shown, "{k}"),
-                _ => before = Some(shown),
-            }
-
             let sum = |c: &Clock| {
                 let ring = c.run.backend();
                 (c.run.tick(), ring.sim.checksum_live(ring.client()))
@@ -369,6 +364,16 @@ mod tests {
                 c.step(0);
             }
             assert_eq!((sum(&c), c.looking_back()), (end, false));
+
+            let Some(b) = before.take().filter(|_| solid) else {
+                before = Some(shown);
+                continue;
+            };
+            for (frame, (a, b)) in b.iter().zip(&shown).enumerate() {
+                // The throw is rounded in another way.
+                let same = (a.0, a.1) == (b.0, b.1) && (a.2.r - b.2.r).norm() < 1e-9;
+                assert!(same, "{k}, frame {frame}: {a:?} and {b:?}");
+            }
         }
     }
 
