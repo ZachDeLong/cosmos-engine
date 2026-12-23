@@ -230,6 +230,85 @@ fn put_grabbed_flung_and_thrown_again() {
     assert!(d.p.patch.moves() == Moves::default());
 }
 
+/// The mouse as the window reports it: B, grab, fling and let go. Beside the
+/// boulder the left button turns the view, which still goes along. The right one
+/// moves it, and it stays behind.
+#[test]
+fn the_mouse_throws_it() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    let mut d = Desk::new(gpu, 6_000);
+    let device_id = winit::event::DeviceId::dummy();
+    let moved = |(x, y): (f64, f64)| WindowEvent::CursorMoved {
+        device_id,
+        position: (x, y).into(),
+    };
+    let press = |state, button| WindowEvent::MouseInput {
+        device_id,
+        state,
+        button,
+    };
+    let (down, up) = (ElementState::Pressed, ElementState::Released);
+    let (left, right) = (MouseButton::Left, MouseButton::Right);
+    let (mut mouse, mut buttons) = ((0.0, 0.0), (false, false));
+    let mut send = |d: &mut Desk, event: WindowEvent, now: f64| {
+        let pointer = (&mut mouse, &mut buttons);
+        d.p.pointer(gpu, &event, pointer, false, Desk::SIZE, now);
+    };
+    d.p.key(&Key::Character("b".into()));
+    d.frame();
+    let from = d.p.looks_at();
+    let a = d.pixel(from);
+    send(&mut d, moved(a), 1.0);
+    send(&mut d, press(down, left), 1.0);
+    assert!(d.p.has_grip());
+    // Up on the screen, 25 radii in a tenth of a second.
+    let way = DVec2::new(-0.87, -0.5) * 25.0;
+    for k in 1..=12 {
+        let part = f64::from(k) / 12.0;
+        let to = moved(d.pixel(from + way * part));
+        send(&mut d, to, 1.0 + 0.1 * part);
+    }
+    d.frame();
+    send(&mut d, press(up, left), 1.1);
+    let l = d.loose();
+    let [u, v, _] = l.seen.vel;
+    assert!((u.hypot(2.0 * v) - LOOP).abs() < 1.0 && (v / u - 0.5 / 0.87).abs() < 0.02);
+    let landed = DVec2::new(l.seen.pos[0], l.seen.pos[1]);
+    assert!(landed.distance(from + way) < 0.5);
+    d.frames(30);
+
+    // Far from the boulder, on empty space.
+    let yaw = d.p.camera.goal.yaw;
+    send(&mut d, moved((300.0, 900.0)), 2.0);
+    send(&mut d, press(down, left), 2.0);
+    send(&mut d, moved((340.0, 900.0)), 2.1);
+    send(&mut d, press(up, left), 2.1);
+    assert!(d.p.camera.goal.yaw != yaw && d.p.boulder.follows);
+    assert!(d.p.boulder.from.is_none(), "the view would still rise");
+    send(&mut d, press(down, right), 2.2);
+    send(&mut d, moved((300.0, 880.0)), 2.3);
+    send(&mut d, press(up, right), 2.3);
+    assert!(!d.p.boulder.follows);
+
+    // Grabbed in flight, time stops. The window loses the mouse: it stays.
+    let now = d.p.boulder.place(d.p.time()).expect("loose");
+    let at = image_near(
+        DVec2::new(now.pos[0], now.pos[1]),
+        d.p.looks_at(),
+        d.p.patch.setup().size,
+        d.p.slide_now(),
+    );
+    d.p.camera.now = d.p.camera.goal;
+    let px = d.pixel(at);
+    send(&mut d, moved(px), 3.0);
+    send(&mut d, press(down, left), 3.0);
+    assert!(d.p.has_grip() && d.p.boulder.holds_time());
+    send(&mut d, WindowEvent::Focused(false), 3.1);
+    assert!(!d.p.has_grip() && d.p.boulder.holds_time());
+}
+
 /// A hand that has stopped puts it down. Taken up again and put away with
 /// Escape, it is where it was.
 #[test]

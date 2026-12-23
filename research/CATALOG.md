@@ -53,7 +53,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 
-### [Architecture decisions](#architecture-decisions), 44 records
+### [Architecture decisions](#architecture-decisions), 45 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -99,6 +99,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
+- [ADR-050](#adr-050) · **accepted** · A boulder to throw into the ring patch
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2097,7 +2098,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Used by** [ADR-047](#adr-047)
+**Used by** [ADR-047](#adr-047) · [ADR-050](#adr-050)
 
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
 
@@ -2157,7 +2158,27 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-042](#adr-042) · [ADR-045](#adr-045)
 
+**Used by** [ADR-050](#adr-050)
+
 **Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
+
+### ADR-050
+
+**A boulder to throw into the ring patch** · 2026-12-22 · accepted · [record](../decisions/ADR-050.json)
+
+**Decision** The player can put one boulder into the ring patch, grab it and fling it. It is a smooth ball of the same ice, 5 to 30 particle radii large. It ploughs through the ring, is slowed by what it hits, and stays as a small moon. Zach approved this on 22 December 2026, after a trial on the processor and a design page (docs/BOULDER.md), with flat throws only at first. A step is divided into as many moves as it takes for the boulder to go at most 1.26 particle radii in each. In every move the particles' whole paths are tested against the boulder, and contacts are resolved. What a particle gains, the boulder loses, added up so that the same throw gives the same bits. The particles' pull on each other is still worked out once a step. Without a boulder the patch does what it did before, to the last bit. For the first three seconds after a throw time runs slowly, and the view goes along and rises. The picture keeps 60 frames a second. Where a throw is too much for the card, time runs slower and the screen says that the boulder is the reason.
+
+**Why** In the trial, moves of 1.25 radii gave the boulder's slowing and the spray within 5% of much shorter ones, and moves of 2.5 slowed it 12 to 24% too fast. The contacts between particles set that limit, so testing only the boulder more often would not help. The pull between particles hardly changes within a step, and is what costs most. The boulder's own pull is added particle by particle, because its mass would overflow the mesh's 16-bit counters. From low down nobody can tell the lane from the gaps between clumps. From above it is plain for two or three seconds, and a view that rises invents nothing.
+
+**Alternatives** All steps shorter: simpler, but the pull would be worked out three times as often, which 2 million particles cannot afford. Short moves only for particles near the boulder: needs a second grid and care at its edge, to win a tenth of the speed of time for about two seconds. A boulder made of many particles, or particles of different sizes: a different contact model, and the grid is made for one size. Throws from above: the kernels can do it, but they leave a hole and not a lane, and make a quarter as many particles fly. Letting the boulder vanish when it is slow: it would take away the gap that a large one clears. Colouring the lane: invented.
+
+**Limits** No accuracy claim. One boulder at a time, thrown flat. It never breaks, turns, rubs or sticks. Particles in its place are moved elsewhere when it enters, and every copy of the patch has one. The trial had 60,000 particles, and REBOUND checked it without gravity only. A patch with a boulder cannot be saved and replayed.
+
+**Revisit** If throws from above, several boulders or particles of different sizes are wanted, if time runs at less than 0.8 of the speed during a throw at 300 with 2 million particles on an RTX 5060 Ti, or if patches are to be saved and replayed: then the throws are part of the record.
+
+**Depends on** [ADR-042](#adr-042) · [ADR-047](#adr-047)
+
+**Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt)
 
 ## Assumptions
 

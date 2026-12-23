@@ -630,6 +630,56 @@ impl PatchMode {
         }
     }
 
+    /// What the mouse does in a window of this size, `now` in seconds. It is at
+    /// `mouse`, in pixels, and the left or another button is down.
+    fn pointer(
+        &mut self,
+        ctx: &GpuContext,
+        event: &WindowEvent,
+        (mouse, buttons): (&mut (f64, f64), &mut (bool, bool)),
+        over_ui: bool,
+        size: (f32, f32),
+        now: f64,
+    ) {
+        match event {
+            WindowEvent::MouseInput { state, button, .. } => {
+                let down = *state == ElementState::Pressed && !over_ui;
+                match button {
+                    MouseButton::Left if self.has_grip() => self.open_hand(ctx, now),
+                    MouseButton::Left if down && self.grab(ctx, *mouse, size, now) => {}
+                    MouseButton::Left => buttons.0 = down,
+                    MouseButton::Right | MouseButton::Middle => buttons.1 = down,
+                    _ => {}
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let (dx, dy) = (position.x - mouse.0, position.y - mouse.1);
+                *mouse = (position.x, position.y);
+                if self.has_grip() {
+                    self.carry(*mouse, size, now);
+                } else if buttons.0 {
+                    self.keep_view();
+                    self.camera.orbit(dx as f32, dy as f32);
+                } else if buttons.1 {
+                    self.leave_boulder();
+                    self.camera.pan(dx as f32, dy as f32);
+                }
+            }
+            WindowEvent::Focused(false) => {
+                *buttons = (false, false);
+                self.drop_grip();
+            }
+            WindowEvent::MouseWheel { delta, .. } if !over_ui => {
+                self.keep_view();
+                self.camera.zoom(match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// What there is to draw.
     fn scene<'a>(&self, shown: &'a Shown, camera: &'a Camera) -> Scene<'a> {
         let drawn = Choice {
@@ -911,46 +961,15 @@ impl Gfx {
         let now = crate::flick_time();
         let Some(p) = self.patch.as_mut() else { return };
         match event {
-            WindowEvent::MouseInput { state, button, .. } => {
-                let down = *state == ElementState::Pressed && !over_ui;
-                match button {
-                    MouseButton::Left if p.has_grip() => p.open_hand(&self.ctx, now),
-                    MouseButton::Left if down && p.grab(&self.ctx, self.mouse, size, now) => {}
-                    MouseButton::Left => self.buttons.0 = down,
-                    MouseButton::Right | MouseButton::Middle => self.buttons.1 = down,
-                    _ => {}
-                }
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
-                self.mouse = (position.x, position.y);
-                if p.has_grip() {
-                    p.carry(self.mouse, size, now);
-                } else if self.buttons.0 {
-                    p.keep_view();
-                    p.camera.orbit(dx as f32, dy as f32);
-                } else if self.buttons.1 {
-                    p.leave_boulder();
-                    p.camera.pan(dx as f32, dy as f32);
-                }
-            }
-            WindowEvent::Focused(false) => {
-                self.buttons = (false, false);
-                p.drop_grip();
-            }
-            WindowEvent::MouseWheel { delta, .. } if !over_ui => {
-                p.keep_view();
-                p.camera.zoom(match delta {
-                    MouseScrollDelta::LineDelta(_, y) => *y,
-                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
-                });
-            }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
                 p.key(&event.logical_key);
             }
-            _ => {}
+            _ => {
+                let pointer = (&mut self.mouse, &mut self.buttons);
+                p.pointer(&self.ctx, event, pointer, over_ui, size, now);
+            }
         }
     }
 
