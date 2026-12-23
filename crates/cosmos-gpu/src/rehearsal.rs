@@ -6,11 +6,13 @@
 //! another device before. The driver remembers it, and on the window's own
 //! device it then takes 5 to 30 ms.
 
+use crate::between;
 use crate::compact::{CHUNK, View};
 use crate::context::GpuContext;
 use crate::loading::{Progress, named, ring_in};
 use crate::moons;
 use crate::ring_session::GpuRing;
+use crate::solid::{self, FORMS};
 use cosmos_core::replay::MoonMove;
 use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::RingBackend;
@@ -25,17 +27,20 @@ use std::thread::JoinHandle;
 const FIRST: usize = 9;
 const SEVERAL: usize = 2 * (MAX_MOONS + 1);
 const ALL: usize = FIRST + 2 * SEVERAL;
+/// Behind those, the parts for solid moons, [`FORMS`] for each number of them.
+const SOLID: usize = ALL + FORMS * (MAX_MOONS + 1);
 
 /// It runs on a thread of its own. Dropping it ends it.
 pub struct Rehearsal {
-    first: Arc<OnceLock<()>>,
+    /// Done with what a ring with one moon needs, and with one solid moon.
+    first: Arc<[OnceLock<()>; 2]>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Rehearsal {
     pub fn start(ctx: &GpuContext) -> Self {
-        let first = Arc::<OnceLock<()>>::default();
+        let first = Arc::<[OnceLock<()>; 2]>::default();
         let stop = Arc::<AtomicBool>::default();
         let (ctx, tell, told) = (ctx.clone(), Arc::clone(&first), Arc::clone(&stop));
         let thread = named().spawn(move || {
@@ -47,9 +52,15 @@ impl Rehearsal {
             if ring.set_method(TracerMethod::AboutMoons).is_err() {
                 return;
             }
-            for part in 0..ALL {
-                if part == FIRST {
-                    tell.get_or_init(|| ());
+            // One solid moon comes right after what every ring needs, and old
+            // files last.
+            let one = ALL + FORMS..ALL + 2 * FORMS;
+            let new = FIRST..FIRST + SEVERAL;
+            let parts = (0..FIRST).chain(one.clone()).chain(new);
+            let parts = parts.chain(ALL..SOLID).chain(FIRST + SEVERAL..ALL);
+            for (done, part) in parts.enumerate() {
+                if let Some(k) = [FIRST, FIRST + one.len()].iter().position(|&d| d == done) {
+                    tell[k].get_or_init(|| ());
                 }
                 if told.load(Relaxed) || play(&ctx, &mut ring, part).is_none() {
                     return;
@@ -64,9 +75,10 @@ impl Rehearsal {
         }
     }
 
-    /// Wait until everything is compiled that a ring with one moon needs.
-    pub fn wait_for_first(&self) {
-        self.first.wait();
+    /// Wait until everything is compiled that a ring with one moon needs, or
+    /// with one `solid` moon.
+    pub fn wait(&self, solid: bool) {
+        self.first[solid as usize].wait();
     }
 
     pub fn is_over(&self) -> bool {
@@ -83,11 +95,13 @@ impl Drop for Rehearsal {
     }
 }
 
-struct Tell<'a>(&'a OnceLock<()>);
+struct Tell<'a>(&'a [OnceLock<()>; 2]);
 
 impl Drop for Tell<'_> {
     fn drop(&mut self) {
-        self.0.get_or_init(|| ());
+        for told in self.0 {
+            told.get_or_init(|| ());
+        }
     }
 }
 
@@ -108,6 +122,9 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
         0 | 1 => {
             let (c, pass) = (ring.sim.compact.as_ref()?, ring.sim.pass());
             c.draw_with(&ctx.client, &pass, view(part as f64), part == 0);
+            if part == 0 {
+                between::prepare(&ctx.client, &c.chunks[0], 1, false, false, true);
+            }
         }
         2 | 7 => {
             ring.sim.want_image(view(part as f64));
@@ -120,11 +137,19 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
             let thrown = MoonMove::thrown(ring.sim.step, [0.95, 0.0], [0.0, 0.01], 1e-5);
             ring.move_moon(&thrown).ok()?;
         }
+        ALL.. => {
+            let k = part - ALL;
+            let chunk = &ring.sim.compact.as_ref()?.chunks[0];
+            solid::prepare(&ctx.client, chunk, k / FORMS, true, k % FORMS);
+        }
         _ => {
             let k = part - FIRST;
             let chunk = &ring.sim.compact.as_ref()?.chunks[0];
             let (k, near) = (k % SEVERAL, k < SEVERAL);
             moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1, near);
+            if k % 2 == 0 {
+                between::prepare(&ctx.client, chunk, k / 2, near, false, true);
+            }
         }
     }
     Some(())

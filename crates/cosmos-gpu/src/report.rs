@@ -531,14 +531,28 @@ pub const SEVERAL_LIMITS: &[&str] = &[
     "Where close moons go is chaotic: a run repeats exactly from its file, but a tiny change of the start gives another history.",
 ];
 
-/// The further limits that go with a run's [`CloseRule`], and with steps `about`
-/// the moons or without.
-pub fn move_limits(rule: Option<CloseRule>, about: bool) -> &'static [&'static str] {
-    match rule {
-        None => &[],
-        Some(CloseRule::Remove) => REMOVE_LIMITS,
-        Some(CloseRule::Mark) if about => ABOUT_LIMITS,
-        Some(CloseRule::Mark) => MARK_LIMITS,
+/// Further limits of a run in which a solid moon was moved, thrown or added.
+pub const SPLASH_LIMITS: &[&str] = &[
+    "A moon was moved, thrown or added by hand (exploratory, ADR-038). Tracers that come within the encounter radius after that are marked. The exact path of a single one is not a prediction.",
+    "Lost tracers are missing from the radial profiles and are counted there as non-finite.",
+    "This run file is format 5. Versions up to 0.2.0 refuse it.",
+];
+
+/// The further limits of a run with solid moons (ADR-043).
+pub const SOLID_LIMITS: &[&str] = &[
+    "Solid moons (exploratory, ADR-043): a tracer that meets a moon's disc splashes off it by a simple rule, with 20 to 60% of the speed it came with, scattered around the surface's normal. The rule is invented. Real ice would break and partly turn to vapour.",
+    "Splashed tracers fly through the ring and through each other. In a dense ring they would soon hit another particle. The moon is not slowed down.",
+    "Compared with steps 16 times shorter (exploratory, research/notes/solid-moons-far.md), the share of the ring that sprays onto far orbits is right within 1.5 percentage points for one moon of up to 3e-4 of the planet, for up to 100 periods. Off a moon that three or more of the heaviest have merged into, far too much or too little sprays. This checks the steps, not the rule.",
+];
+
+/// The further limits that go with a run's [`CloseRule`] and [`TracerMethod`].
+pub fn move_limits(rule: Option<CloseRule>, method: TracerMethod) -> &'static [&'static str] {
+    match (rule, method) {
+        (None, _) => &[],
+        (Some(CloseRule::Remove), _) => REMOVE_LIMITS,
+        (Some(CloseRule::Mark), TracerMethod::Kicks) => MARK_LIMITS,
+        (Some(CloseRule::Mark), TracerMethod::AboutMoons) => ABOUT_LIMITS,
+        (Some(CloseRule::Mark), TracerMethod::Solid) => SPLASH_LIMITS,
     }
 }
 
@@ -588,12 +602,12 @@ impl Report {
             });
         }
         let mut limits = MODEL_LIMITS.to_vec();
-        limits.extend(move_limits(
-            rule,
-            replay.method() == TracerMethod::AboutMoons,
-        ));
+        limits.extend(move_limits(rule, replay.method()));
         if several {
             limits.extend(SEVERAL_LIMITS);
+        }
+        if replay.method() == TracerMethod::Solid {
+            limits.extend(SOLID_LIMITS);
         }
         Self {
             schema: SCHEMA,

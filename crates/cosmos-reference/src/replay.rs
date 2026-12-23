@@ -70,7 +70,8 @@ impl CpuRing {
         let moons = Moons::new(gm, self.wh.dt, moons);
         let (r, v) = (self.wh.r.clone(), self.wh.v.clone());
         let mut new = MoonTracers::new(moons, r, v);
-        new.about = self.about();
+        (new.about, new.solid) = (self.about(), self.method == TracerMethod::Solid);
+        new.step = self.step as u32;
         self.several = Some(new);
     }
 
@@ -161,6 +162,7 @@ impl RingBackend for CpuRing {
         self.method = method;
         if let Some(t) = &mut self.several {
             t.about = method == TracerMethod::AboutMoons;
+            t.solid = method == TracerMethod::Solid;
         }
         Ok(())
     }
@@ -461,6 +463,53 @@ mod tests {
         assert!(p.frame(1000).is_err());
     }
 
+    /// With solid moons the first throw is a hand-over, the file says how the
+    /// tracers were stepped, and playing it back splashes the same ones.
+    #[test]
+    fn a_run_with_solid_moons_records_and_plays_back() {
+        let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
+        let ring = CpuRing::new(&sc, header.dt).unwrap();
+        let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+        s.frame(30).unwrap();
+        s.set_solid(true).unwrap();
+        s.set_solid(false).unwrap();
+        s.set_solid(true).unwrap();
+        s.edit_moon_mass(2e-5).unwrap();
+        assert!(s.place_moon([0.9, 0.0], [0.0, 1.0]).is_err());
+        s.throw_moon_of(0, [0.95, 0.0], [-0.28, 0.0]).unwrap();
+        assert!(s.set_solid(false).is_err() && !s.can_use_method());
+        s.frame(3).unwrap();
+        s.frame(17).unwrap();
+        let hits = |s: &Session<CpuRing>| s.backend().several.as_ref().unwrap().hits.clone();
+        assert!(hits(&s).iter().sum::<u32>() > 40);
+
+        let bytes = s.encode().unwrap();
+        let record = Replay::decode(&bytes).unwrap();
+        assert_eq!(
+            (record.format_version(), record.method()),
+            (5, TracerMethod::Solid)
+        );
+        let build = |r: &Replay, sc| CpuRing::new(&sc, r.header().dt);
+        let mut p = Session::open(&bytes, build).unwrap();
+        assert!(p.is_solid());
+        while !p.is_finished() {
+            p.frame(5).unwrap();
+        }
+        assert_eq!(hits(&p), hits(&s));
+        let at = |s: &Session<CpuRing>| s.backend().several.as_ref().unwrap().r.clone();
+        assert_eq!(at(&p), at(&s));
+
+        // A run that starts with several moons can be solid from its start.
+        let ring = CpuRing::new(&sc, header.dt).unwrap();
+        let moon = Moon::circular(0, 1e-5, Vec3::new(0.7, 0.0, 0.0), 1.0).state();
+        let by = Receipt::default();
+        let mut s = Session::record_with_moons(ring, header, by, "one", vec![moon]).unwrap();
+        s.set_solid(true).unwrap();
+        s.frame(5).unwrap();
+        assert!(hits(&s).iter().sum::<u32>() > 0);
+        assert_eq!(s.replay().unwrap().method(), TracerMethod::Solid);
+    }
+
     /// Everything the simulation and the file say about a run at its end.
     fn ends(s: &Session<CpuRing>) -> (Vec<Vec3>, Vec<Vec3>, Vec<bool>, Vec<u8>) {
         let b = s.backend();
@@ -489,7 +538,9 @@ mod tests {
             assert_eq!(s.method(), TracerMethod::AboutMoons);
             s.use_method(method).unwrap();
             s.frame(20).unwrap();
-            assert!(s.use_method(method).is_err(), "too late");
+            // Until a moon is moved every method is the same.
+            s.use_method(TracerMethod::Kicks).unwrap();
+            s.use_method(method).unwrap();
             s.edit_moon_mass(5e-5).unwrap();
             s.frame(11).unwrap();
             if moved {
@@ -499,6 +550,8 @@ mod tests {
             if several {
                 s.add_moon(1e-5, [0.0, 0.62], [0.0; 2]).unwrap();
             }
+            let too_late = s.use_method(method).is_err();
+            assert_eq!(too_late, moved || several);
             s.frame(300).unwrap();
             assert_eq!(s.method(), method);
             s

@@ -256,15 +256,43 @@ pub fn memory_held(n: u64) -> u64 {
     n * LARGE_RING_EACH
 }
 
+/// Device bytes that solid moons add to a large ring of `n` tracers: a word for
+/// each, twice with a saved starting point.
+pub fn solid_memory(n: u64) -> u64 {
+    if n <= LARGE_RING as u64 {
+        return 0;
+    }
+    8 * n
+}
+
+/// Refuse solid moons for a ring of `n` tracers that is there already, if the
+/// device has no room for what they add.
+pub fn check_solid_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
+    let need = solid_memory(n);
+    if need == 0 {
+        return Ok(());
+    }
+    // Buffers of rings already dropped may still be held for reuse.
+    let _ = ctx.client.memory_cleanup();
+    if ctx.free_memory(need).is_none_or(|free| free >= need) {
+        return Ok(());
+    }
+    Err(GpuRingError(format!(
+        "not enough graphics memory for solid moons: {:.1} GB more is needed",
+        need as f64 / 1e9
+    )))
+}
+
 /// Free device bytes for a ring of `n` tracers beside what is in use, counted
-/// up to what it needs. `None` if it needs no check or none is possible.
+/// up to what it needs with solid moons. `None` if it needs no check or none is
+/// possible.
 pub fn memory_for(ctx: &GpuContext, n: u64) -> Option<u64> {
     if n <= LARGE_RING as u64 {
         return None;
     }
     // Buffers of rings already dropped may still be held for reuse.
     let _ = ctx.client.memory_cleanup();
-    ctx.free_memory(memory_held(n) + LARGE_RING_SPARE)
+    ctx.free_memory(memory_held(n) + solid_memory(n) + LARGE_RING_SPARE)
 }
 
 /// Refuse a large ring of `n` tracers, with its saved starting point, if the
@@ -875,8 +903,13 @@ impl RingBackend for GpuRing {
 
     fn set_method(&mut self, method: TracerMethod) -> Result<(), GpuRingError> {
         self.sim
-            .step_about_moons(method == TracerMethod::AboutMoons)
-            .map_err(|e| GpuRingError(format!("steps about the moons: {e:?}")))
+            .set_method(&self.client, method)
+            .map_err(|e| GpuRingError(format!("method: {e:?}")))?;
+        // The copy of a run that starts with several moons has their buffers.
+        if self.tick0.is_some() && self.sim.moons().is_some() {
+            self.tick0 = self.sim.snapshot(&self.client);
+        }
+        Ok(())
     }
 
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), GpuRingError> {

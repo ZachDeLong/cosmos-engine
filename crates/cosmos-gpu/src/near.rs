@@ -86,18 +86,18 @@ fn stumpff(alpha: f32, x: f32) -> Stumpff {
 
 /// Position, velocity, and the closest distance on the way there.
 #[derive(CubeType, Clone, Copy)]
-struct Place {
-    x: f32,
-    y: f32,
-    vx: f32,
-    vy: f32,
-    near: f32,
+pub(crate) struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub near: f32,
 }
 
 /// Motion about a point of mass 1 for a time `h`, for any kind of orbit:
 /// [`cosmos_reference::near::single::about_moon`], line by line.
 #[cube]
-fn about_moon(px: f32, py: f32, vx: f32, vy: f32, h: f32) -> Place {
+pub(crate) fn about_moon(px: f32, py: f32, vx: f32, vy: f32, h: f32) -> Place {
     let r0 = f32::sqrt(px * px + py * py);
     let sigma = px * vx + py * vy;
     let l = px * vy - py * vx;
@@ -221,15 +221,15 @@ fn about_moon(px: f32, py: f32, vx: f32, vy: f32, h: f32) -> Place {
 }
 
 #[derive(CubeType, Clone, Copy)]
-struct Pull {
-    x: f32,
-    y: f32,
+pub(crate) struct Pull {
+    pub x: f32,
+    pub y: f32,
 }
 
 /// What pulls a tracer at (`x`, `y`) from moon `j` away from that moon's own
 /// path: the planet and the other moons, which are in `moons` from `row` on.
 #[cube]
-fn tide(moons: &[f32], row: u32, j: u32, x: f32, y: f32, #[comptime] nm: u32) -> Pull {
+pub(crate) fn tide(moons: &[f32], row: u32, j: u32, x: f32, y: f32, #[comptime] nm: u32) -> Pull {
     let m = (row + j * 8u32) as usize;
     let qx = moons[m];
     let qy = moons[m + 1];
@@ -359,18 +359,18 @@ fn step_about(
 
 /// The pull of all moons at one place, and what comes with it.
 #[derive(CubeType, Clone, Copy)]
-struct Look {
-    ax: f32,
-    ay: f32,
+pub(crate) struct Look {
+    pub ax: f32,
+    pub ay: f32,
     /// The moon to take the next step about, or [`NONE`]: the nearest of those
     /// that the tracer would come within reach of, going straight on.
-    about: u32,
+    pub about: u32,
 }
 
 /// `moons` from `row` on, felt at polar (`rr`, `c`, `s`) with speeds (`u`, `w`).
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn look(
+pub(crate) fn look(
     moons: &[f32],
     row: u32,
     c: f32,

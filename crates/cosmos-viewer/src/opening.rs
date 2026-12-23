@@ -310,15 +310,21 @@ mod tests {
 
     /// Both openings are recorded runs that replay to the same words. The moon
     /// can be caught for as long as the screen asks for it, and in the first
-    /// one two moons merge while the view is close.
+    /// one two moons merge while the view is close. With solid moons, as they are
+    /// in a start without a choice, the ring splashes, and every frame shows the
+    /// moons where it shows them without: slow motion leaves it alone.
     #[test]
     fn openings_are_ordinary_runs() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        for (k, o) in OPENINGS.iter().enumerate() {
+        let mut before = None;
+        let all = OPENINGS.iter().enumerate();
+        for ((k, o), solid) in all.flat_map(|o| [(o, false), (o, true)]) {
             let mut c = Clock::new(gpu, 4096, crate::SEED, None, None, 0).unwrap();
+            assert!(c.want_solid(gpu, solid));
             o.begin(gpu, &mut c);
+            let mut shown = Vec::new();
             assert_eq!((c.run.tick(), c.error.as_ref()), (o.run_up, None));
             let mut merged = None;
             for frame in 0..60 * 60 {
@@ -328,6 +334,7 @@ mod tests {
                 assert!(c.error.is_none(), "{:?}", c.error);
                 let moon = c.selected().unwrap();
                 assert_eq!(moon.id, 0);
+                shown.push((c.run.tick(), c.tau(), moon));
                 if c.moon_count() == 1 {
                     merged.get_or_insert(seconds);
                 }
@@ -338,7 +345,10 @@ mod tests {
             }
             let merged = merged.expect("one moon in the end");
             assert_eq!((3.0..5.5).contains(&merged), k == 0, "{k}: {merged}");
-
+            let hit = c.sim().read_tilts(&gpu.client);
+            let hit = hit.map_or(0, |all| all.iter().filter(|t| **t != 0).count());
+            println!("opening {k}: {hit} of 4096 splashed");
+            assert_eq!(hit > 100, solid);
             let sum = |c: &Clock| {
                 let ring = c.run.backend();
                 (c.run.tick(), ring.sim.checksum_live(ring.client()))
@@ -354,6 +364,16 @@ mod tests {
                 c.step(0);
             }
             assert_eq!((sum(&c), c.looking_back()), (end, false));
+
+            let Some(b) = before.take().filter(|_| solid) else {
+                before = Some(shown);
+                continue;
+            };
+            for (frame, (a, b)) in b.iter().zip(&shown).enumerate() {
+                // The throw is rounded in another way, and a pixel is about 1e-3.
+                let same = (a.0, a.1) == (b.0, b.1) && (a.2.r - b.2.r).norm() < 1e-4;
+                assert!(same, "{k}, frame {frame}: {a:?} and {b:?}");
+            }
         }
     }
 

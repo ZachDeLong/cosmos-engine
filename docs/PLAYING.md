@@ -30,13 +30,14 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 
 ## Try first
 
-1. Drag the moon through the ring and let go while the mouse is moving. Press **T** to tint the particles that have passed close to it.
+1. Drag the moon through the ring and let go while the mouse is moving. The particles it hits splash off it, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Press **T** to tint the particles that have passed close to it.
 2. Let it run for a minute. The moon slowly shapes the ring.
 3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
 4. Raise the moon mass, press **Apply**, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-7. Press **Save**, then **Open and replay**: the same run plays back exactly.
+7. Untick **Solid moons: the ring splashes** in the Controls panel, and particles go through the moons, as they do when you start the program with options. If a moon has already been moved in this run, a yellow button appears that starts a new one.
+8. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## Ring patch: particles up close
 
@@ -81,8 +82,9 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 - In the big ring, particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The ring patch has those. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
-- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles do not land on them.
-- The flash, shock ring and debris of a collision are decoration, like the planet's bands and the shadows. The particles do not feel them.
+- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles splash off them, or go through them if the moons are not solid.
+- Moons are solid from the start, and particles splash off them by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.
+- The flash, shock ring and debris of a collision between moons are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.

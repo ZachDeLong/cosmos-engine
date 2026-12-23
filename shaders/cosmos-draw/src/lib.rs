@@ -241,7 +241,8 @@ pub fn ring_vs(
     if v.w > 0.5 {
         rgb = mark_color(frame, r2.sqrt());
     }
-    rgb *= past_planet(frame, Vec3::new(x, y, p.z));
+    // 1 but for particles that have splashed off a solid moon (ADR-043).
+    rgb *= past_planet(frame, Vec3::new(x, y, p.z)) * p.w;
     if frame.p1.y > 0.5 {
         // Measured radial velocity as a fraction of orbital speed.
         let speed = (v.x * v.x + v.y * v.y).sqrt();
