@@ -20,3 +20,17 @@
 2. Otherwise ring 503 was chance.
 
 **The test, if it was chance.** The limit stays at 0.3 points, and ring 503 stays in. One ring is too few for it: with a scatter of 0.14 to 0.19 it fails by chance for one new ring in 9 to 28. For this one pair of moons the test takes the mean of rings 503 to 507, for which 0.3 is 3.6 to 4.7 standard errors. I had seen those five when I chose this; their mean is +0.11.
+
+---
+
+*Added after looking.*
+
+**Answer: chance.** The twenty new rings give −0.07 ± 0.04 points on far orbits, and they scatter by 0.189. Lost: 0.000 ± 0.009. Both are inside the rule. All thirty rings, 6 million particles, give −0.03 ± 0.04.
+
+- *The scatter is still a little above chance* (0.143): once in 40 by chance alone. The processor against itself does the same in f32: 0.175 ± 0.022 after eight rings. I did not look for the reason. It is not the card's.
+- *The moons' paths cannot differ:* the card is given the rows that the processor works out for both.
+- *The mean of rings 503 to 507* is +0.10, not +0.11 as written above.
+
+**What it does not show.** One pair of moons, 100 periods, one card and driver.
+
+**Reproduce.** `cargo test --release -p cosmos-gpu --test near -- --include-ignored --nocapture` prints every ring of the test. The thirty rings and the processor against itself came from scratch programs that repeat that test's loop with other rings, and with starts times 1 + 1.2×10⁻⁷ k in f32 and 1 + 10⁻¹⁴ k in f64.

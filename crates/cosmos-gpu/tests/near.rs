@@ -134,7 +134,9 @@ fn near_the_moons_it_agrees_with_the_cpu() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     // A few tenths of a point are chance with this few.
-    agree(ctx, 501, 10_000, 20.0, 0.8);
+    for system in systems().iter().chain([&met_far_out()]) {
+        agree(ctx, system, 501..502, 10_000, 20.0, 0.8);
+    }
 }
 
 #[test]
@@ -143,30 +145,24 @@ fn near_the_moons_it_agrees_with_the_cpu_on_200000() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
     for periods in [20.0, 100.0] {
-        agree(ctx, 503, 200_000, periods, 0.3);
+        for system in &systems() {
+            agree(ctx, system, 503..504, 200_000, periods, 0.3);
+        }
+        // Here a single ring misses by chance too often: 503 does, by 0.54 after
+        // 100 periods, and thirty rings lean neither way
+        // (research/notes/pushed-moon-card.md).
+        agree(ctx, &met_far_out(), 503..508, 200_000, periods, 0.3);
     }
 }
 
-fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
-    let (h, sc) = Header::ring_scenario(seed, n as u64).unwrap();
-    let steps = (periods * TAU / h.dt).round() as u64;
-    let batches: Vec<u64> = {
-        let (mut left, mut out) = (steps, vec![]);
-        for b in [1, 1, 60, 3].into_iter().cycle() {
-            let b = b.min(left);
-            out.push(b);
-            left -= b;
-            if left == 0 {
-                break;
-            }
-        }
-        out
-    };
+type System = (&'static str, Vec<Moon>);
+
+fn systems() -> Vec<System> {
     let spaced = |n: u32, gm, first: f64, gap: f64| -> Vec<Moon> {
         let one = |k: u32| moon(k, gm, first + gap * k as f64, 0.0, 0.31 * k as f64);
         (0..n).map(one).collect()
     };
-    let systems = [
+    vec![
         ("own mass, parked", vec![moon(0, 1e-5, 0.7, 0.0, 0.0)]),
         ("own mass, thrown", vec![moon(0, 1e-5, 0.7, 0.2, 0.0)]),
         ("heaviest, parked", vec![moon(0, 3e-4, 0.7, 0.0, 0.0)]),
@@ -177,13 +173,42 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
             vec![moon(0, 1e-5, 0.7, 0.0, 0.0), moon(1, 1e-5, 0.735, 0.0, 0.1)],
         ),
         ("heaviest, far out", vec![far_out(0, 3e-4, 0.0)]),
-        // It meets what the other one scatters.
-        (
-            "two of the heaviest, one far out",
-            vec![moon(0, 3e-4, 0.45 / 0.7, 0.3, 0.0), far_out(1, 3e-4, 0.5)],
-        ),
-    ];
-    for (name, list) in systems {
+    ]
+}
+
+/// One ploughs through the ring, and another far out meets what it scatters.
+fn met_far_out() -> System {
+    let through = moon(0, 3e-4, 0.45 / 0.7, 0.3, 0.0);
+    let list = vec![through, far_out(1, 3e-4, 0.5)];
+    ("two of the heaviest, one far out", list)
+}
+
+/// Shares lost and scattered far on the card are those on the CPU to within
+/// `level` percentage points, on the average of the rings `seeds`.
+fn agree(
+    ctx: &GpuContext,
+    (name, list): &System,
+    seeds: std::ops::Range<u64>,
+    n: usize,
+    periods: f64,
+    level: f64,
+) {
+    let (many, mut off) = (seeds.clone().count() as f64, [0.0; 2]);
+    for seed in seeds {
+        let (h, sc) = Header::ring_scenario(seed, n as u64).unwrap();
+        let steps = (periods * TAU / h.dt).round() as u64;
+        let batches: Vec<u64> = {
+            let (mut left, mut out) = (steps, vec![]);
+            for b in [1, 1, 60, 3].into_iter().cycle() {
+                let b = b.min(left);
+                out.push(b);
+                left -= b;
+                if left == 0 {
+                    break;
+                }
+            }
+            out
+        };
         let factor = ENCOUNTER_HILL_FACTOR;
         let mut ring = GpuRing::compact(ctx, &sc, h.dt, factor, 64_000).unwrap();
         let states: Vec<MoonState> = list.iter().map(Moon::state).collect();
@@ -193,7 +218,7 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
             ring.advance(b).unwrap();
         }
 
-        let mut moons = Moons::new(1.0, h.dt, list);
+        let mut moons = Moons::new(1.0, h.dt, list.clone());
         let m = &sc.state.massive;
         let start = sc.state.tracers.pos.iter().map(|r| *r - m.pos[0]);
         let mut cpu: Vec<Tracer> = start.map(|r| Tracer::circular([r.x, r.y], h.dt)).collect();
@@ -230,7 +255,7 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
             .filter(|(_, c)| **c >= 1000.0);
         let worst = worst.map(|(g, c)| 100.0 * (g / c - 1.0).abs());
         println!(
-            "{name}, {periods} periods: lost {:.3}% on the card, {:.3}% on \
+            "{name}, ring {seed}, {periods} periods: lost {:.3}% on the card, {:.3}% on \
              the CPU; scattered far {:.2}%, {:.2}%; marks differ {differ:.2}%; worst density bin \
              {:.1}%",
             card.lost,
@@ -239,10 +264,12 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
             host.far,
             worst.fold(0.0, f64::max),
         );
-        assert!((card.lost - host.lost).abs() < level, "{name}: lost");
-        assert!((card.far - host.far).abs() < level, "{name}: scattered far");
         assert!(differ < 1.0, "{name}: marks");
+        off[0] += (card.lost - host.lost) / many;
+        off[1] += (card.far - host.far) / many;
     }
+    assert!(off[0].abs() < level, "{name}: lost {:+.3}", off[0]);
+    assert!(off[1].abs() < level, "{name}: scattered far {:+.3}", off[1]);
 }
 
 /// The recorded batches in one call each, as live, and many in a call, as in a
