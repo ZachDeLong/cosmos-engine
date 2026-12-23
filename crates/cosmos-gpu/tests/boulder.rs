@@ -71,7 +71,7 @@ fn one_move_is_that_of_the_trial() {
     let Some(ctx) = context() else { return };
     let mut rng = Rng::new(3);
     let (mut hits, mut across) = (0, 0);
-    let mut worst = [0.0f64; 4];
+    let mut worst = [0.0f64; 5];
     for case in 0..60 {
         let hill = [0.0, 0.81, 0.6][case % 3];
         let speed = [3.0, 40.0, 300.0, 600.0][case % 4];
@@ -121,32 +121,39 @@ fn one_move_is_that_of_the_trial() {
             let half = |d: f64| (0.5 * size - (d - size * (d / size).round()).abs()) < goes;
             half(dx) || half(dy)
         };
+        // On an edge the two may choose different images of the same place.
+        let shift = f64::from(p.shift());
+        let apart = |a: [f64; 3], b: [f64; 3]| {
+            let dx = a[0] - b[0];
+            let k = (dx / size).round();
+            let dy = a[1] - b[1] + k * shift;
+            let dy = dy - size * (dy / size).round();
+            (dx - k * size).hypot(dy).hypot(a[2] - b[2])
+        };
         for i in 0..before.pos.len() {
             for k in 0..3 {
                 let dv = (f64::from(after.vel[i][k]) - theirs.1[i][k]).abs() / scale;
                 if !tied(&before.pos[i]) {
                     worst[0] = worst[0].max(dv);
                 }
-                let mut dx = (f64::from(after.pos[i][k]) - theirs.0[i][k]).abs();
-                // On an edge the two may choose different sides.
-                if k < 2 {
-                    dx = dx.min((dx - size).abs());
-                }
-                worst[1] = worst[1].max(if k == 1 && dx > 1.0 { 0.0 } else { dx });
             }
+            let [x, y, z, _] = after.pos[i].map(f64::from);
+            worst[1] = worst[1].max(apart([x, y, z], theirs.0[i]));
         }
         for k in 0..3 {
             worst[2] = worst[2].max((now.vel[k] - there.1[k]).abs() / scale);
             worst[3] =
                 worst[3].max((f64::from(gave[k]) - given[k]).abs() / (scale * count as f64 + 1.0));
         }
+        worst[4] = worst[4].max(apart(now.pos, there.0));
     }
     eprintln!(
-        "{hits} hits, {across} boulders over an edge; largest difference in a speed {:.1e}, in a place {:.1e}, in the boulder's speed {:.1e}, in what it gave {:.1e}",
-        worst[0], worst[1], worst[2], worst[3]
+        "{hits} hits, {across} boulders over an edge; largest difference in a speed {:.1e}, in a place {:.1e}, in the boulder's speed {:.1e} and place {:.1e}, in what it gave {:.1e}",
+        worst[0], worst[1], worst[2], worst[4], worst[3]
     );
     assert!(hits > 300 && across > 5);
     assert!(worst[0] < 1e-4 && worst[1] < 1e-3 && worst[2] < 1e-5 && worst[3] < 1e-4);
+    assert!(worst[4] < 1e-3);
 }
 
 /// Particles and boulder together: sums of mass times velocity, and height.
@@ -169,48 +176,18 @@ fn sums(p: &Patch, ctx: &GpuContext) -> [f64; 4] {
 fn momentum_is_kept() {
     let Some(ctx) = context() else { return };
     let shape = cosmos_gpu::mesh::Shape::fit(side(5000, 0.5), 5000, 0.81);
-    for (hill, mesh, moves) in [
-        (
-            0.0,
-            None,
-            Moves {
-                shorter: 1,
-                each: 4,
-            },
-        ),
-        (
-            0.81,
-            None,
-            Moves {
-                shorter: 1,
-                each: 4,
-            },
-        ),
-        (
-            0.81,
-            None,
-            Moves {
-                shorter: 4,
-                each: 1,
-            },
-        ),
-        (
-            0.81,
-            None,
-            Moves {
-                shorter: 1,
-                each: 3,
-            },
-        ),
-        (
-            0.81,
-            Some(shape),
-            Moves {
-                shorter: 1,
-                each: 3,
-            },
-        ),
+    let mesh = Some(shape);
+    for (hill, mesh, shorter, each) in [
+        (0.0, None, 1, 4),
+        (0.81, None, 1, 4),
+        (0.81, None, 4, 1),
+        (0.81, None, 1, 3),
+        (0.81, mesh, 4, 1),
+        (0.81, mesh, 2, 2),
+        (0.81, mesh, 1, 3),
+        (0.81, mesh, 1, 4),
     ] {
+        let moves = Moves { shorter, each };
         let mut p = patch(ctx, 5000, 0.5, hill, 0);
         p.use_mesh(&ctx.client, mesh);
         let b = ball([5.0, -8.0, 0.0], [-240.0, 60.0, 5.0], 10.0);
@@ -242,6 +219,10 @@ fn momentum_is_kept() {
             b.reach()
         );
         assert!(off < 1e-5 && gave[3] > 500.0);
+        // If nothing were exchanged, that would hold as well. The ring takes a
+        // good part of the throw.
+        let left = now.reach() / b.reach();
+        assert!((0.4..0.75).contains(&left), "{left:.2} of the throw left");
     }
 }
 

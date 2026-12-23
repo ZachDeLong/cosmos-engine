@@ -555,7 +555,8 @@ mod tests {
 
     /// A boulder changes how many passes a step has, also in the middle of a
     /// frame. Each kind of step runs as fast as it can alone, and no frame does
-    /// more than it may.
+    /// more than it may. What each pass takes is learned for each kind, and from
+    /// that kind only, though both begin with a guess that is far off.
     #[test]
     fn steps_may_change_on_the_way() {
         for (slower, asked) in [(1.0, 1.0), (1.9, 1.0), (3.5, 1.0), (1.9, 0.3)] {
@@ -570,6 +571,29 @@ mod tests {
             let what = format!("{speed} of {can}, longest {longest} ms");
             assert!(longest < 3.0 + OVER * room + 0.5, "{what}");
             assert!((speed / can - 1.0).abs() < 0.04, "{what}");
+
+            let mut fake = Fake::new(slower);
+            fake.changes = 7;
+            let mut pace = Pace::new(&fake, short, 3.0);
+            let mut part = 0.0;
+            for _ in 0..3000 {
+                fake.spent = 0.0;
+                pace.frame(&mut fake, &mut part, asked);
+                pace.took(Some(fake.spent), Some(3.0));
+            }
+            let other = pace.others.values().next().expect("the other kind");
+            for costs in [&pace.costs, &other.0] {
+                let real = Fake::new(slower).real;
+                let real = real.iter().chain(&real[6..]);
+                let sums = costs
+                    .iter()
+                    .zip(real)
+                    .fold([0.0; 2], |s, (a, b)| [s[0] + a, s[1] + b]);
+                assert!(
+                    (sums[0] / sums[1] - 1.0).abs() < 0.05,
+                    "{sums:?} ms, {slower} {asked}"
+                );
+            }
         }
     }
 

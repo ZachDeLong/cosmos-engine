@@ -1,0 +1,32 @@
+# Frames in the window behind boulder-game.md, 22 December 2026, 23:00, commit cb601c1, after the review. As in
+# boulder-game-results-4.txt. First a play by messages posted to the window, recorded: a click on the flying boulder, a drag that
+# takes it, and Esc, which lets it fly on.
+== play by posted messages, recorded
+ended with 0
+22:59:58.155 window 5898968 1920x1080
+  1.08 s  B
+  2.83 s  grabbed near the top, flung away from the viewer
+  4.18 s  clicked the flying boulder
+  5.75 s  dragged it, holding
+  6.55 s  Esc, still holding
+  7.01 s  let go
+  9.55 s  T
+ 11.34 s  flung to the right
+ 17.05 s  B
+ 18.06 s  Esc
+ 20.05 s  T
+recorded C:/Users/zachd/AppData/Local/Temp/claude/s/494877123008/scratchpad/play/play.mp4 (1500 video frames from 1500 pictures, over 0.1 s: [])
+ring patch: 60000 particles, gravity Pairs, a step takes 10.57 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2625 steps, 623 images, 500520 spheres, 1920x1080
+after the first 300 frames: mean 16.67 ms, median 16.67, p95 16.67, p99 16.67, longest 16.68 over 1261 frames
+on the graphics card, median ms: steps 0.03, a new patch 0.02, waiting for the processor 0.25, between steps 0.20, waiting for the screen 0.37, planet and sky 0.12, sun map 0.16, spheres 0.28, light 0.72, glow 0.03, outlines 0.28, panels 0.60
+-- running besides this, in cores: rustc 3.9, flight-sun-clip 0.8
+== z60: --window 1920x1080 --patch --patch-set warm=2500 --patch-at 5.2:boulder=here --patch-at 7:throw=20,300,200 --patch-at 13:boulder=again --patch-at 15:throw=30,150,90 --frames 1500
+ended with 0
+ring patch: 60000 particles, gravity Pairs, a step takes 9.88 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3277 steps, 12 images, 720000 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.60, longest 16.68 over 1200 frames
+on the graphics card, median ms: steps 9.80, a new patch 0.00, waiting for the processor 0.00, between steps 0.04, waiting for the screen 0.03, planet and sky 0.11, sun map 0.13, spheres 0.25, light 0.70, glow 0.02, outlines 0.29, panels 0.02
+== z2m: --window 1920x1080 --patch --patch-set particles=2000000 --patch-set warm=900 --patch-at 5.2:boulder=here --patch-at 7:throw=20,300,200 --patch-at 13:boulder=again --patch-at 15:throw=30,150,90 --frames 1500
+ended with 0
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.01 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 1675 steps, 3 images, 3594604 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.60, longest 20.77 over 1200 frames
+on the graphics card, median ms: steps 8.79, a new patch 0.00, waiting for the processor 0.00, between steps 0.54, waiting for the screen 0.03, planet and sky 0.11, sun map 0.86, near sun map 0.66, spheres 1.06, light 0.60, glow 0.02, outlines 0.29, panels 0.02

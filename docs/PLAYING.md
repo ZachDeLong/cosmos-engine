@@ -56,8 +56,8 @@ Drag turns the view and right drag moves it. **Space** pauses, **R** starts agai
 1. Press **B**. Time stops, and a boulder sits in the ring where you look.
 2. Grab it and let go while the mouse is moving. A line shows its way. If you hold still when you let go, it starts there as a small moon.
 3. The first three seconds are slow motion. The view goes along and rises, so that you see the lane that the boulder leaves. Drag or use the wheel, and the view does what you want. Right drag or **C** leaves the boulder.
-4. Grab it again whenever you like. **T** goes back to just before the last throw. Try another way, or another size.
-5. **Take it out** removes the boulder. While it is in your hand, **Esc** puts it back.
+4. Drag it to grab it again, whenever you like. A click on it does nothing. **T** goes back to just before the last throw. Try another way, or another size.
+5. **Take it out** removes the boulder. While it is in your hand, **Esc** puts it back: away, or on its way as before if you took it from the ring.
 
 Large and fast ones do the most. The lane is easiest to see with gravity off, because the gaps between clumps are as wide. A fast throw among 2 million particles can make time run slower for a few seconds.
 

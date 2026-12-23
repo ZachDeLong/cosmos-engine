@@ -41,7 +41,7 @@
 | 60,000 | 16.60, 16.60, 16.70, 16.82 | 16.60, 16.60, 16.61, 16.72 |
 | 2 million | 16.60, 16.64, 16.82, 19.61 | 16.60, 16.60, 16.63, 16.71 |
 
-16.6 ms is the pace of 60 frames a second that the game holds. Before, the first throw of a new build stopped the picture for 0.25 s, while the card's driver made the programs for it. They are now made when the ring patch opens. A play of 25 s, with B, two throws, T and Esc sent to the window as mouse and keyboard would, had no frame longer than 16.8 ms. [One more run](boulder-game-results-4.txt) with B, two throws and T had 16.61 at most with 60,000 particles, and one frame of 20.7 with 2 million.
+16.6 ms is the pace of 60 frames a second that the game holds. Before, the first throw of a new build stopped the picture for 0.25 s, while the card's driver made the programs for it. They are now made when the ring patch opens. A play of 25 s, with B, two throws, T and Esc sent to the window as mouse and keyboard would, had no frame longer than 16.8 ms. [One more run](boulder-game-results-4.txt) with B, two throws and T had 16.61 at most with 60,000 particles, and one frame of 20.7 with 2 million. After the changes below, [the same run](boulder-game-results-5.txt) had 16.68 and 20.8.
 
 **A fault from before the boulder:** while time stood still, the pacing took the last frame's steps for free, again and again. So with a boulder in hand, or after **Space**, it soon thought that a step costs nothing. By a test with stand-in cards, a slow card then had frames of 19 to 32 ms after a pause instead of 17. Now each frame's work counts once.
 
@@ -62,6 +62,9 @@ So the mesh is off by 2% of all the pull there or less. All pairs are further of
 - **A further move costs 1.8 ms at 2 million,** not 1.6. And three moves cost as much as four at first, 13.1 ms: with the pull in the middle of the second one, the mesh needed one more sort. Now it pulls before that move. The pulls are still one step apart.
 - **Momentum was off by 5 × 10⁻⁵ at first.** The boulder's half pull at the start of a move was answered at its end, when the orbit had already turned it. Now the two halves are added up apart, and the first is carried along the orbit.
 - **The lane is not hidden, only seen from too low.** At 14° above the ring nobody finds it among the clumps. At 49° it is plain for two or three seconds. So the view rises after a throw.
+
+- **Six faults in drawing and in the hand,** found by a session that did not write this. It found none in the physics. The worst showed without a boulder, too: with 2 million particles seen from far away, spheres near the horizon were black, because their numbers were taken for the boulder's. Grabbed anywhere but in its middle, the boulder ran ahead of the pointer, up to 3.6 times as far. A click on it in flight ended the throw. Each fault has a test now that fails with the old code.
+- **Tests that said more than they checked.** One compared where the particles are after a move, but not where the boulder is. A kernel that left out a part of its way passed.
 
 ## What this does not show
 

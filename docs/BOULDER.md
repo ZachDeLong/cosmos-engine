@@ -11,9 +11,9 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 ## What you do
 
 1. **B**, or a button. Time stops, and a boulder sits in the ring where you look, sunk in halfway.
-2. **Grab it and let go while moving.** It flies the way your hand went and as fast, up to 300: across the view in a second. A line shows its way. Let go while still, and it starts as a small moon right there. **Esc** takes it back.
+2. **Grab it and let go while moving.** It flies the way your hand went and as fast, up to 300: across the view in a second. A line shows its way. Let go while still, and it starts as a small moon right there. **Esc** puts it away, or lets it go on as before if you took it from the ring.
 3. **The first hit is slow.** For about 3 seconds the boulder crosses a quarter of the view a second. Then time speeds up to where you had it. The view goes along and rises, because from low down nobody can tell the lane from other gaps. Turn it or use the wheel, and it stays as you want it, but still goes along. Move it with the right button, or press **C**, and it leaves the boulder.
-4. Grab it again whenever you like. **T**, or **Throw again**, goes back to just before the throw. **Take it out** removes it. **R** starts a new patch without it.
+4. Grab it again whenever you like: drag it. A click does nothing. **T**, or **Throw again**, goes back to just before the throw. **Take it out** removes it. **R** starts a new patch without it.
 
 **Size:** 5 to 30 particle radii, 20 at first. It is the same ice, so 20 radii weigh as much as 8,000 particles. One boulder at a time.
 
@@ -31,7 +31,7 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 
 *Thrown at 300, no gravity, on the graphics card. The 20 and 50 s are extrapolated from the first 9. At 100 the lanes are nearly as wide, and a sixth as many particles fly. A denser ring has the same lane and more spray.*
 
-- **It hits, and the ring hits back,** by the same rule as between two particles. What a particle gains, the boulder loses. Without gravity, [REBOUND](https://rebound.readthedocs.io) gives the same slowing and spray as the trial within 5%, and the game is within 3% of the trial.
+- **It hits, and the ring hits back,** by the same rule as between two particles. What a particle gains, the boulder loses. Without gravity, [REBOUND](https://rebound.readthedocs.io) gives the same slowing and spray as the trial within 5%. The game is within 3% of the trial from 10 radii up. At 5 radii so few particles are hit that chance makes a larger difference: thrown at 300, 24% of the speed was left after 1.1 orbits instead of 20%.
 - **It pulls, and is pulled,** the same way with direct sum and with the mesh: added particle by particle, from its nearest copy.
 - **With clumps the lane is hard to see,** because the gaps between them are as wide (picture 2 of the trial; 4 is without gravity). From above it is plain for 2 or 3 seconds. Then the clumps close it.
 - **At the edge** it leaves and comes back in on the other side, like every particle. So every copy of the patch has its own boulder. At 60,000 particles you see them, 614 radii apart. At 2 million it is 3,545.
@@ -50,7 +50,7 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 | Milliseconds | 60,000, direct sum | 2 million, mesh |
 |---|---:|---:|
 | A frame in the window, no boulder: median, p95, longest | 16.6, 16.6, 16.8 | 16.6, 16.6, 19.6 |
-| The same in the 15 seconds after a throw at 300 | 16.6, 16.6, 16.7 | 16.6, 16.6, 16.7 |
+| The same in the 15 seconds after a throw at 300 | 16.6, 16.6, 16.7 | 16.6, 16.6, 20.8 (in another run 16.7) |
 | Work in such a frame: median, p95 | 11.7, 14.8 | 14.3, 16.1 |
 | Speed of time then, slow motion aside | 1 | 1, but 0.9 to 0.96 in the two or three seconds when the boulder is fastest |
 

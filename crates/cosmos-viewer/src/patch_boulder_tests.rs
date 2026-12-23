@@ -274,6 +274,7 @@ fn put_grabbed_flung_and_thrown_again() {
     // 15 radii in a tenth of a second: 150 a second, a speed of 199.
     d.fling(middle, middle + DVec2::new(15.0, 0.0), 0.0);
     let l = d.loose();
+    let thrown = l.seen;
     assert!((l.seen.vel[0] - 150.0 / SHOWN).abs() < 3.0, "{:?}", l.seen);
     assert!(l.seen.vel[1].abs() < 2.0 && !d.p.paused);
 
@@ -303,7 +304,7 @@ fn put_grabbed_flung_and_thrown_again() {
     let goal = d.p.camera.goal;
     assert!((goal.pitch - HIGH).abs() < 1e-4 && (goal.distance - 3.6).abs() < 1e-3);
 
-    let first = d.bits();
+    let first = (d.bits(), d.p.patch.boulder(&gpu.client), d.p.time());
     d.p.boulder.repeat = true;
     d.frame();
     assert!(d.p.boulder.holds_time() && d.p.time() == time);
@@ -312,9 +313,19 @@ fn put_grabbed_flung_and_thrown_again() {
     assert_eq!((goal.pitch, goal.distance), (HOME.pitch, HOME.distance));
     let b = d.p.boulder_in_hand().expect("in hand");
     assert!(DVec2::new(b.pos[0], b.pos[1]).distance(from) < 0.5);
-    d.fling(from, from + DVec2::new(15.0, 0.0), 0.0);
+    // Let go in the same way, all goes as before, to the last bit.
+    d.p.let_go(gpu, thrown.vel);
+    assert_eq!(d.loose().seen, thrown);
+    d.frames(260);
+    let second = (d.bits(), d.p.patch.boulder(&gpu.client), d.p.time());
+    assert!(first == second, "another throw");
+    // And in another way, not.
+    d.p.boulder.repeat = true;
+    d.frame();
+    d.fling(from, from + DVec2::new(0.0, 12.0), 0.0);
+    assert!(d.loose().seen.vel[1] > 100.0);
     d.frames(100);
-    assert!(d.bits() != first && d.p.camera.goal.pitch > HOME.pitch + 0.05);
+    assert!(d.bits() != first.0 && d.p.camera.goal.pitch > HOME.pitch + 0.05);
     // The player's own turn of the view stays.
     d.p.keep_view();
     d.p.camera.goal.pitch = 0.3;
@@ -644,6 +655,7 @@ fn put_down_and_taken_up_again() {
     assert!(d.buttons.0, "it grabbed something");
     d.left(false, 4.0);
     d.p.boulder.radius = 12.0;
+    let before = (d.bits(), real, d.p.patch.now());
     d.point(d.pixel(at), 5.0);
     d.left(true, 5.0);
     d.point(d.pixel(at + DVec2::new(20.0, 0.0)), 5.1);
@@ -654,8 +666,7 @@ fn put_down_and_taken_up_again() {
     d.frame();
     d.p.paused = false;
     let back = d.p.patch.boulder(&gpu.client).expect("back in the ring");
-    let off = (back.pos[0] - real.pos[0]).hypot(back.pos[1] - real.pos[1]);
-    assert!(off < 1.0 && d.p.patch.has_boulder(), "{real:?}, {back:?}");
+    assert!((d.bits(), back, d.p.patch.now()) == before, "not as it was");
 
     // Another patch has none.
     let mut loader = Loader::default();
