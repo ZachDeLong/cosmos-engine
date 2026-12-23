@@ -23,8 +23,8 @@
 //!
 //! A fast boulder needs short moves: at most [`REACH`] radii each, or it slows
 //! down too fast. So a step may have several ([`Moves`]), each with a sort and
-//! contacts of its own, and the pull between particles once, in the middle. A
-//! step may also be shorter than usual, for slow motion.
+//! contacts of its own, and the pull between particles once, in the middle or
+//! next to it. A step may also be shorter than usual, for slow motion.
 
 use super::*;
 use crate::compact;

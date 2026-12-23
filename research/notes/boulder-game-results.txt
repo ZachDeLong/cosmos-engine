@@ -1,0 +1,173 @@
+# Numbers behind boulder-game.md, 22 December 2026. RTX 5060 Ti, driver 621.47, Ryzen 7 9700X. Exploratory.
+
+## one move, momentum and room for the boulder
+# cargo test -p cosmos-gpu --release --test boulder -- --nocapture. Loop: how far the boulder's orbit goes in and out, in
+# radii, after 1,000 moves and at the start. Moved: particles that were in the boulder's place.
+Hill ratio 0, None, Moves { shorter: 1, each: 4 }: 658 hits, momentum off by 2.5e-6 of the throw, loop 186 of 268
+Hill ratio 0.81, None, Moves { shorter: 1, each: 4 }: 937 hits, momentum off by 1.7e-6 of the throw, loop 150 of 268
+Hill ratio 0.81, None, Moves { shorter: 4, each: 1 }: 930 hits, momentum off by 8.6e-7 of the throw, loop 153 of 268
+Hill ratio 0.81, None, Moves { shorter: 1, each: 3 }: 1140 hits, momentum off by 1.1e-6 of the throw, loop 136 of 268
+Hill ratio 0.81, Some(Shape { log2: 5, layers: 16 }), Moves { shorter: 1, each: 3 }: 1239 hits, momentum off by 2.4e-6 of the throw, loop 133 of 268
+410 hits, 25 boulders over an edge; largest difference in a speed 1.8e-5, in a place 3.0e-5, in the boulder's speed 1.8e-6, in what it gave 1.5e-5
+depth 0.1: 42 moved, touching pairs 59 before and 59 after
+depth 0.5: 214 moved, touching pairs 309 before and 309 after
+depth 1: 426 moved, touching pairs 501 before and 506 after
+depth 2: 843 moved, touching pairs 1253 before and 1288 after
+
+## the same tests on the graphics built into the Ryzen 7 9700X
+# VK_LOADER_DRIVERS_SELECT='*amd*'; all five passed
+Hill ratio 0, None, Moves { shorter: 1, each: 4 }: 704 hits, momentum off by 1.2e-6 of the throw, loop 185 of 268
+Hill ratio 0.81, None, Moves { shorter: 1, each: 4 }: 982 hits, momentum off by 7.5e-7 of the throw, loop 154 of 268
+Hill ratio 0.81, None, Moves { shorter: 4, each: 1 }: 923 hits, momentum off by 2.8e-6 of the throw, loop 152 of 268
+Hill ratio 0.81, None, Moves { shorter: 1, each: 3 }: 1143 hits, momentum off by 3.5e-7 of the throw, loop 134 of 268
+Hill ratio 0.81, Some(Shape { log2: 5, layers: 16 }), Moves { shorter: 1, each: 3 }: 1188 hits, momentum off by 3.1e-6 of the throw, loop 134 of 268
+410 hits, 25 boulders over an edge; largest difference in a speed 1.9e-5, in a place 3.0e-5, in the boulder's speed 1.8e-6, in what it gave 1.5e-5
+depth 0.1: 42 moved, touching pairs 59 before and 59 after
+depth 0.5: 214 moved, touching pairs 309 before and 309 after
+depth 1: 426 moved, touching pairs 501 before and 506 after
+depth 2: 843 moved, touching pairs 1256 before and 1290 after
+
+## whole throws beside the trial
+# game / trial, means over 3 places; the same starts, 60,001 particles at depth 0.5, thrown flat and outward.
+# loop left: size of the boulder's loop at the end over that at the start; above 20: particles that were over 20 radii from the
+# plane at some time; lane T: width of the lane T orbits after the boulder. No gravity: 1.1 orbits. Clumps: 0.3 orbits, Hill
+# ratio 0.81. The game moves up to 1.26 radii at once, the trial 0.6. --example boulder -- judge
+                         R speed             loop left              above 20             lane 0.03              lane 0.1             lane 0.25              lane 0.5
+no gravity               5   100         0.223 / 0.226             124 / 124           11.0 / 11.0                     -             9.0 / 9.3             0.0 / 0.0
+no gravity               5   300         0.239 / 0.197             691 / 699            8.7 / 11.3                     -             9.3 / 9.3             0.0 / 0.7
+no gravity              10   100         0.474 / 0.480             724 / 709           21.3 / 21.3                     -           16.7 / 15.7             7.3 / 7.3
+no gravity              10   300         0.310 / 0.318           4013 / 4132           27.0 / 26.0                     -           20.3 / 20.0             8.3 / 8.0
+no gravity              20   100         0.782 / 0.788           2376 / 2326           39.3 / 39.7                     -           25.3 / 26.0           16.0 / 16.3
+no gravity              20   300         0.560 / 0.569         15492 / 15790           46.3 / 46.7                     -           29.0 / 30.3           15.0 / 15.3
+no gravity              30   100         0.888 / 0.891           4045 / 3982           58.3 / 57.7                     -           35.0 / 35.3           23.3 / 23.7
+no gravity              30   300         0.745 / 0.750         25968 / 25990           64.7 / 64.3                     -           39.0 / 39.0           20.0 / 20.0
+clumps, all pairs       10    30         0.784 / 0.785                 2 / 2             5.7 / 5.3             0.0 / 0.0                     -                     -
+clumps, all pairs       10   100         0.766 / 0.771             132 / 130           15.7 / 15.0             5.0 / 5.3                     -                     -
+clumps, all pairs       10   200         0.644 / 0.656             507 / 509           23.0 / 23.0           20.0 / 20.0                     -                     -
+clumps, all pairs       10   300         0.576 / 0.579             879 / 863           26.7 / 27.0           24.3 / 24.7                     -                     -
+clumps, mesh            10    30         0.786 / 0.785                 2 / 2             6.7 / 5.3             0.0 / 0.0                     -                     -
+clumps, mesh            10   100         0.766 / 0.771             135 / 130           15.7 / 15.0             4.0 / 5.3                     -                     -
+clumps, mesh            10   200         0.646 / 0.656             507 / 509           22.3 / 23.0           19.7 / 20.0                     -                     -
+clumps, mesh            10   300         0.574 / 0.579             884 / 863           26.0 / 27.0           23.0 / 24.7                     -                     -
+
+## the same bits without a boulder
+# FNV-1a of all places and speeds at the end; base is ab5b197, mine is this branch. Gravity is off for 20 steps in the middle.
+== base
+60000 tau 0.5 mesh false steps 600 pieces false contacts true: d4c17f6b884d53aa
+60000 tau 0.5 mesh false steps 120 pieces true contacts true: f74aac863f00da4e
+60000 tau 1 mesh true steps 1500 pieces false contacts true: 76172c60da82e741
+60000 tau 1 mesh true steps 300 pieces true contacts true: ae73e312f4b05b17
+300000 tau 0.5 mesh true steps 600 pieces false contacts true: bbd02fd6d88881c2
+2000000 tau 0.5 mesh true steps 120 pieces false contacts true: b4c18b1b8fa3b0ea
+2000000 tau 0.5 mesh true steps 40 pieces true contacts true: b70cd3d3d7965279
+20000 tau 0.5 mesh false steps 300 pieces false contacts false: 3ee8317066a273d6
+== mine
+60000 tau 0.5 mesh false steps 600 pieces false contacts true: d4c17f6b884d53aa
+60000 tau 0.5 mesh false steps 120 pieces true contacts true: f74aac863f00da4e
+60000 tau 1 mesh true steps 1500 pieces false contacts true: 76172c60da82e741
+60000 tau 1 mesh true steps 300 pieces true contacts true: ae73e312f4b05b17
+300000 tau 0.5 mesh true steps 600 pieces false contacts true: bbd02fd6d88881c2
+2000000 tau 0.5 mesh true steps 120 pieces false contacts true: b4c18b1b8fa3b0ea
+2000000 tau 0.5 mesh true steps 40 pieces true contacts true: b70cd3d3d7965279
+20000 tau 0.5 mesh false steps 300 pieces false contacts false: 3ee8317066a273d6
+
+## a step
+# --example boulder -- time; thrown at the speed given, with clumps; other programs were running
+-- running besides this, in cores: exp055 8.1, rustc 4.1, chrome 0.4, chrome 0.3
+60000 particles, pairs: 11.608 ms a step without a boulder
+  speed 50: 1 moves a step, 11.424 ms, 38 of the loop left after 0.60 orbits
+  speed 100: 1 moves a step, 12.730 ms, 85 of the loop left after 0.60 orbits
+  speed 200: 2 moves a step, 12.427 ms, 170 of the loop left after 0.60 orbits
+  speed 300: 3 moves a step, 11.267 ms, 228 of the loop left after 0.60 orbits
+  speed 400: 4 moves a step, 11.716 ms, 270 of the loop left after 0.60 orbits
+  a quarter of a step: 11.595 ms
+  without a boulder again: 12.120 ms
+60000 particles, mesh: 0.283 ms a step without a boulder
+  speed 50: 1 moves a step, 0.374 ms, 40 of the loop left after 0.60 orbits
+  speed 100: 1 moves a step, 0.355 ms, 85 of the loop left after 0.60 orbits
+  speed 200: 2 moves a step, 0.351 ms, 166 of the loop left after 0.60 orbits
+  speed 300: 3 moves a step, 0.404 ms, 215 of the loop left after 0.60 orbits
+  speed 400: 4 moves a step, 0.438 ms, 280 of the loop left after 0.60 orbits
+  a quarter of a step: 0.285 ms
+  without a boulder again: 0.290 ms
+2000000 particles, mesh: 8.918 ms a step without a boulder
+  speed 50: 1 moves a step, 9.020 ms, 45 of the loop left after 0.60 orbits
+  speed 100: 1 moves a step, 8.988 ms, 80 of the loop left after 0.60 orbits
+  speed 200: 2 moves a step, 9.329 ms, 163 of the loop left after 0.60 orbits
+  speed 300: 3 moves a step, 10.780 ms, 220 of the loop left after 0.60 orbits
+  speed 400: 4 moves a step, 12.217 ms, 267 of the loop left after 0.60 orbits
+  a quarter of a step: 8.979 ms
+  without a boulder again: 9.470 ms
+-- running besides this, in cores: exp055 8.1, claude 0.5, chrome 0.4, chrome 0.4
+
+## frames of a throw, 60,000 particles
+# cargo test -p cosmos-viewer --release frames_of_a_throw: steps and picture of 1920 x 1080 as in the window, without showing it.
+# Radius 20, speed 300, heading 200 degrees, thrown after 5 s. The first second after the throw has the frame in which the boulder
+# is made and its programs are compiled. Time runs at: the slow motion of the first 4 seconds counts. Says: what the panel shows
+# without that. Other programs used 8 to 14 of the 16 threads.
+Pairs, 60000 particles
+before: speed 0, Moves { shorter: 1, each: 1 }, median 11.66 ms, p95 14.60, longest 19.58, on the card 11.02, time runs at 1.00, says 1.00
+after the throw: speed 237, Moves { shorter: 1, each: 3 }, median 11.65 ms, p95 14.80, longest 27.08, on the card 11.16, time runs at 0.82, says 1.00
+second 0: speed 308, Moves { shorter: 2, each: 2 }, median 11.17 ms, p95 12.84, longest 54.87, on the card 10.92, time runs at 0.26, says 1.00
+second 1: speed 321, Moves { shorter: 4, each: 1 }, median 12.55 ms, p95 20.03, longest 22.24, on the card 11.81, time runs at 0.25, says 1.00
+second 2: speed 322, Moves { shorter: 4, each: 1 }, median 11.89 ms, p95 12.80, longest 13.11, on the card 11.53, time runs at 0.25, says 1.00
+second 3: speed 317, Moves { shorter: 1, each: 4 }, median 11.08 ms, p95 12.34, longest 12.54, on the card 10.82, time runs at 0.55, says 1.00
+second 4: speed 231, Moves { shorter: 1, each: 3 }, median 11.27 ms, p95 12.18, longest 12.26, on the card 11.04, time runs at 1.00, says 1.00
+second 5: speed 137, Moves { shorter: 1, each: 2 }, median 11.26 ms, p95 12.19, longest 12.25, on the card 10.98, time runs at 1.00, says 1.00
+second 6: speed 190, Moves { shorter: 1, each: 2 }, median 11.33 ms, p95 12.21, longest 12.61, on the card 11.05, time runs at 1.00, says 1.00
+second 7: speed 237, Moves { shorter: 1, each: 3 }, median 11.70 ms, p95 12.63, longest 17.61, on the card 11.25, time runs at 1.00, says 1.00
+second 8: speed 188, Moves { shorter: 1, each: 2 }, median 11.47 ms, p95 12.60, longest 12.72, on the card 11.08, time runs at 1.00, says 1.00
+second 9: speed 110, Moves { shorter: 1, each: 2 }, median 12.30 ms, p95 16.12, longest 19.08, on the card 11.56, time runs at 1.00, says 1.00
+second 10: speed 139, Moves { shorter: 1, each: 2 }, median 13.07 ms, p95 17.02, longest 27.08, on the card 11.89, time runs at 1.00, says 1.00
+second 11: speed 186, Moves { shorter: 1, each: 2 }, median 12.07 ms, p95 15.49, longest 15.63, on the card 11.63, time runs at 1.00, says 1.00
+second 12: speed 160, Moves { shorter: 1, each: 2 }, median 12.07 ms, p95 16.08, longest 22.31, on the card 11.63, time runs at 1.00, says 1.00
+second 13: speed 96, Moves { shorter: 1, each: 1 }, median 11.12 ms, p95 13.85, longest 15.53, on the card 10.68, time runs at 1.00, says 1.00
+second 14: speed 107, Moves { shorter: 1, each: 2 }, median 12.04 ms, p95 14.63, longest 16.37, on the card 11.29, time runs at 1.00, says 1.00
+
+## frames of a throw, 2 million particles
+# cargo test -p cosmos-viewer --release frames_of_a_throw: steps and picture of 1920 x 1080 as in the window, without showing it.
+# Radius 20, speed 300, heading 200 degrees, thrown after 5 s. The first second after the throw has the frame in which the boulder
+# is made and its programs are compiled. Time runs at: the slow motion of the first 4 seconds counts. Says: what the panel shows
+# without that. Other programs used 8 to 14 of the 16 threads.
+Mesh(Shape { log2: 10, layers: 16 }), 2000000 particles
+before: speed 0, Moves { shorter: 1, each: 1 }, median 13.59 ms, p95 14.31, longest 17.85, on the card 13.01, time runs at 1.00, says 1.00
+after the throw: speed 229, Moves { shorter: 1, each: 3 }, median 14.26 ms, p95 16.13, longest 22.34, on the card 13.83, time runs at 0.81, says 0.97
+second 0: speed 310, Moves { shorter: 2, each: 2 }, median 10.11 ms, p95 15.26, longest 60.32, on the card 10.15, time runs at 0.26, says 1.00
+second 1: speed 321, Moves { shorter: 4, each: 1 }, median 13.73 ms, p95 15.56, longest 16.75, on the card 13.27, time runs at 0.25, says 1.00
+second 2: speed 322, Moves { shorter: 4, each: 1 }, median 15.41 ms, p95 15.91, longest 17.61, on the card 14.99, time runs at 0.25, says 1.00
+second 3: speed 314, Moves { shorter: 1, each: 4 }, median 14.53 ms, p95 15.66, longest 16.09, on the card 14.17, time runs at 0.55, says 1.00
+second 4: speed 237, Moves { shorter: 1, each: 3 }, median 15.45 ms, p95 16.24, longest 19.65, on the card 15.03, time runs at 0.93, says 0.96
+second 5: speed 138, Moves { shorter: 1, each: 2 }, median 13.97 ms, p95 14.89, longest 19.35, on the card 13.55, time runs at 1.00, says 0.98
+second 6: speed 184, Moves { shorter: 1, each: 2 }, median 14.12 ms, p95 16.69, longest 19.55, on the card 13.65, time runs at 0.99, says 0.99
+second 7: speed 229, Moves { shorter: 1, each: 3 }, median 15.59 ms, p95 16.23, longest 17.29, on the card 15.07, time runs at 0.96, says 0.97
+second 8: speed 188, Moves { shorter: 1, each: 2 }, median 14.29 ms, p95 15.86, longest 16.02, on the card 13.85, time runs at 1.00, says 0.99
+second 9: speed 109, Moves { shorter: 1, each: 2 }, median 13.91 ms, p95 14.45, longest 16.33, on the card 13.47, time runs at 1.00, says 1.00
+second 10: speed 125, Moves { shorter: 1, each: 2 }, median 14.08 ms, p95 14.40, longest 14.70, on the card 13.65, time runs at 1.00, says 1.00
+second 11: speed 171, Moves { shorter: 1, each: 2 }, median 14.37 ms, p95 19.18, longest 22.34, on the card 13.91, time runs at 1.00, says 1.00
+second 12: speed 151, Moves { shorter: 1, each: 2 }, median 14.51 ms, p95 16.88, longest 19.42, on the card 14.12, time runs at 1.00, says 1.00
+second 13: speed 91, Moves { shorter: 1, each: 1 }, median 14.08 ms, p95 14.85, longest 15.05, on the card 13.71, time runs at 1.00, says 1.00
+second 14: speed 89, Moves { shorter: 1, each: 1 }, median 13.99 ms, p95 14.99, longest 15.23, on the card 13.57, time runs at 1.00, says 1.00
+
+## frames of a throw, graphics built into the Ryzen 7 9700X, 30,000 particles
+# cargo test -p cosmos-viewer --release frames_of_a_throw: steps and picture of 1920 x 1080 as in the window, without showing it.
+# Radius 20, speed 300, heading 200 degrees, thrown after 5 s. The first second after the throw has the frame in which the boulder
+# is made and its programs are compiled. Time runs at: the slow motion of the first 4 seconds counts. Says: what the panel shows
+# without that. Other programs used 8 to 14 of the 16 threads.
+Mesh(Shape { log2: 7, layers: 16 }), 30000 particles
+before: speed 0, Moves { shorter: 1, each: 1 }, median 15.52 ms, p95 15.99, longest 16.32, on the card 15.01, time runs at 1.00, says 0.99
+after the throw: speed 202, Moves { shorter: 1, each: 3 }, median 15.98 ms, p95 16.90, longest 32.70, on the card 15.44, time runs at 0.59, says 0.76
+second 0: speed 310, Moves { shorter: 2, each: 2 }, median 15.53 ms, p95 17.14, longest 159.56, on the card 14.85, time runs at 0.26, says 1.00
+second 1: speed 318, Moves { shorter: 2, each: 2 }, median 16.24 ms, p95 17.21, longest 18.47, on the card 15.50, time runs at 0.25, says 1.00
+second 2: speed 319, Moves { shorter: 4, each: 1 }, median 16.19 ms, p95 16.89, longest 17.29, on the card 15.80, time runs at 0.25, says 1.00
+second 3: speed 309, Moves { shorter: 1, each: 4 }, median 15.79 ms, p95 17.05, longest 17.38, on the card 15.30, time runs at 0.52, says 1.00
+second 4: speed 247, Moves { shorter: 1, each: 3 }, median 15.67 ms, p95 16.50, longest 16.75, on the card 15.11, time runs at 0.74, says 0.87
+second 5: speed 162, Moves { shorter: 1, each: 2 }, median 15.70 ms, p95 16.41, longest 16.66, on the card 15.20, time runs at 0.79, says 0.81
+second 6: speed 143, Moves { shorter: 1, each: 2 }, median 15.67 ms, p95 16.38, longest 16.84, on the card 15.15, time runs at 0.77, says 0.79
+second 7: speed 202, Moves { shorter: 1, each: 3 }, median 15.78 ms, p95 16.58, longest 16.61, on the card 15.27, time runs at 0.68, says 0.76
+second 8: speed 232, Moves { shorter: 1, each: 3 }, median 15.94 ms, p95 16.61, longest 16.88, on the card 15.38, time runs at 0.61, says 0.67
+second 9: speed 228, Moves { shorter: 1, each: 3 }, median 15.89 ms, p95 16.69, longest 16.84, on the card 15.37, time runs at 0.62, says 0.63
+second 10: speed 188, Moves { shorter: 1, each: 2 }, median 15.98 ms, p95 16.99, longest 17.23, on the card 15.56, time runs at 0.66, says 0.64
+second 11: speed 129, Moves { shorter: 1, each: 2 }, median 15.98 ms, p95 17.08, longest 17.21, on the card 15.61, time runs at 0.69, says 0.67
+second 12: speed 110, Moves { shorter: 1, each: 2 }, median 16.19 ms, p95 16.94, longest 17.21, on the card 15.76, time runs at 0.68, says 0.68
+second 13: speed 150, Moves { shorter: 1, each: 2 }, median 16.16 ms, p95 16.73, longest 16.95, on the card 15.69, time runs at 0.68, says 0.67
+second 14: speed 190, Moves { shorter: 1, each: 2 }, median 16.32 ms, p95 17.00, longest 32.70, on the card 15.84, time runs at 0.67, says 0.68

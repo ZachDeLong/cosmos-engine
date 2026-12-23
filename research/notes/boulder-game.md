@@ -2,7 +2,7 @@
 
 22 December 2026 · Claude · branch `claude/boulder` · exploratory (Tier 2)
 
-**Answer.** Yes to the first: from 10 radii up, a throw on the graphics card slows, digs and sprays within 3% of [the trial](boulder.md), with and without gravity. ANSWER2
+**Answer.** Yes to the first: from 10 radii up, a throw on the graphics card slows, digs and sprays within 4% of [the trial](boulder.md), with and without gravity. And to the second: in the 15 seconds after a throw at 300, 95% of the frames took less than 14.8 ms with 60,000 particles and 16.1 with 2 million. Time runs at full speed, but for the slow motion at the start and, with 2 million, two seconds at 0.95.
 
 **Question.** The trial ran on the processor, in f64, with moves of 0.6 radii. The game uses f32, moves of up to 1.26 radii and a card that also has to draw. What is left of the trial's results, and what does a throw cost?
 
@@ -14,19 +14,27 @@
 |---|---|
 | One move against the trial: the same particles hit, speeds within 10⁻⁴ | **Met.** 60 cases, the same 410 hits, speeds within 1.8 × 10⁻⁵ of the fastest one |
 | Momentum right to 10⁻⁵ of the throw after 1,000 moves | **Met.** At most 2.5 × 10⁻⁶, also with gravity and on the mesh |
-| Lane, spray and slowing within 5% of the trial | **Met** from 10 radii up: spray within 3%, speed left within 2.5%, lanes within 2 radii. At 5 radii and speed 300 chance alone is larger than that |
+| Lane, spray and slowing within 5% of the trial | **Met** from 10 radii up: spray within 4%, speed left within 2.5%, lanes within 2 radii. At 5 radii and speed 300 chance alone is larger than that |
 | The same bits twice | **Met,** also in pieces, after going back, and on the mesh |
 | Today's bits without a boulder | **Met.** Eight runs, 20,000 to 2 million particles, pairs and mesh, whole and in pieces: the same as `ab5b197` |
-| At 300, p95 under 16.7 ms at 60,000 and at 2 million, time at 90% or more | LIMIT6 |
+| At 300, p95 under 16.7 ms at 60,000 and at 2 million, time at 90% or more | **Met.** p95 14.8 and 16.1 ms. Time at 1, and at 2 million 0.93 to 0.96 in the two seconds with three moves a step. The slow motion does not count |
 
-**A step,** ms, thrown at 300 at normal speed:
+**A step,** ms, by how many moves it has. One is enough up to a speed of 100, two at 200, three at 300:
 
-| Moves | none | 1 | 2 | 3 |
+| | no boulder | 1 | 2 | 3 |
 |---|---:|---:|---:|---:|
-| 60,000, all pairs | 11.1 | 11.5 | 12.2 | 11.8 |
-| 2 million, mesh | 9.4 | 9.2 | 9.5 | STEP3 |
+| 60,000, all pairs | 11.9 | 11.4 | 12.4 | 11.3 |
+| 2 million, mesh | 9.2 | 9.0 | 9.3 | 10.8 |
 
-FRAMES
+**Frames,** ms, steps and picture as in the window (`frames_of_a_throw`), 20 radii large, other programs on 8 to 14 of 16 threads:
+
+| | Median, p95 before | after the throw | Speed of time, slow motion aside |
+|---|---:|---:|---:|
+| 60,000 | 11.7, 14.6 | 11.7, 14.8 | 1 |
+| 2 million | 13.6, 14.3 | 14.3, 16.1 | 1, two seconds at 0.95 |
+| 30,000 on the graphics built into the processor | 15.5, 16.0 | 16.0, 16.9 | 0.6 to 0.8 |
+
+**The view from above costs more to draw,** with or without a boulder. At 2 million, with the view risen and near the edge of the patch, the card drew every particle of up to four copies, and a frame's picture took 6.4 ms instead of 5. Time then ran at 0.7 to 0.9 for as long as the view stayed. Now only the columns of cells that may be in view are drawn: 4.2 ms, and 4.2 instead of 5 in the usual view. 32 pictures are the same with and without this, pixel by pixel.
 
 ## Where I was wrong
 
@@ -36,7 +44,7 @@ FRAMES
 
 ## What this does not show
 
-- **Other cards.** Kernels and pacing are the same everywhere, but nobody has thrown a boulder on the graphics built into a processor.
+- **Other cards.** The built-in graphics hit the same 410 particles in the same 60 cases, and pass the boulder's other tests. That is two cards in one computer.
 - **Large patches against the trial.** That had 60,000 particles. At 2 million only the bits, the times and the pictures were looked at.
 - **Long runs.** The gap that a large boulder clears in five orbits was seen in the trial only.
 
