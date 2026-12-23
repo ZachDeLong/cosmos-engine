@@ -777,16 +777,14 @@ impl Gfx {
             }
             None => {}
         }
-        // It counts the particles near a moon, so once a second.
+        // For an old run it counts the particles near a moon, so once a second.
         if s.next.is_multiple_of(FPS as usize) {
             let sim = self.clock.sim();
             s.warning = sim.close_rule().map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
-                let method = sim.method_now().unwrap_or_default();
-                let how = (method, sim.pushed_from_outside());
-                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
-                let out = self.clock.moon_out_of_range();
-                line + if out { hud::OUT_OF_RANGE } else { "" } + &hud::solid_text(sim)
+                let how = Default::default();
+                let (said, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
+                hud::note_line(rule, &said)
             });
         }
         s.next += 1;
@@ -979,7 +977,7 @@ impl Saving {
         }
     }
 
-    /// The line about a moved moon, as it is on screen, onto the picture.
+    /// The note about a moved moon, as it is on screen, onto the picture.
     fn write_warning(
         &mut self,
         device: &wgpu::Device,
@@ -995,8 +993,7 @@ impl Saving {
         let screen = raw.viewports.entry(raw.viewport_id).or_default();
         screen.native_pixels_per_point = Some(self.points);
         let out = self.words.run_ui(raw, |ui| {
-            let text = (line.clone(), String::new());
-            hud::moved_line(ui.ctx(), Default::default(), false, text);
+            hud::moved_line(ui.ctx(), Default::default(), false, &line, &[]);
         });
         paint(
             &self.words,

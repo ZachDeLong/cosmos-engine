@@ -27,6 +27,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
 - **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** closes and opens the panels.
+- The amber line "Exploratory: to look at, not to measure." is there from the first moved moon on, in clips too. Click it to read what it means.
 - The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
@@ -69,9 +70,9 @@ What is invented: the boulder is a smooth ball of the same ice that never breaks
 
 Another number of particles or density needs a new patch. The one you see goes on until that is ready, which takes up to 4 seconds. **Cancel** or **Esc** stops it.
 
-If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.
+If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The blue line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.
 
-It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
+It is exploratory and makes no accuracy claim, as the amber line at the bottom says; click it for the reasons. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
 
 ## More particles
 

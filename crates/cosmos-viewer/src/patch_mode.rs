@@ -61,6 +61,11 @@ const WARN: Color32 = Color32::from_rgb(230, 170, 90);
 const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
+/// What that means, and in the panel.
+const ABOUT: &str = "Particles are drawn at the size they collide with. Too far away to see single \
+     ones, the picture shows the light of all of them together. Overlapping ones are pushed apart \
+     (push = 10), or they would sink into each other. Colours, surfaces, light and the planet are \
+     decoration. One size, no spin or friction, nothing sticks or breaks.";
 /// Which gravity is on.
 const PAIRS: &str = "Gravity: every particle pulls on every other one.";
 const MESH: &str = "Gravity: near particles pull one by one, far ones in groups.";
@@ -739,7 +744,6 @@ impl PatchMode {
         // Drawn even with the panels hidden.
         egui::Area::new(egui::Id::unique("patch honest"))
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN])
-            .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(Color32::from_black_alpha(215))
@@ -748,7 +752,7 @@ impl PatchMode {
                     .show(ui, |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new(gravity).color(ACCENT));
-                            ui.label(RichText::new(HONEST).color(WARN));
+                            hud::note(ui, HONEST, &[ABOUT.into()]);
                         });
                     });
             });
@@ -912,13 +916,7 @@ impl PatchMode {
             ui,
             "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · T throw it again · [ ] speed · H panels",
         );
-        note(
-            ui,
-            "Particles are drawn at the size they collide with. Too far away to see single ones, \
-             the picture shows the light of all of them together. Overlapping ones are pushed \
-             apart (push = 10), or they would sink into each other. Colours, surfaces, light and \
-             the planet are decoration. One size, no spin or friction, nothing sticks or breaks.",
-        );
+        note(ui, ABOUT);
     }
 
     /// Find out how much memory is free when the list of numbers opens, and
@@ -1556,17 +1554,23 @@ mod tests {
             assert!(all.iter().any(|t| t.0 == part), "{part} in {all:?}");
         }
         assert_eq!(all.len(), 4);
-        let pos = all.iter().find(|t| t.0 == "Controls").unwrap().1;
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
+        let click = |p: &mut PatchMode, name: &str| {
+            let all = show(p, vec![]);
+            let pos = all.iter().find(|t| t.0 == name).unwrap().1;
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            show(p, vec![egui::Event::PointerMoved(pos), button(true)]);
+            show(p, vec![button(false)]);
+            show(p, vec![]);
+            show(p, vec![])
         };
-        show(&mut p, vec![egui::Event::PointerMoved(pos), button(true)]);
-        show(&mut p, vec![button(false)]);
-        show(&mut p, vec![]);
-        assert!(p.show_hud && show(&mut p, vec![]).len() > 20);
+        let means = |all: &[(String, egui::Pos2)]| all.iter().any(|t| t.0 == ABOUT);
+        assert!(means(&click(&mut p, HONEST)) && !means(&click(&mut p, HONEST)));
+        assert!(click(&mut p, "Controls").len() > 20 && p.show_hud);
         (p.show_hud, p.bare) = (false, true);
         assert_eq!(show(&mut p, vec![]).len(), 2);
     }

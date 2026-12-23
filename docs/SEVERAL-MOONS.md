@@ -76,6 +76,8 @@ A tracer is marked when it comes within 3 Hill radii of **any** moon, using each
 
 Outside 3 Hill radii the error in orbit size was at most 0.5% of the moons' real effect, with one to eight moons. With marked tracers kept, no radial bin was off by more than 7%. The GPU marked exactly the tracers the f64 method did in five systems of 10,000. Since several moons soon tint most of the ring, the viewer has a switch for the tint, but not for the text.
 
+Since version 0.3.0 one short line stands on screen and in clips, **"Exploratory: to look at, not to measure."** A click on it opens the text above and the reasons. A run from before marks were made still says there how many tracers were removed.
+
 ## 5. Run files: format 4
 
 Since [ADR-046](../decisions/ADR-046.json) new runs with moved or several moons are written as **format 5**. It has the same layout and another number for the way particles are stepped near a moon ([how](NEAR-MOON.md)). Format 4 files play back as before.

@@ -6,7 +6,7 @@
 
 1. **Nothing is captured while playing.** After every frame the viewer notes which of the run's events had happened, the time past the last step, and the camera: about 100 bytes, kept for 15 seconds of play. Pauses are left out.
 2. **The run goes back** in its own record, as the timeline does (ADR-041), to before the first picture.
-3. **Every sixtieth of a second is drawn again** into a picture of the clip's own size, with the same code that draws the window. Particles and moons are where they were on screen, and a throw comes at the same moment. If the screen was slow or uneven, the clip is not. The line that says "Exploratory", and with solid moons that the splash is a simple rule, is in the picture; panels, orbit numbers and hints are not.
+3. **Every sixtieth of a second is drawn again** into a picture of the clip's own size, with the same code that draws the window. Particles and moons are where they were on screen, and a throw comes at the same moment. If the screen was slow or uneven, the clip is not. The line "Exploratory: to look at, not to measure." is in the picture; what it means, panels, orbit numbers and hints are not.
 4. **The run returns** to where it was, and goes on or stays paused as before.
 5. **Windows' own encoder** makes the video on another thread, in memory. The file is written when it is whole, under a name that is still free.
 

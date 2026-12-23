@@ -8,7 +8,7 @@
 
 use crate::camera::{Camera, Pose};
 use crate::guides::project;
-use crate::hud::{self, Actions, Display, WARN, count_text};
+use crate::hud::{self, Actions, Display, count_text};
 use crate::sim::{Clock, MoonChange};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
@@ -275,14 +275,14 @@ impl Guide {
     }
 }
 
-/// What is on screen while the panels are closed. `warning` is what they say about
-/// a run whose moon has been moved, and why.
+/// What is on screen while the panels are closed. `warning` is the note about a run
+/// whose moon has been moved, and what it means.
 pub fn show(
     ctx: &egui::Context,
     clock: &mut Clock,
     d: &mut Display,
     act: &mut Actions,
-    warning: Option<(String, String)>,
+    warning: Option<(String, [String; 2])>,
 ) {
     d.layout.timeline = crate::rewind::bar(ctx, clock, d, act);
     let what = if clock.is_playback() {
@@ -292,10 +292,8 @@ pub fn show(
     };
     let name = format!("{what}: {} particles", count_text(clock.n));
     d.show_hud |= hud::closed(ctx, name, |ui| {
-        if let Some((line, why)) = warning {
-            let text = RichText::new("Exploratory: to look at, not to measure.");
-            ui.label(text.color(WARN))
-                .on_hover_text(line + "\n\n" + &why);
+        if let Some((line, means)) = &warning {
+            hud::note(ui, line, means);
         }
     });
     let back = d.guide.as_ref().is_some_and(|g| g.stage == Stage::Back);

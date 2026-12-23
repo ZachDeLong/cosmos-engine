@@ -65,8 +65,6 @@ pub struct Display {
     /// The player wants that. A ring that has no room for it goes without, and
     /// the next one tries again.
     pub wants_solid: bool,
-    /// When this run's first move was seen, in egui's seconds.
-    pub first_move: Option<f64>,
     /// A moon is being aimed, or is to be from now on.
     pub aim: bool,
     /// Run file path for Save and Open.
@@ -101,7 +99,7 @@ pub struct Layout {
     pub notice: Option<egui::Rect>,
     pub telemetry: Option<egui::Rect>,
     pub controls: Option<egui::Rect>,
-    /// The line about close tracers (after the first moon move).
+    /// The note (after the first moon move).
     pub moved: Option<egui::Rect>,
 }
 
@@ -145,7 +143,6 @@ impl Default for Display {
             follow: false,
             solid: false,
             wants_solid: false,
-            first_move: None,
             aim: false,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
@@ -370,8 +367,8 @@ fn orbit_text(a: f64, e: f64) -> String {
     }
 }
 
-/// The line shown for the rest of a run once the moon has been moved, and
-/// its hover text. `outside`: a moon was pushed from outside 1, which no test of
+/// What is said for the rest of a run once the moon has been moved, and why.
+/// [`note_line`] is what always shows of it. `outside`: a moon was pushed from outside 1, which no test of
 /// the method had (ADR-053).
 pub fn moved_text(
     sum: &Summary,
@@ -451,21 +448,30 @@ pub fn moved_text(
     }
 }
 
-/// Added to [`moved_text`], in the window and in clips.
-pub const OUT_OF_RANGE: &str = " A moon has left the tested range of orbits.";
+/// The line about a run whose moon has been moved, in the window and in clips. A
+/// click on it opens what it means.
+pub const NOTE: &str = "Exploratory: to look at, not to measure.";
 
-/// Shown in place of [`moved_text`] for a moment after the first move.
-const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
-     beyond what was tested.";
-const FIRST_MOVE_SECONDS: f64 = 8.0;
+/// That line under the rule that the run follows. A run from before marks were made
+/// has lost what came near a moon, which shows, so there the line says that.
+pub fn note_line(rule: CloseRule, said: &str) -> String {
+    match rule {
+        CloseRule::Mark => NOTE.into(),
+        CloseRule::Remove => said.into(),
+    }
+}
 
-/// Added to either while the moons are solid (ADR-043).
+/// Added to [`moved_text`].
+const OUT_OF_RANGE: &str = " A moon has left the tested range of orbits.";
+const UNTESTED: &str = " Throws and moved or added moons go beyond what was tested.";
+
+/// The same while the moons are solid (ADR-043).
 const SPLASHES: &str =
     " Particles splash off the moon by a simple rule and pass through each other.";
 const TOO_HEAVY: &str = " Off a moon this heavy they spray far too much or too little.";
 
-/// What is added for the moons there are now, in the window and in clips.
-pub fn solid_text(sim: &RingSim) -> String {
+/// What is added for the moons there are now.
+fn solid_text(sim: &RingSim) -> String {
     let heavy = |m: &Moon| outgrows_its_disc(m.gm);
     let moons = sim.moons().filter(|_| sim.splashes());
     moons.map_or(String::new(), |all| {
@@ -481,13 +487,40 @@ pub fn solid_text(sim: &RingSim) -> String {
 /// Added to [`moved_text`] while the colours in use cannot show the tint.
 const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
 
-/// Draw [`moved_text`] at the top of the screen, between the two top
-/// windows, also with the HUD hidden.
+/// A note in amber, on one line if there is room. A click on it opens what it
+/// `means`, and one anywhere else closes that.
+pub fn note(ui: &mut egui::Ui, line: &str, means: &[String]) {
+    let text = RichText::new(line).color(WARN);
+    if means.is_empty() {
+        ui.add(egui::Label::new(text).wrap());
+        return;
+    }
+    let label = egui::Label::new(text.underline()).wrap().selectable(false);
+    let label = ui.add(label.sense(egui::Sense::click()));
+    let label = label.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let label = label.on_hover_text("Click to see what this means.");
+    egui::Popup::from_toggle_button_response(&label)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(NOTE_WIDTH)
+        .show(|ui| {
+            ui.set_max_width(NOTE_WIDTH);
+            for text in means {
+                ui.add(egui::Label::new(text).wrap());
+            }
+        });
+}
+
+/// As wide as what a note means gets, in points.
+const NOTE_WIDTH: f32 = 400.0;
+
+/// Draw a [`note`] at the top of the screen, between the two top windows, also
+/// with the HUD hidden.
 pub fn moved_line(
     ctx: &egui::Context,
     layout: Layout,
     show_hud: bool,
-    text: (String, String),
+    line: &str,
+    means: &[String],
 ) -> egui::Rect {
     const PAD: f32 = 8.0;
     let screen = ctx.content_rect();
@@ -509,8 +542,7 @@ pub fn moved_line(
                 .inner_margin(PAD)
                 .show(ui, |ui| {
                     ui.set_max_width(room);
-                    ui.add(egui::Label::new(RichText::new(text.0).color(WARN)).wrap())
-                        .on_hover_text(text.1);
+                    note(ui, line, means);
                 });
         })
         .response
@@ -1078,34 +1110,29 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     }
     let above = d.layout.timeline.map_or(0.0, |r| r.height() + MARGIN);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body, above));
-    let now = ctx.input(|i| i.time);
     let mut warning = None;
     let moved = clock.sim().close_rule().map(|rule| {
-        let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let (n, method) = (clock.sim().n, clock.sim().method_now().unwrap_or_default());
         let how = (method, clock.sim().pushed_from_outside());
-        let mut text = moved_text(&clock.summary, rule, n, several, how);
+        let (mut said, why) = moved_text(&clock.summary, rule, n, several, how);
+        let line = note_line(rule, &said);
+        said.push_str(UNTESTED);
         if clock.moon_out_of_range() {
-            text.0.push_str(OUT_OF_RANGE);
+            said.push_str(OUT_OF_RANGE);
         }
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
-            text.0.push_str(TINT_HIDDEN);
+            said.push_str(TINT_HIDDEN);
         }
-        if !quiet && now - first < FIRST_MOVE_SECONDS {
-            text.0 = FIRST_MOVE.into();
-        }
-        text.0.push_str(&solid_text(clock.sim()));
+        said.push_str(&solid_text(clock.sim()));
+        let means = [said, why];
         if quiet {
-            warning = Some(text);
+            warning = Some((line, means));
             return None;
         }
-        Some(moved_line(ctx, d.layout, d.show_hud, text))
+        Some(moved_line(ctx, d.layout, d.show_hud, &line, &means))
     });
     d.layout.moved = moved.flatten();
-    if d.layout.moved.is_none() {
-        d.first_move = None;
-    }
     if !d.show_hud {
         if quiet {
             crate::opening::show(ctx, clock, d, &mut act, warning);
@@ -1142,6 +1169,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             .color(ACCENT)
             .strong(),
     )
+    // It would stay as wide as all the details are.
+    .id(egui::Id::unique(("telemetry", d.details)))
     .anchor(egui::Align2::LEFT_TOP, [MARGIN, MARGIN])
     .resizable(false)
     .collapsible(true)
@@ -2397,6 +2426,12 @@ mod tests {
                     assert!(there, "{part} at {size:?}: {all:?}");
                 }
                 assert!(d.layout.timeline.is_some());
+                // The note opens and closes.
+                for open in [true, false] {
+                    let all = readable(&show(&mut d, Some(NOTE)), screen);
+                    let means = all.iter().any(|(t, _)| t.contains(UNTESTED));
+                    assert_eq!(means, open, "{size:?}: {all:?}");
+                }
                 show(&mut d, Some("Controls"));
                 assert!(d.show_hud, "the button opens them");
                 let all = places(&show(&mut d, None));
@@ -2504,16 +2539,14 @@ mod tests {
             for size in sizes.clone() {
                 let ctx = egui::Context::default();
                 style(&ctx);
-                for (show_hud, details, color_mode, first) in [
-                    (true, true, 0, false),
-                    (true, false, 1, false),
-                    (false, true, 0, false),
-                    (false, true, 1, false),
-                    (true, false, 0, true),
-                    (false, false, 1, true),
+                for (show_hud, details, color_mode) in [
+                    (true, true, 0),
+                    (true, false, 0),
+                    (true, false, 1),
+                    (false, true, 0),
+                    (false, true, 1),
                 ] {
                     let mut d = Display {
-                        first_move: (!first).then_some(-FIRST_MOVE_SECONDS),
                         show_hud,
                         // As in a recording: this line and nothing else.
                         bare: true,
@@ -2528,19 +2561,32 @@ mod tests {
                     });
                     assert_eq!(d.layout.moved.is_some(), moved);
                     let Some(rect) = d.layout.moved else {
-                        assert_eq!(d.first_move, None, "the next run starts anew");
                         continue;
                     };
-                    let mut want =
-                        moved_text(&clock.summary, CloseRule::Mark, clock.n, false, HOW).0;
-                    want.push_str(["", TINT_HIDDEN][color_mode as usize]);
-                    if first {
-                        want = FIRST_MOVE.into();
+                    // Beside all the details there is no room for it in one line.
+                    let rows = readable(&out, rect);
+                    let rows = rows.iter().find(|(t, _)| *t == NOTE).expect("the note").1;
+                    assert!(rows == 1 || details && show_hud, "{size:?}: {rect:?}");
+                    let ctx = egui::Context::default();
+                    style(&ctx);
+                    let out = click(&ctx, size, NOTE, |c| {
+                        ui(c, &mut clock, &mut d, &st);
+                    });
+                    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+                    let all = readable(&out, screen);
+                    let mut want = moved_text(&clock.summary, CloseRule::Mark, clock.n, false, HOW);
+                    want.0.push_str(UNTESTED);
+                    want.0.push_str(["", TINT_HIDDEN][color_mode as usize]);
+                    for text in [want.0, want.1] {
+                        let there = all.iter().any(|(t, _)| *t == text);
+                        assert!(there, "hud {show_hud} at {size:?}: {all:?}");
                     }
-                    assert!(
-                        readable(&out, rect).iter().any(|(t, _)| *t == want),
-                        "hud {show_hud} at {size:?}: {rect:?}"
-                    );
+                    // And away again.
+                    let out = click(&ctx, size, NOTE, |c| {
+                        ui(c, &mut clock, &mut d, &st);
+                    });
+                    let all = places(&out);
+                    assert!(!all.iter().any(|(t, _)| t.contains(UNTESTED)));
                     for other in [d.layout.telemetry, d.layout.controls] {
                         assert!(
                             other.is_none_or(|o| !o.intersects(rect)),
@@ -2670,10 +2716,7 @@ mod tests {
         assert!(!clock.can_add_moon());
         clock.run.frame(50).unwrap();
         clock.summary = clock.sim().summary(&gpu.client);
-        let mut d = Display {
-            first_move: Some(-FIRST_MOVE_SECONDS),
-            ..Default::default()
-        };
+        let mut d = Display::default();
         for size in [(1600.0, 1200.0), (1280.0, 720.0), (1024.0, 576.0)] {
             let ctx = egui::Context::default();
             style(&ctx);
@@ -2688,7 +2731,14 @@ mod tests {
                 "{size:?}"
             );
             let warning = readable(&out, line);
-            assert!(warning.iter().any(|(t, _)| t.contains("close to a moon.")));
+            assert!(warning.iter().any(|(t, _)| t == NOTE));
+            let ctx = egui::Context::default();
+            style(&ctx);
+            let out = click(&ctx, size, NOTE, |c| {
+                ui(c, &mut clock, &mut d, &Stats::default());
+            });
+            let all = places(&out);
+            assert!(all.iter().any(|(t, _)| t.contains("close to a moon.")));
             if size.1 > 1000.0 {
                 let rows = readable(&out, right);
                 for k in 1..=8 {
