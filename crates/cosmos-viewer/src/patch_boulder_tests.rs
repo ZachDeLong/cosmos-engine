@@ -542,7 +542,7 @@ fn escape_lets_it_fly_on() {
         let off = |k: usize| (back.pos[k] - was.pos[k]).abs() + (back.vel[k] - was.vel[k]).abs();
         assert_eq!(back.radius, 20.0);
         assert!(off(0) < 12.0 && off(1) < 12.0, "{was:?}, {back:?}");
-        d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL);
+        d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL, false);
         d.frame();
         assert!(d.p.boulder.holds_time() && d.bits() == still, "no way back");
     }
@@ -570,11 +570,11 @@ fn a_throw_by_mistake_can_be_undone() {
     }
     d.left(false, 1.1);
     d.frames(60);
-    d.p.press(&Key::Character("t".into()), ModifiersState::empty());
-    d.p.press(&Key::Character("r".into()), ModifiersState::CONTROL);
+    d.p.press(&Key::Character("t".into()), ModifiersState::empty(), false);
+    d.p.press(&Key::Character("r".into()), ModifiersState::CONTROL, false);
     d.frame();
     assert!(!d.p.boulder.holds_time() && !d.p.restart);
-    d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL);
+    d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL, false);
     d.frame();
     d.p.key(&Key::Named(NamedKey::Escape));
     d.frames(2);

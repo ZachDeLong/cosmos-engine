@@ -723,7 +723,7 @@ impl Clock {
 
     /// Add a moon where there is room, at the next step boundary.
     pub fn add_moon(&mut self, mass: f64) {
-        let pos = free_place(&self.sim().shown_moons(0.0));
+        let pos = free_place(&self.sim().shown_moons(self.tau()));
         let push = [0.0; 2];
         self.pending_moons.push(MoonChange::Add { mass, pos, push });
     }
@@ -776,6 +776,7 @@ impl Clock {
             self.error = Some(e.clone());
             self.went_on(later);
         } else if later.is_some() {
+            self.catch_up();
             self.drop_later();
         }
         done.is_ok()
@@ -805,7 +806,11 @@ impl Clock {
         self.selected = self.heir();
         // A run that looks back plays its record until the player changes a moon.
         let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
+        let takes = change && self.takes_all();
         let later = change.then(|| self.go_on()).flatten();
+        if later.is_some() && takes {
+            self.catch_up();
+        }
         if let Some(gm) = self.pending_gm.take() {
             if self.seek.is_some() {
                 self.error = Some("moon edit refused: a seek is in progress".into());

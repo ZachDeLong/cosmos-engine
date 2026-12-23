@@ -630,9 +630,9 @@ impl PatchMode {
         self.camera.now.target = (now / unit).as_vec3();
     }
 
-    /// A key was pressed while these were held.
-    fn press(&mut self, key: &Key, held: ModifiersState) {
-        match pressed(key, held) {
+    /// A key was pressed while these were held, or `repeats` because it is held.
+    fn press(&mut self, key: &Key, held: ModifiersState, repeats: bool) {
+        match pressed(key, held, repeats) {
             Pressed::Key(key) => self.key(key),
             Pressed::Undo => self.boulder.repeat = true,
             Pressed::Nothing => {}
@@ -1023,7 +1023,7 @@ impl Gfx {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
-                p.press(&event.logical_key, self.held);
+                p.press(&event.logical_key, self.held, event.repeat);
             }
             _ => {
                 let pointer = (&mut self.mouse, &mut self.buttons);

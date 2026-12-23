@@ -7,7 +7,10 @@
 //! was dropped had never been ([`cosmos_core::session::Session::look_back`]).
 
 use crate::hud::{ACCENT, Actions, DIM, Display, WARN, marker_text};
-use crate::sim::Clock;
+use crate::presets::{PRESETS, Throw};
+use crate::sim::{Clock, MoonChange};
+use cosmos_core::replay::{CloseRule, MOVE_R_MAX, MOVE_R_MIN, MoonMove, is_valid_mass};
+use cosmos_core::run4::MAX_MOONS;
 use cosmos_core::session::{Later, Mode};
 use cosmos_core::timeline::{Marker, Timeline};
 use cosmos_gpu::ring_session::{SeekCandidates, default_candidates};
@@ -28,11 +31,12 @@ pub fn candidates() -> SeekCandidates {
     }
 }
 
-/// A run that looked back records again, and this undoes it: what came after, and
-/// the time it had shown past its last step.
+/// A run that looked back records again, and this undoes it: what came after, the
+/// time it had shown past its last step, and what its preset had still to do.
 pub(crate) struct WentOn {
     later: Later,
     owed: f64,
+    throw: Option<Throw>,
 }
 
 impl Clock {
@@ -73,6 +77,12 @@ impl Clock {
         Some(thrown.find(|m| m.tick <= now)?.tick - 1)
     }
 
+    /// Whole steps that it shows past the last recorded one: more than none only
+    /// where a recorded batch is seen again slower than it was.
+    pub fn steps_shown(&self) -> u64 {
+        (self.tau() / self.dt() + 1e-9) as u64
+    }
+
     /// If this live run looks back and is about to change, it records again from
     /// here. [`Clock::went_on`] or [`Clock::drop_later`] must follow.
     pub(crate) fn go_on(&mut self) -> Option<WentOn> {
@@ -81,11 +91,17 @@ impl Clock {
         }
         // Between two recorded steps it shows a moment that the new record has yet
         // to get to.
-        let (owed, tau) = (self.owed, self.tau());
+        let (owed, tau, throw) = (self.owed, self.tau(), self.throw);
         match self.run.go_on() {
             Ok(later) => {
                 self.owed = tau;
-                Some(WentOn { later, owed })
+                // What the preset does later is still to come, unless a moon is
+                // changed before.
+                let at = self.run.tick();
+                if self.sim().edits.is_empty() {
+                    self.throw = PRESETS[self.preset].throw.filter(|t| t.tick >= at);
+                }
+                Some(WentOn { later, owed, throw })
             }
             Err(e) => {
                 self.error = Some(e.to_string());
@@ -94,13 +110,59 @@ impl Clock {
         }
     }
 
+    /// Take the whole steps that were shown already, now that the run records again.
+    /// A change then comes at the last step the player has seen, and nothing else
+    /// jumps back to where the recorded batch began. There is no way back from this.
+    pub(crate) fn catch_up(&mut self) {
+        let steps = (self.owed / self.dt() + 1e-9) as u64;
+        if steps == 0 {
+            return;
+        }
+        match self.run.frame(steps) {
+            Ok(_) => self.owed = (self.owed - steps as f64 * self.dt()).max(0.0),
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    /// Whether every change that the player asks for is one, and one that the run
+    /// takes. If this is too strict, the run still decides, but what it shows jumps.
+    pub(crate) fn takes_all(&self) -> bool {
+        let moons = self.sim().shown_moons(self.tau());
+        let get = |id: u32| moons.iter().find(|m| m.id == id);
+        let weighs = |id, gm: f64| {
+            get(id).is_some_and(|m| is_valid_mass(gm) && gm.to_bits() != m.gm.to_bits())
+        };
+        let reach = MOVE_R_MIN - 1e-9..=MOVE_R_MAX + 1e-9;
+        let within = |p: [f64; 2]| reach.contains(&p[0].hypot(p[1]));
+        let takes = |c: &MoonChange| match *c {
+            MoonChange::Add { mass, pos, .. } => {
+                moons.len() < MAX_MOONS && is_valid_mass(mass) && within(pos)
+            }
+            MoonChange::Mass { id, mass } => weighs(id, mass),
+            MoonChange::Throw { id, pos, .. } => get(id).is_some() && within(pos),
+            MoonChange::Remove { id } => get(id).is_some(),
+            MoonChange::Steer { id, pos, vel } => get(id).is_some_and(|m| {
+                let (tick, close) = (0, CloseRule::Mark);
+                MoonMove {
+                    tick,
+                    pos,
+                    vel,
+                    close,
+                }
+                .fits(m.gm)
+            }),
+        };
+        let id = self.selected().map_or(0, |m| m.id);
+        self.pending_gm.is_none_or(|gm| weighs(id, gm)) && self.pending_moons.iter().all(takes)
+    }
+
     /// Drop what came after, or keep it if the change was refused.
     pub(crate) fn went_on(&mut self, on: Option<WentOn>) {
-        let Some(WentOn { later, owed }) = on else {
+        let Some(on) = on else {
             return;
         };
-        match self.run.take_back(later) {
-            true => self.owed = owed,
+        match self.run.take_back(on.later) {
+            true => (self.owed, self.throw) = (on.owed, on.throw),
             false => self.drop_later(),
         }
     }
@@ -126,7 +188,15 @@ impl Clock {
 }
 
 /// What ends looking back.
-const DROPS: &str = "Throw, push, add or change a moon, and what came after is dropped.";
+fn drops(clock: &Clock) -> &'static str {
+    match clock.can_want_solid() {
+        true => {
+            "Throw, push, add or change a moon, or switch Solid moons, and what came after is \
+             dropped."
+        }
+        false => "Throw, push, add or change a moon, and what came after is dropped.",
+    }
+}
 
 /// Ticks as moon periods.
 fn periods(clock: &Clock, tick: u64) -> String {
@@ -156,8 +226,11 @@ pub fn bar(
             if clock.seek.is_some() {
                 ui.horizontal(|ui| {
                     act.cancel_seek |= ui.button("Stop").clicked();
-                    let text = "Nothing is lost until you change a moon.";
-                    ui.label(RichText::new(text).color(WARN));
+                    // In an opened file nothing can be.
+                    if !clock.is_playback() {
+                        let text = "Nothing is lost until you change a moon.";
+                        ui.label(RichText::new(text).color(WARN));
+                    }
                 });
             } else if clock.looking_back() {
                 ui.horizontal(|ui| {
@@ -168,7 +241,7 @@ pub fn bar(
                         true => "You went back. Press Space to see it again.",
                         false => "You see again what happened.",
                     };
-                    let text = format!("{text} {DROPS}");
+                    let text = format!("{text} {}", drops(clock));
                     ui.label(RichText::new(text).color(WARN));
                 });
             }
@@ -582,6 +655,123 @@ mod tests {
         }
     }
 
+    /// Slower than it was, it shows moments within a recorded batch of steps. Whatever
+    /// the player does to one moon in such a moment, the others and the particles stay
+    /// where they are seen, up to the last whole step as in any run. What is refused
+    /// or changes nothing still drops nothing.
+    #[test]
+    fn a_change_within_a_batch_moves_nothing_else() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let (id, pos, push, mass) = (0, [0.6, 0.1], [0.0, 0.1], 2e-5);
+        let acts: [(&str, MoonChange); 5] = [
+            ("throw", MoonChange::Throw { id, pos, push }),
+            ("add", MoonChange::Add { mass, pos, push }),
+            ("mass", MoonChange::Mass { id, mass }),
+            ("remove", MoonChange::Remove { id }),
+            ("nobody", MoonChange::Remove { id: 5 }),
+        ];
+        for ((name, act), solid) in acts.into_iter().flat_map(|a| [(a, false), (a, true)]) {
+            let mut c = Clock::new(gpu, 20_000, 7, None, None, 0).unwrap();
+            assert!(c.want_solid(gpu, solid));
+            let other = MoonChange::Add {
+                mass,
+                pos: [-0.75, 0.0],
+                push,
+            };
+            c.pending_moons.push(other);
+            play(&mut c, 1);
+            (0..20).for_each(|_| _ = c.step(12));
+            let from = c.timeline.as_ref().unwrap().landing(120).tick;
+            go(gpu, &mut c, from);
+            c.toggle_pause();
+            (c.speed, c.slow.on) = (1.0, false);
+            for _ in 0..100 {
+                if c.tau() < 7.5 * c.dt() {
+                    let budget = c.plan(1.0 / 60.0);
+                    c.look_ahead(gpu, budget, 1.0 / 60.0, false);
+                    c.step(budget);
+                    // Drawing makes the copy that goes ahead.
+                    c.sim().sprites(&gpu.client, c.tau());
+                }
+            }
+            let (tau, dt) = (c.tau(), c.dt());
+            let whole = (tau / dt) as u64;
+            assert!(c.run.tick() == from && whole >= 7, "{name}, {tau}");
+            let seen = c.sim().shown_moons(whole as f64 * dt)[1];
+            let file = c.run.encode().unwrap();
+            c.paused = true;
+            c.pending_moons.push(act);
+            c.plan(0.0);
+            if name == "nobody" {
+                assert!(c.error.take().is_some() && c.looking_back());
+                assert_eq!((c.tau(), c.run.encode().unwrap() == file), (tau, true));
+                continue;
+            }
+            assert!(c.error.is_none() && !c.looking_back(), "{:?}", c.error);
+            assert_eq!(c.run.tick(), from + whole, "{name}, solid {solid}");
+            let now = c.sim().shown_moons(0.0);
+            assert_eq!(now.iter().find(|m| m.id == 1), Some(&seen), "{name}");
+            let part = match name {
+                "throw" | "add" => 0.0,
+                _ => tau - whole as f64 * dt,
+            };
+            assert!((c.tau() - part).abs() < 1e-9);
+            timeline_fits(&c);
+            c.paused = false;
+            play(&mut c, 30);
+            let path = std::env::temp_dir();
+            let path = path.join(format!("within-{}.cosmosrp", std::process::id()));
+            c.save(&path).unwrap();
+            let mut copy = Clock::open(gpu, &path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            go_in_replay(gpu, &mut copy, u64::MAX);
+            assert_eq!(state(&copy), state(&c), "{name}, solid {solid}");
+        }
+    }
+
+    /// Whoever goes back to the start of a preset and changes only whether moons are
+    /// solid still gets the throw that the panel promises. A changed moon cancels it,
+    /// as the panel says, and a refused change does not.
+    #[test]
+    fn a_preset_keeps_its_throw() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let throw = crate::presets::PRESETS[4].throw.unwrap();
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 4).unwrap();
+        c.speed = 100.0;
+        assert!(c.want_solid(gpu, true));
+        let past = |c: &mut Clock| {
+            for _ in 0..200 {
+                if c.run.tick() <= throw.tick {
+                    play(c, 1);
+                }
+            }
+            assert!(c.run.tick() > throw.tick);
+            c.sim().edits.len()
+        };
+        assert_eq!(past(&mut c), 1);
+        go(gpu, &mut c, 0);
+        assert!(c.want_solid(gpu, false) && !c.looking_back() && !c.run.is_solid());
+        c.paused = false;
+        assert_eq!(past(&mut c), 1, "it never came");
+
+        // One that is still to come, after the end of the record.
+        go(gpu, &mut c, 0);
+        c.pending_gm = Some(2e-5);
+        c.plan(0.0);
+        assert_eq!((c.throw, c.error.take()), (None, None));
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 4).unwrap();
+        play(&mut c, 60);
+        go(gpu, &mut c, 20);
+        c.pending_moons.push(MoonChange::Remove { id: 5 });
+        c.plan(0.0);
+        assert!(c.error.take().is_some() && c.looking_back());
+        assert_eq!(c.throw, Some(throw));
+    }
+
     /// Slower than it was, it shows moments between two recorded steps. A moon that is
     /// pushed in such a moment goes on from where it is seen.
     #[test]
@@ -589,19 +779,27 @@ mod tests {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
-        (0..20).for_each(|_| _ = c.step(12));
-        go(gpu, &mut c, 120);
-        c.toggle_pause();
-        c.speed = 1.0;
-        for _ in 0..100 {
-            if c.tau() < 7.5 * c.dt() {
-                play(&mut c, 1);
+        let within = || {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            (0..20).for_each(|_| _ = c.step(12));
+            go(gpu, &mut c, 120);
+            c.toggle_pause();
+            c.speed = 1.0;
+            for _ in 0..100 {
+                if c.tau() < 7.5 * c.dt() {
+                    play(&mut c, 1);
+                }
             }
-        }
-        assert!(c.run.tick() == 120 && c.tau() >= 7.5 * c.dt());
+            assert!(c.run.tick() == 120 && c.steps_shown() == 7);
+            c
+        };
+        let mut c = within();
         let (seen, tau) = (c.sim().shown_moons(c.tau())[0], c.tau());
-        let m = c.sim().shown_moons(0.0)[0];
+        assert!(c.want_solid(gpu, true) && !c.looking_back());
+        assert!(c.run.tick() == 127 && (7.0 * c.dt() + c.tau() - tau).abs() < 1e-9);
+
+        let mut c = within();
+        let m = c.sim().shown_moons(7.0 * c.dt())[0];
         let (id, pos, vel) = (0, [m.r.x, m.r.y], [m.v.x, m.v.y]);
         c.pending_moons.push(MoonChange::Steer { id, pos, vel });
         play(&mut c, 1);
@@ -910,6 +1108,9 @@ mod tests {
             one.unwrap_or_else(|| panic!("{name} in {words:?}")).1
         };
         let live = words(&mut c);
+        let path = std::env::temp_dir();
+        let path = path.join(format!("bar-{}.cosmosrp", std::process::id()));
+        c.save(&path).unwrap();
         c.request_seek(gpu, 302).unwrap();
         let seeks = words(&mut c);
         go(gpu, &mut c, 300);
@@ -922,6 +1123,28 @@ mod tests {
                 assert!(moved < 0.5, "{name} moved by {moved}");
             }
         }
+        // It says what is lost, and only where something can be.
+        let says = |words: &[(String, egui::Pos2)], part: &str| {
+            let mut all = words.iter();
+            all.any(|(w, _)| w.contains(part))
+        };
+        assert!(says(&seeks, "Nothing is lost") && says(&back, "is dropped"));
+        assert!(says(&back, "Solid moons"), "{back:?}");
+        let (id, push) = (0, [0.0; 2]);
+        let pos = [0.7, 0.0];
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        c.paused = false;
+        play(&mut c, 60);
+        let last = c.run.tick();
+        go(gpu, &mut c, last - 1);
+        assert!(c.looking_back() && c.sim().moon_moved());
+        let later = words(&mut c);
+        assert!(says(&later, "is dropped") && !says(&later, "Solid moons"));
+        let mut file = Clock::open(gpu, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        file.request_seek(gpu, 302).unwrap();
+        let seeks = words(&mut file);
+        assert!(says(&seeks, "Stop") && !says(&seeks, "lost"), "{seeks:?}");
     }
 
     /// Changes close to each other, or to the end of the run, leave room for the
