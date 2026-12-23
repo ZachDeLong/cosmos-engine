@@ -9,6 +9,9 @@
 //! solid_fault giants [TRACERS] f64: three and four of the heaviest, merged
 //! solid_fault out [TRACERS]    f64: moons thrown far out, where the Hill radius
 //!                              is larger than the disc
+//! solid_fault pushed [TRACERS] f64: a moon as far out as a player can push one
+//!                              (ADR-053), from 1.1 to 2.04, alone and beside
+//!                              one that ploughs through the ring
 //! solid_fault in [TRACERS]     f64: thrown inwards through the ring, or parked,
 //!                              as long and with as short steps as for *out*
 //! solid_fault where [TRACERS]  f64: short steps only while a moon is so far out
@@ -302,6 +305,22 @@ fn out() -> Vec<(&'static str, Vec<Moon>)> {
     ]
 }
 
+fn pushed() -> Vec<(&'static str, Vec<Moon>)> {
+    // On an eccentricity of 0.3, let go at the farthest point.
+    let from = |id: u32, near: f64, turn: f64| {
+        let mut m = at(id, 3e-4, near * 1.3 / 0.7, turn);
+        m.v = m.v * f64::sqrt(0.7);
+        m
+    };
+    vec![
+        ("pushed to 1.1 to 2.04", vec![from(0, 1.1, 0.0)]),
+        (
+            "one from 0.45 to 0.84, one pushed",
+            vec![from(0, 0.45, 0.0), from(1, 1.1, 0.5)],
+        ),
+    ]
+}
+
 fn cpu(n: u64, setups: Vec<(&str, Vec<Moon>)>, hows: &[Plan]) {
     let (h, sc) = Header::ring_scenario(301, n).expect("scenario");
     let planet = (sc.state.massive.pos[0], sc.state.massive.vel[0]);
@@ -428,10 +447,11 @@ fn main() {
         "two" => cpu(n.unwrap_or(20_000), two(), FINER),
         "in" => cpu(n.unwrap_or(20_000), inwards(), LONG),
         "out" => cpu(n.unwrap_or(20_000), out(), LONG),
+        "pushed" => cpu(n.unwrap_or(20_000), pushed(), LONG),
         "gpu" => {
             let few = args.next().map(|a| a.parse().expect("a number of setups"));
             gpu(n.unwrap_or(1_000_000), few.unwrap_or(5))
         }
-        _ => panic!("solid_fault cpu|ball|giants|out|in|where|two|gpu [TRACERS]"),
+        _ => panic!("solid_fault cpu|ball|giants|out|pushed|in|where|two|gpu [TRACERS]"),
     }
 }

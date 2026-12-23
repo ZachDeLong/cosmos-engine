@@ -978,6 +978,7 @@ fn hold_until(then: Instant) {
 impl Gfx {
     /// If the patch cannot be made, the big ring stays, and this says why.
     pub fn open_patch(&mut self, plan: &Plan) -> Result<(), String> {
+        self.end_aim(false);
         let made = PatchMode::new(&self.ctx, self.config.format, plan);
         self.last_frame = Instant::now();
         self.patch = Some(made?);

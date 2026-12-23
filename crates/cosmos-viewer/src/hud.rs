@@ -60,6 +60,8 @@ pub struct Display {
     pub solid: bool,
     /// When this run's first move was seen, in egui's seconds.
     pub first_move: Option<f64>,
+    /// A moon is being aimed, or is to be from now on.
+    pub aim: bool,
     /// Run file path for Save and Open.
     pub run_path: String,
     /// Result of the last file action: (ok, message).
@@ -135,6 +137,7 @@ impl Default for Display {
             follow: false,
             solid: false,
             first_move: None,
+            aim: false,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
             goto_tick: 0,
@@ -341,14 +344,14 @@ fn orbit_text(a: f64, e: f64) -> String {
 }
 
 /// The line shown for the rest of a run once the moon has been moved, and
-/// its hover text. `about`: with steps about the moons, as every new run; without
-/// them it is a file from before.
+/// its hover text. `outside`: a moon was pushed from outside 1, which no test of
+/// the method had (ADR-053).
 pub fn moved_text(
     sum: &Summary,
     rule: CloseRule,
     tracers: usize,
     several: bool,
-    method: TracerMethod,
+    (method, outside): (TracerMethod, bool),
 ) -> (String, String) {
     let moon = if several { "a moon" } else { "the moon" };
     let share = |count: u64| 100.0 * count as f64 / tracers.max(1) as f64;
@@ -375,7 +378,7 @@ pub fn moved_text(
             } else {
                 format!("{close:.0}%")
             };
-            let (why, how_far) = match method {
+            let (why, tested) = match method {
                 TracerMethod::AboutMoons => (
                     "the exact path of a single one cannot be predicted",
                     "For the ring as a whole, tests against a much finer method found the lost \
@@ -396,6 +399,13 @@ pub fn moved_text(
                      instead of almost none, and more in longer runs. New runs no longer do that.",
                 ),
             };
+            let how_far = match outside {
+                true => {
+                    "A moon was pushed from outside radius 1. How right the ring as a whole is \
+                     after that was only tried for one mass."
+                }
+                false => tested,
+            };
             (
                 format!(
                     "Exploratory: {close} of the ring has passed close to {moon}. Their exact \
@@ -413,6 +423,9 @@ pub fn moved_text(
         }
     }
 }
+
+/// Added to [`moved_text`], in the window and in clips.
+pub const OUT_OF_RANGE: &str = " A moon has left the tested range of orbits.";
 
 /// Shown in place of [`moved_text`] for a moment after the first move.
 const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
@@ -883,6 +896,10 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
         {
             clock.pending_moons.push(MoonChange::Remove { id });
         }
+        let aim = egui::Button::new("Aim a push").selected(d.aim);
+        let hint = "Time stops. Point away from the selected moon and click to push it that way. \
+                    Or pull at any moon with the right mouse button.";
+        d.aim ^= ui.add_enabled(can, aim).on_hover_text(hint).clicked();
     });
     ui.label(RichText::new("Moon mass  m/M  (applied at the next step)").color(DIM));
     ui.add(
@@ -913,7 +930,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
     if clock.can_move_moon() {
         ui.label(
-            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, T tints the tracers that come within 3 Hill radii of a moon.")
+            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Pull at it with the right mouse button to aim a push. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, T tints the tracers that come within 3 Hill radii of a moon.")
                 .color(DIM)
                 .small(),
         );
@@ -1001,10 +1018,10 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         let first = *d.first_move.get_or_insert(now);
         let several = clock.sim().moons().is_some();
         let (n, method) = (clock.sim().n, clock.sim().method_now().unwrap_or_default());
-        let mut text = moved_text(&clock.summary, rule, n, several, method);
+        let how = (method, clock.sim().pushed_from_outside());
+        let mut text = moved_text(&clock.summary, rule, n, several, how);
         if clock.moon_out_of_range() {
-            text.0
-                .push_str(" A moon has left the tested range of orbits.");
+            text.0.push_str(OUT_OF_RANGE);
         }
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
@@ -1569,8 +1586,12 @@ fn inspection(
                     true => report::SOLID_LIMITS,
                     false => &[],
                 };
-                let all = report::MODEL_LIMITS.iter().chain(more);
-                for l in all.chain(several).chain(solid) {
+                let all = report::MODEL_LIMITS.iter().chain(more).chain(several);
+                let mut all: Vec<_> = all.chain(solid).copied().collect();
+                if sim.pushed_from_outside() {
+                    all = report::from_outside(all);
+                }
+                for l in all {
                     ui.label(RichText::new(format!("• {l}")).color(DIM).small());
                 }
             });
@@ -1796,6 +1817,11 @@ fn comparison(
                         "the moon was moved: tracers removed near it are missing from the primary \
                          (counted below as non-finite), so a deficit there shows the removal rule, \
                          not a predicted gap"
+                    }
+                    _ if clock.sim().steps_about_moons() && clock.sim().pushed_from_outside() => {
+                        "a moon was pushed from outside radius 1: how right the densities are \
+                         after that was only tried for one mass; lost tracers are counted below \
+                         as non-finite"
                     }
                     _ if clock.sim().steps_about_moons() => {
                         "the moon was moved: a finer method gave densities up to about 10% \
@@ -2164,7 +2190,9 @@ fn transport(
 mod tests {
     use super::*;
 
-    const ABOUT: TracerMethod = TracerMethod::AboutMoons;
+    /// How new runs and those from before step the ring once a moon was moved.
+    const HOW: (TracerMethod, bool) = (TracerMethod::AboutMoons, false);
+    const OLD: (TracerMethod, bool) = (TracerMethod::Kicks, false);
     const SIZES: [(f32, f32); 2] = [(1600.0, 960.0), (1280.0, 720.0)];
 
     /// Run `f` for a few frames of a headless screen (egui sizes a new area
@@ -2334,7 +2362,7 @@ mod tests {
                         continue;
                     };
                     let mut want =
-                        moved_text(&clock.summary, CloseRule::Mark, clock.n, false, ABOUT).0;
+                        moved_text(&clock.summary, CloseRule::Mark, clock.n, false, HOW).0;
                     want.push_str(["", TINT_HIDDEN][color_mode as usize]);
                     if first {
                         want = FIRST_MOVE.into();
@@ -2736,30 +2764,29 @@ mod tests {
             removed_tracers: 205_263,
             ..Default::default()
         };
-        let (line, hover) =
-            moved_text(&sum, CloseRule::Mark, 1_000_000, false, TracerMethod::Kicks);
+        let (line, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, OLD);
         assert_eq!(
             line,
             "Exploratory: 62% of the ring has passed close to the moon. Their exact paths are \
              not reliable."
         );
         assert!(hover.contains("instead of almost none") && hover.contains(&grouped(1_234)));
-        let (same, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, ABOUT);
+        let (same, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, HOW);
         assert!(same == line && !hover.contains("instead of almost none"));
         assert!(hover.contains("loses too many") && hover.contains(&grouped(1_234)));
-        let (line, _) = moved_text(
-            &sum,
-            CloseRule::Remove,
-            1_000_000,
-            false,
-            TracerMethod::Kicks,
-        );
+        assert!(hover.contains("within 10%"));
+        // What was tested is not said of a run that goes beyond it.
+        let how = (TracerMethod::AboutMoons, true);
+        let (same, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, how);
+        assert!(same == line && hover.contains("only tried for one mass"));
+        assert!(!hover.contains("within 10%") && hover.contains(&grouped(1_234)));
+        let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000, false, OLD);
         assert!(line.contains("removed near the moon (20.5%)"), "{line}");
         let few = Summary {
             marked_tracers: 3,
             ..sum
         };
-        let (line, _) = moved_text(&few, CloseRule::Mark, 1_000_000, true, ABOUT);
+        let (line, _) = moved_text(&few, CloseRule::Mark, 1_000_000, true, HOW);
         assert!(line.contains("Under 1% of the ring"), "{line}");
         assert!(line.contains("close to a moon."), "{line}");
 

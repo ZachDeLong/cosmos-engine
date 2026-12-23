@@ -194,6 +194,13 @@ pub enum MoonChange {
     Remove {
         id: u32,
     },
+    /// Give a moon that keeps its place another velocity ([`crate::aim`]). Both
+    /// are those at the step boundary, not where it is shown.
+    Steer {
+        id: u32,
+        pos: [f64; 2],
+        vel: [f64; 2],
+    },
 }
 
 impl MoonChange {
@@ -705,17 +712,20 @@ impl Clock {
     }
 
     /// Whether a moon is on an orbit that no throw may give it: more eccentric,
-    /// or closer to the planet or farther out. Other moons can do that.
+    /// or closer to the planet or farther out. Other moons can do that, and a push
+    /// from outside 1 (ADR-053).
     pub fn moon_out_of_range(&self) -> bool {
-        let Some(all) = self.sim().moons() else {
-            return false;
+        let out = |(a, e): (f64, f64)| {
+            let near = a * (1.0 - e);
+            !(MOVE_R_MIN * 0.98..MOVE_R_MAX * 1.02).contains(&near) || e > THROW_E_MAX * 1.03
         };
-        all.list.iter().any(|m| {
-            m.orbit(all.gm_central).is_none_or(|(a, e)| {
-                let near = a * (1.0 - e);
-                !(MOVE_R_MIN * 0.98..MOVE_R_MAX * 1.02).contains(&near) || e > THROW_E_MAX * 1.03
-            })
-        })
+        match self.sim().moons() {
+            Some(all) => all
+                .list
+                .iter()
+                .any(|m| m.orbit(all.gm_central).is_none_or(out)),
+            None => self.moved_orbit().is_some_and(|o| out((o.a, o.e))),
+        }
     }
 
     /// Make the moons solid or not, as far as this run still allows: once they
@@ -814,6 +824,7 @@ impl Clock {
                     done.inspect(|_| self.owed = 0.0)
                 }
                 MoonChange::Remove { id } => self.run.remove_moon(id),
+                MoonChange::Steer { id, pos, vel } => self.run.steer_moon(id, pos, vel),
             };
             match done {
                 Ok(()) => self.error = at_limit(self),

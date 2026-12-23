@@ -54,7 +54,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 
-### [Architecture decisions](#architecture-decisions), 47 records
+### [Architecture decisions](#architecture-decisions), 48 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -103,6 +103,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-046](#adr-046) · **accepted** · Step about a moon when a tracer comes close to it
 - [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
 - [ADR-050](#adr-050) · **accepted** · A boulder to throw into the ring patch
+- [ADR-053](#adr-053) · **accepted** · A moon may be pushed while it is farther out than 1.0
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2045,7 +2046,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2085,7 +2086,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
+**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2201,7 +2202,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
 
-**Used by** [ADR-043](#adr-043) · [EXP-055](#exp-055)
+**Used by** [ADR-043](#adr-043) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py) · [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon-results.md](../docs/validation/near-moon-results.md)
 
@@ -2244,6 +2245,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-042](#adr-042) · [ADR-047](#adr-047)
 
 **Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt) · [boulder-game-results-2.txt](../research/notes/boulder-game-results-2.txt) · [boulder-game-results-3.txt](../research/notes/boulder-game-results-3.txt) · [boulder-game-results-4.txt](../research/notes/boulder-game-results-4.txt) · [boulder-game-results-5.txt](../research/notes/boulder-game-results-5.txt) · [boulder-game-results-6.txt](../research/notes/boulder-game-results-6.txt)
+
+### ADR-053
+
+**A moon may be pushed while it is farther out than 1.0** · 2026-12-22 · accepted · [record](../decisions/ADR-053.json)
+
+**Decision** A player can push a moon that is on its way, with an arrow that is added to the motion it has. Until now a run file took a move only from a place between 0.45 and 1.0. In format 5 a move may start farther out, if the new orbit comes within 1.1 of the planet. That number is a limit of the game: it keeps moons near the ring and claims nothing about how right a run is. The other limits of ADR-038 stay: an eccentricity of at most 0.3, no closer than 0.45, and forwards only. The farthest place is 2.04; a throw from 1.0 reaches 1.86. Moons that are added, and those a run starts with, still have to be within 1.0, and so does one that is dragged or thrown by hand. Formats 1 to 4 take no such move, neither when read nor when recorded. Zach asked for pushes beyond 1.0 on 22 December 2026.
+
+**Why** A moon thrown forwards from 0.7 as hard as allowed spends about 60% of its time beyond 1.0, and just there a player wants to correct its path. The limit is 1.1 and not 1.0 because the ring's own moon starts at exactly 1.0. Pushed ahead from there, its orbit only just comes within 1.0, and with that limit every push that lifts its closest point would be refused, such as one towards the planet while it still moves out. Every new run in which a moon was moved is in format 5 already, because its tracers take steps about the moons or splash off them. Version 0.2.0 refuses such a file by its format number and says so. If older formats took the move, version 0.2.0 would open the file and stop at an error about a radius.
+
+**Alternatives** Leave it: the player waits, on most strong throws for more than half of the time. Store the push and give it once the moon is back within 1.0: what is drawn would not be what happens. A new format number for it alone: not needed as long as no released version writes format 5. A limit of 1.0, as first built: tight for the ring's own moon. 1.07 would keep every moon within 2.0, from where on an unbound particle counts as lost; that can concern only the few that pass such a moon out there, so the rounder number was taken. No limit on the near point: with one push after another a moon could wander off for good.
+
+**Limits** Exploratory like every throw. None of the cases of EXP-055 has a moon that was pushed beyond 1.0, so the program does not quote its levels for such a run and says that only one mass was tried. A push is recorded at the last step boundary. A moon that was at 1.0 when it was pushed can be up to 0.05 farther out there, so for this only a push from beyond 1.05 counts. The moon keeps its place on screen, but the ring's present step is worked out anew from that boundary, so the few particles that meet the moon in that very step can change place at once. While a moon's orbit stays outside 1.02, the line at the top of the screen says that it has left the tested range of orbits. A moon on a round orbit at exactly 0.45, the closest a drag can put it, can only be pushed straight forwards: any other way its path would dip below that. The screen says why. A moon from 1.1 to 2.04 added no error that could be measured, with steps about the moons and with solid moons (research/notes/pushed-moon.md). The card agrees with the processor over thirty rings; one of them alone was off by 0.54 points, which was chance (research/notes/pushed-moon-card.md). The distance within which a tracer is marked is still that of a moon at 1.0 at most. The ring ends at 0.85, so this changes nothing there.
+
+**Revisit** Once a released version writes format 5: any wider rule then needs a new format number. Also if moons leave the ring's plane (ADR-049), or if players miss drags and throws beyond 1.0.
+
+**Depends on** [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+
+**Evidence** [pushed-moon.md](../research/notes/pushed-moon.md) · [pushed-moon-card.md](../research/notes/pushed-moon-card.md)
 
 ## Assumptions
 

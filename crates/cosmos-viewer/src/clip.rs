@@ -554,6 +554,7 @@ impl Gfx {
         if self.clips.saving() {
             return;
         }
+        self.end_aim(false);
         match self.start_clip() {
             Ok(s) => {
                 eprintln!("clip: drawing");
@@ -782,8 +783,10 @@ impl Gfx {
             s.warning = sim.close_rule().map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
                 let method = sim.method_now().unwrap_or_default();
-                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), method);
-                line + &hud::solid_text(sim)
+                let how = (method, sim.pushed_from_outside());
+                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
+                let out = self.clock.moon_out_of_range();
+                line + if out { hud::OUT_OF_RANGE } else { "" } + &hud::solid_text(sim)
             });
         }
         s.next += 1;

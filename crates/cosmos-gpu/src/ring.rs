@@ -24,7 +24,7 @@ use crate::wh::{
 };
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
-use cosmos_core::replay::CloseRule;
+use cosmos_core::replay::{CloseRule, is_from_outside};
 use cosmos_core::run4::{MoonEvent, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::state::{State, Tracers};
@@ -1137,6 +1137,12 @@ impl RingSim {
     /// before that every method is the same.
     pub fn method_now(&self) -> Option<TracerMethod> {
         self.moon_moved().then_some(self.method)
+    }
+
+    /// Whether a moon was pushed from outside 1 ([`is_from_outside`]).
+    pub fn pushed_from_outside(&self) -> bool {
+        let mut places = self.edits.iter().filter_map(|e| e.moved_to);
+        places.any(is_from_outside)
     }
 
     /// Whether tracers take steps about the moons now.

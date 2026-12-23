@@ -141,7 +141,11 @@ fn what_only_passes_by_goes_as_with_steps_about_the_moon() {
         gm: 3e-4,
         ..thrown(0.1)
     };
+    // As far out as a player can push one (ADR-053): from 1.1 to 2.04.
+    let mut far_out = at(0, 3e-4, 1.1 * 1.3 / 0.7, 0.0);
+    far_out.v = far_out.v * f64::sqrt(0.7);
     for moon in [
+        far_out,
         thrown(0.1),
         heavy,
         at(0, 1e-5, 0.7, 0.0),

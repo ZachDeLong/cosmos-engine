@@ -4,8 +4,8 @@
 //!   cargo run --release -p cosmos-reference --example near_moon -- OUT HOW[,HOW...] \
 //!       SYSTEM[,SYSTEM...] [seeds=401,402] [n=8000] [periods=20,100]
 //!
-//! SYSTEM is parked, throw, drop or steep with a mass, as in `throw:1e-6`, or one of the
-//! names in `several`. HOW is one of:
+//! SYSTEM is parked, throw, drop, steep or pushed with a mass, as in `throw:1e-6`, or one
+//! of the names in `several`. HOW is one of:
 //!
 //!   engine      the engine as it is, in f32
 //!   single-R-P  steps about a moon within R hundredths of a Hill radius, in P parts, in f32;
@@ -85,6 +85,11 @@ fn several(name: &str) -> Vec<Moon> {
         // One crosses the other's orbit twice on every turn.
         "crossing" => vec![moon(0, 1e-5, 0.7, 0.0, 0.45), moon(1, 1e-5, 0.8, 0.25, 0.0)],
         "heavy" => vec![moon(0, 1e-4, 0.62, 0.0, 0.0), moon(1, 1e-4, 0.8, 0.0, 0.4)],
+        // The second meets far out what the first scatters.
+        "steep-and-pushed" => vec![
+            moon(0, 3e-4, 0.45 / 0.7, 0.3, 0.0),
+            moon(1, 3e-4, 1.1 / 0.7, 0.3, 0.5),
+        ],
         _ => {
             let (shape, mass) = name.split_once(':').expect("a system");
             let (a, e) = match shape {
@@ -92,6 +97,8 @@ fn several(name: &str) -> Vec<Moon> {
                 "throw" => (0.7, 0.2),
                 "drop" => (1.0 / 1.3, 0.3),
                 "steep" => (0.45 / 0.7, 0.3),
+                // As far out as a player can push one (ADR-053).
+                "pushed" => (1.1 / 0.7, 0.3),
                 _ => panic!("unknown setup {shape}"),
             };
             vec![moon(0, mass.parse().expect("a mass"), a, e, 0.0)]
