@@ -1,10 +1,12 @@
 //! Going back in a live run (ADR-041): to the same words as never having gone
 //! back, and what is saved replays to the same words. With the shipped kernel,
-//! its compact twin above a million tracers, and several moons on both.
+//! its compact twin above a million tracers, and several moons on both, by
+//! either method (ADR-046).
 //!
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::replay::{Header, Receipt, Replay};
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::{Mode, Session};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
@@ -31,7 +33,7 @@ fn exclusive() -> MutexGuard<'static, ()> {
 }
 
 /// The ring a player gets, or a small one in chunks as a large one is.
-fn live(ctx: &GpuContext, n: u64, chunk: Option<usize>) -> Session<GpuRing> {
+fn live(ctx: &GpuContext, n: u64, chunk: Option<usize>, method: TracerMethod) -> Session<GpuRing> {
     let (h, sc) = Header::ring_scenario(12, n).unwrap();
     let factor = h.encounter_hill_factor;
     let ring = match chunk {
@@ -39,7 +41,9 @@ fn live(ctx: &GpuContext, n: u64, chunk: Option<usize>) -> Session<GpuRing> {
         None => GpuRing::new(ctx, &sc, h.dt, factor, None),
     };
     let ring = ring.unwrap().with_candidates(SeekCandidates::QUALIFIED);
-    Session::record(ring, h, Receipt::default()).unwrap()
+    let mut s = Session::record(ring, h, Receipt::default()).unwrap();
+    s.use_method(method).unwrap();
+    s
 }
 
 /// Every word of the tracers, and the moons.
@@ -79,8 +83,14 @@ fn part(s: &mut Session<GpuRing>, k: usize, several: bool) {
 }
 
 fn check(ctx: &GpuContext, n: u64, chunk: Option<usize>, several: bool) {
-    let name = format!("{n} {chunk:?} {several}");
-    let mut plain = live(ctx, n, chunk);
+    for method in [TracerMethod::Kicks, TracerMethod::AboutMoons] {
+        check_with(ctx, n, chunk, several, method);
+    }
+}
+
+fn check_with(ctx: &GpuContext, n: u64, chunk: Option<usize>, several: bool, method: TracerMethod) {
+    let name = format!("{n} {chunk:?} {several} {method:?}");
+    let mut plain = live(ctx, n, chunk, method);
     let mut stops = Vec::new();
     for k in 0..4 {
         part(&mut plain, k, several);
@@ -92,7 +102,7 @@ fn check(ctx: &GpuContext, n: u64, chunk: Option<usize>, several: bool) {
     drop(plain);
 
     // Back to the end of a part, forward again, back again, and on from there.
-    let mut s = live(ctx, n, chunk);
+    let mut s = live(ctx, n, chunk, method);
     (0..4).for_each(|k| part(&mut s, k, several));
     for k in [2, 0, 1] {
         back_to(&mut s, stops[k].0);
@@ -114,7 +124,9 @@ fn check(ctx: &GpuContext, n: u64, chunk: Option<usize>, several: bool) {
     part(&mut s, 0, several);
     let other = state(&s);
     assert_ne!(other.1, stops[1].1);
+    assert_eq!(s.method(), method);
     let replay = Arc::new(Replay::decode(&s.encode().unwrap()).unwrap());
+    assert_eq!(replay.method(), method);
     let ring = s.backend();
     assert_eq!(ring.sim.upload_bytes, ring.analytic_upload_bytes, "{name}");
     drop(s);

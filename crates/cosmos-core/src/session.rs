@@ -24,6 +24,10 @@
 //! hand-over first. Moons that end by themselves, for example by merging, are
 //! recorded as they happen, and a playback halts if they end differently.
 //!
+//! **Steps about the moons** (ADR-046). A new run tells its backend, before the
+//! first step, to step tracers by the newest method it has once a moon is moved
+//! or others join. A playback tells it the method in the file.
+//!
 //! Display scheduling stays outside: the caller decides each frame's step
 //! budget from wall time; the session never reads a clock.
 
@@ -31,7 +35,7 @@ use crate::replay::{
     Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
     is_valid_mass,
 };
-use crate::run4::{MoonEvent, MoonState, Start, hash_moons};
+use crate::run4::{MoonEvent, MoonState, Start, TracerMethod, hash_moons};
 use crate::scenario::Scenario;
 use std::fmt;
 use std::sync::Arc;
@@ -93,6 +97,16 @@ pub trait RingBackend {
         Err(ONE_MOON.into())
     }
 
+    /// Step tracers by `method` once a moon is moved or others join. Called
+    /// before the first step only. An error means that this simulation does not
+    /// have the method, and changes nothing.
+    fn set_method(&mut self, method: TracerMethod) -> Result<(), Self::Error> {
+        match method {
+            TracerMethod::Kicks => Ok(()),
+            TracerMethod::AboutMoons => Err(ONLY_KICKS.into()),
+        }
+    }
+
     /// Change the moons at the current step boundary. Never called with
     /// [`MoonEvent::Ended`]. On error the backend must be unchanged.
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), Self::Error> {
@@ -107,6 +121,7 @@ pub trait RingBackend {
 }
 
 const ONE_MOON: &str = "this simulation takes one moon only";
+const ONLY_KICKS: &str = "this simulation has no steps about a moon";
 
 /// Why a session call was refused.
 #[derive(Debug, PartialEq)]
@@ -197,15 +212,51 @@ pub struct Session<B> {
 }
 
 impl<B: RingBackend> Session<B> {
-    /// Start recording a fresh run. `backend` must have been built from the
+    /// Start recording a fresh run, with the newest [`TracerMethod`] that the
+    /// backend has. `backend` must have been built from the
     /// fixture `header` describes ([`Header::ring_scenario`] gives both).
     pub fn record(backend: B, header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
-        Ok(Self {
+        let rec = Recorder::new(header, receipt)?;
+        Ok(Self::recording(backend, rec))
+    }
+
+    fn recording(mut backend: B, mut rec: Recorder) -> Self {
+        let newest = TracerMethod::AboutMoons;
+        if backend.set_method(newest).is_ok() {
+            rec.set_method(newest);
+        }
+        Self {
             backend,
-            state: State::Recording(Box::new(Recorder::new(header, receipt)?)),
+            state: State::Recording(Box::new(rec)),
             halted: None,
             aside: None,
-        })
+        }
+    }
+
+    /// Record this run with another method than the newest, as older versions
+    /// did. Refused once anything has happened.
+    pub fn use_method(&mut self, method: TracerMethod) -> Result<(), SessionError<B::Error>> {
+        let State::Recording(rec) = &mut self.state else {
+            return Err(SessionError::Playback);
+        };
+        if !rec.events().is_empty() {
+            let (seq, why) = (0, "the run has begun");
+            return Err(ReplayError::InvalidMove { seq, why }.into());
+        }
+        let set = self.backend.set_method(method);
+        set.map_err(SessionError::Backend)?;
+        rec.set_method(method);
+        Ok(())
+    }
+
+    /// How tracers are stepped in this run once a moon is moved or others join.
+    pub fn method(&self) -> TracerMethod {
+        match (&self.state, &self.aside) {
+            // Before its first move the record itself does not say.
+            (State::Recording(rec), _) | (_, Some(rec)) => rec.method(),
+            (State::Playback { player, .. }, None) => player.replay().method(),
+            (State::Unrecorded { .. }, None) => TracerMethod::Kicks,
+        }
     }
 
     /// [`Session::record`] of a run that starts with `moons` instead of the
@@ -219,12 +270,7 @@ impl<B: RingBackend> Session<B> {
     ) -> Result<Self, SessionError<B::Error>> {
         let rec = Recorder::with_moons(header, receipt, preset, moons.clone())?;
         backend.start_moons(&moons).map_err(SessionError::Backend)?;
-        Ok(Self {
-            backend,
-            state: State::Recording(Box::new(rec)),
-            halted: None,
-            aside: None,
-        })
+        Ok(Self::recording(backend, rec))
     }
 
     /// A live run that is not recorded, for configurations the record
@@ -282,6 +328,8 @@ impl<B: RingBackend> Session<B> {
         let player = Player::unchecked(replay);
         let (made, mut backend) = make(player.replay())?;
         player.replay().header().check(&made)?;
+        let method = player.replay().method();
+        backend.set_method(method).map_err(SessionError::Backend)?;
         if let Some(Start::Moons(list)) = player.replay().several().map(|s| &s.start) {
             backend.start_moons(list).map_err(SessionError::Backend)?;
         }

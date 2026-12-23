@@ -1,0 +1,35 @@
+Tue Dec 22 20:24:44 PST 2026
+8858b09d2f617378062ae89a3c49e463fffc6a96
+== 1000000, moon 0.00001, base-viewer.exe
+final state digest 0x05203b3495725a38 at tick 108433 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 184556 of 1000000 tracers, 74163 of them lost
+after the first 300 frames: median 4.03 ms, p95 5.10, p99 5.33, longest 6.25 over 2700 frames, 299.99 periods/s
+== 1000000, moon 0.00001, cosmos-viewer.exe
+final state digest 0x2384dd2b864f1fcd at tick 103993 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 184839 of 1000000 tracers, 5 of them lost
+after the first 300 frames: median 2.76 ms, p95 3.57, p99 3.65, longest 4.21 over 2700 frames, 300.12 periods/s
+== 1000000, moon 0.0003, base-viewer.exe
+final state digest 0xa6f0a453df02eead at tick 101234 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 614484 of 1000000 tracers, 516956 of them lost
+after the first 300 frames: median 3.80 ms, p95 4.47, p99 4.69, longest 5.92 over 2700 frames, 299.95 periods/s
+== 1000000, moon 0.0003, cosmos-viewer.exe
+final state digest 0x21427e81990697b8 at tick 104059 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 615480 of 1000000 tracers, 113 of them lost
+after the first 300 frames: median 2.93 ms, p95 3.83, p99 3.93, longest 4.18 over 2700 frames, 300.09 periods/s
+== 50000000, moon 0.00001, base-viewer.exe
+final state digest 0x5afee8eae92b1fc6 at tick 12000 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8730670 of 50000000 tracers, 995118 of them lost
+after the first 300 frames: median 19.11 ms, p95 19.71, p99 20.94, longest 21.71 over 700 frames, 15.85 periods/s
+== 50000000, moon 0.00001, cosmos-viewer.exe
+final state digest 0x74474e5d12903532 at tick 12000 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8730670 of 50000000 tracers, 125 of them lost
+after the first 300 frames: median 24.80 ms, p95 26.44, p99 27.57, longest 29.87 over 700 frames, 12.33 periods/s
+== 50000000, moon 0.0003, base-viewer.exe
+final state digest 0xb43f089e94d495fe at tick 12000 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29820378 of 50000000 tracers, 15799813 of them lost
+after the first 300 frames: median 20.08 ms, p95 20.92, p99 21.88, longest 22.62 over 700 frames, 15.41 periods/s
+== 50000000, moon 0.0003, cosmos-viewer.exe
+final state digest 0xcde1b94f8a8e1293 at tick 12000 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29820378 of 50000000 tracers, 2022 of them lost
+after the first 300 frames: median 28.29 ms, p95 29.23, p99 30.34, longest 31.13 over 700 frames, 10.95 periods/s
+Tue Dec 22 20:27:17 PST 2026

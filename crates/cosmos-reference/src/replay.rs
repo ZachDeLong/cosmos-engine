@@ -9,14 +9,16 @@
 //! move, tracers that pass within the encounter radius are flagged by the same
 //! rule as the GPU ring. They keep being stepped under either
 //! [`CloseRule`], so the two flagged sets can be compared. With several moons
-//! (ADR-040) it steps [`MoonTracers`].
+//! (ADR-040) it steps [`MoonTracers`]. With [`TracerMethod::AboutMoons`]
+//! (ADR-046) it takes steps about the moons, in f64 ([`near::control`]).
 
 use crate::comparison::closest_approach;
 use crate::moons::{Moon, MoonTracers, Moons};
+use crate::near::{self, Rows};
 use crate::wh::{TwoBody, WhTracers};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
-use cosmos_core::run4::{MoonEvent, MoonState, Start};
+use cosmos_core::run4::{MoonEvent, MoonState, Start, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
 
@@ -36,6 +38,7 @@ pub struct CpuRing {
     pub several: Option<MoonTracers>,
     step: u64,
     ended: Vec<MoonEvent>,
+    method: TracerMethod,
 }
 
 impl CpuRing {
@@ -54,14 +57,35 @@ impl CpuRing {
             several: None,
             step: 0,
             ended: Vec::new(),
+            method: TracerMethod::Kicks,
         })
+    }
+
+    fn about(&self) -> bool {
+        self.method == TracerMethod::AboutMoons
     }
 
     fn hand_over(&mut self, moons: Vec<Moon>) {
         let gm = self.wh.perturber.expect("a moon").gm_central;
         let moons = Moons::new(gm, self.wh.dt, moons);
         let (r, v) = (self.wh.r.clone(), self.wh.v.clone());
-        self.several = Some(MoonTracers::new(moons, r, v));
+        let mut new = MoonTracers::new(moons, r, v);
+        new.about = self.about();
+        self.several = Some(new);
+    }
+
+    /// One step about the moved moon where tracers come near it.
+    fn step_about(&mut self) {
+        let (wh, limit) = (&mut self.wh, self.radius);
+        let moon = wh.perturber.expect("a moon");
+        let rows = Rows::orbit(&moon, limit, wh.dt, wh.step, 1, None, near::REACH);
+        let closest = self.closest.as_mut().expect("a moved moon");
+        for (i, (r, v)) in wh.r.iter_mut().zip(&mut wh.v).enumerate() {
+            let near = near::control(r, v, &rows, wh.step, wh.dt);
+            closest[i] = closest[i].min(near * limit);
+            self.passed_close[i] |= closest[i] < limit;
+        }
+        wh.step += 1;
     }
 }
 
@@ -74,6 +98,10 @@ impl RingBackend for CpuRing {
             if let Some(t) = &mut self.several {
                 let ended = t.step();
                 self.ended.extend(ended.iter().map(|e| e.event(self.step)));
+                continue;
+            }
+            if self.closest.is_some() && self.about() {
+                self.step_about();
                 continue;
             }
             let Some(closest) = self.closest.as_mut() else {
@@ -126,6 +154,14 @@ impl RingBackend for CpuRing {
 
     fn start_moons(&mut self, moons: &[MoonState]) -> Result<(), String> {
         self.hand_over(moons.iter().map(Moon::from).collect());
+        Ok(())
+    }
+
+    fn set_method(&mut self, method: TracerMethod) -> Result<(), String> {
+        self.method = method;
+        if let Some(t) = &mut self.several {
+            t.about = method == TracerMethod::AboutMoons;
+        }
         Ok(())
     }
 
@@ -425,6 +461,129 @@ mod tests {
         assert!(p.frame(1000).is_err());
     }
 
+    /// Everything the simulation and the file say about a run at its end.
+    fn ends(s: &Session<CpuRing>) -> (Vec<Vec3>, Vec<Vec3>, Vec<bool>, Vec<u8>) {
+        let b = s.backend();
+        let (r, v) = match &b.several {
+            Some(t) => (&t.r, &t.v),
+            None => (&b.wh.r, &b.wh.v),
+        };
+        let marked = match &b.several {
+            Some(t) => t.near.iter().map(|c| *c < 1.0).collect(),
+            None => b.passed_close.clone(),
+        };
+        (r.clone(), v.clone(), marked, s.encode().unwrap())
+    }
+
+    /// A new run steps about its moons from the first move on and says so in its
+    /// file, which plays back the same in any frames. Without a move nothing of
+    /// this shows. With the old method the file is what it always was, and
+    /// plays back by that method.
+    #[test]
+    fn a_new_run_steps_about_its_moons_and_an_old_file_does_not() {
+        let (header, sc) = Header::ring_scenario(12, 3000).unwrap();
+        let build = |r: &Replay, sc| CpuRing::new(&sc, r.header().dt);
+        let run = |method, several: bool, moved: bool| {
+            let ring = CpuRing::new(&sc, header.dt).unwrap();
+            let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+            assert_eq!(s.method(), TracerMethod::AboutMoons);
+            s.use_method(method).unwrap();
+            s.frame(20).unwrap();
+            assert!(s.use_method(method).is_err(), "too late");
+            s.edit_moon_mass(5e-5).unwrap();
+            s.frame(11).unwrap();
+            if moved {
+                s.throw_moon([0.7, 0.0], [0.0, 0.05]).unwrap();
+                s.frame(100).unwrap();
+            }
+            if several {
+                s.add_moon(1e-5, [0.0, 0.62], [0.0; 2]).unwrap();
+            }
+            s.frame(300).unwrap();
+            assert_eq!(s.method(), method);
+            s
+        };
+        let gone = |r: &[Vec3]| {
+            r.iter()
+                .filter(|r| !r.is_finite() || r.norm() > 1.5)
+                .count()
+        };
+        for (several, moved, old, new) in [
+            (false, false, 1, 1),
+            (false, true, 3, 5),
+            (true, true, 4, 5),
+            (true, false, 4, 5),
+        ] {
+            let mut lost = Vec::new();
+            for (method, format) in [(TracerMethod::Kicks, old), (TracerMethod::AboutMoons, new)] {
+                let s = run(method, several, moved);
+                let want = ends(&s);
+                let file = Replay::decode(&want.3).unwrap();
+                assert_eq!(file.format_version(), format);
+                assert_eq!(
+                    file.method() == method,
+                    format > 1 || method == TracerMethod::Kicks
+                );
+                for frame in [7, 1000] {
+                    let mut p = Session::open(&want.3, build).unwrap();
+                    assert_eq!(p.method(), file.method());
+                    while !p.is_finished() {
+                        p.frame(frame).unwrap();
+                    }
+                    let got = ends(&p);
+                    let bits = |all: &[Vec3]| -> Vec<_> {
+                        all.iter().map(|r| [r.x, r.y].map(f64::to_bits)).collect()
+                    };
+                    assert_eq!((bits(&got.0), bits(&got.1)), (bits(&want.0), bits(&want.1)));
+                    assert_eq!((&got.2, &got.3), (&want.2, &want.3));
+                }
+                lost.push((gone(&want.0), want.0));
+            }
+            let same = lost[0].1 == lost[1].1;
+            assert_eq!(
+                same,
+                !moved && !several,
+                "only then are the methods the same"
+            );
+            if moved {
+                assert!(
+                    lost[0].0 > 10 && lost[1].0 == 0,
+                    "{} {}",
+                    lost[0].0,
+                    lost[1].0
+                );
+            }
+        }
+    }
+
+    /// A simulation without steps about the moons cannot play such a run, and
+    /// says so before it starts.
+    #[test]
+    fn a_simulation_that_cannot_says_so() {
+        struct Old;
+        impl RingBackend for Old {
+            type Error = String;
+            fn advance(&mut self, _: u64) -> Result<(), String> {
+                Ok(())
+            }
+            fn set_moon_mass(&mut self, _: f64) -> Result<(), String> {
+                Ok(())
+            }
+            fn move_moon(&mut self, _: &MoonMove) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let header = Header::ring(12, 8).unwrap();
+        let mut s = Session::record(Old, header, Receipt::default()).unwrap();
+        s.move_moon([0.7, 0.0]).unwrap();
+        s.frame(3).unwrap();
+        assert_eq!(s.replay().unwrap().format_version(), 3, "the newest it has");
+        let new = s.replay().unwrap().with_method(TracerMethod::AboutMoons);
+        let bytes = new.unwrap().encode();
+        let no = Session::open(&bytes, |_, _| Ok(Old)).err().unwrap();
+        assert!(no.to_string().contains("no steps about a moon"), "{no}");
+    }
+
     #[test]
     fn a_run_may_start_with_other_moons() {
         let (header, sc) = Header::ring_scenario(12, 8).unwrap();
@@ -446,5 +605,10 @@ mod tests {
         assert!(p.is_finished());
         assert_eq!(p.moons(), s.moons());
         assert_eq!(p.moons().unwrap()[0].id, 1);
+        let file = p.replay().unwrap();
+        assert_eq!(
+            (file.format_version(), file.method()),
+            (5, TracerMethod::AboutMoons)
+        );
     }
 }

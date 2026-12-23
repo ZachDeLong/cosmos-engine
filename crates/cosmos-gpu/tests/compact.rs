@@ -10,6 +10,7 @@
 use cosmos_core::replay::{
     CloseRule, ENCOUNTER_HILL_FACTOR, Event, Header, MoonMove, Receipt, Replay,
 };
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_core::state::{State, Tracers};
@@ -271,10 +272,17 @@ fn sum(s: &Session<GpuRing>) -> u64 {
 /// A saved run replays to the same words in one-step frames, fused, and after
 /// seeking back past every change of the moon.
 fn replay_every_way(ctx: &GpuContext, n: u64, chunk: usize) {
+    for method in [TracerMethod::Kicks, TracerMethod::AboutMoons] {
+        replay_with(ctx, n, chunk, method);
+    }
+}
+
+fn replay_with(ctx: &GpuContext, n: u64, chunk: usize, method: TracerMethod) {
     let (h, sc) = Header::ring_scenario(12, n).unwrap();
     let ring = GpuRing::compact(ctx, &sc, h.dt, h.encounter_hill_factor, chunk).unwrap();
     drop(sc);
     let mut live = Session::record(ring, h, Receipt::default()).unwrap();
+    live.use_method(method).unwrap();
     for b in [100, 3, 57] {
         live.frame(b).unwrap();
     }
@@ -288,6 +296,8 @@ fn replay_every_way(ctx: &GpuContext, n: u64, chunk: usize) {
     live.frame(150).unwrap();
     let end = (live.tick(), sum(&live));
     let r = Arc::new(Replay::decode(&live.encode().unwrap()).unwrap());
+    let format = if method == TracerMethod::Kicks { 3 } else { 5 };
+    assert_eq!(r.format_version(), format);
     drop(live);
 
     for c in [SeekCandidates::QUALIFIED, SeekCandidates::INCUMBENT] {

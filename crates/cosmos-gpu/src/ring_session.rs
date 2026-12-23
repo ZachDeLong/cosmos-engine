@@ -7,7 +7,8 @@
 //! code path. The encounter radius feeds diagnostics only, never the
 //! trajectories, until the moon is moved: from then on it is also the radius
 //! within which tracers are marked (ADR-038), or removed when a format 2
-//! record is replayed (ADR-037).
+//! record is replayed (ADR-037). Whether tracers then take steps about the moon
+//! is for the session to say ([`TracerMethod`], ADR-046).
 
 use crate::compact;
 use crate::context::{Client, GpuContext};
@@ -16,7 +17,7 @@ use crate::wh::CUBE;
 use crate::wh_x::XCfg;
 use cosmos_core::Vec3;
 use cosmos_core::replay::{Header, Kernel, MoonMove};
-use cosmos_core::run4::{MoonEvent, MoonState};
+use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
 use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_reference::moons::Moon;
@@ -783,12 +784,12 @@ impl RingBackend for GpuRing {
     fn advance(&mut self, steps: u64) -> Result<(), GpuRingError> {
         // EXP-050: the ring refuses before any dispatch; counters move only
         // after success.
-        let (start, moons) = (self.sim.step, self.sim.moon_count());
+        let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(&[steps]));
         self.sim
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, &[steps]),
+            Some(bytes) => bytes,
             None => self.uploads(start, &[steps], ReplayMode::default()),
         };
         Ok(())
@@ -797,12 +798,12 @@ impl RingBackend for GpuRing {
     fn advance_batches(&mut self, batches: &[u64], ends_frame: bool) -> Result<(), GpuRingError> {
         // EXP-050: the whole request is validated before any batch runs or
         // any counter moves.
-        let (start, moons) = (self.sim.step, self.sim.moon_count());
+        let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(batches));
         self.sim
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
-            Some(m) => crate::moons::expected_upload_bytes(m, batches),
+            Some(bytes) => bytes,
             None => self.uploads(start, batches, self.mode),
         };
         Ok(())
@@ -842,6 +843,9 @@ impl RingBackend for GpuRing {
                 m.close,
             )
             .map_err(|e| GpuRingError(format!("moon move: {e:?}")))?;
+        self.sim
+            .begin_steps_about(&self.client)
+            .map_err(|e| GpuRingError(format!("moon move: {e:?}")))?;
         let o = &self.sim.two_body.orbit;
         let d = m.close.hill_distance(m.radius(), o.a, o.e);
         self.sim.encounter_radius = self.hill_factor * hill_radius(self.sim.moon_gm(), d);
@@ -867,6 +871,12 @@ impl RingBackend for GpuRing {
             self.tick0 = self.sim.snapshot(&self.client);
         }
         Ok(())
+    }
+
+    fn set_method(&mut self, method: TracerMethod) -> Result<(), GpuRingError> {
+        self.sim
+            .step_about_moons(method == TracerMethod::AboutMoons)
+            .map_err(|e| GpuRingError(format!("steps about the moons: {e:?}")))
     }
 
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), GpuRingError> {
