@@ -2613,8 +2613,9 @@ mod tests {
     }
 
     /// Solid moons are on for whoever starts the program. Until a moon is moved or
-    /// added that changes nothing: the same kernel and bits, the same file, the same
-    /// Accuracy line. A plain ring and a large one, also with a new mass.
+    /// added that changes nothing: the same kernel and bits, the same file, drawn the
+    /// same way, the same Accuracy line. A plain ring and a large one, also with a new
+    /// mass.
     #[test]
     fn an_untouched_ring_is_the_tested_one_with_solid_moons_on() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -2630,6 +2631,8 @@ mod tests {
                     ..Default::default()
                 };
                 let mut seen = Vec::new();
+                // How far the sprites' shader moves a plain ring, in each frame.
+                let mut moved = Vec::new();
                 for (to, gm) in [(QUALIFIED_TICKS, None), (460, Some(2e-5))] {
                     c.pending_gm = gm;
                     c.speed = 5.0;
@@ -2650,7 +2653,9 @@ mod tests {
                         c.sim().want_image(view);
                         c.step(budget);
                         c.sim().image(&gpu.client, view);
-                        assert!(c.sim().sprites(&gpu.client, tau).is_none());
+                        let sprites = c.sim().sprites(&gpu.client, tau);
+                        assert_eq!(sprites.is_none(), n > cosmos_gpu::ring_session::LARGE_RING);
+                        moved.push(sprites.map(|s| (s.tau.to_bits(), c.sim().draws_finely())));
                     }
                     assert!(c.error.is_none() && !c.sim().splashes());
                     let ctx = egui::Context::default();
@@ -2664,7 +2669,7 @@ mod tests {
                     let sum = c.sim().checksum_live(&gpu.client);
                     seen.push((sum, row, c.sim().dispatches, c.sim().upload_bytes));
                 }
-                (seen, c.run.encode().unwrap())
+                (seen, c.run.encode().unwrap(), moved)
             };
             let (with, without) = (run(true), run(false));
             assert_eq!(with, without, "{n}");
