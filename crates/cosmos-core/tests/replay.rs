@@ -87,6 +87,7 @@ use cosmos_core::replay::{
     Action, CloseRule, Event, Header, Kernel, MassEdit, MoonMove, Player, Receipt, Recorder,
     Replay, ReplayError, dispatches,
 };
+use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
 use cosmos_core::scenario::ring_fixture;
 
 /// Byte offsets of the version-1 layout, counted by hand from the format
@@ -1323,6 +1324,106 @@ fn the_record_refuses_throws_it_does_not_allow() {
         ([0.7, 0.0], [0.0, (2.0 * 0.46 / 1.16f64).sqrt() * v]),
     ] {
         r.place_moon(pos, vel).unwrap();
+    }
+}
+
+/// The speed at the far point `r` of an orbit that comes as close as `near`.
+fn speed_at_far(r: f64, near: f64) -> f64 {
+    (2.0 * (1.0 + MOON) * near / (r * (r + near))).sqrt()
+}
+
+/// A moon farther out than 1 can be moved (ADR-053), by any method newer than
+/// kicks and with one moon or several. The file is then in format 5, which
+/// older programs refuse by its number. In the formats they do read, such a move
+/// is refused as ever.
+#[test]
+fn a_move_from_far_out_is_for_format_5() {
+    let (pos, vel) = ([0.0, -1.3], [speed_at_far(1.3, 0.9), 0.0]);
+    let bad = |e: Result<(), ReplayError>| matches!(e, Err(ReplayError::InvalidMove { .. }));
+    let first = MoonState {
+        id: 0,
+        mass: MOON,
+        pos: [0.1, 1.2],
+        vel: [-0.8, 0.0],
+    };
+    let hand_over = MoonEvent::HandOver { tick: 10, first };
+    let (tick, id) = (10, 0);
+    let far = MoonEvent::Move { tick, id, pos, vel };
+    for (method, several) in [
+        (TracerMethod::AboutMoons, false),
+        (TracerMethod::AboutMoons, true),
+        (TracerMethod::Solid, true),
+    ] {
+        let mut r = recorder(12);
+        r.advance(10).unwrap();
+        if several {
+            r.moon_event(hand_over).unwrap();
+        }
+        let before = r.replay();
+        let place = |r: &mut Recorder| match several {
+            true => r.moon_event(far),
+            false => r.place_moon(pos, vel).map(|_| ()),
+        };
+        assert!(bad(place(&mut r)), "by kicks");
+        assert_eq!(r.replay(), before);
+        r.set_method(method);
+        place(&mut r).unwrap();
+        r.advance(20).unwrap();
+        let run = r.replay();
+        let bytes = run.encode();
+        assert_eq!((run.format_version(), bytes[off::VERSION]), (5, 5));
+        assert_eq!(Replay::decode(&bytes).unwrap(), run);
+        // The same events as an older program would have written them.
+        r.set_method(TracerMethod::Kicks);
+        let old = r.replay();
+        assert_eq!(old.format_version(), if several { 4 } else { 3 });
+        assert!(bad(Replay::decode(&old.encode()).map(drop)));
+        assert!(bad(run.with_method(TracerMethod::Kicks).map(drop)));
+    }
+}
+
+/// From far out, a move has the limits of a throw, and its orbit has to come
+/// within 1.1. None leaves the planet or falls onto it.
+#[test]
+fn a_move_from_far_out_has_limits() {
+    let mut r = recorder(12);
+    r.set_method(TracerMethod::AboutMoons);
+    r.advance(10).unwrap();
+    let before = r.replay();
+    let round = speed_at_far(1.3, 1.3);
+    for (what, v) in [
+        ("round", round),
+        ("never within 1.1", speed_at_far(1.3, 1.101)),
+        ("eccentricity 0.31", speed_at_far(1.3, 1.3 * 0.69 / 1.31)),
+        ("onto the planet", speed_at_far(1.3, 0.2)),
+        ("falling", 0.0),
+        ("escaping", 1.5 * round),
+        ("backward", -speed_at_far(1.3, 0.9)),
+    ] {
+        let e = r.place_moon([1.3, 0.0], [0.0, v]);
+        assert!(
+            matches!(e, Err(ReplayError::InvalidMove { seq: 1, .. })),
+            "{what}: {e:?}"
+        );
+        assert_eq!(r.replay(), before, "{what}");
+    }
+    // As far out as such an orbit reaches: from 1.1 with an eccentricity of 0.3.
+    let most = 1.1 * 1.3 / 0.7;
+    for (far, near) in [(1.3, 1.1), (1.3, 0.75), (most, 1.1), (1.0 + 1e-6, 0.9)] {
+        r.place_moon([far, 0.0], [0.0, speed_at_far(far, near)])
+            .unwrap();
+    }
+    let e = r.place_moon([most + 1e-3, 0.0], [0.0, speed_at_far(most + 1e-3, 1.1)]);
+    assert!(e.is_err(), "an eccentricity over 0.3");
+    // A round orbit fits as far out as that.
+    for (far, fits) in [
+        (1.0 + 1e-6, true),
+        (1.1 * (1.0 + 5e-10), true),
+        (1.1 * (1.0 + 2e-9), false),
+        (1.1 + 1e-6, false),
+    ] {
+        let e = r.place_moon([far, 0.0], [0.0, speed_at_far(far, far)]);
+        assert_eq!(e.is_ok(), fits, "round at {far}");
     }
 }
 

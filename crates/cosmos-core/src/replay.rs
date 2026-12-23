@@ -102,6 +102,10 @@ pub const FORMAT_VERSION_MARK: u32 = 3;
 /// spans 0.55 to 0.85 and the fixture moon orbits at 1.
 pub const MOVE_R_MIN: f64 = 0.45;
 pub const MOVE_R_MAX: f64 = 1.0;
+/// How close to the planet the orbit of a moon that is pushed farther out than
+/// that has to come (ADR-053). It keeps moons near the ring: a limit of the game,
+/// and no word on how right a run is.
+pub const PUSH_NEAR_MAX: f64 = 1.1;
 /// Largest eccentricity of a thrown moon's orbit (ADR-038).
 pub const THROW_E_MAX: f64 = 0.3;
 /// Rounding allowed in a recorded move's radius, velocity and orbit.
@@ -370,6 +374,8 @@ impl CloseRule {
 /// The orbit runs in the ring's own direction. Under [`CloseRule::Remove`]
 /// it is circular; under [`CloseRule::Mark`] it may have an eccentricity up
 /// to [`THROW_E_MAX`] and come no closer to the planet than [`MOVE_R_MIN`].
+/// It starts within [`MOVE_R_MAX`], or in format 5 farther out if the orbit
+/// comes within [`PUSH_NEAR_MAX`] (ADR-053).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoonMove {
     /// Completed steps before the move.
@@ -444,7 +450,13 @@ impl MoonMove {
             .map(|(a, e)| [a * (1.0 - e), a * (1.0 + e)])
     }
 
+    /// Whether a run in format 5 takes this move of a moon of mass `mass`.
+    pub fn fits(&self, mass: f64) -> bool {
+        self.check(0, mass).is_ok()
+    }
+
     /// Finite, in range, and an orbit the rule allows for the mass in effect.
+    /// Whether the run may have a start this far out, [`check_reach`] says.
     pub(crate) fn check(&self, seq: u64, mass: f64) -> Result<(), ReplayError> {
         let bad = |why| Err(ReplayError::InvalidMove { seq, why });
         if !self.pos.iter().chain(&self.vel).all(|x| x.is_finite()) {
@@ -452,11 +464,12 @@ impl MoonMove {
         }
         let r = self.radius();
         let (lo, hi) = (1.0 - MOVE_TOLERANCE, 1.0 + MOVE_TOLERANCE);
-        if !(MOVE_R_MIN * lo..=MOVE_R_MAX * hi).contains(&r) {
-            return bad("the radius is outside 0.45 to 1.0");
+        if r < MOVE_R_MIN * lo {
+            return bad(OUT_OF_REACH);
         }
         match self.close {
             CloseRule::Remove => {
+                check_reach(seq, self.pos, TracerMethod::Kicks)?;
                 let want = Self::circular(self.tick, self.pos, mass).vel;
                 let off = (self.vel[0] - want[0]).hypot(self.vel[1] - want[1]);
                 if off > MOVE_TOLERANCE * want[0].hypot(want[1]) {
@@ -473,10 +486,42 @@ impl MoonMove {
                 if a * (1.0 - e) < MOVE_R_MIN * lo {
                     return bad("the orbit comes closer to the planet than 0.45");
                 }
+                if is_far(self.pos) && a * (1.0 - e) > PUSH_NEAR_MAX * hi {
+                    return bad("the orbit does not come within 1.1 of the planet");
+                }
             }
         }
         Ok(())
     }
+}
+
+const OUT_OF_REACH: &str = "the radius is outside 0.45 to 1.0";
+
+/// Whether a move starts farther out than [`MOVE_R_MAX`].
+fn is_far(pos: [f64; 2]) -> bool {
+    pos[0].hypot(pos[1]) > MOVE_R_MAX * (1.0 + MOVE_TOLERANCE)
+}
+
+/// Whether what is said of a run counts a push from this distance as one from
+/// outside 1, which no test had (ADR-053). It is recorded at the last step
+/// boundary, where a moon that was at 1 can be 0.05 farther out.
+pub fn is_from_outside(radius: f64) -> bool {
+    radius > MOVE_R_MAX + 0.05
+}
+
+/// Refuse a move from farther out than [`MOVE_R_MAX`] in a run by kicks. Its
+/// file would be in a format that older programs read, and they know no such
+/// move (ADR-053).
+pub(crate) fn check_reach(
+    seq: u64,
+    pos: [f64; 2],
+    method: TracerMethod,
+) -> Result<(), ReplayError> {
+    if is_far(pos) && method == TracerMethod::Kicks {
+        let why = OUT_OF_REACH;
+        return Err(ReplayError::InvalidMove { seq, why });
+    }
+    Ok(())
 }
 
 /// One recorded event.
@@ -858,7 +903,8 @@ impl Replay {
     /// This record for a run whose tracers are stepped by `method` after the
     /// first move or the hand-over. Refused for a run that has neither, which
     /// is stepped the same way by all, and for one that removes tracers. Solid
-    /// moons always pull on each other once one has been thrown.
+    /// moons always pull on each other once one has been thrown. By kicks no move
+    /// may start farther out than 1 (ADR-053); nothing before this checks that.
     pub fn with_method(mut self, method: TracerMethod) -> Result<Self, ReplayError> {
         let marks = |m: MoonMove| m.close == CloseRule::Mark;
         let thrown_alone = self.several.is_none() || self.moves().next().is_some();
@@ -871,8 +917,28 @@ impl Replay {
             }
             self.checksum = false;
         }
+        for (seq, pos) in self.places() {
+            check_reach(seq, pos, method)?;
+        }
         self.method = method;
         Ok(self)
+    }
+
+    /// Where each move of a moon starts, with its place among the events.
+    fn places(&self) -> impl Iterator<Item = (u64, [f64; 2])> + '_ {
+        let place = |(seq, e): (u64, &Event)| match *e {
+            Event::Move(MoonMove { pos, .. }) | Event::Moons(MoonEvent::Move { pos, .. }) => {
+                Some((seq, pos))
+            }
+            _ => None,
+        };
+        (0..).zip(&self.events).filter_map(place)
+    }
+
+    /// Whether a moon is pushed from outside 1 ([`is_from_outside`]).
+    pub fn pushes_from_outside(&self) -> bool {
+        self.places()
+            .any(|(_, p)| is_from_outside(p[0].hypot(p[1])))
     }
 
     /// How tracers are stepped after the first move or the hand-over.
@@ -1176,7 +1242,8 @@ impl Replay {
                 extra: bytes.len() - r.pos,
             });
         }
-        let mut replay = Replay::new(header, events, receipt)?;
+        let replay = Replay::new(header, events, receipt)?;
+        let mut replay = replay.with_method(TracerMethod::Kicks)?;
         replay.checksum = mark.is_some();
         if replay.format_version() != version {
             return Err(ReplayError::HeaderMismatch("format version"));
@@ -1443,6 +1510,9 @@ impl Recorder {
         for (k, e) in (0..).zip(events) {
             let seq = self.room()? + k;
             moons.take(seq, &Event::Moons(*e))?;
+            if let MoonEvent::Move { pos, .. } = *e {
+                check_reach(seq, pos, self.method)?;
+            }
         }
         Ok(())
     }
@@ -1594,7 +1664,9 @@ impl Recorder {
             close: CloseRule::Mark,
         };
         self.check_one_moon()?;
-        m.check(self.events.len() as u64, self.moon_mass)?;
+        let seq = self.events.len() as u64;
+        m.check(seq, self.moon_mass)?;
+        check_reach(seq, pos, self.method)?;
         self.room()?;
         Ok(m)
     }
