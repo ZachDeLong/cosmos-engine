@@ -875,10 +875,8 @@ impl Gfx {
             return;
         };
         let device = &self.ctx.device;
-        let tex = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            _ => return self.surface.configure(device, &self.config),
+        let Some(tex) = super::picture(&self.surface, &self.ctx, &self.config) else {
+            return;
         };
         let id = *s.shown.get_or_insert_with(|| {
             let view = s.picture.create_view(&wgpu::TextureViewDescriptor {

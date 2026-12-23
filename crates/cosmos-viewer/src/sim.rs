@@ -54,11 +54,12 @@ const CLOSE_STEP_BUDGET: u64 = 256;
 /// [`FEW_STEPS`]. With fewer, a frame's fixed cost would begin to tell.
 const LARGE_CLOSE_STEP_BUDGET: u64 = 400_000_000;
 const FEW_STEPS: u64 = 16;
-/// The longest that these steps may take in one frame, going by the last ones
-/// the graphics card has timed. Slower cards then take fewer.
+/// The longest that the steps of one frame may take, going by the last ones the
+/// graphics card has timed. Slower cards then take fewer, and simulated time slows
+/// down. An RTX 5060 Ti is not that slow with any ring.
 const LONGEST_STEPS_MS: f64 = 100.0;
-/// How many of them to take at first, in tracer-steps: half of that time on
-/// integrated graphics.
+/// How many to take at first once moons have been moved, in tracer-steps: half of
+/// that time on integrated graphics.
 const FIRST_STEPS: u64 = 30_000_000;
 /// The same for a large ring, in tracer-steps: about 30 ms of a frame on an
 /// RTX 5060 Ti (research/notes/scale-ceiling.md). Past it simulated time slows
@@ -899,7 +900,7 @@ impl Clock {
         let mut steps = (self.owed / dt).floor() as u64;
         let close = self.sim().steps_about_moons() || self.sim().splashes();
         let mut most = step_budget(self.n, self.moon_count(), close);
-        if close {
+        if close || self.timed.is_some() {
             most = most.min(affordable(self.n, self.timed));
         }
         self.limited = steps > most;
@@ -2288,6 +2289,12 @@ mod tests {
             assert!(c.want_solid(gpu, solid));
             c.speed = 1e4;
             assert_eq!(c.plan(0.2), STEP_BUDGET, "no moon has moved");
+            // A million on an RTX 5060 Ti and on integrated graphics.
+            for (ms, most) in [(60.0, STEP_BUDGET), (1255.0, 81)] {
+                c.timed = Some((1024, ms));
+                assert_eq!((c.plan(0.2), c.limited), (most, true));
+            }
+            c.timed = None;
             let (pos, push) = ([0.7, 0.0], [0.0; 2]);
             c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
             assert_eq!(c.plan(0.2), CLOSE_STEP_BUDGET, "solid: {solid}");

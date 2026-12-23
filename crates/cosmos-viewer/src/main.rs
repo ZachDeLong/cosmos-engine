@@ -765,6 +765,34 @@ struct App {
     gfx: Option<Gfx>,
 }
 
+/// The window's next picture, or nothing if this frame has to do without one.
+fn picture(
+    surface: &wgpu::Surface,
+    ctx: &GpuContext,
+    config: &wgpu::SurfaceConfiguration,
+) -> Option<wgpu::SurfaceTexture> {
+    match surface.get_current_texture() {
+        wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
+            return Some(t);
+        }
+        // The card is more than a second behind, because it is slow or because
+        // another program uses it too. The same picture comes in a later frame. Let
+        // it catch up first, instead of giving it more to do.
+        wgpu::CurrentSurfaceTexture::Timeout => {
+            let _ = ctx.device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(1)),
+            });
+        }
+        other => {
+            fatal::if_lost(ctx);
+            eprintln!("surface: {other:?}; reconfiguring");
+            surface.configure(&ctx.device, config);
+        }
+    }
+    None
+}
+
 fn poll_once(f: &mut PhysicsTiming) -> Poll<Option<f64>> {
     let mut cx = Context::from_waker(Waker::noop());
     f.as_mut().poll(&mut cx)
@@ -1391,14 +1419,8 @@ impl Gfx {
         self.update_orbit();
 
         let acquire = Instant::now();
-        let tex = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            other => {
-                eprintln!("surface: {other:?}; reconfiguring");
-                self.surface.configure(&self.ctx.device, &self.config);
-                return;
-            }
+        let Some(tex) = picture(&self.surface, &self.ctx, &self.config) else {
+            return;
         };
         let acquire_ms = acquire.elapsed().as_secs_f64() * 1e3;
         let view = tex.texture.create_view(&Default::default());
