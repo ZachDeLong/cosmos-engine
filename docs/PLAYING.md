@@ -6,7 +6,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 - 64-bit Windows 10 or 11.
 - A graphics card with a Vulkan driver from its maker. Built for and tested on an NVIDIA RTX 5060 Ti. It also ran on the AMD graphics built into a Ryzen 7 9700X, at about 15 frames per second in a large window. Nothing else has been tried.
-- For more than 1 million particles, about 1 GB of graphics memory per 17 million particles plus 0.7 GB, and a fast card.
+- For more than 1 million particles, about 1 GB of graphics memory per 15 million particles plus 0.7 GB, and a fast card.
 
 ## Start
 
@@ -77,7 +77,7 @@ It is exploratory and makes no accuracy claim. Particles are drawn at the size t
 
 It starts with 1 million. Pick another number in the **Particles** list on the Controls panel. That starts a new run, so save the current one first if you want to keep it. Numbers your graphics card has no room for are grey.
 
-10 million is a good next step. 50 million ran at about 140 frames per second on an RTX 5060 Ti, and 100 million at about 80. A large ring takes a second or two to load. You keep playing with the ring you have until it is ready, and **Cancel** or **Esc** stops it. If your graphics card cannot hold both, the old ring goes first and 1 million particles stand in for it; the screen says so. If a large ring fails to load, you get a message and play on with the ring on screen.
+10 million is a good next step. With a moon that nobody touched, 50 million ran at about 170 frames per second on an RTX 5060 Ti, and 100 million at about 85. A large ring takes a second or two to load. You keep playing with the ring you have until it is ready, and **Cancel** or **Esc** stops it. If your graphics card cannot hold both, the old ring goes first and 1 million particles stand in for it; the screen says so. If only the memory for solid moons is missing, the ring starts without them, and the panel says so. If a large ring fails to load, you get a message and play on with the ring on screen.
 
 ## What it does not model
 
@@ -88,8 +88,8 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - The flash, shock ring and debris of a collision between moons are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
-- Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.
-- Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles the top speed is 12 moon periods a second instead of 16, and 11 with the heaviest moon.
+- Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods, but only with moons that are not solid. What passes by a solid moon without touching it ends up the same. What splashes off it follows the made-up rule. Let a heavy moon run for much longer and too many particles get lost.
+- Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles and moons that are not solid, the top speed is 12 moon periods a second instead of 16, and 11 with the heaviest moon.
 
 ## Files
 
