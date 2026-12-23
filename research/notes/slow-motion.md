@@ -1,6 +1,6 @@
 # Slow motion without jumps
 
-22 December 2026 · Claude · branch claude/smooth · exploratory
+22 December 2026 · Claude · branch claude/smooth-solid · exploratory
 
 **Question.** In slow motion a step of the ring lasts many frames, and Zach saw the particles jump when it ended. How far do they jump, and what does it cost to draw every one where it really is?
 
@@ -91,3 +91,24 @@ A replay of batches of eight steps, one moon, median ms as above. Without the co
 ## How to repeat it
 
 `slow_motion N`, `slow_motion cost N...` and `slow_motion patch` ([source](../../crates/cosmos-gpu/examples/slow_motion.rs)). "Before" is the same program with the code of 67645e1. Pictures: [slow-motion.py](slow-motion.py). Tests: [slow_motion.rs](../../crates/cosmos-gpu/tests/slow_motion.rs) for the jump, the tint, the bits of a run however it is drawn, and replays; in the viewer's `way.rs`, `sim.rs` and `clip.rs` for when to draw which way, for the second copy and for clips. The sums of `solid_sums` over the state, the warnings and the tilts of long runs at 1 and 3 million are those of the old code.
+
+## When the switch for the spray comes
+
+This branch is slow motion without the switch with which the ring stops the spray (ADR-048), because a rare fault in that is not understood yet: now and then a replay at 50 million differs from its run in a few particles. The same work together with the switch, and tested with it, is claude/smooth at b2baf0b. Slow motion itself does not need the switch, but these lines of it have to come back with it. Without them a replay may be drawn on a copy that knows nothing of the density, or that takes more memory than was asked for.
+
+**[`ring.rs`](../../crates/cosmos-gpu/src/ring.rs)**
+
+- `state_of`, and with it `Placed` and `Ahead::of`: the density's bits as a third part. Otherwise a new density leaves an old picture and an old copy.
+- `kind` and `Ahead::kind`: `self.density > 0.0`. The copy needs other buffers then.
+- `twin`: `density: self.density`. `become_like`: `self.density = of.density`, before anything is copied, because it decides which buffers `changing` lists.
+- `put`, which `restore` and `become_like` share: `contacts.restored()` with a density and `contacts.all_old(client)` without, at the end. It takes the client for that.
+- `ahead_bytes`: half a byte a particle and 64 more for solid moons, and `contacts::memory(self.n, self.dt)` with a density.
+- `fly_to`: `self.within(tau)` first, then `self.further_on(..)`, so that the spray flies on the copy too.
+
+**[`solid.rs`](../../crates/cosmos-gpu/src/solid.rs)**: `if !away` around `add_light` in `wh_solid` and around the drawing in `show_solid`, with `tint` and no longer `mark`.
+
+**[`main.rs`](../../crates/cosmos-viewer/src/main.rs)**: `self.fly()` before `self.place_particles()`, or the time for placing the particles counts the short steps of the spray.
+
+**[`sim.rs`](../../crates/cosmos-viewer/src/sim.rs)**: `held` adds `spray_bytes()` to what the copy takes.
+
+**Tests:** in [`slow_motion.rs`](../../crates/cosmos-gpu/tests/slow_motion.rs) solid moons with a density of 0.3 as a fourth way in `METHODS`, a call of `fly_to` before every picture, who is fresh among the words that are compared, and the memory of the copy with a density of 1. Two limits are wider there: particles that the spray hits jump by up to 0.05 orbits, because they go straight on until the short step in which it happens is over, and those that leave the zone take the tint then.
