@@ -284,6 +284,8 @@ pub struct Clock {
     pub pending_gm: Option<f64>,
     /// Further changes of the moons, in order, for the next step boundary.
     pub pending_moons: Vec<MoonChange>,
+    /// The player has thrown or pushed a moon in this run.
+    pub thrown: bool,
     /// The moon the controls are about. See [`Clock::selected`].
     pub selected: u32,
     pub summary: Summary,
@@ -537,6 +539,7 @@ impl Clock {
             throw: None,
             pending_gm: None,
             pending_moons: Vec::new(),
+            thrown: false,
             selected: 0,
             summary: Summary {
                 min_moon_distance: f64::INFINITY,
@@ -805,7 +808,8 @@ impl Clock {
                 Err(e) => self.error = Some(format!("moon edit refused: {e}")),
             }
         }
-        if !self.pending_moons.is_empty() {
+        let own = self.pending_moons.len();
+        if own > 0 {
             self.throw = None;
         }
         if let Some(t) = self.throw.take_if(|t| t.tick <= self.run.tick()) {
@@ -820,7 +824,11 @@ impl Clock {
                 });
             self.pending_moons.extend(throw);
         }
-        for change in std::mem::take(&mut self.pending_moons) {
+        for (k, change) in std::mem::take(&mut self.pending_moons)
+            .into_iter()
+            .enumerate()
+        {
+            let throws = matches!(change, MoonChange::Throw { .. } | MoonChange::Steer { .. });
             if self.seek.is_some() {
                 self.error = Some("moon change refused: a seek is in progress".into());
                 return 0;
@@ -846,7 +854,10 @@ impl Clock {
                 MoonChange::Steer { id, pos, vel } => self.run.steer_moon(id, pos, vel),
             };
             match done {
-                Ok(()) => self.error = at_limit(self),
+                Ok(()) => {
+                    self.error = at_limit(self);
+                    self.thrown |= throws && k < own;
+                }
                 Err(e) => {
                     self.error = Some(format!("moon change refused: {e}"));
                     break;

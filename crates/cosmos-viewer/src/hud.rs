@@ -65,6 +65,8 @@ pub struct Display {
     /// The player wants that. A ring that has no room for it goes without, and
     /// the next one tries again.
     pub wants_solid: bool,
+    /// The player has thrown a moon since the program was started.
+    pub thrown: bool,
     /// A moon is being aimed, or is to be from now on.
     pub aim: bool,
     /// Run file path for Save and Open.
@@ -143,6 +145,7 @@ impl Default for Display {
             follow: false,
             solid: false,
             wants_solid: false,
+            thrown: false,
             aim: false,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,

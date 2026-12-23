@@ -23,7 +23,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
 - Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
 - **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
-- **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
+- **A** adds a moon, up to eight. Throw one at another for a flash and debris; until your first throw, a line on the screen says so. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
 - **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** closes and opens the panels.
