@@ -47,7 +47,7 @@ const GREY: Color32 = Color32::from_rgb(140, 142, 148);
 const PULL: &str = "Pull to push it. Let go here and nothing changes.";
 const POINT: &str = "Point where to push it and click. Esc leaves it alone.";
 const TOO_CLOSE: &str = "Too close to the planet to push it. Wait until it is farther out.";
-/// Farther out than 1, and the path stays there (ADR-052).
+/// Farther out than 1, and the path stays there (ADR-053).
 const TOO_FAR: &str = "Its path has to come within radius 1.0. Pull another way.";
 /// A push lies in the ring's plane, and so does what the record takes.
 const TILTED: &str = "Only a moon in the ring's plane can be pushed.";
@@ -57,7 +57,7 @@ const TOO_WILD: &str = "No moon may have such an orbit. Pull another way.";
 const MERGED: &str = "It has just hit another moon. Let it run on for a moment first.";
 const AWAY: &str = "The moon is out of view. Zoom out, or press Esc.";
 
-/// Whether the record takes a moon with this motion (ADR-038, ADR-052).
+/// Whether the record takes a moon with this motion (ADR-038, ADR-053).
 fn is_allowed(m: &Moon) -> bool {
     let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
     let close = CloseRule::Mark;
@@ -1093,7 +1093,7 @@ mod tests {
         }
     }
 
-    /// A push from farther out than 1 (ADR-052), with solid moons and without:
+    /// A push from farther out than 1 (ADR-053), with solid moons and without:
     /// the moon keeps its place and follows the line. Going back past the push
     /// and ahead again ends in the same bits, and so does the file, which is in
     /// format 5.

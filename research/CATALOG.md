@@ -102,7 +102,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-046](#adr-046) · **provisional** · Step about a moon when a tracer comes close to it
 - [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
-- [ADR-052](#adr-052) · **accepted** · A moon may be pushed while it is farther out than 1.0
+- [ADR-053](#adr-053) · **accepted** · A moon may be pushed while it is farther out than 1.0
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2045,7 +2045,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [ADR-052](#adr-052) · [EXP-055](#exp-055)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2085,7 +2085,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [ADR-052](#adr-052) · [EXP-055](#exp-055)
+**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2201,7 +2201,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
 
-**Used by** [ADR-043](#adr-043) · [ADR-052](#adr-052) · [EXP-055](#exp-055)
+**Used by** [ADR-043](#adr-043) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
 
@@ -2223,9 +2223,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
-### ADR-052
+### ADR-053
 
-**A moon may be pushed while it is farther out than 1.0** · 2026-12-22 · accepted · [record](../decisions/ADR-052.json)
+**A moon may be pushed while it is farther out than 1.0** · 2026-12-22 · accepted · [record](../decisions/ADR-053.json)
 
 **Decision** A player can push a moon that is on its way, with an arrow that is added to the motion it has. Until now a run file took a move only from a place between 0.45 and 1.0. In format 5 a move may start farther out, if the new orbit comes within 1.0 of the planet. The other limits of ADR-038 stay: an eccentricity of at most 0.3, no closer than 0.45, and forwards only. So the orbits are those that a throw could give before, and only the place on them is new; the farthest is 1.86. Moons that are added, and those a run starts with, still have to be within 1.0, and so does one that is dragged or thrown by hand. Formats 1 to 4 take no such move, neither when read nor when recorded. Zach asked for it on 22 December 2026.
 

@@ -669,7 +669,7 @@ impl<B: RingBackend> Session<B> {
     }
 
     /// Put moon `id` at `pos` with exactly the velocity `vel`. Unlike a throw this
-    /// may start farther out than 1, if the orbit comes within that (ADR-052).
+    /// may start farther out than 1, if the orbit comes within that (ADR-053).
     /// The ring's one moon is 0.
     pub fn steer_moon(
         &mut self,
@@ -1790,7 +1790,7 @@ mod tests {
     }
 
     /// Only a push of a moon that is on its way may begin farther out than 1, and
-    /// not in a run by kicks (ADR-052). A moon that is dragged, thrown or added
+    /// not in a run by kicks (ADR-053). A moon that is dragged, thrown or added
     /// still has to be within.
     #[test]
     fn only_a_push_begins_far_out() {

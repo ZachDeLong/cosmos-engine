@@ -1332,7 +1332,7 @@ fn speed_at_far(r: f64, near: f64) -> f64 {
     (2.0 * (1.0 + MOON) * near / (r * (r + near))).sqrt()
 }
 
-/// A moon farther out than 1 can be moved (ADR-052), by any method newer than
+/// A moon farther out than 1 can be moved (ADR-053), by any method newer than
 /// kicks and with one moon or several. The file is then in format 5, which
 /// older programs refuse by its number. In the formats they do read, such a move
 /// is refused as ever.

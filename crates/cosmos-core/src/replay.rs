@@ -371,7 +371,7 @@ impl CloseRule {
 /// it is circular; under [`CloseRule::Mark`] it may have an eccentricity up
 /// to [`THROW_E_MAX`] and come no closer to the planet than [`MOVE_R_MIN`].
 /// It starts within [`MOVE_R_MAX`], or in format 5 farther out if the orbit
-/// comes within that (ADR-052).
+/// comes within that (ADR-053).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoonMove {
     /// Completed steps before the move.
@@ -499,7 +499,7 @@ fn is_far(pos: [f64; 2]) -> bool {
 }
 
 /// Whether what is said of a run counts a push from this distance as one from
-/// outside 1, which no test had (ADR-052). It is recorded at the last step
+/// outside 1, which no test had (ADR-053). It is recorded at the last step
 /// boundary, where a moon that was at 1 can be 0.05 farther out.
 pub fn is_from_outside(radius: f64) -> bool {
     radius > MOVE_R_MAX + 0.05
@@ -507,7 +507,7 @@ pub fn is_from_outside(radius: f64) -> bool {
 
 /// Refuse a move from farther out than [`MOVE_R_MAX`] in a run by kicks. Its
 /// file would be in a format that older programs read, and they know no such
-/// move (ADR-052).
+/// move (ADR-053).
 pub(crate) fn check_reach(
     seq: u64,
     pos: [f64; 2],
@@ -894,7 +894,7 @@ impl Replay {
     /// first move or the hand-over. Refused for a run that has neither, which
     /// is stepped the same way by all, and for one that removes tracers. Solid
     /// moons always pull on each other once one has been thrown. By kicks no move
-    /// may start farther out than 1 (ADR-052); nothing before this checks that.
+    /// may start farther out than 1 (ADR-053); nothing before this checks that.
     pub fn with_method(mut self, method: TracerMethod) -> Result<Self, ReplayError> {
         let marks = |m: MoonMove| m.close == CloseRule::Mark;
         let thrown_alone = self.several.is_none() || self.moves().next().is_some();

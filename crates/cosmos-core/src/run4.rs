@@ -46,7 +46,7 @@
 //!                    2 mass      tick u64, id u32, before f64, after f64
 //!                    3 move      tick u64, id u32, x, y, vx, vy f64. In
 //!                                format 5 it may start farther out than 1, if
-//!                                the orbit comes within that (ADR-052)
+//!                                the orbit comes within that (ADR-053)
 //!                    4 hand over tick u64, moon
 //!                    5 add       tick u64, moon
 //!                    6 remove    tick u64, id u32
@@ -995,7 +995,7 @@ mod tests {
     }
 
     /// A moon that is added, or that a run starts with, has to be within 1 in
-    /// either format. Only a move may start farther out (ADR-052).
+    /// either format. Only a move may start farther out (ADR-053).
     #[test]
     fn a_new_moon_is_never_far_out() {
         for (r, fits) in [(1.0, true), (1.3, false)] {

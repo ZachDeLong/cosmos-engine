@@ -345,7 +345,7 @@ fn orbit_text(a: f64, e: f64) -> String {
 
 /// The line shown for the rest of a run once the moon has been moved, and
 /// its hover text. `outside`: a moon was pushed from outside 1, which no test of
-/// the method had (ADR-052).
+/// the method had (ADR-053).
 pub fn moved_text(
     sum: &Summary,
     rule: CloseRule,
