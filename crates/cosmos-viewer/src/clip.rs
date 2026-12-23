@@ -41,7 +41,7 @@ pub const SECONDS: f64 = 15.0;
 const LEAST: f64 = 0.5;
 /// Bits a second. The longest clip then stays under the 20 MB that Discord takes
 /// from everyone.
-const BITS: u32 = 10_000_000;
+const BITS: u32 = 9_700_000;
 const NAME: &str = "Cosmos Engine clip.mp4";
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// How egui wants to read a picture.
