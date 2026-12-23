@@ -24,13 +24,14 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
 - **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
-- **F** turns the view with the selected moon. **T** switches the tint off and on.
+- **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
+- **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
 - The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
 
-1. Drag the moon through the ring and let go while the mouse is moving. Tinted particles have passed close to it.
+1. Drag the moon through the ring and let go while the mouse is moving. Press **T** to tint the particles that have passed close to it.
 2. Let it run for a minute. The moon slowly shapes the ring.
 3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
 4. Raise the moon mass, press **Apply**, and throw it again.
@@ -71,7 +72,7 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - The flash, shock ring and debris of a collision are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
-- Paths of tinted particles are not reliable one by one.
+- Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one.
 
 ## Files
 
