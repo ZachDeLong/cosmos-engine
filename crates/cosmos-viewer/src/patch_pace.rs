@@ -303,7 +303,10 @@ impl Pace {
     /// How long the card took for the last frame's steps and for drawing it, in
     /// ms, if it says.
     pub fn took(&mut self, steps: Option<f64>, draw: Option<f64>) {
-        let expected: f64 = self.done.iter().map(|d| d.1).sum();
+        // While time stands still no frame does any steps, and what the last one
+        // did must not count again.
+        let done = std::mem::take(&mut self.done);
+        let expected: f64 = done.iter().map(|d| d.1).sum();
         // A clock that shows no time at all is broken.
         if let Some(ms) = steps.filter(|ms| expected > 0.05 && *ms > 0.0) {
             let ratio = ms / expected;
@@ -314,14 +317,14 @@ impl Pace {
             } else if !self.trial {
                 // One odd frame must not count for much.
                 let by = ratio.clamp(0.5, 2.0).powf(LEARN);
-                let mut passes: Vec<usize> = self.done.iter().map(|d| d.0).collect();
+                let mut passes: Vec<usize> = done.iter().map(|d| d.0).collect();
                 passes.sort_unstable();
                 passes.dedup();
                 passes.into_iter().for_each(|k| self.costs[k] *= by);
             }
             self.times = self.times.saturating_add(1);
             if self.whole && self.steady {
-                let steps = (self.done.len() / self.costs.len()) as f64;
+                let steps = (done.len() / self.costs.len()) as f64;
                 let took = ms / (steps * self.plain);
                 self.needs = match took < self.needs {
                     true => took,
@@ -667,6 +670,36 @@ mod tests {
             let (speed, longest, _) = run(&mut fake, slower * draw, 1.0, 900);
             assert!(speed > 0.99, "{speed:.2}, {slower} times slower");
             assert!(longest < FRAME, "{longest:.2} ms");
+        }
+    }
+
+    /// During a pause, or with a boulder in hand, the card does no steps. That
+    /// says nothing about how long they take, and afterwards all goes on as
+    /// before.
+    #[test]
+    fn a_pause_teaches_nothing() {
+        for (slower, cut) in [(1.0, 1.35), (1.9, 1.0), (1.9, 1.35), (3.5, 1.0)] {
+            let mut fake = Fake::new(slower);
+            fake.cut = cut;
+            let real: f64 = fake.real.iter().sum();
+            let mut pace = Pace::new(&fake, real, 3.0);
+            let mut part = 0.0;
+            let mut go = |pace: &mut Pace| {
+                let mut longest = 0.0f64;
+                for _ in 0..300 {
+                    fake.spent = 0.0;
+                    pace.frame(&mut fake, &mut part, 1.0);
+                    pace.took(Some(fake.spent), Some(3.0));
+                    longest = longest.max(3.0 + fake.spent);
+                }
+                longest
+            };
+            let before = go(&mut pace);
+            let (ms, needs) = (pace.step_ms(), pace.needs);
+            (0..600).for_each(|_| pace.took(Some(0.01), Some(3.0)));
+            assert_eq!((pace.step_ms(), pace.needs), (ms, needs));
+            let after = go(&mut pace);
+            assert!(after < before + 0.1, "{before} ms, then {after} ms");
         }
     }
 
