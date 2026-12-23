@@ -13,6 +13,7 @@
 | Limit set before | Outcome |
 |---|---|
 | One move against the trial: the same particles hit, speeds within 10⁻⁴ | **Met.** 60 cases, the same 410 hits, speeds within 1.8 × 10⁻⁵ of the fastest one |
+| Added later: a whole step of one to five moves against the trial, particle by particle | Places within 1.5 × 10⁻⁵ radii and speeds within 1.5 × 10⁻⁴ if not hit, with all pairs and on the mesh. If the pull of a step with three moves came one move later, places would be off by 9 × 10⁻⁴ |
 | Momentum right to 10⁻⁵ of the throw after 1,000 moves | **Met.** At most 2.5 × 10⁻⁶, also with gravity and on the mesh |
 | Lane, spray and slowing within 5% of the trial | **Met** from 10 radii up: spray within 4%, speed left within 2.5%, lanes within 2 radii. At 5 radii and speed 300 chance alone is larger than that |
 | The same bits twice | **Met,** also in pieces, after going back, and on the mesh |
@@ -64,7 +65,7 @@ So the mesh is off by 2% of all the pull there or less. All pairs are further of
 - **The lane is not hidden, only seen from too low.** At 14° above the ring nobody finds it among the clumps. At 49° it is plain for two or three seconds. So the view rises after a throw.
 
 - **Six faults in drawing and in the hand,** found by a session that did not write this. It found none in the physics. The worst showed without a boulder, too: with 2 million particles seen from far away, spheres near the horizon were black, because their numbers were taken for the boulder's. Grabbed anywhere but in its middle, the boulder ran ahead of the pointer, up to 3.6 times as far. A click on it in flight ended the throw. Each fault has a test now that fails with the old code.
-- **Tests that said more than they checked.** One compared where the particles are after a move, but not where the boulder is. A kernel that left out a part of its way passed. How steps are spread over frames was tested with a boulder, but never with the sum over all pairs, which the default patch has. Four wrong lines there passed. The code was right in both places.
+- **Tests that said more than they checked.** The code was right in all of these places, but wrong code would have passed: a boulder whose way in a move lacks a part, one that comes back from **Esc** without its speed, particles scattered in another way when a throw is repeated, a pull at the wrong moment of a step, step lengths that are mixed up when they change, and a pace that takes one kind of step for another. Each was tried, and now fails a test. The new test of even time also shows what a slow card does when steps change: for a frame it may run at 0.6 of the speed asked for, until the work has caught up with the picture.
 
 ## What this does not show
 

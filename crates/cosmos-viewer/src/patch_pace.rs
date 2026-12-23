@@ -564,9 +564,9 @@ mod tests {
     }
 
     /// A boulder changes how many passes a step has, also in the middle of a
-    /// frame. Each kind of step runs as fast as it can alone, and no frame does
-    /// more than it may. What each pass takes is learned for each kind, and from
-    /// that kind only, though both begin with a guess that is far off.
+    /// frame. Each kind of step runs as fast as it can alone, evenly, and no frame
+    /// does more than it may. What each pass takes is learned for each kind, and
+    /// from that kind only, though both begin with a guess that is far off.
     #[test]
     fn steps_may_change_on_the_way() {
         for (slower, asked) in [(1.0, 1.0), (1.9, 1.0), (3.5, 1.0), (1.9, 0.3)] {
@@ -585,11 +585,26 @@ mod tests {
             let mut fake = Fake::new(slower);
             fake.changes = 7;
             let mut pace = Pace::new(&fake, short, 3.0);
-            let mut part = 0.0;
-            for _ in 0..3000 {
+            let (mut part, mut since) = (0.0, 0);
+            for k in 0..3000 {
+                let kind = fake.costs.len();
                 fake.spent = 0.0;
-                pace.frame(&mut fake, &mut part, asked);
+                let passed = pace.frame(&mut fake, &mut part, asked);
                 pace.took(Some(fake.spent), Some(3.0));
+                since = if fake.costs.len() == kind {
+                    since + 1
+                } else {
+                    0
+                };
+                // After whole steps the picture is ahead of the work, and time
+                // waits for it in one frame.
+                let least = if since == 1 { 0.25 } else { 0.98 };
+                let passed = passed / if kind == 10 { a } else { b };
+                let even = (least..1.02).contains(&passed);
+                assert!(
+                    k < 60 || even,
+                    "{passed} in frame {k}, {since} after a change"
+                );
             }
             let other = pace.others.values().next().expect("the other kind");
             for costs in [&pace.costs, &other.0] {

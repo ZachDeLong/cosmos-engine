@@ -731,6 +731,65 @@ fn the_panel_says_what_slows_time() {
     assert!(says(&mut d, 2.0 * step, its) && !says(&mut d, 2.0 * step, all));
 }
 
+/// The length of steps and the moves in them change again and again after a
+/// throw, and with the speed chosen. Time goes on in every frame by what is asked
+/// for all the same. On a slow card, which does steps in pieces, it may wait for
+/// the work in a few frames.
+#[test]
+fn time_goes_on_evenly_while_steps_change() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    // What a step with one move takes, and speeds at which such a card has some
+    // time left. The small patch adds up all pairs, the large one has a mesh.
+    let quick = (3.0, [1.0, 0.24, 0.5, 0.06, 0.12]);
+    let slow = (15.0, [0.5, 0.24, 0.12, 0.06, 0.3]);
+    for (particles, (step_ms, chosen)) in [
+        (6_000, quick),
+        (100_000, quick),
+        (6_000, slow),
+        (100_000, slow),
+    ] {
+        let mut d = Desk::new(gpu, particles);
+        let steps = OnCard(&mut d.p.patch, &gpu.client);
+        d.p.pace = Pace::new(&steps, step_ms, 3.0);
+        d.p.boulder.script = Some([20.0, 300.0, 200.0]);
+        d.frame();
+        let (mut kinds, mut pieces) = (vec![d.p.patch.moves()], 0);
+        let (mut least, mut waits) = (1.0f64, 0);
+        for k in 0..900 {
+            d.p.choice.speed = chosen[k / 37 % 5];
+            let before = d.p.time();
+            d.frame();
+            let passed = (d.p.time() - before) / d.p.patch.dt();
+            let asked = d.p.choice.speed * d.loose().slowed;
+            assert!(passed < asked + 1e-6, "{passed} of {asked} in frame {k}");
+            least = least.min(passed / asked);
+            waits += u32::from(passed < 0.99 * asked);
+            pieces += u32::from(d.p.patch.next_piece().is_some());
+            let now = d.p.patch.moves();
+            if kinds.last() != Some(&now) {
+                kinds.push(now);
+            }
+        }
+        let what = format!(
+            "{particles}, {step_ms} ms: {} changes, {pieces} frames within a step, \
+             at least {least:.3} of what is asked, less than 0.99 in {waits}",
+            kinds.len() - 1
+        );
+        eprintln!("{what}");
+        assert!(
+            kinds.len() > 3 && kinds.iter().any(|m| m.shorter > 1),
+            "{what}"
+        );
+        if step_ms == quick.0 {
+            assert!(pieces == 0 && least > 1.0 - 1e-6, "{what}");
+        } else {
+            assert!(pieces > 800 && least > 0.5 && waits < 30, "{what}");
+        }
+    }
+}
+
 /// A card on which a step takes 28 ms runs at half the speed as chosen, and a
 /// boulder at rest in the ring does not change that. A fast one takes more moves,
 /// but no shorter steps that the card has no time for.

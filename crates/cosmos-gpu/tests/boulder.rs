@@ -5,9 +5,14 @@
 
 #[path = "boulder_cpu/mod.rs"]
 mod cpu;
+#[path = "patch_mesh_cpu/mod.rs"]
+mod cpu_mesh;
+#[path = "patch_cpu/mod.rs"]
+mod cpu_pairs;
 
 use cosmos_core::rng::Rng;
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::mesh::Shape;
 use cosmos_gpu::patch::boulder::{Boulder, Moves};
 use cosmos_gpu::patch::{Bodies, Patch, Setup, scatter_start, side};
 use std::sync::OnceLock;
@@ -63,6 +68,26 @@ fn three(all: &[[f32; 4]]) -> Vec<[f32; 3]> {
     all.iter().map(|v| [v[0], v[1], v[2]]).collect()
 }
 
+/// How far it is between the nearest images of two places.
+fn apart(a: [f64; 3], b: [f64; 3], size: f64, shift: f64) -> f64 {
+    let dx = a[0] - b[0];
+    let k = (dx / size).round();
+    let dy = a[1] - b[1] + k * shift;
+    let dy = dy - size * (dy / size).round();
+    (dx - k * size).hypot(dy).hypot(a[2] - b[2])
+}
+
+/// Half a patch from the boulder two of its images are equally near. The trial
+/// may change from one to the other within a move, so particles that are this
+/// near to that are left out.
+fn is_tied(q: &[f32], b: &Boulder, size: f64, slid: f64, near: f64) -> bool {
+    let dx = f64::from(q[0]) - b.pos[0];
+    let k = (dx / size).round();
+    let dy = f64::from(q[1]) - b.pos[1] + k * slid;
+    let half = |d: f64| (0.5 * size - (d - size * (d / size).round()).abs()) < near;
+    half(dx) || half(dy)
+}
+
 /// Test 1 of the design: in one move the same particles are hit as in the
 /// trial, and everything has the same speed and place afterwards. At many
 /// places, also across the edges, at any speed and with gravity.
@@ -111,41 +136,25 @@ fn one_move_is_that_of_the_trial() {
         across += usize::from(at[0].abs() + radius > 0.5 * size);
         // Speeds against that of the fastest thing there.
         let scale = 1.5 * speed + 10.0;
-        // Half a patch from the boulder two of its images are equally near. The
-        // trial may change from one to the other within the move.
         let goes = 1.0 + 1.2 * (speed + 30.0) * part * p.dt();
-        let tied = |q: &[f32; 4]| {
-            let dx = f64::from(q[0]) - b.pos[0];
-            let k = (dx / size).round();
-            let dy = f64::from(q[1]) - b.pos[1] + k * slid;
-            let half = |d: f64| (0.5 * size - (d - size * (d / size).round()).abs()) < goes;
-            half(dx) || half(dy)
-        };
         // On an edge the two may choose different images of the same place.
         let shift = f64::from(p.shift());
-        let apart = |a: [f64; 3], b: [f64; 3]| {
-            let dx = a[0] - b[0];
-            let k = (dx / size).round();
-            let dy = a[1] - b[1] + k * shift;
-            let dy = dy - size * (dy / size).round();
-            (dx - k * size).hypot(dy).hypot(a[2] - b[2])
-        };
         for i in 0..before.pos.len() {
             for k in 0..3 {
                 let dv = (f64::from(after.vel[i][k]) - theirs.1[i][k]).abs() / scale;
-                if !tied(&before.pos[i]) {
+                if !is_tied(&before.pos[i], &b, size, slid, goes) {
                     worst[0] = worst[0].max(dv);
                 }
             }
             let [x, y, z, _] = after.pos[i].map(f64::from);
-            worst[1] = worst[1].max(apart([x, y, z], theirs.0[i]));
+            worst[1] = worst[1].max(apart([x, y, z], theirs.0[i], size, shift));
         }
         for k in 0..3 {
             worst[2] = worst[2].max((now.vel[k] - there.1[k]).abs() / scale);
             worst[3] =
                 worst[3].max((f64::from(gave[k]) - given[k]).abs() / (scale * count as f64 + 1.0));
         }
-        worst[4] = worst[4].max(apart(now.pos, there.0));
+        worst[4] = worst[4].max(apart(now.pos, there.0, size, shift));
     }
     eprintln!(
         "{hits} hits, {across} boulders over an edge; largest difference in a speed {:.1e}, in a place {:.1e}, in the boulder's speed {:.1e} and place {:.1e}, in what it gave {:.1e}",
@@ -154,6 +163,133 @@ fn one_move_is_that_of_the_trial() {
     assert!(hits > 300 && across > 5);
     assert!(worst[0] < 1e-4 && worst[1] < 1e-3 && worst[2] < 1e-5 && worst[3] < 1e-4);
     assert!(worst[4] < 1e-3);
+}
+
+/// A whole step against moves of the trial, particle by particle. The pull
+/// between particles comes in the middle, or over the mesh before the middle one
+/// of three moves or more. It is worked out by the CPU versions. All particles
+/// are too far apart to touch, so contacts change nothing.
+#[test]
+fn a_whole_step_is_that_of_the_trial() {
+    let Some(ctx) = context() else { return };
+    let (side, gap, hill) = (40, 4.5, 1.2);
+    let size = f64::from(side) * gap;
+    let shape = Shape::fit(size, (side * side) as usize, hill);
+    let (pairs, mesh) = (None, Some(shape));
+    for (mesh, each, pulls_at) in [
+        (pairs, 1, 1.0 / 2.0),
+        (pairs, 2, 1.0 / 2.0),
+        (pairs, 3, 1.0 / 2.0),
+        (pairs, 4, 1.0 / 2.0),
+        (mesh, 1, 1.0 / 2.0),
+        (mesh, 2, 1.0 / 2.0),
+        (mesh, 3, 1.0 / 3.0),
+        (mesh, 4, 1.0 / 2.0),
+        (mesh, 5, 2.0 / 5.0),
+    ] {
+        let b = ball([20.0, -8.0, 0.5], [55.0, -30.0, 3.0], 6.0);
+        let mut rng = Rng::new(u64::from(each));
+        let mut some = |most: f64| 2.0 * most * (rng.uniform() - 0.5);
+        let (mut pos, mut vel) = (Vec::new(), Vec::new());
+        for k in 0..side * side {
+            let at = |k: i32| (f64::from(k) + 0.5) * gap - 0.5 * size;
+            let q = [
+                at(k / side) + some(0.5),
+                at(k % side) + some(0.5),
+                some(1.0),
+            ];
+            if apart(q, b.pos, size, 0.0) > b.radius + 1.2 {
+                pos.push(q.map(|q| q as f32));
+                vel.push([some(3.0), some(3.0), some(1.0)].map(|q| q as f32));
+            }
+        }
+        let setup = Setup {
+            steps: 200,
+            ..setup(size, hill)
+        };
+        let mut p = Patch::new(&ctx.client, setup, &pos, &vel).unwrap();
+        p.use_mesh(&ctx.client, mesh);
+        p.start_at(37);
+        p.put_boulder(&ctx.client, &b, 1);
+        p.divide(Moves { shorter: 1, each });
+        let start = p.bodies(&ctx.client).by_number();
+        assert_eq!(three(&start.pos), pos, "some had to make room");
+
+        let first = f64::from(p.shift());
+        let slid = |part: f64| first + 1.5 * size * part * p.dt();
+        let mut times: Vec<f64> = (0..=each).map(|k| f64::from(k) / f64::from(each)).collect();
+        if !times.contains(&pulls_at) {
+            times.push(pulls_at);
+            times.sort_by(f64::total_cmp);
+        }
+        let (mut theirs, mut hit) = ((b.pos, b.vel, b.radius), vec![false; pos.len()]);
+        for t in times.windows(2) {
+            let rule = [0.5, 10.0, hill];
+            let (all, there, touched, _) = cpu::one_move(
+                &pos,
+                &vel,
+                size,
+                slid(t[0]),
+                theirs,
+                rule,
+                (t[1] - t[0]) * p.dt(),
+            );
+            let short = |all: Vec<[f64; 3]>| all.iter().map(|q| q.map(|q| q as f32)).collect();
+            (pos, vel, theirs) = (short(all.0), short(all.1), there);
+            hit.iter_mut().zip(touched).for_each(|(h, t)| *h |= t);
+            let shift = slid(t[1]).rem_euclid(size) as f32;
+            assert!(cpu_pairs::touching(&pos, size, shift).is_empty());
+            if t[1] == pulls_at {
+                let pull = match mesh {
+                    None => cpu_pairs::pull(&pos, size, shift),
+                    Some(s) => cpu_mesh::mesh_pull(&pos, size, shift, 1 << s.log2, s.layers),
+                };
+                let kick = 12.0 * hill.powi(3) * p.dt();
+                for (v, a) in vel.iter_mut().zip(pull) {
+                    *v = [0, 1, 2].map(|k| (f64::from(v[k]) + kick * a[k]) as f32);
+                }
+            }
+        }
+
+        p.step(&ctx.client);
+        let (now, there) = (
+            p.bodies(&ctx.client).by_number(),
+            p.boulder(&ctx.client).unwrap(),
+        );
+        let shift = f64::from(p.shift());
+        // The ring slides by, faster than the boulder moves.
+        let goes = 1.0 + 1.2 * (b.speed() + 0.75 * size + 30.0) * p.dt();
+        // Largest differences in place and speed: of those not hit, and of the
+        // others, whose bounce makes them larger.
+        let (mut off, mut seen) = ([[0.0f64; 2]; 2], [0; 2]);
+        for i in 0..pos.len() {
+            if is_tied(&start.pos[i], &b, size, first, goes) {
+                continue;
+            }
+            let of = usize::from(hit[i]);
+            seen[of] += 1;
+            let [x, y, z, _] = now.pos[i].map(f64::from);
+            let far = apart([x, y, z], pos[i].map(f64::from), size, shift);
+            off[of][0] = off[of][0].max(far);
+            for k in 0..3 {
+                let dv = f64::from((now.vel[i][k] - vel[i][k]).abs());
+                off[of][1] = off[of][1].max(dv);
+            }
+        }
+        let its = apart(there.pos, theirs.0, size, shift);
+        let speed = (0..3)
+            .map(|k| (there.vel[k] - theirs.1[k]).abs())
+            .fold(0.0, f64::max);
+        let what = format!(
+            "{each} moves, {mesh:?}: {} not hit off by {:.1e} and {:.1e} in speed, {} hit by {:.1e} and {:.1e}, the boulder by {its:.1e} and {speed:.1e}",
+            seen[0], off[0][0], off[0][1], seen[1], off[1][0], off[1][1]
+        );
+        eprintln!("{what}");
+        assert!(seen[0] > pos.len() / 2, "{what}");
+        assert!(off[0][0] < 3e-5 && off[0][1] < 5e-4, "{what}");
+        assert!(off[1][0] < 1e-4 && off[1][1] < 5e-3, "{what}");
+        assert!(its < 1e-4 && speed < 2e-3, "{what}");
+    }
 }
 
 /// Particles and boulder together: sums of mass times velocity, and height.
@@ -175,7 +311,7 @@ fn sums(p: &Patch, ctx: &GpuContext) -> [f64; 4] {
 #[test]
 fn momentum_is_kept() {
     let Some(ctx) = context() else { return };
-    let shape = cosmos_gpu::mesh::Shape::fit(side(5000, 0.5), 5000, 0.81);
+    let shape = Shape::fit(side(5000, 0.5), 5000, 0.81);
     let mesh = Some(shape);
     for (hill, mesh, shorter, each) in [
         (0.0, None, 1, 4),
@@ -231,7 +367,7 @@ fn momentum_is_kept() {
 #[test]
 fn a_throw_repeats_to_the_last_bit() {
     let Some(ctx) = context() else { return };
-    let shape = cosmos_gpu::mesh::Shape::fit(side(4000, 0.5), 4000, 0.81);
+    let shape = Shape::fit(side(4000, 0.5), 4000, 0.81);
     for mesh in [None, Some(shape)] {
         let throw = |pieces: bool, back: bool| {
             let mut p = patch(ctx, 4000, 0.5, 0.81, 11);
@@ -306,13 +442,7 @@ fn there_is_room_for_the_boulder() {
         p.put_boulder(&ctx.client, &b, 9);
         let after = p.bodies(&ctx.client).by_number();
         let (at, shift) = (p.boulder(&ctx.client).unwrap().pos, f64::from(p.shift()));
-        let far = |q: &[f32; 4]| {
-            let dx = f64::from(q[0]) - at[0];
-            let k = (dx / size).round();
-            let dy = f64::from(q[1]) - at[1] + k * shift;
-            let dy = dy - size * (dy / size).round();
-            (dx - k * size).hypot(dy).hypot(f64::from(q[2]) - at[2])
-        };
+        let far = |q: &[f32; 4]| apart([0, 1, 2].map(|k| f64::from(q[k])), at, size, shift);
         let moved = (0..p.len())
             .filter(|&i| before.pos[i] != after.pos[i])
             .collect::<Vec<_>>();

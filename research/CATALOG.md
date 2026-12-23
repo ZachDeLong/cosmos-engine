@@ -54,7 +54,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 
-### [Architecture decisions](#architecture-decisions), 46 records
+### [Architecture decisions](#architecture-decisions), 47 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
