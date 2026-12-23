@@ -52,6 +52,8 @@ pub struct Display {
     pub follow: bool,
     /// When this run's first move was seen, in egui's seconds.
     pub first_move: Option<f64>,
+    /// A moon is being aimed, or is to be from now on.
+    pub aim: bool,
     /// Run file path for Save and Open.
     pub run_path: String,
     /// Result of the last file action: (ok, message).
@@ -124,6 +126,7 @@ impl Default for Display {
             tint: true,
             follow: false,
             first_move: None,
+            aim: false,
             run_path: "ring-run.cosmosrp".into(),
             file_status: None,
             goto_tick: 0,
@@ -832,6 +835,10 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
         {
             clock.pending_moons.push(MoonChange::Remove { id });
         }
+        let aim = egui::Button::new("Aim a push").selected(d.aim);
+        let hint = "Time stops. Point away from the selected moon and click to push it that way. \
+                    Or pull at any moon with the right mouse button.";
+        d.aim ^= ui.add_enabled(can, aim).on_hover_text(hint).clicked();
     });
     ui.label(RichText::new("Moon mass  m/M  (applied at the next step)").color(DIM));
     ui.add(
@@ -862,7 +869,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display) {
     }
     if clock.can_move_moon() {
         ui.label(
-            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, tracers that come within 3 Hill radii of a moon are tinted.")
+            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Pull at it with the right mouse button to aim a push. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, tracers that come within 3 Hill radii of a moon are tinted.")
                 .color(DIM)
                 .small(),
         );

@@ -23,15 +23,15 @@ const PHYSICAL: Color32 = Color32::from_rgba_premultiplied(190, 140, 60, 190);
 const RELABELLED: Color32 = Color32::from_rgba_premultiplied(130, 110, 80, 150);
 const ALIAS: Color32 = Color32::from_rgba_premultiplied(70, 110, 150, 140);
 const ALIAS_TEXT: Color32 = Color32::from_rgb(150, 190, 230);
-const TEXT: Color32 = Color32::from_rgb(236, 222, 190);
+pub const TEXT: Color32 = Color32::from_rgb(236, 222, 190);
 /// Dark halo under every guide line and label, so guides stay legible over
 /// the bright ring (milestone 3 usability fix).
-const HALO: Color32 = Color32::from_rgba_premultiplied(6, 7, 10, 170);
+pub const HALO: Color32 = Color32::from_rgba_premultiplied(6, 7, 10, 170);
 const LABEL_BG: Color32 = Color32::from_rgba_premultiplied(8, 9, 12, 215);
 
 /// Text on a dark rounded backing, anchored like `painter.text`. Returns the
 /// backing's rectangle.
-fn backed_text(
+pub fn backed_text(
     painter: &egui::Painter,
     pos: Pos2,
     align: Align2,
