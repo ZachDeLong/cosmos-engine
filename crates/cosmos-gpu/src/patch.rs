@@ -1398,10 +1398,23 @@ impl Patch {
         let passes = self.passes();
         assert_eq!(passes.len(), pieces.len());
         let (n, entries) = (self.n, self.entries());
-        let [pos, vel, start] = (self.spare.take())
+        let [mut pos, mut vel, start] = (self.spare.take())
             .unwrap_or_else(|| [n * 16, n * 16, entries * 4].map(|b| client.empty(b)));
         crate::compact::copy(client, &self.pos, &pos, n * 4);
         crate::compact::copy(client, &self.vel, &vel, n * 4);
+        if self.step == 0 {
+            // Nothing has been sorted yet, so there is no table of cells to draw
+            // it by. Only the copies get sorted: the sum over all pairs adds up
+            // in the order in memory, and has to give the same bits as in a
+            // whole step.
+            std::mem::swap(&mut self.pos, &mut pos);
+            std::mem::swap(&mut self.vel, &mut vel);
+            self.pass_sort(client);
+            std::mem::swap(&mut self.pos, &mut pos);
+            std::mem::swap(&mut self.vel, &mut vel);
+            std::mem::swap(&mut self.pos_other, &mut pos);
+            std::mem::swap(&mut self.vel_other, &mut vel);
+        }
         // The step makes a new table of cells, so the old one can stay.
         let start = std::mem::replace(&mut self.start, start);
         let cut = |(pass, &k): (Pass, &u32)| match pass {

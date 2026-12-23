@@ -273,8 +273,9 @@ pub struct PatchMode {
     /// after the first [`SETTLE`].
     gpu: GpuTime,
     parts: Vec<Vec<(&'static str, f64)>>,
-    /// Milliseconds until the last frame's steps were handed to the card.
-    to_start: f64,
+    /// Milliseconds until the last frame's steps were handed to the card, and
+    /// the particles between two steps ([`SHOWING`]).
+    to_start: [f64; 2],
     frames: u64,
     watch: Option<Watch>,
 }
@@ -306,20 +307,45 @@ const HOME: Pose = Pose {
 
 /// What drawing takes before it was measured, in ms.
 const DRAW_MS: f64 = 3.0;
-/// Parts of a frame before the drawing.
-const STEPS_TAKEN: &str = "steps";
-const GETTING_READY: &str = "a new patch";
-const WAITING: &str = "waiting for the processor";
+/// Parts of a frame beside the drawing. The card waits in two of them: for the
+/// panels, which are laid out meanwhile, and for the screen. With an ordinary
+/// screen those take all that is left of a frame. Which of the two it is depends
+/// on the driver.
+pub const STEPS_TAKEN: &str = "steps";
+pub const GETTING_READY: &str = "a new patch";
+pub const WAITING: &str = "waiting for the processor";
+pub const SCREEN: &str = "waiting for the screen";
+/// The first part of the drawing.
+pub const SHOWING: &str = "between steps";
+
+/// Milliseconds of work that the parts of a frame were, for steps and for
+/// drawing. Waiting is no work. Both count from before the work was handed over,
+/// which took `to_start`.
+pub fn work(parts: &[(&'static str, f64)], to_start: [f64; 2]) -> (Option<f64>, f64) {
+    let of =
+        |f: &dyn Fn(&str) -> bool| -> f64 { parts.iter().filter(|p| f(p.0)).map(|p| p.1).sum() };
+    // If that took long, because the processor is busy with something else or the
+    // driver waits there, the time says nothing.
+    let steps = of(&|name| name == STEPS_TAKEN);
+    let steps = Some(steps).filter(|ms| to_start[0] < 1.0 || 3.0 * to_start[0] < *ms);
+    let late = if to_start[1] < 1.0 { 0.0 } else { to_start[1] };
+    let showing = (of(&|name| name == SHOWING) - late).max(0.0);
+    let others = [STEPS_TAKEN, GETTING_READY, WAITING, SCREEN, SHOWING];
+    (steps, showing + of(&|name| !others.contains(&name)))
+}
 
 impl PatchMode {
-    pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat, plan: &Plan) -> Self {
+    /// Fails if the card has too little free memory for the patch.
+    pub fn new(
+        ctx: &GpuContext,
+        surface: wgpu::TextureFormat,
+        plan: &Plan,
+    ) -> Result<Self, String> {
         let seed = crate::SEED;
         if plan.choice.particles > MOST_PAIRS {
             time_pairs(ctx);
         }
-        let made = make(ctx, ctx, &plan.choice, seed, &Stages::default());
-        // The choices are within limits, and the smallest patch fits anywhere.
-        let Made { mut patch, fit, .. } = made.unwrap_or_else(|e| crate::fatal::exit(&e));
+        let Made { mut patch, fit, .. } = make(ctx, ctx, &plan.choice, seed, &Stages::default())?;
         for k in 0..plan.warm {
             patch.step(&ctx.client);
             if k % 20 == 0 {
@@ -338,7 +364,7 @@ impl PatchMode {
         }
         camera.now = camera.goal;
         let pace = Pace::new(&OnCard(&mut patch, &ctx.client), fit.step_ms, DRAW_MS);
-        Self {
+        Ok(Self {
             choice: plan.choice,
             started: plan.choice,
             patch,
@@ -365,10 +391,10 @@ impl PatchMode {
             times: Vec::new(),
             gpu: GpuTime::new(&ctx.device, &ctx.queue),
             parts: Vec::new(),
-            to_start: 0.0,
+            to_start: [0.0; 2],
             frames: 0,
             watch: None,
-        }
+        })
     }
 
     /// See to it that the patch asked for is the one on screen, on its way or
@@ -509,20 +535,14 @@ impl PatchMode {
 
     /// What the graphics card said about the last frame.
     fn learn(&mut self, parts: &[(&'static str, f64)]) {
-        let of = |f: &dyn Fn(&str) -> bool| -> f64 {
-            parts.iter().filter(|p| f(p.0)).map(|p| p.1).sum()
-        };
         // Some cards have no clock.
         if parts.is_empty() {
             return;
         }
-        // This counts from before the steps were handed over. If that took long,
-        // because the processor is busy with something else, it says nothing.
-        let steps = of(&|name| name == STEPS_TAKEN);
-        let steps = Some(steps).filter(|ms| self.to_start < 1.0 || 3.0 * self.to_start < *ms);
-        let drawing = of(&|name| ![STEPS_TAKEN, GETTING_READY].contains(&name));
+        let (steps, drawing) = work(parts, self.to_start);
         self.pace.took(steps, Some(drawing));
-        self.fineness.took(of(&|name| PIXELS.contains(&name)));
+        let pixels = parts.iter().filter(|p| PIXELS.contains(&p.0));
+        self.fineness.took(pixels.map(|p| p.1).sum());
     }
 
     /// Whether time passes slower than asked for.
@@ -769,6 +789,24 @@ impl PatchMode {
         );
     }
 
+    /// Find out how much memory is free when the list of numbers opens, and
+    /// forget it when it closes.
+    fn find_room(&mut self, ctx: &GpuContext) {
+        if self.list_open && self.room.is_none() {
+            let most = Choice {
+                particles: COUNTS[COUNTS.len() - 1],
+                ..self.choice
+            };
+            // What patches before this one had is still held for reuse. Giving
+            // it back takes a moment.
+            let _ = ctx.client.memory_cleanup();
+            // Without an answer, whether there is room shows when it is tried.
+            let free = ctx.free_memory(2 * most.bytes());
+            self.room = Some(free.unwrap_or(u64::MAX));
+        }
+        self.room = self.room.filter(|_| self.list_open);
+    }
+
     /// The numbers of particles, and which of them are too many for this card.
     fn count_list(&mut self, ui: &mut egui::Ui) {
         let list = egui::ComboBox::from_id_salt("patch count")
@@ -817,16 +855,21 @@ fn hold_until(then: Instant) {
 }
 
 impl Gfx {
-    pub fn open_patch(&mut self, plan: &Plan) {
-        self.patch = Some(PatchMode::new(&self.ctx, self.config.format, plan));
+    /// If the patch cannot be made, the big ring stays, and this says why.
+    pub fn open_patch(&mut self, plan: &Plan) -> Result<(), String> {
+        let made = PatchMode::new(&self.ctx, self.config.format, plan);
+        self.last_frame = Instant::now();
+        self.patch = Some(made?);
         self.frame_times.clear();
         self.buttons = (false, false);
-        self.last_frame = Instant::now();
+        Ok(())
     }
 
     fn close_patch(&mut self) {
         self.patch_loader.cancel();
         self.patch = None;
+        // CubeCL would keep its memory for reuse.
+        let _ = self.ctx.client.memory_cleanup();
         self.frame_times.clear();
         self.buttons = (false, false);
         // The big ring goes on from where it stood.
@@ -959,8 +1002,8 @@ impl Gfx {
         p.advance(&self.ctx, real_dt);
         // The step can run while the panels are laid out here.
         self.ctx.client.flush().expect("flush compute");
-        p.to_start = started.elapsed().as_secs_f64() * 1e3;
         mark(p, GETTING_READY);
+        p.to_start[0] = started.elapsed().as_secs_f64() * 1e3;
         if p.next.is_some() {
             p.get_next_ready(&self.ctx);
             self.ctx.client.flush().expect("flush compute");
@@ -997,16 +1040,7 @@ impl Gfx {
             back |= leave;
             p.stop |= stop;
         });
-        if p.list_open && p.room.is_none() {
-            let most = Choice {
-                particles: COUNTS[COUNTS.len() - 1],
-                ..p.choice
-            };
-            // Without an answer, whether there is room shows when it is tried.
-            let free = self.ctx.free_memory(2 * most.bytes());
-            p.room = Some(free.unwrap_or(u64::MAX));
-        }
-        p.room = p.room.filter(|_| p.list_open);
+        p.find_room(&self.ctx);
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
         let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -1016,6 +1050,8 @@ impl Gfx {
                     .update_texture(&self.ctx.device, &self.ctx.queue, id, delta);
             }
         }
+        let started = Instant::now();
+        mark(p, SHOWING);
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: [size.0, size.1],
             pixels_per_point: out.pixels_per_point,
@@ -1023,6 +1059,9 @@ impl Gfx {
 
         let ahead = p.part * p.patch.dt();
         let shown = p.patch.shown(&self.ctx.client, ahead);
+        self.ctx.client.flush().expect("flush compute");
+        mark(p, SCREEN);
+        p.to_start[1] = started.elapsed().as_secs_f64() * 1e3;
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
         let drawn = Choice {
             hill: p.choice.hill,
@@ -1247,7 +1286,7 @@ mod tests {
         let mut plan = Plan::default();
         plan.choice.particles = 3_000;
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let mut p = PatchMode::new(gpu, format, &plan);
+        let mut p = PatchMode::new(gpu, format, &plan).expect("a patch");
         let mut loader = Loader::default();
         let load = &mut loader;
         frames(&mut p, gpu, load, |p| p.patch.steps_done() == 5);
@@ -1302,6 +1341,63 @@ mod tests {
         assert_eq!(p.patch.len(), 5_000);
     }
 
+    /// Without room for it the mode does not open, and the program goes on.
+    #[test]
+    fn no_room_is_no_end() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        if gpu.free_memory(1).is_none() {
+            return;
+        }
+        let mut plan = Plan::default();
+        plan.choice.particles = 1_000_000_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let why = PatchMode::new(gpu, format, &plan).err().expect("no room");
+        assert!(why.contains("too little free memory"), "{why}");
+        plan.choice.particles = 3_000;
+        assert!(PatchMode::new(gpu, format, &plan).is_ok());
+    }
+
+    /// What a dropped patch had counts as free when the list of numbers opens.
+    /// That is found out once, and again the next time.
+    #[test]
+    fn the_list_knows_what_is_free() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut plan = Plan::default();
+        plan.choice.particles = 3_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut p = PatchMode::new(gpu, format, &plan).expect("a patch");
+        const HELD: u64 = 400 << 20;
+        let held: Vec<_> = (0..4)
+            .map(|_| gpu.client.create_from_slice(&vec![1; HELD as usize / 4]))
+            .collect();
+        cubecl::future::block_on(gpu.client.sync()).expect("sync");
+        drop(held);
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        // All of it: the list counts no further than it needs.
+        let free = || gpu.free_memory(u64::MAX);
+        let Some(before) = free() else {
+            return;
+        };
+        p.find_room(gpu);
+        assert_eq!(p.room, None);
+        p.list_open = true;
+        p.find_room(gpu);
+        assert!(p.room.is_some(), "found out");
+        // Other programs take and give some too.
+        let after = free().expect("as before");
+        assert!(after > before + HELD / 2, "{before} and then {after}");
+        p.room = Some(5);
+        p.find_room(gpu);
+        assert_eq!(p.room, Some(5), "once is enough");
+        p.list_open = false;
+        p.find_room(gpu);
+        assert_eq!(p.room, None);
+    }
+
     /// One frame of `show` without a window: the texts in it and where they are.
     fn texts(
         ctx: &egui::Context,
@@ -1337,7 +1433,7 @@ mod tests {
         let mut plan = Plan::default();
         plan.choice.particles = 30_000;
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let mut p = PatchMode::new(gpu, format, &plan);
+        let mut p = PatchMode::new(gpu, format, &plan).expect("a patch");
         let ctx = egui::Context::default();
         crate::hud::style(&ctx);
         let says = |p: &mut PatchMode, what: &str| {
