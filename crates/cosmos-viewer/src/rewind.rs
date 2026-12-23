@@ -9,7 +9,7 @@ use crate::hud::{ACCENT, Actions, DIM, Display, WARN, marker_text};
 use crate::presets::PRESETS;
 use crate::sim::Clock;
 use cosmos_core::session::{Later, Mode};
-use cosmos_core::timeline::Timeline;
+use cosmos_core::timeline::{Marker, Timeline};
 use cosmos_gpu::ring_session::{SeekCandidates, default_candidates};
 use cosmos_reference::comparison::moon_period;
 use egui::{Color32, RichText};
@@ -124,7 +124,8 @@ pub fn bar(
         .min_width(width)
         .max_width(width)
         .show(ctx, |ui| {
-            ui.horizontal(|ui| buttons_and_track(ui, clock, &tl, back, d, act));
+            // What comes and goes is above the buttons. The bar stands on the bottom
+            // of the screen, so they stay where they are, under the pointer.
             if clock.seek.is_some() {
                 ui.horizontal(|ui| {
                     act.cancel_seek |= ui.button("Stop").clicked();
@@ -141,6 +142,7 @@ pub fn bar(
                     ui.label(RichText::new(text).color(WARN));
                 });
             }
+            ui.horizontal(|ui| buttons_and_track(ui, clock, &tl, back, d, act));
         });
     clock.timeline = Some(tl);
     shown.map(|r| r.response.rect)
@@ -166,7 +168,9 @@ fn buttons_and_track(
         (true, false) => "Play",
         (true, true) => "Play from here",
     };
-    if ui.button(label).clicked() {
+    // As wide as its longest label.
+    let play = egui::Button::new(label).min_size(egui::vec2(104.0, 0.0));
+    if ui.add(play).clicked() {
         clock.toggle_pause();
     }
     crate::clip::button(ui, clock, act);
@@ -217,16 +221,13 @@ fn track(
     }
     p.circle_filled(egui::pos2(now, y), 6.0, ACCENT);
 
-    // Where the pointer would go. Near a change that is just before it, so
-    // that it can be made another way.
+    // A click takes the mark it is meant for. A drag passes marks, and has to get
+    // to the moments right after them too.
+    let drags = resp.dragged() || resp.drag_stopped();
+    let reach = if drags { 2.5 } else { 7.0 };
     let target = |x: f32| {
-        let away = |m: &&cosmos_core::timeline::Marker| (x_of(m.tick) - x).abs();
-        let near = tl.markers.iter().filter(|m| away(m) < 7.0);
-        if let Some(m) = near.min_by(|a, b| away(a).total_cmp(&away(b))) {
-            return (m.tick.saturating_sub(1), Some(m));
-        }
-        let share = ((x - left) / width).clamp(0.0, 1.0) as f64;
-        ((share * end).round() as u64, None)
+        let (share, reach) = ((x - left) / width, reach / width);
+        place_at(&tl.markers, tl.final_tick, share, reach)
     };
     if let Some(pos) = resp.interact_pointer_pos() {
         d.scrub = Some(target(pos.x).0);
@@ -249,6 +250,21 @@ fn track(
             ui.label(RichText::new("Drag to go back.").color(DIM));
         });
     }
+}
+
+/// The step at `share` of the bar, or if a change is within `reach` of that the one
+/// before it, so that it can be made another way, and the change. The two ends of
+/// the bar are the ends of the run, whatever has changed there.
+fn place_at(marks: &[Marker], end: u64, share: f32, reach: f32) -> (u64, Option<&Marker>) {
+    if share >= 1.0 {
+        return (end, None);
+    }
+    let away = |m: &&Marker| (m.tick as f32 / end.max(1) as f32 - share).abs();
+    let near = marks.iter().filter(|m| away(m) < reach);
+    if let Some(m) = near.min_by(|a, b| away(a).total_cmp(&away(b))) {
+        return (m.tick.saturating_sub(1), Some(m));
+    }
+    ((share.max(0.0) as f64 * end as f64).round() as u64, None)
 }
 
 #[cfg(test)]
@@ -558,8 +574,88 @@ mod tests {
         // The button is the first thing on the bar.
         let button = rect.left() + 40.0;
         assert_eq!(drag(button, button), Some(1000 - 98));
-        // Somewhere the pointer meets the throw at step 500.
+        // Somewhere the pointer meets the throw at step 500, and no further than
+        // that from it the bar is free.
         let near = (0..60).filter_map(|k| drag(left, middle - 60.0 + 4.0 * k as f32));
-        assert!(near.collect::<Vec<_>>().contains(&499));
+        let near: Vec<_> = near.collect();
+        assert!(near.contains(&499));
+        assert!(near.iter().any(|t| (501..=505).contains(t)), "{near:?}");
+    }
+
+    /// The buttons stay where they are when a player goes back and plays on: a second
+    /// click hits the same one.
+    #[test]
+    fn the_buttons_stay_under_the_pointer() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        (0..50).for_each(|_| _ = c.step(10));
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let mut d = Display::default();
+        // The words on the bar and where they begin.
+        let mut words = |c: &mut Clock| {
+            let mut out = None;
+            for _ in 0..4 {
+                let size = egui::vec2(1600.0, 960.0);
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut o = ctx.run_ui(raw, |ui| {
+                    bar(ui.ctx(), c, &mut d, &mut Actions::default());
+                });
+                o.textures_delta.clear();
+                out = Some(o);
+            }
+            let shapes = out.unwrap().shapes;
+            let all = shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => {
+                    let place = t.visual_bounding_rect().min;
+                    Some((t.galley.text().to_owned(), place))
+                }
+                _ => None,
+            });
+            all.collect::<Vec<_>>()
+        };
+        let place = |words: &[(String, egui::Pos2)], name: &str| {
+            let one = words.iter().find(|(w, _)| w == name);
+            one.unwrap_or_else(|| panic!("{name} in {words:?}")).1
+        };
+        let live = words(&mut c);
+        c.request_seek(gpu, 302).unwrap();
+        let seeks = words(&mut c);
+        go(gpu, &mut c, 300);
+        let back = words(&mut c);
+        assert!(place(&seeks, "Stop").y < place(&seeks, "Back 5 s").y);
+        assert!(place(&back, "Back to the end").y < place(&back, "Back 5 s").y);
+        for name in ["Back 5 s", "Save clip"] {
+            for now in [&seeks, &back] {
+                let moved = (place(now, name) - place(&live, name)).length();
+                assert!(moved < 0.5, "{name} moved by {moved}");
+            }
+        }
+    }
+
+    /// Changes close to each other, or to the end of the run, leave room for the
+    /// moments between them.
+    #[test]
+    fn marks_do_not_hold_the_bar() {
+        let marks = [200, 210, 995].map(|tick| Marker {
+            tick,
+            epoch: 1,
+            before: 1e-5,
+            after: 1e-5,
+            moved_to: Some(0.7),
+            thrown: None,
+            moons: None,
+        });
+        // A bar of 1000 points: a point to a step.
+        let to = |x: f32, reach: f32| place_at(&marks, 1000, x / 1000.0, reach / 1000.0).0;
+        assert_eq!([194.0, 200.0, 206.0].map(|x| to(x, 7.0)), [199, 199, 209]);
+        assert_eq!([198.0, 205.0, 215.0].map(|x| to(x, 2.5)), [199, 205, 215]);
+        assert_eq!([0.0, 998.0, 1000.0].map(|x| to(x, 2.5)), [0, 998, 1000]);
+        assert_eq!(to(1000.0, 7.0), 1000, "the end is the end");
     }
 }

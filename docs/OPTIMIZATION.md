@@ -51,6 +51,21 @@ Draw only: medians of whole calls without a window, in alternating runs of both 
 - **What is left.** The check and the pass that waits for a spill cost about 0.7 ms at 50M. Below 10 million tracers that is more than the two writes save, so smaller rings are drawn as before.
 - **Solid moons.** Rings with solid moons do the same, except in slow motion with more than four moons, where it is slower. Particles that splashed shine too brightly for 16 bits and keep four writes. [Note](../research/notes/solid-moons-draw.md).
 
+## In version 0.3.0
+
+23 December 2026, build 27880b6, the viewer at 1920×1080 with a moon that nobody touches, on the same card. Times in ms. At 0.5, the usual speed, three trials of 2,000 frames; at 1, two of 20 seconds; at 5, one.
+
+| Tracers | Periods/s | Mean | Median | p95 |
+|---:|---:|---:|---:|---:|
+| 50M | 0.5 | 5.7–6.2 | 5.0–5.7 | 10.9–11.2 |
+| 50M | 1 | 6.7–6.8 | 5.3–5.6 | 11.0–11.1 |
+| 50M | 5 |  | 7.1 | 7.7 |
+| 100M | 0.5 | 12.4–12.7 | 9.3–10.1 | 21.2–21.7 |
+| 100M | 1 | 18.6–18.8 | 21.3–21.4 | 22.5–22.8 |
+| 100M | 5 |  | 13.9 | 15.5 |
+
+Up to one period a second this is slower than in the table above. There a step lasts so long that a jump at its end would be seen, so every particle is now drawn on its way through the step ([slow motion](../research/notes/slow-motion.md)). A frame in which a step ends then needs a pass to step and one to draw, 11 ms at 50M and 21 at 100M. At 100M and one period a second most frames are of that kind, and it runs at about 54 frames a second. Other work was going on during some trials; four times a frame took about a second.
+
 ## What limits it
 
 One step reads and writes about 50 bytes per tracer. At 50M that is 2.5 GB, which takes about 5.6 ms at the card's 448 GB/s. So at one step per frame the time goes to moving data, and arithmetic only matters when a frame holds several steps. Drawing in the same pass costs almost nothing.

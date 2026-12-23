@@ -787,10 +787,11 @@ mod tests {
         if check_memory(gpu, N as u64).is_err() {
             return;
         }
-        let took = |preset: usize| {
+        let took = |preset: usize, solid: bool| {
             let _ = gpu.client.memory_cleanup();
             let before = memory(gpu)[1];
-            let clock = Clock::new(gpu, N, 7, None, None, preset).unwrap();
+            let mut clock = Clock::new(gpu, N, 7, None, None, preset).unwrap();
+            assert!(clock.want_solid(gpu, solid));
             let took = memory(gpu)[1] - before;
             drop(clock);
             took
@@ -798,9 +799,16 @@ mod tests {
         let mut presets = crate::presets::PRESETS.iter();
         let several = presets.position(|p| p.moons().is_some()).unwrap();
         // The first of its kind in a process also makes smaller pools.
-        took(0);
-        let (one, several) = (took(0), took(several));
-        assert!(several < one + 100_000_000, "{several} instead of {one}");
+        took(0, false);
+        let one = took(0, false);
+        for (solid, more) in [(false, 0), (true, solid_memory(N as u64))] {
+            let took = took(several, solid);
+            println!("{took} bytes with several moons, {one} with one");
+            assert!(
+                took < one + more + 100_000_000,
+                "{took} instead of {one}, solid: {solid}"
+            );
+        }
     }
 
     /// A large replay is opened in the same way, and its ring is checked against

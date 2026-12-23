@@ -371,9 +371,14 @@ mod media {
                 let stream = writer.AddStream(&coded).map_err(err)?;
                 let plain = kind(&MFVideoFormat_NV12).map_err(err)?;
                 let how = attributes()?;
-                let free = eAVEncCommonRateControlMode_UnconstrainedVBR.0 as u32;
+                // As many bits for each second, and settled picture by picture: with a
+                // freer hand, or when it may look ahead, the encoder gave the first
+                // second of a busy ring sixteen times its share. That clip had 43 MB,
+                // and the rest of it looked poor.
+                let even = eAVEncCommonRateControlMode_CBR.0 as u32;
                 for (key, value) in [
-                    (CODECAPI_AVEncCommonRateControlMode, free),
+                    (CODECAPI_AVEncCommonRateControlMode, even),
+                    (CODECAPI_AVLowLatencyMode, 1),
                     (CODECAPI_AVEncCommonMeanBitRate, bits),
                     // Out of 100. Above this it takes three times as long and does
                     // not look better.
@@ -500,6 +505,32 @@ mod tests {
         assert_eq!(plain([255, 0, 0]), [63, 102, 240]);
         assert_eq!(plain([0, 255, 0]), [173, 42, 26]);
         assert_eq!(plain([0, 0, 255]), [32, 240, 118]);
+    }
+
+    /// A ring that glitters all over is hard to compress. The file has the size
+    /// that was asked for all the same, and does not spend it at the start.
+    #[test]
+    fn a_busy_picture_keeps_to_the_size() {
+        let size = (640, 360);
+        let (bits, seconds) = (1_200_000, 5);
+        let Ok(mut v) = Mp4::new(size, bits) else {
+            return;
+        };
+        let mut picture = vec![128u8; picture_bytes(size)];
+        let mut x = 1u32;
+        for _ in 0..seconds * FPS {
+            for p in &mut picture[..(size.0 * size.1) as usize] {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                *p = 60 + (x >> 27) as u8;
+            }
+            v.add(&picture).unwrap();
+        }
+        let len = v.finish().unwrap().len() as u64;
+        let asked = (bits / 8 * seconds) as u64;
+        println!("{len} bytes, asked for {asked}");
+        assert!(len < asked * 5 / 4, "{len} bytes, asked for {asked}");
     }
 
     #[test]

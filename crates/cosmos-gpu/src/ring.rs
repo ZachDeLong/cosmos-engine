@@ -1426,8 +1426,9 @@ impl RingSim {
 
     /// Bytes that stepping `batches` uploads, once there may be several moons.
     pub(crate) fn moon_upload_bytes(&self, batches: &[u64]) -> Option<u64> {
-        let several = self.several.as_ref()?;
-        Some(several.upload_bytes(batches, self.is_near()))
+        let (several, store) = (self.several.as_ref()?, self.store()?);
+        let n = store.chunks[0].n;
+        Some(several.upload_bytes(n, batches, self.is_near()))
     }
 
     /// Compile the kernel for `moons` moons ahead of its first use.

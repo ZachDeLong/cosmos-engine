@@ -98,6 +98,22 @@ impl Opening {
         clock.summary_tick = clock.run.tick();
         clock.summary_edits = clock.sim().edits.len();
     }
+
+    /// [`Opening::begin`] once more, in a new run: with the invitation if that is
+    /// still on screen (`guided`), and otherwise at the run's usual speed.
+    pub fn begin_again(
+        &'static self,
+        ctx: &GpuContext,
+        clock: &mut Clock,
+        guided: bool,
+    ) -> Option<Guide> {
+        let usual = clock.speed;
+        self.begin(ctx, clock);
+        if !guided {
+            clock.speed = usual;
+        }
+        guided.then(|| Guide::new(self, clock))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +166,14 @@ impl Guide {
         self.camera = None;
     }
 
+    /// It is over, or the player has opened the panels: from here on the run goes
+    /// at the usual speed, unless the player has set another.
+    pub fn leave(&self, clock: &mut Clock) {
+        if clock.speed == self.speed {
+            clock.ease_to_usual_speed();
+        }
+    }
+
     pub fn asks_for_the_moon(&self) -> bool {
         self.stage == Stage::Grab
     }
@@ -166,6 +190,9 @@ impl Guide {
         let thrown = next == Stage::Watch && self.stage == Stage::Grab;
         if next != self.stage {
             (self.stage, self.time) = (next, 0.0);
+            if next == Stage::Done {
+                self.leave(clock);
+            }
         }
         // Slow enough to catch the moon, then fast enough to see what it does.
         if self.stage == Stage::Watch && clock.speed == self.speed {
@@ -374,6 +401,112 @@ mod tests {
                 let same = (a.0, a.1) == (b.0, b.1) && (a.2.r - b.2.r).norm() < 1e-4;
                 assert!(same, "{k}, frame {frame}: {a:?} and {b:?}");
             }
+        }
+    }
+
+    /// Whichever way a player leaves an opening, the run gets to the usual speed,
+    /// and by and by. One that the player has set stays.
+    #[test]
+    fn every_way_out_leads_to_the_usual_speed() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let o = &OPENINGS[0];
+        let usual = crate::presets::PRESETS[0].speed;
+        let throw = |c: &mut Clock| {
+            let (id, pos, push) = (0, [0.8, 0.0], [0.0; 2]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        };
+        type Way<'a> = &'a dyn Fn(usize, &mut Clock, &mut Display);
+        // What the player does in each tenth of a second, and the speed in the end.
+        let ways: [(&str, Way, f64); 5] = [
+            ("H at once", &|k, _, d| d.show_hud = k > 2, usual),
+            (
+                "H after the throw",
+                &|k, c, d| {
+                    if k == 20 {
+                        throw(c);
+                    }
+                    d.show_hud = k > 60;
+                },
+                usual,
+            ),
+            (
+                "to the end",
+                &|k, c, _| {
+                    if k == 20 {
+                        throw(c);
+                    }
+                },
+                usual,
+            ),
+            (
+                "a speed of their own, then H",
+                &|k, c, d| {
+                    if k == 2 {
+                        c.speed = 0.24;
+                    }
+                    d.show_hud = k > 5;
+                },
+                0.24,
+            ),
+            (
+                "H, then a speed of their own",
+                &|k, c, d| {
+                    d.show_hud = k > 2;
+                    if k == 10 {
+                        c.speed = 0.24;
+                    }
+                },
+                0.24,
+            ),
+        ];
+        let ctx = egui::Context::default();
+        hud::style(&ctx);
+        for (name, way, end) in ways {
+            let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+            o.begin(gpu, &mut c);
+            let mut d = Display {
+                guide: Some(Guide::new(o, &c)),
+                show_hud: false,
+                ..Default::default()
+            };
+            let mut camera = Camera::new();
+            let mut last = c.speed;
+            for k in 0..300 {
+                way(k, &mut c, &mut d);
+                // The slider in the panel rounds what it shows.
+                let rounded = (c.speed - last).abs() < 0.0051;
+                let before = if rounded { last } else { c.speed };
+                if let Some(g) = d.guide.as_mut() {
+                    g.tick(0.1, &mut c, &mut camera);
+                }
+                let budget = c.plan(0.1);
+                c.step(budget);
+                last = c.speed;
+                let jump = c.speed / before;
+                assert!((0.999..1.25).contains(&jump), "{name}: {jump} at {k}");
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    hud::ui(ui.ctx(), &mut c, &mut d, &hud::Stats::default());
+                });
+                out.textures_delta.clear();
+            }
+            assert!(
+                (c.speed - end).abs() < 1e-9,
+                "{name}: {} periods/s",
+                c.speed
+            );
+            assert!((c.speed_to_be() - end).abs() < 1e-9 && c.error.is_none());
+        }
+
+        // R and another number of particles: with the invitation if it is still
+        // there, and otherwise at the usual speed from the first step on.
+        for guided in [true, false] {
+            let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+            let guide = o.begin_again(gpu, &mut c, guided);
+            assert_eq!(guide.is_some(), guided);
+            assert_eq!(c.speed, if guided { o.speed } else { usual });
+            assert_eq!(c.moon_count(), 2);
         }
     }
 

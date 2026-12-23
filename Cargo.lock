@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-bench"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cosmos-core",
  "cosmos-gpu",
@@ -877,11 +877,11 @@ dependencies = [
 
 [[package]]
 name = "cosmos-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "cosmos-gpu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ash",
  "cosmos-core",
@@ -896,14 +896,14 @@ dependencies = [
 
 [[package]]
 name = "cosmos-reference"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cosmos-core",
 ]
 
 [[package]]
 name = "cosmos-viewer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cosmos-core",
  "cosmos-gpu",

@@ -268,6 +268,15 @@ pub struct Args {
     pub patch_unpaced: bool,
 }
 
+/// The run file that was dropped on the program, or that Windows opens with it:
+/// then its path is all there is.
+fn dropped(arguments: &[String]) -> Option<PathBuf> {
+    match arguments {
+        [path] if !path.starts_with('-') => Some(path.into()),
+        _ => None,
+    }
+}
+
 fn parse_args() -> Args {
     let mut a = Args {
         tracers: 1_000_000,
@@ -331,11 +340,15 @@ fn parse_args() -> Args {
         master: false,
         throws: Vec::new(),
     };
-    let v: Vec<String> = std::env::args().skip(1).collect();
+    let mut v: Vec<String> = std::env::args().skip(1).collect();
     a.opening = opening::unasked(&v);
+    a.replay = dropped(&v);
     // Who starts the program without a choice gets moons that the ring splashes
     // off. Anything from the command line stays as it always was.
-    a.solid = a.opening.is_some();
+    a.solid = a.opening.is_some() || a.replay.is_some();
+    if a.replay.is_some() {
+        v.clear();
+    }
     let mut i = 0;
     while i < v.len() {
         let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
@@ -687,6 +700,8 @@ struct Gfx {
     qualify: Option<qualify::Driver>,
     record: Option<record::Recorder>,
     clips: clip::Clips,
+    /// The most milliseconds that the steps of one frame took, and how many they were.
+    longest_steps: (f64, u64),
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
     qualify_render: Vec<f64>,
@@ -879,6 +894,7 @@ impl App {
                     || presets::PRESETS[clock_preset].follow
                     || opening.is_some(),
                 solid: self.args.solid,
+                wants_solid: self.args.solid,
                 run_path: self
                     .args
                     .run_file
@@ -923,6 +939,7 @@ impl App {
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
             record: None,
             clips: clip::Clips::new(self.args.clip_folder.clone()),
+            longest_steps: (0.0, 0),
             qualify_physics: Vec::new(),
             qualify_render: Vec::new(),
             clock_build_ms,
@@ -1292,6 +1309,9 @@ impl Gfx {
                 let per_step = ms / *n as f64;
                 self.stats.physics_ms_per_step = Some(per_step);
                 self.clock.timed = (ms > 0.0).then_some((*n, ms));
+                if ms > self.longest_steps.0 {
+                    self.longest_steps = (ms, *n);
+                }
                 if let Some(b) = self.bench.as_mut() {
                     b.physics_sample(per_step);
                 }
@@ -2076,6 +2096,8 @@ impl Gfx {
                 self.stats.frame_ms_p99,
                 self.frame_times.len()
             );
+            let (ms, steps) = self.longest_steps;
+            eprintln!("longest steps of one frame: {ms:.1} ms for {steps}, by the card's clock");
             let mut v = std::mem::take(&mut self.all_frame_times);
             v.sort_by(f64::total_cmp);
             if let Some(worst) = v.last() {
@@ -2164,7 +2186,7 @@ impl Gfx {
                 }
             }
             job => {
-                let solid = self.display.solid;
+                let solid = self.display.wants_solid;
                 return self.loader.start(&self.ctx, &self.clock, job, solid);
             }
         }
@@ -2228,16 +2250,12 @@ impl Gfx {
     fn show_new_run(&mut self) {
         self.clips.forget();
         // Before an opening moves its moons: after that it is too late.
-        if !self.clock.want_solid(&self.ctx, self.display.solid) {
-            self.display.solid = self.clock.run.is_solid();
-            // The new run itself is fine.
-            let why = self.clock.error.take().unwrap_or_default();
-            self.display.start_error = Some(format!("Started without solid moons: {why}"));
-        }
+        let ctx = &self.ctx;
+        self.display
+            .begin_run(&mut self.clock, |c, on| c.want_solid(ctx, on));
         if let Some(o) = self.opening {
-            o.begin(&self.ctx, &mut self.clock);
-            let guide = self.display.guide.take();
-            self.display.guide = guide.map(|_| opening::Guide::new(o, &self.clock));
+            let guided = self.display.guide.is_some();
+            self.display.guide = o.begin_again(&self.ctx, &mut self.clock, guided);
         }
         self.display.follow =
             presets::PRESETS[self.clock.preset].follow || self.display.guide.is_some();
@@ -2258,7 +2276,7 @@ impl Gfx {
     /// comparison (rebuilt for the new record).
     fn replace_clock(&mut self, mut c: Clock) {
         self.end_aim(false);
-        c.speed = self.clock.speed;
+        c.speed = self.clock.speed_to_be();
         c.paused = self.clock.paused;
         c.slow.on = self.clock.slow.on;
         if let Some(old) = &self.clock.compare
@@ -2572,6 +2590,21 @@ mod drag_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod dropped_tests {
+    use super::dropped;
+
+    #[test]
+    fn a_file_dropped_on_the_program_is_replayed() {
+        let of = |v: &[&str]| dropped(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let path = r"D:\Müll Halde\ring-run.cosmosrp";
+        assert_eq!(of(&[path]), Some(path.into()));
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&["--bench"]), None);
+        assert_eq!(of(&["--replay", path]), None, "that is read as ever");
     }
 }
 

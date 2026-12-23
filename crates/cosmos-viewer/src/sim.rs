@@ -32,6 +32,8 @@ use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
 use cosmos_reference::moons::Moon;
+use std::fs::File;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,15 +43,16 @@ pub use cosmos_gpu::ring_session::hill_radius;
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
 /// Most physics steps dispatched in one frame.
 pub const STEP_BUDGET: u64 = 1024;
-/// The same with steps about the moons, which are recorded in one batch and so
-/// come back as one when a run is played on another computer. For a million
-/// tracers 1024 of them take integrated graphics about as long as Windows lets a
-/// driver be busy. It costs no speed: an RTX 5060 Ti takes 256 in 11 to 15 ms,
-/// which is 430 to 600 periods a second, and 300 are the most on offer.
-const ABOUT_STEP_BUDGET: u64 = 256;
+/// The same once moons have been moved, with steps about them and with solid ones.
+/// They are recorded in one batch and so come back as one when a run is played on
+/// another computer. For a million tracers 1024 of them take integrated graphics
+/// about as long as Windows lets a driver be busy, or longer. It costs no speed: an
+/// RTX 5060 Ti takes 256 in 11 to 15 ms, which is 430 to 600 periods a second, and
+/// 300 are the most on offer.
+const CLOSE_STEP_BUDGET: u64 = 256;
 /// The same for a large ring, in tracer-steps, if that is more than
 /// [`FEW_STEPS`]. With fewer, a frame's fixed cost would begin to tell.
-const LARGE_ABOUT_STEP_BUDGET: u64 = 400_000_000;
+const LARGE_CLOSE_STEP_BUDGET: u64 = 400_000_000;
 const FEW_STEPS: u64 = 16;
 /// The longest that these steps may take in one frame, going by the last ones
 /// the graphics card has timed. Slower cards then take fewer.
@@ -71,6 +74,9 @@ const AHEAD_SPARE: u64 = 1 << 30;
 /// Seconds that a step must last for a replay to be drawn on that copy, for a large
 /// ring and for others. It takes every step twice.
 const AHEAD_STEP: [f64; 2] = [1.0 / 30.0, 1.0 / 120.0];
+/// Seconds until the speed is the usual one after an opening.
+const EASE: f64 = 3.0;
+
 /// Seconds until the free memory is asked for again, and that a copy is kept for
 /// after it was last needed.
 const ASK_AGAIN: f64 = 1.0;
@@ -107,25 +113,25 @@ pub fn free_place(moons: &[Moon]) -> [f64; 2] {
     best(around, &|p, m| (p[0] - m.r.x).hypot(p[1] - m.r.y))
 }
 
-/// Most physics steps dispatched in one frame for `n` tracers and `moons`, with
-/// or without steps `about` these.
-pub fn step_budget(n: usize, moons: usize, about: bool) -> u64 {
+/// Most physics steps dispatched in one frame for `n` tracers and `moons`, which
+/// are solid or stepped about (`close`), or neither.
+pub fn step_budget(n: usize, moons: usize, close: bool) -> u64 {
     if n <= LARGE_RING {
-        return if about {
-            ABOUT_STEP_BUDGET
+        return if close {
+            CLOSE_STEP_BUDGET
         } else {
             STEP_BUDGET
         };
     }
     let mut work = LARGE_STEP_BUDGET / n as u64;
-    if about {
-        work = work.min(FEW_STEPS.max(LARGE_ABOUT_STEP_BUDGET / n as u64));
+    if close {
+        work = work.min(FEW_STEPS.max(LARGE_CLOSE_STEP_BUDGET / n as u64));
     }
     with_moons(work, moons).clamp(1, STEP_BUDGET)
 }
 
-/// How many steps about the moons `n` tracers may take in the next frame, if
-/// `timed` steps took so many milliseconds, or if none have been timed yet.
+/// How many such steps `n` tracers may take in the next frame, if `timed` steps
+/// took so many milliseconds, or if none have been timed yet.
 fn affordable(n: usize, timed: Option<(u64, f64)>) -> u64 {
     let steps = match timed {
         Some((steps, ms)) => (steps as f64 * LONGEST_STEPS_MS / ms) as u64,
@@ -252,6 +258,8 @@ pub struct Clock {
     pub paused: bool,
     /// Target speed in moon periods per real second.
     pub speed: f64,
+    /// It is on its way to another one: [`Clock::ease_to_usual_speed`].
+    easing: Option<Easing>,
     /// Simulated time owed but not yet stepped (< dt after each frame).
     pub owed: f64,
     /// True when the last frame hit the step budget.
@@ -327,6 +335,23 @@ pub struct Clock {
     /// Tick the last requested seek replays from (0, the current tick or a
     /// keyframe), for the K2 replayed span.
     pub last_seek_source: Option<u64>,
+}
+
+/// A speed that changes by itself.
+#[derive(Clone, Copy, Debug)]
+struct Easing {
+    from: f64,
+    to: f64,
+    seconds: f64,
+    /// What it set last. If the player sets another speed, that stays.
+    set: f64,
+}
+
+impl Easing {
+    /// Whether `speed` is still the one it set. The slider rounds to hundredths.
+    fn goes_on(&self, speed: f64) -> bool {
+        (speed - self.set).abs() < 0.0051
+    }
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -498,7 +523,8 @@ impl Clock {
             seed,
             kernel,
             paused: false,
-            speed: 0.5,
+            speed: PRESETS[0].speed,
+            easing: None,
             owed: 0.0,
             limited: false,
             way: Way::default(),
@@ -629,14 +655,7 @@ impl Clock {
             std::fs::create_dir_all(dir)
                 .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         }
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".partial");
-        let tmp = PathBuf::from(tmp);
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("cannot replace {shown}: {e}")
-        })?;
+        write_whole(path, |file| file.write_all(&bytes))?;
         Ok(format!(
             "saved {} events to tick {} in {shown}",
             replay.events().len(),
@@ -839,15 +858,16 @@ impl Clock {
             self.limited = false;
             return 0;
         }
+        self.ease(real_dt);
         let tau = self.tau();
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
         self.owed += real_dt.min(0.25) * speed * moon_period();
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
-        let about = self.sim().steps_about_moons();
-        let mut most = step_budget(self.n, self.moon_count(), about);
-        if about {
+        let close = self.sim().steps_about_moons() || self.sim().splashes();
+        let mut most = step_budget(self.n, self.moon_count(), close);
+        if close {
             most = most.min(affordable(self.n, self.timed));
         }
         self.limited = steps > most;
@@ -1411,6 +1431,35 @@ impl Clock {
         self.tau_after(0)
     }
 
+    /// Bring the speed to the one that runs of this preset start with, by and by.
+    pub fn ease_to_usual_speed(&mut self) {
+        self.easing = Some(Easing {
+            from: self.speed,
+            to: PRESETS[self.preset].speed,
+            seconds: 0.0,
+            set: self.speed,
+        });
+    }
+
+    /// The speed, or the one it is on its way to.
+    pub fn speed_to_be(&self) -> f64 {
+        let on = self.easing.filter(|e| e.goes_on(self.speed));
+        on.map_or(self.speed, |e| e.to)
+    }
+
+    /// A frame of `real` seconds on the way there.
+    fn ease(&mut self, real: f64) {
+        self.easing.take_if(|e| !e.goes_on(self.speed));
+        let Some(e) = self.easing.as_mut() else {
+            return;
+        };
+        e.seconds += real.min(0.25);
+        let x = (e.seconds / EASE).min(1.0);
+        e.set = e.from * (e.to / e.from).powf(x * x * (3.0 - 2.0 * x));
+        self.speed = e.set;
+        self.easing.take_if(|e| e.seconds >= EASE);
+    }
+
     /// The most steps to draw past the present one. Where a splash goes is worked out
     /// for the coming step only, so without the copy that goes ahead that is as far.
     pub fn most_ahead(&self) -> f64 {
@@ -1533,6 +1582,21 @@ pub fn limit_notice(limit: u64, mode: Mode) -> String {
         }
     };
     format!("Step {limit} is the last step this version supports. {what}")
+}
+
+/// Write the file at `path` beside it first, so that it is whole or not there. If
+/// that fails, as on a full disk, nothing is left behind.
+fn write_whole(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<(), String> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".partial");
+    let tmp = PathBuf::from(tmp);
+    let written = File::create(&tmp).and_then(|mut file| write(&mut file));
+    let done = match written {
+        Ok(()) => std::fs::rename(&tmp, path)
+            .map_err(|e| format!("cannot replace {}: {e}", path.display())),
+        Err(e) => Err(format!("cannot write {}: {e}", tmp.display())),
+    };
+    done.inspect_err(|_| _ = std::fs::remove_file(&tmp))
 }
 
 /// `path`, or if that file exists the first of `path-2`, `path-3`, … that does
@@ -2169,10 +2233,10 @@ mod tests {
         assert_eq!(step_budget(usize::MAX, 1, true), 1);
     }
 
-    /// A slow card takes fewer steps about the moons, and a fast one all it is
-    /// asked for as soon as it has shown how fast it is.
+    /// A slow card takes fewer steps once moons have been moved, solid ones or not,
+    /// and a fast one all it is asked for as soon as it has shown how fast it is.
     #[test]
-    fn slow_cards_take_fewer_steps_about_the_moons() {
+    fn slow_cards_take_fewer_steps_with_moved_moons() {
         // 50M on an RTX 5060 Ti: one step in 8 ms, then twelve in 32.
         assert_eq!(affordable(50_000_000, None), 1);
         assert_eq!(affordable(50_000_000, Some((1, 8.0))), 12);
@@ -2186,14 +2250,36 @@ mod tests {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
-        c.speed = 1e4;
-        assert_eq!(c.plan(0.2), STEP_BUDGET, "no moon has moved");
-        let (pos, push) = ([0.7, 0.0], [0.0; 2]);
-        c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
-        assert_eq!(c.plan(0.2), ABOUT_STEP_BUDGET);
-        c.timed = Some((256, 1000.0));
-        assert_eq!((c.plan(0.2), c.limited), (25, true));
+        for solid in [false, true] {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            assert!(c.want_solid(gpu, solid));
+            c.speed = 1e4;
+            assert_eq!(c.plan(0.2), STEP_BUDGET, "no moon has moved");
+            let (pos, push) = ([0.7, 0.0], [0.0; 2]);
+            c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
+            assert_eq!(c.plan(0.2), CLOSE_STEP_BUDGET, "solid: {solid}");
+            assert_eq!(c.sim().splashes(), solid);
+            c.timed = Some((256, 1000.0));
+            assert_eq!((c.plan(0.2), c.limited), (25, true));
+        }
+    }
+
+    /// A disk that is full half way leaves the file that was there, and no other.
+    #[test]
+    fn a_failed_save_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("cosmos-full-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ring-run.cosmosrp");
+        write_whole(&path, |f| f.write_all(b"the first")).unwrap();
+        let e = write_whole(&path, |f| {
+            f.write_all(b"half")?;
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        assert!(e.unwrap_err().starts_with("cannot write"));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"the first");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

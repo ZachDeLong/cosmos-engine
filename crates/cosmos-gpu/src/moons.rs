@@ -451,11 +451,11 @@ impl Several {
         }
     }
 
-    /// Bytes uploaded to step `batches`, with [`crate::near`]'s kernel if `near`,
-    /// or with that for solid moons if they are.
-    pub fn upload_bytes(&self, batches: &[u64], near: bool) -> u64 {
+    /// Bytes uploaded to step `batches` of `n` tracers in a chunk, with
+    /// [`crate::near`]'s kernel if `near`, or with that for solid moons if they are.
+    pub fn upload_bytes(&self, n: usize, batches: &[u64], near: bool) -> u64 {
         if self.solid.is_some() {
-            return crate::solid::expected_upload_bytes(self.count(), batches);
+            return crate::solid::expected_upload_bytes(self.count(), n, batches);
         }
         if near {
             let parts = near::parts(&self.mover);
