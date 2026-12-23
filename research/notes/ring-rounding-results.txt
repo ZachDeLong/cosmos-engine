@@ -1,0 +1,331 @@
+ring_rounding, 23 December 2026, RTX 5060 Ti, driver 621.47. See ring-rounding.md.
+
+== kernels, each in a process of its own. The first nine runs come from earlier versions of the
+   program: they stop sooner and tell of the trials in other words, and the first two (solid-1
+   large, and drawn) start from a state with one lost particle. Later runs of both have 27,486.
+   Where the trials are told of with a time that is no multiple of about 3.9 s, look twice: other
+   programs were compiling from about 03:25 on.
+solid-1 large: 0 of 14800 otherwise in 18 s from 0 s on (step 437, 434685 met a moon, 434685 marked, 231535 hit, 1 lost, 0 loose, 172993 far out, moons [0.0001]), first 26c052d753803659
+    trials from 11.64 s on, microseconds a call (* another result): 671 for 0.21 s, 424 for 0.21 s, 405 for 0.98 s, 459 for 0.15 s, 520 for 0.62 s, 400 for 0.57 s
+solid-1 large drawn: 0 of 13400 otherwise in 19 s from 0 s on (step 437, 434685 met a moon, 434685 marked, 231535 hit, 1 lost, 0 loose, 172993 far out, moons [0.0001]), first 26c052d753803659
+    trials from 6.71 s on, microseconds a call (* another result): 885 for 0.21 s, 539 for 0.21 s, 492 for 0.26 s, 485 for 0.72 s, 548 for 0.21 s, 618 for 0.26 s, 618 for 0.31 s, 479 for 0.98 s, 486 for 0.31 s, 487 for 0.15 s, 537 for 0.16 s, 504 for 0.10 s, 494 for 0.16 s, 489 for 0.10 s, 494 for 0.16 s, 480 for 0.15 s, 482 for 0.10 s, 481 for 0.10 s, 482 for 0.21 s, 483 for 0.10 s, 529 for 0.10 s, 567 for 0.15 s, 1403 for 0.06 s, 557 for 0.16 s
+solid-1 large drawn-finely: 0 of 14400 otherwise in 21 s from 0 s on (step 437, 364701 met a moon, 364701 marked, 203847 hit, 27486 lost, 0 loose, 136034 far out, moons [0.0001]), first 4211fe543a4e4eef
+    trials from 0.96 s on, microseconds a call (* another result): 679 for 0.16 s, 670 for 0.11 s, 618 for 0.16 s, 619 for 0.10 s, 673 for 0.10 s, 686 for 0.10 s, 621 for 0.16 s, 626 for 0.21 s, 649 for 0.10 s, 618 for 0.10 s, 625 for 0.31 s, 618 for 0.16 s, 624 for 1.77 s, 620 for 0.26 s, 624 for 0.36 s, 631 for 0.11 s, 624 for 0.47 s, 632 for 1.25 s, 628 for 0.10 s, 632 for 0.26 s, 624 for 1.30 s, 637 for 1.41 s, 1273 for 0.21 s, 688 for 0.16 s, 637 for 0.78 s, 720 for 0.21 s, 815 for 0.57 s, 624 for 0.99 s, 632 for 0.10 s, 628 for 0.10 s, 633 for 0.37 s, 633 for 0.21 s, 689 for 0.16 s
+solid-1 plain: 0 of 6600 otherwise in 18 s from 0 s on (step 437, 364701 met a moon, 364701 marked, 203847 hit, 27486 lost, 0 loose, 136034 far out, moons [0.0001]), first 7000c83c1f252094
+    trials from 11.64 s on, microseconds a call (* another result): 1868 for 0.22 s, 1540 for 0.22 s, 1480 for 0.97 s, 1499 for 0.22 s, 1527 for 0.60 s, 1475 for 4.48 s
+solid-2 large: 0 of 15000 otherwise in 18 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons [0.0001, 1e-5]), first d4ee48f447e9f771
+    trials from 11.56 s on, microseconds a call (* another result): 818 for 0.21 s, 530 for 0.21 s, 510 for 0.21 s, 519 for 0.83 s, 595 for 0.16 s, 668 for 0.10 s, 672 for 0.47 s, 513 for 0.10 s
+solid-2 large drawn: 0 of 9800 otherwise in 13 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons [0.0001, 1e-5]), first d4ee48f447e9f771
+    trials from 6.29 s on, microseconds a call (* another result): 986 for 0.21 s, 655 for 0.21 s, 595 for 0.21 s, 605 for 0.78 s, 690 for 0.21 s, 775 for 0.63 s, 595 for 1.04 s
+solid-2 large drawn-finely: 0 of 12400 otherwise in 18 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons [0.0001, 1e-5]), first d4ee48f447e9f771
+    trials from 12.02 s on, microseconds a call (* another result): 1329 for 0.16 s, 760 for 0.16 s, 773 for 0.83 s, 873 for 0.16 s, 994 for 0.63 s, 761 for 4.12 s
+solid-2 plain: 0 of 6400 otherwise in 18 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons [0.0001, 1e-5]), first cc4ddd006c440f08
+    trials from 11.69 s on, microseconds a call (* another result): 2008 for 0.22 s, 1585 for 0.22 s, 1547 for 0.98 s, 1604 for 0.22 s, 1656 for 0.60 s, 1536 for 4.47 s
+solid-3 large: 0 of 13600 otherwise in 18 s from 0 s on (step 197, 245960 met a moon, 245960 marked, 138404 hit, 27486 lost, 0 loose, 62543 far out, moons [0.0001, 1e-5, 1e-6]), first 78a4240ec755c7c9
+    trials from 11.66 s on, microseconds a call (* another result): 891 for 0.21 s, 618 for 0.16 s, 603 for 0.21 s, 588 for 0.21 s, 600 for 0.62 s, 692 for 0.21 s, 778 for 0.58 s, 594 for 4.21 s
+solid-3 large drawn: 0 of 5400 otherwise in 8 s from 0 s on (step 197, 245960 met a moon, 245960 marked, 138404 hit, 27486 lost, 0 loose, 62543 far out, moons [0.0001, 1e-5, 1e-6]), first 78a4240ec755c7c9
+    other versions tried from 0.9 s on, +5.5% and -0.0% slower than the usual 686 us, then -0.0% and +1.6%; in the end +1.5%
+solid-3 large drawn-finely: 0 of 11800 otherwise in 19 s from 0 s on (step 197, 245960 met a moon, 245960 marked, 138404 hit, 27486 lost, 0 loose, 62543 far out, moons [0.0001, 1e-5, 1e-6]), first 78a4240ec755c7c9
+    other versions tried from 12.1 s on, +39.5% and +3.3% slower than the usual 884 us, then +17.6% and +58.3%; in the end -1.5%
+solid-3 plain: 0 of 6400 otherwise in 19 s from 0 s on (step 197, 245960 met a moon, 245960 marked, 138404 hit, 27486 lost, 0 loose, 62543 far out, moons [0.0001, 1e-5, 1e-6]), first 3d6b93393f8ec9d4
+    other versions tried from 11.5 s on, +25.2% and +5.6% slower than the usual 1597 us, then +4.3% and +8.5%; in the end -0.8%
+about-1 large: 0 of 19600 otherwise in 19 s from 0 s on (step 437, 369168 met a moon, 369168 marked, 0 hit, 227 lost, 0 loose, 35742 far out, moons [0.0001]), first 10611002a1356d74
+    other versions tried from 11.5 s on, +15.4% and +3.6% slower than the usual 414 us, then +14.0% and +13.9%; in the end -1.3%
+about-1 large drawn: 0 of 12400 otherwise in 13 s from 0 s on (step 437, 369168 met a moon, 369168 marked, 0 hit, 227 lost, 0 loose, 35742 far out, moons [0.0001]), first 10611002a1356d74
+    other versions tried from 6.0 s on, +19.6% and +9.7% slower than the usual 505 us, then +11.9% and +11.7%; in the end -2.1%
+about-1 plain: 0 of 6200 otherwise in 15 s from 0 s on (step 437, 369168 met a moon, 369168 marked, 0 hit, 227 lost, 0 loose, 35742 far out, moons [0.0001]), first e074fbd01917ff77
+    other versions tried from 8.2 s on, +5.9% and +1.1% slower than the usual 1367 us, then +1.6% and +1.6%; in the end -0.9%
+about-2 large: 0 of 16800 otherwise in 19 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons [0.0001, 1e-5]), first de03ca15d8a3f07f
+    other versions tried from 11.6 s on, +18.8% and +6.7% slower than the usual 535 us, then +18.2% and +18.6%; in the end -0.1%
+about-2 large drawn: 0 of 11400 otherwise in 13 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons [0.0001, 1e-5]), first de03ca15d8a3f07f
+    other versions tried from 6.2 s on, +25.9% and +10.3% slower than the usual 626 us, then +16.7% and +17.0%; in the end -1.7%
+about-2 plain: 0 of 7200 otherwise in 19 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons [0.0001, 1e-5]), first 6b01b5ba44ff03d1
+    other versions tried from 11.7 s on, +9.6% and +2.4% slower than the usual 1444 us, then +4.5% and +4.8%; in the end -0.8%
+about-3 large: 0 of 14600 otherwise in 18 s from 0 s on (step 197, 259865 met a moon, 259865 marked, 0 hit, 395 lost, 4 loose, 16386 far out, moons [0.0001, 1e-5, 1e-6]), first a795372332eda2b3
+    other versions tried from 11.4 s on, +20.6% and +10.4% slower than the usual 694 us, then +13.1% and +26.6%; in the end -0.9%
+about-3 large drawn: 0 of 10000 otherwise in 14 s from 0 s on (step 197, 259865 met a moon, 259865 marked, 0 hit, 395 lost, 4 loose, 16386 far out, moons [0.0001, 1e-5, 1e-6]), first a795372332eda2b3
+    other versions tried from 6.7 s on, +20.6% and +9.5% slower than the usual 792 us, then +12.9% and +25.9%; in the end -2.0%
+about-3 plain: 0 of 7000 otherwise in 19 s from 0 s on (step 197, 259865 met a moon, 259865 marked, 0 hit, 395 lost, 4 loose, 16386 far out, moons [0.0001, 1e-5, 1e-6]), first 7ae777104416e027
+    other versions tried from 11.6 s on, +10.3% and +5.2% slower than the usual 1552 us, then +4.7% and +9.5%; in the end -1.2%
+untouched plain: 0 of 8600 otherwise in 27 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 087c42a84e5ab8ef
+    other versions tried from 11.5 s on, +3.4% and +1.4% slower than the usual 1632 us, no second round; in the end -0.4%
+untouched plain seek: 0 of 9000 otherwise in 19 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 39f133a6c68b6ce1
+    other versions tried from 11.6 s on, +2.3% and -0.9% slower than the usual 701 us, then +2.6% and +6.2%; in the end -0.7%
+untouched plain seek drawn: 0 of 8400 otherwise in 19 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 087c42a84e5ab8ef
+    other versions tried from 11.6 s on, +2.7% and +0.8% slower than the usual 807 us, then +0.9% and +4.1%; in the end -0.6%
+untouched large: 0 of 29200 otherwise in 27 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 7cd42627f481146a
+    other versions tried from 11.6 s on, +6.0% and +0.5% slower than the usual 306 us, no second round; in the end -1.0%
+untouched large drawn: 0 of 16400 otherwise in 18 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 7cd42627f481146a
+    other versions tried from 2.6 s on, +8.6% and +0.5% slower than the usual 410 us, no second round; in the end +1.2%
+solid-4 large: 0 of 12400 otherwise in 19 s from 0 s on (step 197, 256494 met a moon, 256494 marked, 145561 hit, 27488 lost, 0 loose, 62410 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 775b61095e0f75e1
+    other versions tried from 11.6 s on, +63.6% and +4.1% slower than the usual 695 us, then +15.2% and +26.6%; in the end -0.8%
+solid-4 large drawn: 0 of 8600 otherwise in 15 s from 0 s on (step 197, 256494 met a moon, 256494 marked, 145561 hit, 27488 lost, 0 loose, 62410 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 775b61095e0f75e1
+    other versions tried from 7.7 s on, +56.7% and +6.5% slower than the usual 834 us, then +12.5% and +22.7%; in the end -2.5%
+solid-4 large drawn-finely: 0 of 9400 otherwise in 19 s from 0 s on (step 197, 256494 met a moon, 256494 marked, 145561 hit, 27488 lost, 0 loose, 62410 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 775b61095e0f75e1
+    other versions tried from 12.2 s on, +41.4% and -2.1% slower than the usual 1093 us, then +6.4% and +18.9%; in the end +0.3%
+about-4 large: 0 of 12600 otherwise in 19 s from 0 s on (step 197, 272531 met a moon, 272531 marked, 0 hit, 435 lost, 2 loose, 16429 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 2f2a9487d107c555
+    other versions tried from 11.6 s on, +17.4% and +10.2% slower than the usual 784 us, then +16.2% and +15.9%; in the end -0.8%
+about-4 large drawn: 0 of 3600 otherwise in 8 s from 0 s on (step 197, 272531 met a moon, 272531 marked, 0 hit, 435 lost, 2 loose, 16429 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 2f2a9487d107c555
+    other versions tried from 0.8 s on, +6.4% and -0.3% slower than the usual 881 us, then +5.1% and +8.5%; in the end +5.9%
+solid-5 large: 0 of 6800 otherwise in 19 s from 0 s on (step 197, 263920 met a moon, 263920 marked, 150760 hit, 27488 lost, 0 loose, 61591 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6e9ea0511ba3097b
+    other versions tried from 11.7 s on, +21.2% and +2.5% slower than the usual 783 us, then +25.5% and +55.0%; in the end -0.2%
+solid-5 large drawn: 0 of 8000 otherwise in 19 s from 0 s on (step 197, 263920 met a moon, 263920 marked, 150760 hit, 27488 lost, 0 loose, 61591 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6e9ea0511ba3097b
+    other versions tried from 11.5 s on, +24.1% and +3.6% slower than the usual 955 us, then +11.3% and +47.0%; in the end +0.7%
+solid-5 large drawn-finely: 0 of 9000 otherwise in 24 s from 0 s on (step 197, 263920 met a moon, 263920 marked, 150760 hit, 27488 lost, 0 loose, 61591 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6e9ea0511ba3097b
+    other versions tried from 16.6 s on, +19.5% and +1.8% slower than the usual 1228 us, then +12.2% and +48.3%; in the end -0.5%
+about-5 large: 0 of 9400 otherwise in 20 s from 1 s on (step 197, 279911 met a moon, 279911 marked, 0 hit, 453 lost, 3 loose, 16601 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6d56ead753803019
+    other versions tried from 4.6 s on, +55.8% and -0.3% slower than the usual 952 us, no second round; in the end +0.1%
+about-5 large drawn: 0 of 9400 otherwise in 19 s from 0 s on (step 197, 279911 met a moon, 279911 marked, 0 hit, 453 lost, 3 loose, 16601 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6d56ead753803019
+    other versions tried from 12.0 s on, +20.3% and +15.4% slower than the usual 1120 us, then +13.2% and +23.8%; in the end -3.3%
+solid-6 large: 0 of 9400 otherwise in 19 s from 0 s on (step 197, 275970 met a moon, 275970 marked, 159781 hit, 27488 lost, 0 loose, 61588 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first 9c292fad71030f4d
+    other versions tried from 11.6 s on, +43.3% and +26.2% slower than the usual 833 us, then +15.0% and +62.7%; in the end -0.2%
+solid-6 large drawn: 0 of 9400 otherwise in 19 s from 0 s on (step 197, 275970 met a moon, 275970 marked, 159781 hit, 27488 lost, 0 loose, 61588 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first 9c292fad71030f4d
+    other versions tried from 12.0 s on, +42.0% and +20.8% slower than the usual 1002 us, then +11.0% and +54.0%; in the end -3.0%
+solid-6 large drawn-finely: 0 of 7000 otherwise in 18 s from 0 s on (step 197, 275970 met a moon, 275970 marked, 159781 hit, 27488 lost, 0 loose, 61588 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first 9c292fad71030f4d
+    other versions tried from 11.1 s on, +29.9% and +1.0% slower than the usual 1363 us, then +6.8% and +48.4%; in the end -1.7%
+about-6 large: 0 of 8800 otherwise in 19 s from 0 s on (step 197, 291966 met a moon, 291966 marked, 0 hit, 474 lost, 3 loose, 16636 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first f911d7840024b196
+    other versions tried from 11.6 s on, +22.0% and +16.6% slower than the usual 1110 us, then +12.0% and +26.2%; in the end -0.6%
+about-6 large drawn: 0 of 8400 otherwise in 19 s from 0 s on (step 197, 291966 met a moon, 291966 marked, 0 hit, 474 lost, 3 loose, 16636 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first f911d7840024b196
+    other versions tried from 12.1 s on, +18.0% and +14.3% slower than the usual 1259 us, then +11.2% and +25.5%; in the end +0.2%
+solid-7 large: 0 of 9600 otherwise in 19 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 11.6 s on, +20.2% and +6.3% slower than the usual 923 us, then +15.0% and +61.0%; in the end -0.6%
+solid-7 large drawn: 0 of 6200 otherwise in 14 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 7.3 s on, +46.6% and +1.8% slower than the usual 1126 us, then +8.5% and +0.2%; in the end -3.2%
+solid-7 large drawn-finely: 0 of 9400 otherwise in 27 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 11.1 s on, +95.3% and -5.3% slower than the usual 1603 us, no second round; in the end +6.0%
+about-7 large: 0 of 8400 otherwise in 19 s from 1 s on (step 197, 300025 met a moon, 300025 marked, 0 hit, 476 lost, 4 loose, 16701 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 48539d526ec874b0
+    other versions tried from 11.6 s on, +26.4% and +17.0% slower than the usual 1257 us, then +11.8% and +26.4%; in the end +0.2%
+about-7 large drawn: 0 of 8400 otherwise in 19 s from 0 s on (step 197, 300025 met a moon, 300025 marked, 0 hit, 476 lost, 4 loose, 16701 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 48539d526ec874b0
+    other versions tried from 11.7 s on, +18.8% and +15.0% slower than the usual 1416 us, then +10.6% and +25.2%; in the end -1.8%
+solid-8 large: 0 of 9200 otherwise in 19 s from 0 s on (step 197, 287601 met a moon, 287601 marked, 168011 hit, 27490 lost, 0 loose, 61239 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 9847978ae1a8baee
+    other versions tried from 11.6 s on, +21.2% and +8.5% slower than the usual 1003 us, then +13.5% and +60.4%; in the end -2.4%
+solid-8 large drawn: 0 of 6800 otherwise in 15 s from 0 s on (step 197, 287601 met a moon, 287601 marked, 168011 hit, 27490 lost, 0 loose, 61239 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 9847978ae1a8baee
+    other versions tried from 7.7 s on, +27.2% and +8.5% slower than the usual 1148 us, then +14.6% and +58.4%; in the end -0.4%
+solid-8 large drawn-finely: 0 of 2800 otherwise in 8 s from 0 s on (step 197, 287601 met a moon, 287601 marked, 168011 hit, 27490 lost, 0 loose, 61239 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 9847978ae1a8baee
+    other versions tried from 1.1 s on, +14.7% and +2.9% slower than the usual 1505 us, then +12.6% and +12.6%; in the end +14.3%
+about-8 large: 0 of 4200 otherwise in 10 s from 1 s on (step 197, 300873 met a moon, 300873 marked, 0 hit, 474 lost, 5 loose, 16778 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 03f811a0b986fd98
+    other versions tried from 2.4 s on, +7.3% and -0.1% slower than the usual 1311 us, then +0.1% and +12.3%; in the end -0.1%
+about-8 large drawn: 0 of 4200 otherwise in 11 s from 0 s on (step 197, 300873 met a moon, 300873 marked, 0 hit, 474 lost, 5 loose, 16778 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 03f811a0b986fd98
+    other versions tried from 3.5 s on, +10.8% and +0.7% slower than the usual 1482 us, then +11.7% and +7.7%; in the end +0.2%
+about-0 plain: 0 of 4200 otherwise in 13 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 728f97850866d7cf
+    other versions tried from 5.5 s on, +9.5% and +0.0% slower than the usual 1397 us, then +10.1% and +10.5%; in the end -0.0%
+about-0 large: 0 of 17800 otherwise in 19 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 6de8f5a67baeb6d6
+    other versions tried from 11.7 s on, +5.2% and +0.7% slower than the usual 265 us, then +1.6% and +1.6%; in the end -1.4%
+about-0 large drawn: 0 of 12400 otherwise in 13 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 6de8f5a67baeb6d6
+    other versions tried from 6.1 s on, +9.0% and +0.2% slower than the usual 363 us, then +1.6% and +1.4%; in the end +1.4%
+solid-0 plain: 0 of 17400 otherwise in 54 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first ea7e6b4ce2687cc5
+    other versions tried from 46.9 s on, +2.3% and -1.0% slower than the usual 1477 us, then +1.5% and +0.7%; in the end +1.8%
+solid-0 large: 0 of 9200 otherwise in 26 s from 1 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 2.2 s on, +261.7% and +16.9% slower than the usual 336 us, no second round; in the end +18.0%
+solid-0 large drawn: 0 of 13800 otherwise in 28 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 13.3 s on, +40.7% and +37.1% slower than the usual 401 us, no second round; in the end +3.1%
+solid-0 large drawn-finely: 0 of 14400 otherwise in 25 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 1.0 s on, +11.2% and -0.8% slower than the usual 408 us, then +12.5% and +13.6%; in the end +13.4%
+solid-4 plain: 0 of 5400 otherwise in 26 s from 1 s on (step 197, 256494 met a moon, 256494 marked, 145561 hit, 27488 lost, 0 loose, 62410 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first a304f7d44c944df3
+    other versions tried from 6.4 s on, +33.9% and -0.0% slower than the usual 1660 us, then +1.2% and +1.7%; in the end +2.0%
+about-4 plain: 0 of 5000 otherwise in 25 s from 1 s on (step 197, 272531 met a moon, 272531 marked, 0 hit, 435 lost, 2 loose, 16429 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 346af709be792de9
+    other versions tried from 7.9 s on, +67.8% and +0.9% slower than the usual 1623 us, no second round; in the end -0.4%
+solid-5 plain: 0 of 5800 otherwise in 25 s from 1 s on (step 197, 263920 met a moon, 263920 marked, 150760 hit, 27488 lost, 0 loose, 61591 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 9c43a0d247902a74
+    other versions tried from 6.4 s on, +10.1% and -0.0% slower than the usual 1729 us, no second round; in the end +0.1%
+about-5 plain: 0 of 6600 otherwise in 25 s from 1 s on (step 197, 279911 met a moon, 279911 marked, 0 hit, 453 lost, 3 loose, 16601 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 37ef927f58ac78b6
+    other versions tried from 4.2 s on, +9.1% and -0.1% slower than the usual 1754 us, no second round; in the end -0.6%
+solid-6 plain: 0 of 5800 otherwise in 25 s from 1 s on (step 197, 275970 met a moon, 275970 marked, 159781 hit, 27488 lost, 0 loose, 61588 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first cdc4979aa4f04d2f
+    other versions tried from 4.7 s on, +7.4% and +0.8% slower than the usual 1771 us, no second round; in the end -0.4%
+about-6 plain: 0 of 5000 otherwise in 28 s from 1 s on (step 197, 291966 met a moon, 291966 marked, 0 hit, 474 lost, 3 loose, 16636 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6]), first 7b59679d2b89cc64
+    other versions tried from 11.5 s on, +32.2% and +0.3% slower than the usual 1872 us, no second round; in the end -0.5%
+solid-7 plain: 0 of 5200 otherwise in 34 s from 1 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 0ddd10fba918f812
+    other versions tried from 19.3 s on, +103.7% and +13.3% slower than the usual 1912 us, no second round; in the end -4.1%
+about-7 plain: 0 of 4000 otherwise in 29 s from 1 s on (step 197, 300025 met a moon, 300025 marked, 0 hit, 476 lost, 4 loose, 16701 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first b11bb5a985b8ac0b
+    other versions tried from 12.3 s on, +324.5% and -0.5% slower than the usual 2058 us, no second round; in the end -1.5%
+solid-8 plain: 0 of 3200 otherwise in 26 s from 1 s on (step 197, 287601 met a moon, 287601 marked, 168011 hit, 27490 lost, 0 loose, 61239 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first dade9a352667f37e
+    other versions tried from 8.7 s on, +269.2% and +59.1% slower than the usual 1886 us, no second round; in the end +0.2%
+about-8 plain: 0 of 3400 otherwise in 28 s from 1 s on (step 197, 300873 met a moon, 300873 marked, 0 hit, 474 lost, 5 loose, 16778 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first e89feb2dda058adb
+    other versions tried from 12.3 s on, +85.4% and +2.6% slower than the usual 2149 us, no second round; in the end -3.0%
+moved-old plain: 0 of 6600 otherwise in 57 s from 1 s on (step 500, 340569 met a moon, 340569 marked, 0 hit, 3920 lost, 0 loose, 15662 far out, moons [0.0001]), first 0438a12eee2b17b7
+    other versions tried from 40.3 s on, +15.2% and +0.0% slower than the usual 2699 us, no second round; in the end +0.3%
+moved-old plain seek: 0 of 6200 otherwise in 54 s from 1 s on (step 500, 340569 met a moon, 340569 marked, 0 hit, 3920 lost, 0 loose, 15662 far out, moons [0.0001]), first 2289586a3ae1cce2
+    other versions tried from 43.9 s on, +88.8% and +88.4% slower than the usual 1231 us, then +88.6% and +88.2%; in the end +88.6%
+moved-old plain seek drawn: 0 of 3800 otherwise in 36 s from 1 s on (step 500, 340569 met a moon, 340569 marked, 0 hit, 3920 lost, 0 loose, 15662 far out, moons [0.0001]), first 0438a12eee2b17b7
+    other versions tried from 20.2 s on, +97.9% and +0.3% slower than the usual 1341 us, no second round; in the end -0.1%
+moved-old large: 0 of 5200 otherwise in 38 s from 1 s on (step 500, 340569 met a moon, 340569 marked, 0 hit, 3920 lost, 0 loose, 15662 far out, moons [0.0001]), first 5eecc3b79521c9fa
+    other versions tried from 22.5 s on, +3059.0% and +0.4% slower than the usual 388 us, no second round; in the end +0.3%
+moved-old large drawn: 0 of 5600 otherwise in 36 s from 1 s on (step 500, 340569 met a moon, 340569 marked, 0 hit, 3920 lost, 0 loose, 15662 far out, moons [0.0001]), first 5eecc3b79521c9fa
+    other versions tried from 28.0 s on, +1710.2% and +166.6% slower than the usual 599 us, then -5.4% and +4.1%; in the end +1.1%
+kicks-1 plain: 0 of 3200 otherwise in 27 s from 0 s on (step 437, 364945 met a moon, 364945 marked, 0 hit, 4450 lost, 0 loose, 17065 far out, moons [0.0001]), first 43d1eac592ef0542
+    other versions tried from 7.0 s on, +152.7% and +0.0% slower than the usual 1344 us, then +1.0% and +3.5%; in the end +1.0%
+kicks-1 large: 0 of 3200 otherwise in 25 s from 1 s on (step 437, 364945 met a moon, 364945 marked, 0 hit, 4450 lost, 0 loose, 17065 far out, moons [0.0001]), first 6369252bc0007145
+    other versions tried from 14.4 s on, +5335.1% and -0.2% slower than the usual 397 us, then +3396.4% and +128.4%; in the end +688.3%
+kicks-1 large drawn: 0 of 6200 otherwise in 26 s from 1 s on (step 437, 364945 met a moon, 364945 marked, 0 hit, 4450 lost, 0 loose, 17065 far out, moons [0.0001]), first 6369252bc0007145
+    other versions tried from 2.4 s on, +1213.6% and +55.5% slower than the usual 654 us, no second round; in the end -17.5%
+kicks-2 plain: 0 of 2400 otherwise in 28 s from 1 s on (step 197, 256998 met a moon, 256998 marked, 0 hit, 3258 lost, 3 loose, 11096 far out, moons [0.0001, 1e-5]), first fe53784173a64424
+    other versions tried from 19.3 s on, +206.4% and +99.4% slower than the usual 1376 us, then -0.0% and +44.7%; in the end +467.0%
+kicks-2 large: 0 of 5400 otherwise in 25 s from 0 s on (step 197, 256998 met a moon, 256998 marked, 0 hit, 3258 lost, 3 loose, 11096 far out, moons [0.0001, 1e-5]), first 98a266c5e64b8bed
+    other versions tried from 2.2 s on, +40.7% and +0.1% slower than the usual 387 us, then +18.8% and +17.9%; in the end +18.1%
+kicks-2 large drawn: 0 of 12400 otherwise in 42 s from 0 s on (step 197, 256998 met a moon, 256998 marked, 0 hit, 3258 lost, 3 loose, 11096 far out, moons [0.0001, 1e-5]), first 98a266c5e64b8bed
+    other versions tried from 26.7 s on, +887.9% and +3.9% slower than the usual 649 us, no second round; in the end +3.7%
+kicks-3 plain: 0 of 5600 otherwise in 32 s from 0 s on (step 197, 257004 met a moon, 257004 marked, 0 hit, 3256 lost, 3 loose, 11159 far out, moons [0.0001, 1e-5, 1e-6]), first 40cf7133ecc38e9d
+    other versions tried from 16.7 s on, +145.4% and +0.1% slower than the usual 1396 us, no second round; in the end -0.6%
+kicks-3 large: 0 of 9200 otherwise in 26 s from 1 s on (step 197, 257004 met a moon, 257004 marked, 0 hit, 3256 lost, 3 loose, 11159 far out, moons [0.0001, 1e-5, 1e-6]), first 639b77a8766ec3c1
+    other versions tried from 2.3 s on, +46.0% and +0.2% slower than the usual 472 us, then +33.1% and +40.2%; in the end +14.5%
+kicks-3 large drawn: 0 of 5800 otherwise in 32 s from 0 s on (step 197, 257004 met a moon, 257004 marked, 0 hit, 3256 lost, 3 loose, 11159 far out, moons [0.0001, 1e-5, 1e-6]), first 639b77a8766ec3c1
+    other versions tried from 24.9 s on, +1263.0% and +1.6% slower than the usual 642 us, then +18.9% and +15.0%; in the end +24.4%
+kicks-4 plain: 0 of 1600 otherwise in 25 s from 1 s on (step 197, 269619 met a moon, 269619 marked, 0 hit, 3347 lost, 3 loose, 11399 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 494b7f660da70016
+    other versions tried from 4.1 s on, +351.0% and +91.1% slower than the usual 1449 us, no second round; in the end -0.7%
+kicks-4 large: 0 of 2600 otherwise in 29 s from 1 s on (step 197, 269619 met a moon, 269619 marked, 0 hit, 3347 lost, 3 loose, 11399 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 8ec4ce95fe83918d
+    other versions tried from 5.3 s on, +861.0% and -8.4% slower than the usual 646 us, no second round; in the end -7.9%
+kicks-4 large drawn: 0 of 1000 otherwise in 29 s from 1 s on (step 197, 269619 met a moon, 269619 marked, 0 hit, 3347 lost, 3 loose, 11399 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 8ec4ce95fe83918d
+    other versions tried from 4.5 s on, +573.4% and +191.2% slower than the usual 1060 us, no second round; in the end -14.5%
+kicks-5 plain: 0 of 4400 otherwise in 30 s from 0 s on (step 197, 276921 met a moon, 276921 marked, 0 hit, 3443 lost, 0 loose, 11943 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first a52a942ab02edcea
+    other versions tried from 20.9 s on, +86.0% and +0.2% slower than the usual 1476 us, then +66.4% and +86.0%; in the end +85.4%
+
+== kernels again: those that had stopped too soon, or were disturbed, or whose trials were unclear
+solid-1 large: 0 of 19400 otherwise in 25 s from 0 s on (step 437, 364701 met a moon, 364701 marked, 203847 hit, 27486 lost, 0 loose, 136034 far out, moons [0.0001]), first 4211fe543a4e4eef
+    other versions tried from 3.9 s on, +67.0% and +4.8% slower than the usual 410 us, then +13.2% and +28.4%; in the end -0.9%
+solid-1 large drawn: 0 of 17000 otherwise in 25 s from 0 s on (step 437, 364701 met a moon, 364701 marked, 203847 hit, 27486 lost, 0 loose, 136034 far out, moons [0.0001]), first 4211fe543a4e4eef
+    other versions tried from 11.7 s on, +84.3% and +11.6% slower than the usual 488 us, then +12.9% and +27.7%; in the end -1.3%
+solid-3 large drawn: 0 of 14200 otherwise in 25 s from 0 s on (step 197, 245960 met a moon, 245960 marked, 138404 hit, 27486 lost, 0 loose, 62543 far out, moons [0.0001, 1e-5, 1e-6]), first 78a4240ec755c7c9
+    other versions tried from 4.0 s on, +72.4% and +16.2% slower than the usual 713 us, then +15.1% and +26.1%; in the end -2.2%
+about-4 large drawn: 0 of 14000 otherwise in 25 s from 0 s on (step 197, 272531 met a moon, 272531 marked, 0 hit, 435 lost, 2 loose, 16429 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 2f2a9487d107c555
+    other versions tried from 3.9 s on, +19.9% and +8.3% slower than the usual 922 us, then +13.4% and +12.6%; in the end -2.1%
+about-5 large: 0 of 12400 otherwise in 25 s from 0 s on (step 197, 279911 met a moon, 279911 marked, 0 hit, 453 lost, 3 loose, 16601 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6d56ead753803019
+    other versions tried from 3.9 s on, +23.3% and +17.0% slower than the usual 956 us, then +14.9% and +26.6%; in the end -0.8%
+about-8 large: 0 of 9400 otherwise in 25 s from 0 s on (step 197, 300873 met a moon, 300873 marked, 0 hit, 474 lost, 5 loose, 16778 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 03f811a0b986fd98
+    other versions tried from 3.9 s on, +17.8% and +14.6% slower than the usual 1318 us, then +13.5% and +12.1%; in the end -0.3%
+about-8 large drawn: 0 of 8400 otherwise in 25 s from 0 s on (step 197, 300873 met a moon, 300873 marked, 0 hit, 474 lost, 5 loose, 16778 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 03f811a0b986fd98
+    other versions tried from 3.9 s on, +16.4% and +12.4% slower than the usual 1479 us, then +12.9% and +12.4%; in the end -1.2%
+about-0 plain: 0 of 17800 otherwise in 52 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 728f97850866d7cf
+    other versions tried from 45.2 s on, +9.5% and +0.5% slower than the usual 1398 us, then +0.4% and +8.4%; in the end -0.7%
+about-0 large: 0 of 30000 otherwise in 25 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 6de8f5a67baeb6d6
+    other versions tried from 3.9 s on, +5.6% and +0.6% slower than the usual 263 us, then +1.0% and +1.3%; in the end -1.2%
+about-0 large drawn: 0 of 26600 otherwise in 25 s from 0 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 6de8f5a67baeb6d6
+    other versions tried from 4.1 s on, +8.6% and -0.7% slower than the usual 370 us, no second round; in the end -2.3%
+solid-0 plain: 0 of 9600 otherwise in 29 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first ea7e6b4ce2687cc5
+    other versions tried from 14.2 s on, +11.0% and -0.0% slower than the usual 1492 us, no second round; in the end +0.1%
+solid-8 large drawn-finely: 0 of 9400 otherwise in 25 s from 0 s on (step 197, 287601 met a moon, 287601 marked, 168011 hit, 27490 lost, 0 loose, 61239 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 9847978ae1a8baee
+    other versions tried from 11.6 s on, +25.5% and +7.2% slower than the usual 1547 us, then +13.9% and +85.6%; in the end -2.7%
+solid-7 large drawn-finely: 0 of 9400 otherwise in 25 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 4.0 s on, +19.1% and +1.1% slower than the usual 1510 us, then +7.2% and +58.9%; in the end -2.0%
+solid-5 large: 0 of 14800 otherwise in 25 s from 0 s on (step 197, 263920 met a moon, 263920 marked, 150760 hit, 27488 lost, 0 loose, 61591 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6]), first 6e9ea0511ba3097b
+    other versions tried from 3.9 s on, +21.1% and +2.6% slower than the usual 783 us, then +14.8% and +56.0%; in the end -1.9%
+solid-7 large drawn: 0 of 10600 otherwise in 25 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 3.9 s on, +27.3% and +6.6% slower than the usual 1119 us, then +13.5% and +53.3%; in the end -2.5%
+untouched large: 0 of 21200 otherwise in 25 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 7cd42627f481146a
+    other versions tried from 3.9 s on, +6.3% and -0.0% slower than the usual 309 us, no second round; in the end -1.6%
+untouched plain: 0 of 8000 otherwise in 29 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 087c42a84e5ab8ef
+    other versions tried from 21.3 s on, +16.3% and -0.1% slower than the usual 1704 us, then -0.1% and +26.6%; in the end +0.1%
+solid-7 large: 0 of 11200 otherwise in 25 s from 0 s on (step 197, 284794 met a moon, 284794 marked, 166507 hit, 27488 lost, 0 loose, 61256 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first fed100611c614847
+    other versions tried from 11.6 s on, +20.4% and +7.1% slower than the usual 918 us, then +15.5% and +60.3%; in the end -0.9%
+about-7 large: 0 of 8600 otherwise in 25 s from 1 s on (step 197, 300025 met a moon, 300025 marked, 0 hit, 476 lost, 4 loose, 16701 far out, moons [0.0001, 1e-5, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6]), first 48539d526ec874b0
+    other versions tried from 2.2 s on, +8.3% and +0.1% slower than the usual 1226 us, no second round; in the end +1.5%
+about-1 plain: 0 of 4400 otherwise in 25 s from 1 s on (step 437, 369168 met a moon, 369168 marked, 0 hit, 227 lost, 0 loose, 35742 far out, moons [0.0001]), first e074fbd01917ff77
+    other versions tried from 4.0 s on, +270.5% and +0.3% slower than the usual 1366 us, no second round; in the end -1.0%
+solid-0 plain: 0 of 383 otherwise in 60 s from 3 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first ea7e6b4ce2687cc5
+    no trial of another version seen
+solid-0 large: 0 of 813 otherwise in 60 s from 2 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 34.1 s on, +4.4% and +0.2% slower than the usual 391 us, no second round; in the end -0.8%
+    something else used the card for 25% of the time: run it again to be sure
+solid-0 large drawn: 0 of 3628 otherwise in 60 s from 1 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 39.6 s on, +896.1% and +894.1% slower than the usual 492 us, no second round; in the end +2.5%
+    something else used the card for 16% of the time: run it again to be sure
+
+== kernels again: those that other programs had disturbed in the two parts above, from moved-old,
+   kicks, solid-4 plain and about-4 plain on. The PC was still busy; see the note
+solid-0 plain: 0 of 5600 otherwise in 36 s from 1 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first ea7e6b4ce2687cc5
+    other versions tried from 19.8 s on, +2.9% and -0.3% slower than the usual 1468 us, no second round; in the end +0.5%
+solid-0 large: 0 of 16800 otherwise in 42 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 26.9 s on, +40.7% and +38.1% slower than the usual 282 us, no second round; in the end -0.3%
+solid-0 large drawn: 0 of 9400 otherwise in 25 s from 1 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 2.0 s on, +4.3% and +1.1% slower than the usual 431 us, then +0.2% and +5.0%; in the end +5.6%
+solid-0 large drawn-finely: 0 of 17780 otherwise in 60 s from 0 s on (step 197, 245962 met a moon, 245962 marked, 138408 hit, 27487 lost, 0 loose, 62520 far out, moons []), first 6e4effd0b16bd731
+    other versions tried from 12.0 s on, +12.4% and +2.6% slower than the usual 458 us, then +14.9% and +13.2%; in the end +12.6%
+    something else used the card for 17% of the time: run it again to be sure
+about-0 plain: 0 of 5800 otherwise in 25 s from 1 s on (step 197, 259850 met a moon, 259850 marked, 0 hit, 406 lost, 4 loose, 16405 far out, moons []), first 728f97850866d7cf
+    other versions tried from 8.7 s on, +2.9% and +0.2% slower than the usual 1372 us, no second round; in the end -0.8%
+solid-4 plain: 0 of 10037 otherwise in 60 s from 1 s on (step 197, 256494 met a moon, 256494 marked, 145561 hit, 27488 lost, 0 loose, 62410 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first a304f7d44c944df3
+    no trial of another version seen
+about-4 plain: 0 of 13573 otherwise in 60 s from 1 s on (step 197, 272531 met a moon, 272531 marked, 0 hit, 435 lost, 2 loose, 16429 far out, moons [0.0001, 1e-5, 1e-6, 1e-6]), first 346af709be792de9
+    no trial of another version seen
+
+== as a window calls them, 60 times a second
+solid-1 large drawn-finely: 0 of 1600 otherwise in 27 s from 0 s on (step 437, 364701 met a moon, 364701 marked, 203847 hit, 27486 lost, 0 loose, 136034 far out, moons [0.0001]), first 4211fe543a4e4eef
+    other versions tried from 8.4 s on, +86.1% and +6.8% slower than the usual 716 us, then +0.2% and +23.1%; in the end -3.0%
+untouched large drawn: 0 of 1600 otherwise in 27 s from 0 s on (step 2000, 57947 met a moon, 0 marked, 0 hit, 0 lost, 0 loose, 0 far out, moons [0.0003]), first 7cd42627f481146a
+    other versions tried from 0.8 s on, +5.1% and +0.8% slower than the usual 434 us, then +16.6% and +18.0%; in the end +17.9%
+about-1 large drawn: 0 of 1600 otherwise in 27 s from 0 s on (step 437, 369168 met a moon, 369168 marked, 0 hit, 227 lost, 0 loose, 35742 far out, moons [0.0001]), first 10611002a1356d74
+    other versions tried from 12.0 s on, +14.9% and +6.2% slower than the usual 605 us, then +5.6% and +22.7%; in the end +3.1%
+
+== run 240000 1000000 solid
+part 0, 1 moons, at the end 1, step 40000, 12 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 80000, 12 s, other versions tried from 1.7 s on, +10.6% and +4.3% slower than the usual 358 us, no second round; in the end +0.1%
+part 2, 2 moons, at the end 2, step 120000, 12 s, other versions tried from 5.0 s on, +16.4% and +5.0% slower than the usual 358 us, no second round; in the end -0.1%
+part 3, 8 moons, at the end 4, step 160000, 18 s, no trial of another version seen
+part 4, 4 moons, at the end 2, step 200000, 12 s, no trial of another version seen
+part 5, 2 moons, at the end 2, step 240000, 12 s, no trial of another version seen
+live: 1000000 particles, 240000 steps in 120000 frames, 78 s; 1000000 marked, 50 lost
+played: 0 of 200 places differ, 55 s
+sought: 0 of 200 places differ, 15 s
+played again: 0 of 200 places differ, 54 s
+sought again: 0 of 200 places differ, 14 s
+
+== that run in a new process
+played: 0 of 200 places differ, 55 s
+sought: 0 of 200 places differ, 14 s
+played again: 0 of 200 places differ, 53 s
+sought again: 0 of 200 places differ, 15 s
+
+== run 500000 1000000 solid
+part 0, 1 moons, at the end 1, step 83335, 24 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 166666, 24 s, other versions tried from 2.7 s on, +9.7% and +4.0% slower than the usual 360 us, no second round; in the end +0.0%
+part 2, 2 moons, at the end 2, step 249999, 26 s, other versions tried from 1.8 s on, +15.1% and +4.4% slower than the usual 361 us, no second round; in the end +0.2%
+part 3, 8 moons, at the end 3, step 333335, 29 s, other versions tried from 3.1 s on, +22.5% and +6.1% slower than the usual 364 us, then +0.4% and +7.3%; in the end -0.9%
+part 4, 3 moons, at the end 1, step 416665, 25 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 499999, 25 s, no trial of another version seen
+live: 1000000 particles, 499999 steps in 249999 frames, 155 s; 999999 marked, 92 lost
+played: 0 of 200 places differ, 102 s
+sought: 0 of 200 places differ, 25 s
+played again: 0 of 200 places differ, 101 s
+sought again: 0 of 200 places differ, 25 s
+
+== that run in a new process
+played: 0 of 200 places differ, 103 s
+sought: 0 of 200 places differ, 25 s
+played again: 0 of 200 places differ, 102 s
+sought again: 0 of 200 places differ, 25 s
+
+== run 500000 1000000 about
+part 0, 1 moons, at the end 1, step 83335, 26 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 166666, 23 s, other versions tried from 2.0 s on, +6.3% and +1.4% slower than the usual 330 us, no second round; in the end -0.3%
+part 2, 2 moons, at the end 2, step 249999, 24 s, other versions tried from 2.5 s on, +7.8% and +2.1% slower than the usual 330 us, no second round; in the end -0.3%
+part 3, 8 moons, at the end 3, step 333335, 28 s, other versions tried from 7.9 s on, +16.1% and +7.5% slower than the usual 336 us, then +4.4% and +8.9%; in the end -1.5%
+part 4, 3 moons, at the end 1, step 416665, 24 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 499999, 24 s, no trial of another version seen
+live: 1000000 particles, 499999 steps in 249999 frames, 147 s; 999997 marked, 247346 lost
+played: 0 of 200 places differ, 99 s
+sought: 0 of 200 places differ, 29 s
+played again: 0 of 200 places differ, 99 s
+sought again: 0 of 200 places differ, 29 s
+
+== that run in a new process
+played: 0 of 200 places differ, 97 s
+sought: 0 of 200 places differ, 29 s
+played again: 0 of 200 places differ, 97 s
+sought again: 0 of 200 places differ, 30 s
+
+== run 20000 50000000 solid
+part 0, 1 moons, at the end 1, step 3335, 13 s, other versions tried from 3.5 s on, +32.5% and +2.5% slower than the usual 6674 us, no second round; in the end +3.6%
+part 1, 1 moons, at the end 1, step 6666, 20 s, other versions tried from 1.9 s on, +100.6% and +28.4% slower than the usual 9692 us, then +10.8% and +28.1%; in the end -1.1%
+part 2, 2 moons, at the end 2, step 9999, 17 s, other versions tried from 3.2 s on, +104.0% and +39.1% slower than the usual 7506 us, then +7.3% and +24.2%; in the end +2.0%
+part 3, 8 moons, at the end 5, step 13335, 41 s, other versions tried from 3.0 s on, +38.0% and +7.1% slower than the usual 22648 us, then -2.9% and +27.1%; in the end -2.4%
+part 4, 5 moons, at the end 2, step 16665, 18 s, other versions tried from 7.8 s on, +12.0% and +26.2% slower than the usual 7433 us, then +0.3% and +11.3%; in the end -1.4%
+part 5, 2 moons, at the end 2, step 19999, 25 s, other versions tried from 3.1 s on, +63.0% and +10.0% slower than the usual 12660 us, then +14.6% and +21.2%; in the end -4.7%
+live: 50000000 particles, 19999 steps in 9999 frames, 134 s; 49670555 marked, 2704 lost
+played: 0 of 200 places differ, 143 s
+sought: 0 of 200 places differ, 58 s
+played again: 0 of 200 places differ, 238 s
+sought again: 0 of 200 places differ, 60 s
+
+== that run in a new process
+played: 0 of 200 places differ, 155 s
+sought: 0 of 200 places differ, 59 s
+played again: 0 of 200 places differ, 147 s
+sought again: 0 of 200 places differ, 57 s
