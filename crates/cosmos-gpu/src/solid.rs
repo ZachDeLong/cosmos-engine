@@ -19,6 +19,10 @@
 //! at the right moment. Nothing of that is written back. The pull of the moons
 //! comes evenly there, and the tint by and by ([`crate::between`]).
 //!
+//! **Long batches** go to the graphics card in pieces, because Windows resets a
+//! driver that is busy for two seconds ([`MOST_WORK`]). The pieces end with the
+//! same bits as the whole ([`split_kick`]).
+//!
 //! Like [`crate::compact`], the kernels run without bounds checks, read packed
 //! orbits, and write a warning, a closest approach or a tilt only when it changes.
 //!
@@ -28,11 +32,12 @@
 #![allow(clippy::eq_op, clippy::manual_clamp)]
 
 use crate::between::{comes_close, evenly};
-use crate::compact::{CAM, Chunk, Compact, Spot, UNITS, View, fill, groups, plan};
+use crate::compact::{CAM, Chunk, Compact, Dispatch, Spot, UNITS, View, fill, fuse, groups};
 use crate::context::Client;
 use crate::light::{FOUR, Pairs, SUMS, WAY, add_pairs, half};
 use crate::moons::Start;
 use crate::packing::{Orbit, orbit_at};
+use crate::ring::FUSE_MAX_STEPS;
 use crate::wh::{
     CUBE, MAX_NEWTON, arg, closest2, read_f32, read_u32, turn_angle, upload_f32, upload_u32,
 };
@@ -41,7 +46,7 @@ use cosmos_reference::moons::{MAX_MOONS, Moon, Moons, disc_radius};
 use cosmos_reference::splash::{FASTEST, SCATTER, SHINE, SLOWEST};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Four floats, which the card reads at once.
 type V4 = Vector<f32, Const<4>>;
@@ -1352,14 +1357,90 @@ fn numbers(moons: &Moons) -> Vec<u32> {
     moons.list.iter().map(|m| m.id).collect()
 }
 
-/// Bytes uploaded to step `batches` with `moons` solid moons. What is only for
-/// drawing is not counted.
-pub fn expected_upload_bytes(moons: usize, batches: &[u64]) -> u64 {
+/// Tracer-steps that one dispatch gets, and one submission. The graphics built into
+/// a Ryzen 7 9700X are busy with so many for 0.1 to 0.4 s
+/// (research/notes/solid-moons-slow-cards.md), and Windows resets a driver after 2.
+/// With fewer, the twelve steps that a frame of 50 million takes at most would no
+/// longer go in one pass over its memory.
+///
+/// Tests change it.
+pub static MOST_WORK: AtomicU64 = AtomicU64::new(100_000_000);
+
+/// The most steps in one dispatch over `n` tracers. A run and its replay have to cut
+/// a batch at the same steps, whatever is stepped in the same call. So this does not
+/// ask how many moons there are, or how fast the card is.
+fn most_steps(n: usize) -> u64 {
+    let work = MOST_WORK.load(Ordering::Relaxed);
+    (work / n.max(1) as u64).clamp(1, FUSE_MAX_STEPS)
+}
+
+/// The dispatches for some recorded batches.
+struct Plan {
+    dispatches: Vec<Dispatch>,
+    /// The steps at which batches end, or pieces of them.
+    ends: Vec<u32>,
+    /// The steps at which a batch goes on in another dispatch.
+    cuts: Vec<u64>,
+    end: u64,
+}
+
+impl Plan {
+    /// Fuse `batches` of `n` tracers from step `start`, and cut those that are too
+    /// long.
+    fn new(n: usize, start: u64, batches: &[u64]) -> Self {
+        let most = most_steps(n);
+        let (mut pieces, mut cuts, mut at) = (Vec::new(), Vec::new(), start);
+        for &batch in batches {
+            let mut left = batch;
+            while left > most {
+                pieces.push(most);
+                (at, left) = (at + most, left - most);
+                cuts.push(at);
+            }
+            pieces.push(left);
+            at += left;
+        }
+        // Nothing fits beside a piece as long as that, so a cut ends its dispatch.
+        let (dispatches, ends, end) = fuse(start, &pieces, most);
+        Self {
+            dispatches,
+            ends,
+            cuts,
+            end,
+        }
+    }
+}
+
+/// Make two rows of the last one in `path`, which has `len` numbers, for a step at
+/// which a batch goes on in another dispatch.
+///
+/// There a whole batch gives every particle one kick, but the kernel ends each
+/// dispatch with half a kick and begins the next with the other half, and two
+/// halves round otherwise. So the row that ends the piece has moons twice as heavy,
+/// which makes that half the whole kick to the last bit, and in the row that begins
+/// the next one they weigh nothing.
+fn split_kick(path: &mut Vec<f32>, len: usize) {
+    let at = path.len() - len;
+    path.extend_from_within(at..);
+    let (ends, begins) = path[at..].split_at_mut(len);
+    for (end, begin) in ends.chunks_mut(ROW).zip(begins.chunks_mut(ROW)) {
+        // G m, and the pull on the planet: see `rows`.
+        (end[3], end[4]) = (2.0 * end[3], 2.0 * end[4]);
+        begin[3] = 0.0;
+    }
+}
+
+/// Bytes uploaded to step `batches` of `n` tracers in a chunk with `moons` solid
+/// moons. What is only for drawing is not counted.
+pub fn expected_upload_bytes(moons: usize, n: usize, batches: &[u64]) -> u64 {
     match batches.iter().sum::<u64>() {
         0 => 0,
         steps => {
-            let floats = (moons * ROW) as u64 * (steps + 1);
-            4 * (floats.max(4) + batches.iter().filter(|&&b| b > 0).count() as u64)
+            let cuts = |b: &u64| b.saturating_sub(1) / most_steps(n);
+            let cuts: u64 = batches.iter().map(cuts).sum();
+            let floats = (moons * ROW) as u64 * (steps + 1 + cuts);
+            let ends = batches.iter().filter(|&&b| b > 0).count() as u64 + cuts;
+            4 * (floats.max(4) + ends)
         }
     }
 }
@@ -1405,16 +1486,26 @@ impl Solid {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
-        let (plan, ends, end) = plan(store.chunks[0].n, from.step, batches);
+        let most = MOST_WORK.load(Ordering::Relaxed);
+        let Plan {
+            dispatches: plan,
+            ends,
+            cuts,
+            end,
+        } = Plan::new(store.chunks[0].n, from.step, batches);
         if plan.is_empty() {
             return (0, 0, from.step);
         }
         let slots = numbers(moons);
         let mut path = Vec::new();
         rows(moons, &slots, &mut path);
+        let mut next_cut = cuts.iter().copied().peekable();
         for k in from.step + 1..=end {
             ended.extend(moons.step().iter().map(|e| e.event(k)));
             rows(moons, &slots, &mut path);
+            if next_cut.next_if_eq(&k).is_some() {
+                split_kick(&mut path, slots.len() * ROW);
+            }
         }
         if path.is_empty() {
             path = vec![0.0; 4];
@@ -1438,9 +1529,15 @@ impl Solid {
                 let onto = canvas.as_ref().filter(|_| d + 1 == plan.len());
                 let (cam, image, words) = onto.unwrap_or(&none);
                 let (params, clock) = c.orbits();
+                // The kernel looks for the moons of step `k` in row `k - base`, and
+                // every cut before that has added a row. Below 0 both go round.
+                let extra = cuts.partition_point(|&cut| cut <= k0) as u32;
+                let base = (from.step as u32).wrapping_sub(extra);
+                store.make_way(client, c.n as u64 * steps, most);
                 // SAFETY: as in `Compact::run`, with a row in `path` for every
-                // moon and each step from the first to the last, room in `next`
-                // for the most moons twice, and a tilt for every particle.
+                // moon and each step from the first to the last and one more for
+                // each cut, room in `next` for the most moons twice, and a tilt
+                // for every particle.
                 #[allow(unsafe_code)]
                 unsafe {
                     wh_solid::launch_unchecked(
@@ -1463,7 +1560,7 @@ impl Solid {
                         k0 as u32,
                         b as u32,
                         nb as u32,
-                        from.step as u32,
+                        base,
                         from.dt as f32,
                         f32::NAN,
                         slots.len() as u32,
@@ -1472,7 +1569,6 @@ impl Solid {
                         onto.is_some() && fine,
                     );
                 }
-                store.queued(client, c.n as u64 * steps);
                 k0 += steps;
                 dispatches += 1;
             }
@@ -1754,6 +1850,41 @@ mod tests {
     use crate::compact;
     use cosmos_core::Vec3;
     use cosmos_reference::moons::MOON_DISC;
+
+    /// Every batch is cut at the same steps whether it comes alone or with others,
+    /// no dispatch is longer than allowed, and a cut ends one.
+    #[test]
+    fn long_batches_come_in_pieces() {
+        let n = 1_000_000;
+        let most = most_steps(n);
+        assert!((1..=256).contains(&most), "{most}");
+        let batches = [3, 2 * most, 0, 1, most, most + 1, 5 * most + 7, 2];
+        let all = Plan::new(n, 40, &batches);
+        let steps = |p: &Plan| p.dispatches.iter().map(|d| d.2).collect::<Vec<_>>();
+        assert!(steps(&all).iter().all(|s| (1..=most).contains(s)));
+        assert_eq!(all.end, 40 + batches.iter().sum::<u64>());
+        let mut at = 40;
+        let mut alone = Vec::new();
+        for b in batches {
+            let one = Plan::new(n, at, &[b]);
+            assert_eq!(steps(&one).len() as u64, b.div_ceil(most));
+            alone.extend(one.cuts);
+            at += b;
+        }
+        assert_eq!(all.cuts, alone);
+        let mut at = 40;
+        let ends: Vec<u64> = steps(&all)
+            .iter()
+            .map(|s| {
+                at += s;
+                at
+            })
+            .collect();
+        assert!(all.cuts.iter().all(|c| ends.contains(c)));
+        // A chunk of the largest rings.
+        assert!(most_steps(compact::CHUNK) >= 1 && most_steps(usize::MAX) == 1);
+        assert_eq!(most_steps(1), FUSE_MAX_STEPS);
+    }
 
     /// A particle meets a moon at the size the moon is drawn with, and an empty
     /// row stands for a moon that has ended.

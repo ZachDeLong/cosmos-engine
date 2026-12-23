@@ -9,6 +9,7 @@ use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::{CHUNK, TWO_WRITES_FROM, UNITS, View};
 use cosmos_gpu::ring_session::{GpuRing, SeekCandidates};
+use cosmos_gpu::solid::MOST_WORK;
 use cosmos_reference::moons::{MOON_DISC, Moon, MoonTracers, Moons};
 use cosmos_reference::splash::{FASTEST, SLOWEST};
 use std::sync::atomic::Ordering::Relaxed;
@@ -493,6 +494,68 @@ fn plays_back(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
         }
         let ring = p.backend();
         assert_eq!(ring.sim.upload_bytes, ring.analytic_upload_bytes);
+    }
+}
+
+/// A batch that would keep a slow graphics card busy for too long comes in pieces.
+/// They end with the same words as the whole, down to pieces of one step, drawn or
+/// not, among others or alone, also when moons merge or end on the way.
+#[test]
+fn a_long_batch_in_pieces_ends_like_the_whole() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let n = 60_000usize;
+    let usual = MOST_WORK.load(Relaxed);
+    let (h, sc) = Header::ring_scenario(150, n as u64).unwrap();
+    for (more, chunk) in [
+        (0, None),
+        (1, Some(25_000)),
+        (2, None),
+        (7, Some(25_000)),
+        (7, None),
+    ] {
+        let set_down = |k: u32| at(k, 1e-5, 0.52 + 0.05 * k as f64, 0.37 * k as f64);
+        let moons: Vec<Moon> = [thrown(0.3)]
+            .into_iter()
+            .chain((1..=more).map(set_down))
+            .collect();
+        // One call or one for each batch, in pieces of so many steps.
+        let run = |steps: u64, together: bool| {
+            MOST_WORK.store(steps * chunk.unwrap_or(n) as u64, Relaxed);
+            let mut r = started(ctx, &sc, h.dt, chunk, &moons, true);
+            for lot in [&[5u64, 300, 0, 1, 77][..], &[412]] {
+                r.sim.want_image(view());
+                match together {
+                    true => r.advance_batches(lot, true).unwrap(),
+                    false => lot.iter().for_each(|&b| r.advance(b).unwrap()),
+                }
+                assert_eq!(r.sim.upload_bytes, r.analytic_upload_bytes);
+            }
+            let image = r.sim.image(r.client(), view());
+            let image = image.map(|h| r.client().read_one(h).unwrap()[..].to_vec());
+            let moons = r.sim.moons().unwrap().list.clone();
+            MOST_WORK.store(usual, Relaxed);
+            let end = (r.sim.step, r.sim.checksum_live(r.client()), image, moons);
+            (end, r.sim.dispatches, r.take_ended())
+        };
+        let whole = run(1024, true);
+        for (steps, together) in [
+            (1024, false),
+            (100, true),
+            (37, false),
+            (37, true),
+            (1, true),
+        ] {
+            let now = run(steps, together);
+            assert!(now.0 == whole.0, "{more} more, {steps} steps, {together}");
+            assert_eq!(now.2, whole.2);
+            assert!(
+                steps == 1024 || now.1 >= whole.1 + 6,
+                "{} dispatches",
+                now.1
+            );
+        }
+        println!("{} moons: {} in the end", more + 1, whole.0.3.len());
     }
 }
 

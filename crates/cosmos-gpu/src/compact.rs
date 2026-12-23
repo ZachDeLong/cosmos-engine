@@ -730,7 +730,7 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
 pub(crate) const MOST_WORK: u64 = 1_000_000_000;
 
 /// (first batch end, batch count, steps) of one dispatch.
-type Dispatch = (usize, usize, u64);
+pub(crate) type Dispatch = (usize, usize, u64);
 
 /// Fuse `batches` of `n` tracers from step `start` into dispatches of at most
 /// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own):
@@ -747,6 +747,12 @@ pub(crate) fn plan_for(
     cost: u64,
 ) -> (Vec<Dispatch>, Vec<u32>, u64) {
     let most = (MOST_WORK / (n.max(1) as u64 * cost)).min(FUSE_MAX_STEPS);
+    fuse(start, batches, most)
+}
+
+/// Fuse `batches` from step `start` into dispatches of at most `most` steps, as
+/// [`plan`] does.
+pub(crate) fn fuse(start: u64, batches: &[u64], most: u64) -> (Vec<Dispatch>, Vec<u32>, u64) {
     let mut plan: Vec<Dispatch> = Vec::new();
     let mut ends = Vec::with_capacity(batches.len());
     let mut end = start;
@@ -929,6 +935,20 @@ impl Compact {
         if work >= MOST_WORK {
             self.work.store(0, Relaxed);
             // A failure shows at the next read, as it would without this.
+            let _ = client.flush();
+        }
+    }
+
+    /// Count `work` tracer-steps that come next, for a kernel of which a submission
+    /// should hold no more than `most`: what waits is submitted first if both
+    /// together are over that.
+    pub fn make_way(&self, client: &Client, work: u64, most: u64) {
+        let waits = self.work.load(Relaxed);
+        let full = waits > 0 && waits + work > most;
+        self.work
+            .store(if full { work } else { waits + work }, Relaxed);
+        if full {
+            // As in [`Self::queued`].
             let _ = client.flush();
         }
     }

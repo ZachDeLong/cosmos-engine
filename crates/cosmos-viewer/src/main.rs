@@ -700,6 +700,8 @@ struct Gfx {
     qualify: Option<qualify::Driver>,
     record: Option<record::Recorder>,
     clips: clip::Clips,
+    /// The most milliseconds that the steps of one frame took, and how many they were.
+    longest_steps: (f64, u64),
     /// GPU physics frame timestamps (ms) sampled in the measured window.
     qualify_physics: Vec<f64>,
     qualify_render: Vec<f64>,
@@ -937,6 +939,7 @@ impl App {
             qualify: self.args.qualify.clone().map(qualify::Driver::new),
             record: None,
             clips: clip::Clips::new(self.args.clip_folder.clone()),
+            longest_steps: (0.0, 0),
             qualify_physics: Vec::new(),
             qualify_render: Vec::new(),
             clock_build_ms,
@@ -1306,6 +1309,9 @@ impl Gfx {
                 let per_step = ms / *n as f64;
                 self.stats.physics_ms_per_step = Some(per_step);
                 self.clock.timed = (ms > 0.0).then_some((*n, ms));
+                if ms > self.longest_steps.0 {
+                    self.longest_steps = (ms, *n);
+                }
                 if let Some(b) = self.bench.as_mut() {
                     b.physics_sample(per_step);
                 }
@@ -2090,6 +2096,8 @@ impl Gfx {
                 self.stats.frame_ms_p99,
                 self.frame_times.len()
             );
+            let (ms, steps) = self.longest_steps;
+            eprintln!("longest steps of one frame: {ms:.1} ms for {steps}, by the card's clock");
             let mut v = std::mem::take(&mut self.all_frame_times);
             v.sort_by(f64::total_cmp);
             if let Some(worst) = v.last() {
