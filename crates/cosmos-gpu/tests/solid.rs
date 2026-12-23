@@ -387,8 +387,49 @@ fn sum(s: &Session<GpuRing>) -> u64 {
     s.backend().sim.checksum_live(s.backend().client())
 }
 
+/// Large rings are drawn by the pass that steps them, with a kernel of its own for
+/// each way of drawing, and a seek steps without. The driver may round in each of
+/// them in its own way, and a run must not depend on who watched it.
+#[test]
+fn drawing_while_stepping_changes_nothing() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let (h, sc) = Header::ring_scenario(149, 400_000).unwrap();
+    for more in [0, 1, 3, 7] {
+        let set_down = |k: u32| at(k, 1e-5, 0.55 + 0.04 * k as f64, 0.37 * k as f64);
+        let moons: Vec<Moon> = [thrown(0.3)]
+            .into_iter()
+            .chain((1..=more).map(set_down))
+            .collect();
+        let make = || started(ctx, &sc, h.dt, Some(150_000), &moons, true);
+        let mut all = [make(), make(), make()];
+        for (k, b) in [1u64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 5, 1, 7]
+            .into_iter()
+            .enumerate()
+        {
+            for (way, ring) in all.iter_mut().enumerate() {
+                if way > 0 {
+                    ring.sim.draw_finely(way == 1);
+                    ring.sim.want_image(View {
+                        tau: 0.3 * h.dt,
+                        ..view()
+                    });
+                }
+                ring.advance_batches(&[b], way > 0).unwrap();
+            }
+            let sums = all.each_ref().map(|r| r.sim.checksum_live(r.client()));
+            assert_eq!(sums, [sums[0]; 3], "{} moons, batch {k}", more + 1);
+        }
+        let tilts = all[0].sim.read_tilts(all[0].client()).unwrap();
+        let hit = tilts.iter().filter(|&&t| t > 0).count();
+        println!("{} moons: {hit} hit", more + 1);
+        assert!(hit > 2_000);
+    }
+}
+
 /// A run with solid moons: a throw of the ring's own moon, another moon, a hit
-/// between the two. It plays back to the same words, also after seeking back.
+/// between the two. It plays back to the same words, also after seeking back. The
+/// run itself is drawn, as in the window, and a seek is not.
 fn plays_back(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
     let (header, sc) = Header::ring_scenario(seed, n).unwrap();
     let live = ring(ctx, &sc, header.dt, chunk);
@@ -400,11 +441,13 @@ fn plays_back(ctx: &GpuContext, seed: u64, n: u64, chunk: Option<usize>) {
     s.throw_moon_of(0, [0.95, 0.0], [-0.28, 0.0]).unwrap();
     assert!(!s.can_use_method() && s.set_solid(false).is_err());
     for b in [1, 1, 1, 4, 9] {
+        s.backend().sim.want_image(view());
         s.frame(b).unwrap();
         stops.push((s.tick(), sum(&s)));
     }
     s.add_moon(1e-5, [0.0, 0.7], [0.0, 0.0]).unwrap();
     for b in [3, 60, 200] {
+        s.backend().sim.want_image(view());
         s.frame(b).unwrap();
         stops.push((s.tick(), sum(&s)));
     }
