@@ -2,7 +2,7 @@
 //! (docs/RING-PATCH-MESH.md).
 //!
 //! Up to [`MOST_PAIRS`] particles the pull is added up between all pairs, if
-//! the card can do that in the time of a frame. More particles and slower
+//! the card can do that in a frame, beside drawing it. More particles and slower
 //! cards get the mesh. There the shape makes a difference of up to a third, and
 //! which one is fastest depends on how the card's memory compares with its
 //! arithmetic. So it tries the likely ones.
@@ -16,8 +16,14 @@ use std::time::Instant;
 
 /// The most particles whose pull is added up between all pairs.
 pub const MOST_PAIRS: usize = 60_000;
-/// How long a step between all pairs may take, in ms: a frame at 60 a second.
-const LONGEST: f64 = 1e3 / 60.0;
+/// How long the pull between all pairs may take, in ms. A frame at 60 a second
+/// has 16.7, of which the viewer keeps at least 0.7 free, and a card that needs
+/// 12.8 for the pull needs about 0.8 for the rest of a step and 2.2 for drawing.
+/// It is a little more than that because an RTX 5060 Ti, which has to get all
+/// pairs, takes 9.3 to 9.6 for them, but 13.1 has been seen.
+pub const LONGEST: f64 = 13.2;
+/// The longest that a small piece of it may take, in ms: a quarter of a frame.
+const PIECE: f64 = 1e3 / 60.0 / 4.0;
 /// Another shape has to be so much faster than the first one tried. Otherwise
 /// the choice between equals would be another one every time.
 const FASTER: f64 = 0.9;
@@ -53,8 +59,8 @@ fn time(client: &Client, tries: usize, mut job: impl FnMut()) -> f64 {
 /// look slower, so what it once did counts from then on.
 static PER_PAIR: Mutex<f64> = Mutex::new(f64::MAX);
 
-/// Whether the pull between all pairs of `patch` takes no longer than a frame,
-/// and if so, into how many pieces it can be cut.
+/// Whether the pull between all pairs of `patch` takes no longer than a frame
+/// has room for, and if so, into how many pieces it can be cut.
 fn pairs(client: &Client, patch: &Patch) -> Option<u32> {
     let pairs = (patch.len() as f64).powi(2);
     // What it takes to start any work and wait for it.
@@ -73,7 +79,7 @@ fn pairs(client: &Client, patch: &Patch) -> Option<u32> {
     // Small pieces first. A long pass would hold up everything else on the card,
     // and very long ones make Windows reset the driver. They keep only a part of
     // a large card busy, so they tell no more than that a card is hopeless.
-    if !quick(*best) && piece(4, 64) < LONGEST / 4.0 && piece(4, 8) < LONGEST / 4.0 {
+    if !quick(*best) && piece(4, 64) < PIECE && piece(4, 8) < PIECE {
         // Again and again if it was too long: something else may be on.
         for tries in [4, 12] {
             *best = best.min(piece(tries, 1) / pairs);
