@@ -32,6 +32,8 @@ use cosmos_gpu::wh_x::XCfg;
 use cosmos_reference::comparison::moon_period;
 use cosmos_reference::guides::MoonOrbit;
 use cosmos_reference::moons::Moon;
+use std::fs::File;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -653,14 +655,7 @@ impl Clock {
             std::fs::create_dir_all(dir)
                 .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         }
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".partial");
-        let tmp = PathBuf::from(tmp);
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("cannot replace {shown}: {e}")
-        })?;
+        write_whole(path, |file| file.write_all(&bytes))?;
         Ok(format!(
             "saved {} events to tick {} in {shown}",
             replay.events().len(),
@@ -1589,6 +1584,21 @@ pub fn limit_notice(limit: u64, mode: Mode) -> String {
     format!("Step {limit} is the last step this version supports. {what}")
 }
 
+/// Write the file at `path` beside it first, so that it is whole or not there. If
+/// that fails, as on a full disk, nothing is left behind.
+fn write_whole(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<(), String> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".partial");
+    let tmp = PathBuf::from(tmp);
+    let written = File::create(&tmp).and_then(|mut file| write(&mut file));
+    let done = match written {
+        Ok(()) => std::fs::rename(&tmp, path)
+            .map_err(|e| format!("cannot replace {}: {e}", path.display())),
+        Err(e) => Err(format!("cannot write {}: {e}", tmp.display())),
+    };
+    done.inspect_err(|_| _ = std::fs::remove_file(&tmp))
+}
+
 /// `path`, or if that file exists the first of `path-2`, `path-3`, … that does
 /// not, so that saving never replaces an earlier run.
 pub fn unused_path(path: &Path) -> PathBuf {
@@ -2252,6 +2262,24 @@ mod tests {
             c.timed = Some((256, 1000.0));
             assert_eq!((c.plan(0.2), c.limited), (25, true));
         }
+    }
+
+    /// A disk that is full half way leaves the file that was there, and no other.
+    #[test]
+    fn a_failed_save_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("cosmos-full-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ring-run.cosmosrp");
+        write_whole(&path, |f| f.write_all(b"the first")).unwrap();
+        let e = write_whole(&path, |f| {
+            f.write_all(b"half")?;
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        assert!(e.unwrap_err().starts_with("cannot write"));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"the first");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
