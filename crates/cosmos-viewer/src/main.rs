@@ -900,7 +900,7 @@ impl App {
             finished: false,
         });
         if let (Some(g), Some(plan)) = (self.gfx.as_mut(), &self.args.patch) {
-            g.open_patch(plan);
+            g.open_patch(plan).unwrap_or_else(|e| fatal::exit(&e));
         }
     }
 }
@@ -1516,10 +1516,13 @@ impl Gfx {
             return;
         }
         if actions.cancel_loading || actions.open_patch {
+            self.display.start_error = None;
             self.stop_loading();
         }
-        if actions.open_patch {
-            self.open_patch(&patch_mode::Plan::default());
+        if actions.open_patch
+            && let Err(e) = self.open_patch(&patch_mode::Plan::default())
+        {
+            self.display.start_error = Some(format!("The ring patch did not open. {e}"));
         }
         if actions.start.is_some() || actions.preset.is_some() {
             let n = actions.start.unwrap_or(self.clock.n);
