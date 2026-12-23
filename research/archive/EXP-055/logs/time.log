@@ -1,0 +1,99 @@
+Tue Dec 22 20:13:24 PST 2026
+8858b09d2f617378062ae89a3c49e463fffc6a96
+== trial 1, 1 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0x56f83a7106fe83de at tick 874 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7469140 of 50000000 tracers, 219510 of them lost
+after the first 300 frames: median 5.97 ms, p95 9.64, p99 9.92, longest 11.45 over 2700 frames, 1.01 periods/s
+== trial 1, 1 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0x3876f83b9d19afb5 at tick 746 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7377049 of 50000000 tracers, 10 of them lost
+after the first 300 frames: median 5.52 ms, p95 8.28, p99 8.61, longest 9.94 over 2700 frames, 1.01 periods/s
+== trial 1, 1 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0xc9befa4c286afcec at tick 854 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27421324 of 50000000 tracers, 4083627 of them lost
+after the first 300 frames: median 6.27 ms, p95 10.01, p99 10.41, longest 12.36 over 2700 frames, 1.01 periods/s
+== trial 1, 1 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0x794fb524a7505466 at tick 840 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27271315 of 50000000 tracers, 177 of them lost
+after the first 300 frames: median 6.10 ms, p95 9.57, p99 10.49, longest 39.27 over 2700 frames, 0.99 periods/s
+== trial 1, 5 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0xf943689a1d921753 at tick 5716 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8451728 of 50000000 tracers, 652277 of them lost
+after the first 300 frames: median 9.66 ms, p95 10.11, p99 10.97, longest 12.53 over 2700 frames, 5.01 periods/s
+== trial 1, 5 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0x09cf51f9aea0cb82 at tick 5013 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8381007 of 50000000 tracers, 84 of them lost
+after the first 300 frames: median 8.37 ms, p95 8.82, p99 9.32, longest 10.74 over 2700 frames, 5.01 periods/s
+== trial 1, 5 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0xdbeb6e6d832f1c77 at tick 5423 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29431050 of 50000000 tracers, 11319988 of them lost
+after the first 300 frames: median 9.05 ms, p95 9.67, p99 10.26, longest 11.64 over 2700 frames, 4.99 periods/s
+== trial 1, 5 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0xf8aed55553b708ad at tick 5619 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29448647 of 50000000 tracers, 1251 of them lost
+after the first 300 frames: median 9.40 ms, p95 9.94, p99 10.98, longest 13.41 over 2700 frames, 4.99 periods/s
+== trial 2, 1 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0x1c944378913f7ee3 at tick 808 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7463103 of 50000000 tracers, 217242 of them lost
+after the first 300 frames: median 5.93 ms, p95 9.59, p99 9.87, longest 11.43 over 2700 frames, 0.99 periods/s
+== trial 2, 1 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0x289f1a5136de5f15 at tick 741 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7373003 of 50000000 tracers, 11 of them lost
+after the first 300 frames: median 5.48 ms, p95 8.30, p99 8.58, longest 10.15 over 2700 frames, 0.99 periods/s
+== trial 2, 1 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0xd86960d2cef39c99 at tick 828 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27288511 of 50000000 tracers, 4011881 of them lost
+after the first 300 frames: median 5.97 ms, p95 9.84, p99 10.12, longest 12.41 over 2700 frames, 1.01 periods/s
+== trial 2, 1 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0x59212f9ce4f4f3cc at tick 800 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27133072 of 50000000 tracers, 154 of them lost
+after the first 300 frames: median 5.76 ms, p95 9.31, p99 9.58, longest 11.03 over 2700 frames, 0.99 periods/s
+== trial 2, 5 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0x737ffd003f7a718b at tick 5719 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8452236 of 50000000 tracers, 652077 of them lost
+after the first 300 frames: median 9.67 ms, p95 10.12, p99 10.55, longest 11.79 over 2700 frames, 4.99 periods/s
+== trial 2, 5 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0x7af2f9be55a2cae2 at tick 5012 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8380329 of 50000000 tracers, 92 of them lost
+after the first 300 frames: median 8.37 ms, p95 8.82, p99 9.25, longest 10.44 over 2700 frames, 5.01 periods/s
+== trial 2, 5 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0xcdb2318e5b821b03 at tick 5429 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29431636 of 50000000 tracers, 11325492 of them lost
+after the first 300 frames: median 9.06 ms, p95 9.72, p99 10.38, longest 11.38 over 2700 frames, 5.01 periods/s
+== trial 2, 5 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0x1f6201975a6c8369 at tick 5640 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29445794 of 50000000 tracers, 1207 of them lost
+after the first 300 frames: median 9.38 ms, p95 10.00, p99 11.97, longest 12.89 over 2700 frames, 4.99 periods/s
+== trial 3, 1 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0xb68d8b28a6d9f986 at tick 810 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7465105 of 50000000 tracers, 217450 of them lost
+after the first 300 frames: median 5.96 ms, p95 9.63, p99 9.87, longest 11.20 over 2700 frames, 1.01 periods/s
+== trial 3, 1 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0xadabab1791b7a60e at tick 749 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 7381574 of 50000000 tracers, 11 of them lost
+after the first 300 frames: median 5.54 ms, p95 8.37, p99 8.68, longest 11.06 over 2700 frames, 0.99 periods/s
+== trial 3, 1 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0x05655ccc0ce2f3ec at tick 833 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27315255 of 50000000 tracers, 4025904 of them lost
+after the first 300 frames: median 6.00 ms, p95 9.86, p99 10.33, longest 13.70 over 2700 frames, 1.01 periods/s
+== trial 3, 1 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0x9d367de1813e396b at tick 800 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27133077 of 50000000 tracers, 154 of them lost
+after the first 300 frames: median 5.76 ms, p95 9.34, p99 9.62, longest 10.84 over 2700 frames, 1.01 periods/s
+== trial 3, 5 periods/s, moon 0.00001, base-viewer.exe
+final state digest 0x0f0752238f0dc667 at tick 5726 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8452502 of 50000000 tracers, 652026 of them lost
+after the first 300 frames: median 9.67 ms, p95 10.18, p99 10.95, longest 12.37 over 2700 frames, 5.02 periods/s
+== trial 3, 5 periods/s, moon 0.00001, cosmos-viewer.exe
+final state digest 0xd71456b4fd2907e0 at tick 5034 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 8383427 of 50000000 tracers, 78 of them lost
+after the first 300 frames: median 8.39 ms, p95 8.89, p99 9.90, longest 12.15 over 2700 frames, 5.00 periods/s
+== trial 3, 5 periods/s, moon 0.0003, base-viewer.exe
+final state digest 0xd794b7d2a442bada at tick 5426 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29432301 of 50000000 tracers, 11311192 of them lost
+after the first 300 frames: median 8.94 ms, p95 9.92, p99 10.36, longest 174.32 over 2700 frames, 5.00 periods/s
+== trial 3, 5 periods/s, moon 0.0003, cosmos-viewer.exe
+final state digest 0x5b542d35ff34aee2 at tick 5400 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 29426346 of 50000000 tracers, 1163 of them lost
+after the first 300 frames: median 9.07 ms, p95 9.47, p99 9.80, longest 11.27 over 2700 frames, 5.01 periods/s
+Tue Dec 22 20:24:44 PST 2026

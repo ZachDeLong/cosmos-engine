@@ -52,7 +52,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-047](#exp-047) · **passed** · Milestone 4A · Timeline seeking performance and million-tracer release qualification
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
-- [EXP-055](#exp-055) · **planned** · Steps about the moons on rings and moons that were not used to find them
+- [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 
 ### [Architecture decisions](#architecture-decisions), 47 records
 
@@ -100,7 +100,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-043](#adr-043) · **provisional** · Solid moons: ring particles splash off a moon by a simple rule
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
-- [ADR-046](#adr-046) · **provisional** · Step about a moon when a tracer comes close to it
+- [ADR-046](#adr-046) · **accepted** · Step about a moon when a tracer comes close to it
 - [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
 - [ADR-053](#adr-053) · **accepted** · A moon may be pushed while it is farther out than 1.0
 
@@ -1281,9 +1281,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### EXP-055
 
-**Steps about the moons on rings and moons that were not used to find them** · 2026-12-22 · planned · [record](../research/experiments/EXP-055.json)
+**Steps about the moons on rings and moons that were not used to find them** · 2026-12-22 · passed · [record](../research/experiments/EXP-055.json)
 
-**Result** Prediction, from the trial: in all 38 judged cases what is lost and what is scattered far is within 1 point of a much finer reference, and every band within 10%, on the RTX 5060 Ti and on the built-in AMD graphics. Falsely lost: under 0.1 points up to 4e-5, under 0.3 at 2e-4 and up to 0.7 for the steep orbit at 3e-4. The old method fails most cases from 4e-5 up. Two cases are only reported and expected to miss: a throw of 2e-4 over 1,000 periods, and the giant two of the heaviest moons merge into. Registered on 22 December 2026 before any case was run. Zach allowed it that day, knowing that the question is related to that of EXP-037, 039, 040, 042 and 043.
+**Result** Passed on every registered level. In all 38 judged cases, on the RTX 5060 Ti and on the built-in AMD graphics, the new steps are within 1 point of a much finer reference in what is lost (largest miss 0.12) and in what is lost or scattered far (0.49), and within 10% in every band (7.5%). The old method misses by up to 26 points and 53%, and fails 15 and 14 of the 15 heavy cases. The reference agrees with itself at half the step and with REBOUND 5.2.5 in five cases. Files of v0.2.0 and runs that move no moon are the same to the last bit, and so are 13 new runs live and replayed, up to 50 million. No submission took over 0.67 s. The two cases that were only reported, expected to miss, did not: a throw of 2e-4 over 1,000 periods loses 0.33 to 0.38% instead of 0.03%, and a giant of 6e-4 is off by up to 7.1% in its worst band. Times, not judged: no slower to speak of at 1 and 5 periods a second with 50 million; the top speed there falls by 22 to 29%. One deviation, written down before any comparison: REBOUND groups in which the time stood still were followed tracer by tracer; all finished.
 
 **Why** A change to the default method for moved moons needs a preregistered study on fixtures that were not used to find it (ADR-036). The trial set the levels on 56 cases and nine systems of its own.
 
@@ -1297,9 +1297,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
 
-**Evidence** [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
+**Evidence** [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon-results.md](../docs/validation/near-moon-results.md) · [README.md](../research/archive/EXP-055/README.md) · [check.txt](../research/archive/EXP-055/check.txt) · [check.txt](../research/archive/EXP-055/amd/check.txt) · [exp055-rebound.py](../research/notes/exp055-rebound.py) · [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
 
-**Git** `bc0e64ce6f`
+**Git** `bc0e64ce6f` → `18afa77d8a` → `8858b09d2f`
 
 ## Architecture decisions
 
@@ -2187,23 +2187,25 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 ### ADR-046
 
-**Step about a moon when a tracer comes close to it** · 2026-12-22 · provisional · [record](../decisions/ADR-046.json)
+**Step about a moon when a tracer comes close to it** · 2026-12-22 · accepted · [record](../decisions/ADR-046.json)
 
-**Decision** From the first time a moon is moved, thrown or added, a new run takes each step that would bring a tracer within one Hill radius of a moon as an exact orbit about that moon, with the planet's tide and the other moons as the kick. All other steps keep the arithmetic of wh_polar. Such runs are written in format 5, which holds the number of the method (3); versions up to 0.2.0 refuse it by its format number. Untouched rings, runs that only change the moon's mass, wh_polar and every older file stay as they were to the last bit, and files of format 2 to 4 play back with the kernels they were made with. With these steps the viewer takes at most 256 in a frame up to 1 million tracers and 400 million tracer-steps or 16 steps above, at 50 million 12 as before, so that a run file never holds a batch that another computer's driver cannot take. On any card it takes no more than fit in a tenth of a second by the graphics card's own clock. Zach approved building it in on 22 December 2026, after reading docs/NEAR-MOON.md with its cost in fast runs; Claude wrote it. Provisional until EXP-055 has passed.
+**Decision** From the first time a moon is moved, thrown or added, a new run takes each step that would bring a tracer within one Hill radius of a moon as an exact orbit about that moon, with the planet's tide and the other moons as the kick. All other steps keep the arithmetic of wh_polar. Such runs are written in format 5, which holds the number of the method (3); versions up to 0.2.0 refuse it by its format number. Untouched rings, runs that only change the moon's mass, wh_polar and every older file stay as they were to the last bit, and files of format 2 to 4 play back with the kernels they were made with. With these steps the viewer takes at most 256 in a frame up to 1 million tracers and 400 million tracer-steps or 16 steps above, at 50 million 12 as before, so that a run file never holds a batch that another computer's driver cannot take. On any card it takes no more than fit in a tenth of a second by the graphics card's own clock. Zach approved building it in on 22 December 2026, after reading docs/NEAR-MOON.md with its cost in fast runs; Claude wrote it. EXP-055 passed on every registered level on two graphics cards that day.
 
 **Why** The old method gives a tracer close to a moon one huge kick and throws out up to 8% of the ring in 20 periods where almost nothing is really lost, 29% in 100 (research/notes/heavy-moon.md). In the trial the new one was within 1 point in what is lost and scattered, and within 10% in every band, in 56 cases with one moon and nine systems of several. At 50 million it costs nothing measurable for one step a frame, and 1.35 to 1.7 times as much for twelve. One layout for formats 4 and 5 keeps one reader. A new format number, and not only a new method number in format 4, because v0.2.0 answers that with 'version 5 is not supported' instead of a message about its header.
 
 **Alternatives** Leave the fault and warn of it, which was the state before. More steps per orbit: 64 instead of 16 lose as much. Shorter steps near the moon: 7 to 14 times the work, and a third to half of the false losses stay. Give the moon a soft core of 0.6 Hill radii: nearly free and nothing lost, but throws scatter a third to a half too few. The earlier encounter solvers (EXP-037, 039, 040, 042, 043) aimed at single paths that can be run backwards, and none was adopted. Use it for untouched rings too: it would change every run and gain nothing, because no tracer comes near a moon at 1.0. Keep 1,024 steps in a frame at 1 million: integrated graphics would then be busy for about 1.9 s, and Windows resets a driver after 2.
 
-**Limits** Right for the ring as a whole, not for single paths near a moon: the tint and the warning stay. Measured on one graphics card in the trial. Heavy thrown moons lose too many tracers in runs over a thousand periods. Moons heavier than 3e-4, which only mergers make, are not judged. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).
+**Limits** Right for the ring as a whole, not for single paths near a moon: the warning stays, and so does the tint, which is off until T is pressed (Zach, 22 December 2026). Judged on two graphics cards, for one to seven moons up to 3e-4 and up to 100 periods after the last change; for 1,000 periods only what the usual moon (1e-5) loses. Heavy thrown moons lose too many tracers in long runs: 0.3% instead of 0.03% in 1,000 periods at 2e-4. Moons heavier than 3e-4, which only mergers make, are not judged. At 50 million the top speed falls by 22 to 29%. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).
 
-**Revisit** If EXP-055 fails, or comes out close and Zach decides against it. If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.
+**Revisit** If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.
 
 **Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
 
 **Used by** [ADR-043](#adr-043) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
-**Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
+**Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py) · [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon-results.md](../docs/validation/near-moon-results.md)
+
+**Git** `95b6e4605d` → `ff82cf9ff5`
 
 ### ADR-047
 

@@ -6,6 +6,7 @@
 //! another device before. The driver remembers it, and on the window's own
 //! device it then takes 5 to 30 ms.
 
+use crate::between;
 use crate::compact::{CHUNK, View};
 use crate::context::GpuContext;
 use crate::loading::{Progress, named, ring_in};
@@ -121,6 +122,9 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
         0 | 1 => {
             let (c, pass) = (ring.sim.compact.as_ref()?, ring.sim.pass());
             c.draw_with(&ctx.client, &pass, view(part as f64), part == 0);
+            if part == 0 {
+                between::prepare(&ctx.client, &c.chunks[0], 1, false, false, true);
+            }
         }
         2 | 7 => {
             ring.sim.want_image(view(part as f64));
@@ -143,6 +147,9 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
             let chunk = &ring.sim.compact.as_ref()?.chunks[0];
             let (k, near) = (k % SEVERAL, k < SEVERAL);
             moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1, near);
+            if k % 2 == 0 {
+                between::prepare(&ctx.client, chunk, k / 2, near, false, true);
+            }
         }
     }
     Some(())

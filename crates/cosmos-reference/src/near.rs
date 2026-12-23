@@ -402,6 +402,18 @@ impl Rows {
         rows
     }
 
+    /// The moons of the first step at a moment `tau` within it, for drawing, given
+    /// those that are there then: each in the place that it has in every row. One
+    /// that has ended by then goes on alone until the step is over.
+    pub fn within(&self, then: &[Moon], gm_central: f64, dt: f64, tau: f64) -> Vec<Moon> {
+        let slots = self.exact[..self.count].iter();
+        let one = |(m, _): &(Moon, f64)| {
+            let there = then.iter().find(|t| t.id == m.id).copied();
+            there.unwrap_or_else(|| alone(m, gm_central, dt, tau))
+        };
+        slots.map(one).collect()
+    }
+
     /// In how many parts step `step` is taken about a moon.
     fn own(&self, step: u64) -> usize {
         self.own[(step - self.first) as usize]

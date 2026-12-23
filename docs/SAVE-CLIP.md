@@ -37,7 +37,7 @@ The run keeps its bits. In every trial, live runs with a clip in the middle ende
 
 ## Limits
 
-- With solid moons a picture shows at most one step past what it is drawn from, because a splash is worked out for the coming step only. Above about one and a half moon periods a second several steps fall into one picture, and the clip then moves less evenly. In slow motion a step lasts many pictures.
+- Above about one and a half moon periods a second several steps fall into one picture. The clip shows the moments in between on a second copy of the ring that goes ahead ([slow motion](../research/notes/slow-motion.md)). A large ring needs free graphics memory for that, about 1.2 GB at 50 million. Without it, particles only go round at their distance, and with solid moons a picture shows at most one step past what it is drawn from, so the clip moves less evenly.
 - The ring patch has no record, so it has no clips.
 - Going back takes longer the older the run is: see ADR-041.
 - No sound; there is none.

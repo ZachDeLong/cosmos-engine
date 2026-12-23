@@ -14,6 +14,7 @@
 use crate::compare::Comparison;
 use crate::loading;
 use crate::presets::{self, PRESETS};
+use crate::way::Way;
 use cosmos_core::replay::{MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
 use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, THROW_E_MAX};
 use cosmos_core::run4::{MAX_MOONS, TracerMethod};
@@ -64,13 +65,21 @@ const LARGE_STEP_BUDGET: u64 = 600_000_000;
 /// their fixed cost of drawing is high and nobody steers during a seek.
 const LARGE_SEEK_WORK: u64 = 3;
 
-/// Up to this many periods a second a large ring with solid moons is drawn step
-/// by step in between, at any speed if it is not large.
-const FINE_SPEED: f64 = 0.3;
+/// Device bytes that must stay free beside a copy of a large ring, for its picture
+/// and for whatever else comes.
+const AHEAD_SPARE: u64 = 1 << 30;
+/// Seconds that a step must last for a replay to be drawn on that copy, for a large
+/// ring and for others. It takes every step twice.
+const AHEAD_STEP: [f64; 2] = [1.0 / 30.0, 1.0 / 120.0];
+/// Seconds until the free memory is asked for again, and that a copy is kept for
+/// after it was last needed.
+const ASK_AGAIN: f64 = 1.0;
+const KEEP_AHEAD: f64 = 10.0;
 
 /// Most steps a replay draws past its present state while it waits for a
 /// recorded batch. The moons are exact that far ahead
-/// ([`cosmos_reference::moons::Moons::at`]); tracers go round in circles.
+/// ([`cosmos_reference::moons::Moons::at`]), and particles where there is room for
+/// a copy of the ring ([`Clock::look_ahead`]). Otherwise they go round in circles.
 pub const MOST_AHEAD: f64 = 15.9;
 
 /// `work` steps of a ring with one moon, as steps of one with `moons`, which
@@ -247,6 +256,16 @@ pub struct Clock {
     pub owed: f64,
     /// True when the last frame hit the step budget.
     pub limited: bool,
+    /// How particles are drawn between two steps.
+    pub way: Way,
+    /// Seconds that a step lasts at the present speed.
+    step_s: f64,
+    /// Where the last frame was: whole steps since the start.
+    whole: u64,
+    /// Seconds since the free memory was last asked for, and since the copy that
+    /// goes ahead was last needed. See [`Clock::look_ahead`].
+    asked: f64,
+    unneeded: f64,
     /// The preset it started from, a place in [`PRESETS`].
     pub preset: usize,
     /// Slow motion while a thrown solid moon crosses the ring.
@@ -437,15 +456,20 @@ impl Clock {
         memory_for(ctx, n as u64).map_or(u64::MAX, |free| free + self.held())
     }
 
-    /// Device bytes that dropping this run gives back. Only a large ring counts.
+    /// Device bytes that dropping this run gives back, with a copy that goes ahead.
+    /// Only a large ring counts.
     pub fn held(&self) -> u64 {
         let n = self.n as u64;
+        let copy = match self.sim().is_compact() {
+            true => self.sim().ahead_held(),
+            false => 0,
+        };
         let solid = if self.run.is_solid() {
             solid_memory(n)
         } else {
             0
         };
-        memory_held(n) + solid
+        memory_held(n) + solid + copy
     }
 
     /// Replace this run by a new live run of `n` tracers from `preset`. On an
@@ -477,6 +501,11 @@ impl Clock {
             speed: 0.5,
             owed: 0.0,
             limited: false,
+            way: Way::default(),
+            step_s: f64::INFINITY,
+            whole: 0,
+            asked: f64::INFINITY,
+            unneeded: 0.0,
             preset: 0,
             slow: crate::slow::Slow::default(),
             throw: None,
@@ -811,7 +840,6 @@ impl Clock {
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
         self.owed += real_dt.min(0.25) * speed * moon_period();
-        self.sim().draw_finely(self.finely(speed));
         let dt = self.dt();
         let mut steps = (self.owed / dt).floor() as u64;
         let about = self.sim().steps_about_moons();
@@ -834,7 +862,33 @@ impl Clock {
                 self.owed = 0.0;
             }
         }
-        self.clamp_to_limit(steps)
+        let steps = self.clamp_to_limit(steps);
+        self.step_s = dt / (speed * moon_period());
+        self.choose_way(steps, real_dt);
+        steps
+    }
+
+    /// Choose how to draw from here on, with `steps` to take in this frame of `real`
+    /// seconds. The two ways agree at a step, and the later after it, the more they
+    /// differ. So the quick one starts only where a step has just ended. The exact one
+    /// starts at once: the particles jump then, but not as far as they would have
+    /// jumped at the end of the step.
+    fn choose_way(&mut self, steps: u64, real: f64) {
+        // A solid moon ploughs through a small ring at any speed, and a frame that
+        // is late in a step would show particles inside it.
+        let always = self.n <= LARGE_RING && self.sim().splashes();
+        let exact = self.way.exact(self.step_s, always, real);
+        // On the copy that goes ahead, steps end within a recorded batch too.
+        let due = self.due(steps);
+        let on = match self.sim().may_go_ahead() {
+            true => (self.tau_after(steps) / self.dt() + 1e-9) as u64,
+            false => 0,
+        };
+        let whole = self.run.tick() + due + on;
+        let ends = std::mem::replace(&mut self.whole, whole) != whole;
+        if exact != self.sim().draws_finely() && (exact || ends) {
+            self.sim().draw_finely(exact);
+        }
     }
 
     /// EXP-050: a live run asks for at most the steps left before the last
@@ -1354,19 +1408,75 @@ impl Clock {
         self.tau_after(0)
     }
 
-    /// The most steps to draw past the present one. What splashes is worked out
-    /// for the coming step only.
+    /// The most steps to draw past the present one. Where a splash goes is worked out
+    /// for the coming step only, so without the copy that goes ahead that is as far.
     pub fn most_ahead(&self) -> f64 {
-        match self.sim().splashes() {
+        match self.sim().splashes() && !self.sim().may_go_ahead() {
             true => 0.999,
             false => MOST_AHEAD,
         }
     }
 
-    /// Whether what happens near solid moons is drawn within a step at this
-    /// speed. At [`FINE_SPEED`] a step lasts five frames or more.
-    pub fn finely(&self, speed: f64) -> bool {
-        self.n <= LARGE_RING || speed <= FINE_SPEED
+    /// Before every frame, once [`Clock::plan`] has given its `budget`: let a replay
+    /// that waits for a recorded batch of several steps be drawn on a copy of the
+    /// ring that goes ahead, or give that copy up. The frame before took `real`
+    /// seconds. Another ring may be `loading`: then the room is for that one.
+    pub fn look_ahead(&mut self, ctx: &GpuContext, budget: u64, real: f64, loading: bool) {
+        self.asked += real;
+        self.unneeded += real;
+        let sim = self.sim();
+        let there = sim.has_gone_ahead();
+        // Whole steps past the present one.
+        let carried = self.run.player().and_then(|p| p.carried(budget));
+        let past = self.seek.is_none() && carried.is_some_and(|steps| steps > 0);
+        let slow = self.step_s >= AHEAD_STEP[(self.n <= LARGE_RING) as usize];
+        if past && (slow || there && sim.may_go_ahead()) {
+            if !there {
+                self.go_ahead(ctx, loading);
+            }
+            self.unneeded = 0.0;
+            return;
+        }
+        if !slow {
+            sim.go_ahead(false);
+        }
+        // Whoever is loading counts on what this ring held when that began.
+        if self.unneeded > KEEP_AHEAD && sim.ahead_held() > 0 && !loading {
+            sim.drop_ahead(&ctx.client);
+        }
+    }
+
+    /// Draw on that copy from here on if there is room for one.
+    fn go_ahead(&mut self, ctx: &GpuContext, loading: bool) {
+        // One from before a moon was moved is of no use any more.
+        if self.sim().ahead_held() > 0 {
+            self.sim().drop_ahead(&ctx.client);
+            self.asked = f64::INFINITY;
+        }
+        // Asking makes the library give back what it keeps for later.
+        if loading || self.asked < ASK_AGAIN {
+            return self.sim().go_ahead(false);
+        }
+        self.asked = 0.0;
+        self.sim().go_ahead(self.has_room_ahead(ctx));
+    }
+
+    fn has_room_ahead(&self, ctx: &GpuContext) -> bool {
+        let sim = self.sim();
+        if !sim.is_compact() || sim.has_gone_ahead() {
+            return true;
+        }
+        let _ = ctx.client.memory_cleanup();
+        let need = sim.ahead_bytes() + AHEAD_SPARE;
+        ctx.free_memory(need).is_none_or(|free| free >= need)
+    }
+
+    /// For a clip, whose pictures may lie anywhere between two recorded steps: draw
+    /// all of it the exact way, and on that copy if there is room for one. Before
+    /// anything else is decided about the clip.
+    pub fn draw_for_clip(&mut self, ctx: &GpuContext) {
+        self.sim().draw_finely(true);
+        self.sim().go_ahead(self.has_room_ahead(ctx));
     }
 
     /// What [`Clock::tau`] will be once [`Clock::step`] has had this budget.
@@ -1720,6 +1830,259 @@ mod tests {
         assert!(slow[0] > 3 * usual && slow[1] > 3 * usual / 2 && slow[1] < slow[0]);
         assert!(slow[2..].iter().all(|&n| n < usual + usual / 4), "{slow:?}");
         assert_eq!(never[..2], fast[..2]);
+    }
+
+    /// A ring is drawn with every particle on its way through the step while a step
+    /// lasts two frames or more at 60 a second, however long frames take, and a small
+    /// one with solid moons always. The quick way starts only where a step ends.
+    #[test]
+    fn a_ring_is_drawn_finely_while_steps_last_long_enough() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for (n, solid) in [(4096, false), (4096, true), (LARGE_RING + 1, true)] {
+            let mut c = Clock::new(gpu, n, 7, None, None, 0).unwrap();
+            c.slow.on = false;
+            assert!(c.want_solid(gpu, solid));
+            let (id, pos, push) = (0, [0.95, 0.0], [-0.28, 0.0]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            // A period takes about 39 steps. At 0.9 both will do.
+            let all = [(0.03, true), (0.9, true), (2.0, false), (0.9, false)];
+            for (speed, fine) in all.into_iter().chain([(0.5, true), (0.03, true)]) {
+                c.speed = speed;
+                for frame in 0..60 {
+                    let was = c.sim().draws_finely();
+                    let real = [1.0 / 60.0, 1.0 / 360.0][frame % 2];
+                    let budget = c.plan(real);
+                    let now = c.sim().draws_finely();
+                    let steps = c.step(budget);
+                    assert!(c.error.is_none(), "{:?}", c.error);
+                    let to_quick = was && !now;
+                    assert!(!to_quick || steps > 0 || c.run.tick() == 0, "{frame}");
+                }
+                let want = fine || solid && n <= LARGE_RING;
+                assert_eq!(c.sim().draws_finely(), want, "{n} at {speed}");
+            }
+        }
+    }
+
+    /// What a frame takes on a card, in ms: the rest of the picture, placing the
+    /// particles in the quick way and in the exact one, and a step.
+    struct Card {
+        rest: f64,
+        place: [f64; 2],
+        step: f64,
+    }
+
+    /// Play for `seconds` on `card`. Returns how long the exact way was on, and how
+    /// often that changed.
+    fn play_on(c: &mut Clock, card: &Card, seconds: f64) -> (f64, u32) {
+        let (mut time, mut on, mut changes, mut ms) = (0.0, 0.0, 0, 16.0);
+        while time < seconds {
+            let was = c.sim().draws_finely();
+            let budget = c.plan(ms * 1e-3);
+            let steps = c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            let exact = c.sim().draws_finely();
+            changes += (was != exact) as u32;
+            // As the window does: while a step draws, or the other way is shown.
+            let place = card.place[exact as usize];
+            ms = card.rest + place + steps as f64 * card.step;
+            c.way.rest_took(card.rest);
+            if steps == 0 {
+                c.way.timed(exact, place);
+            }
+            if c.way.tries() {
+                c.way.timed(true, card.place[1]);
+                ms += card.place[1];
+            }
+            time += ms * 1e-3;
+            on += if exact { ms * 1e-3 } else { 0.0 };
+        }
+        (on, changes)
+    }
+
+    /// Where the card is the limit, frames take longer in the exact way. That alone
+    /// must not call for the other one, at any speed: each change shows.
+    #[test]
+    fn the_two_ways_do_not_take_turns() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        // Eight moons in 50 million (research/notes/slow-motion.md), and a card that
+        // is half as fast.
+        for slower in [1.0, 2.0] {
+            let card = Card {
+                rest: 1.0 * slower,
+                place: [6.6 * slower, 11.3 * slower],
+                step: 7.6 * slower,
+            };
+            for speed in (0..16).map(|k| 0.2 + 0.1 * k as f64) {
+                let mut c = Clock::new(gpu, LARGE_RING + 1, 7, None, None, 0).unwrap();
+                (c.slow.on, c.speed) = (false, speed);
+                let (_, changes) = play_on(&mut c, &card, 6.0);
+                assert!(changes <= 2, "{changes} changes at {speed} on {slower}");
+            }
+        }
+    }
+
+    /// If the exact way does not fit into a frame, a small ring is drawn the quick way
+    /// as well, at every speed. It comes back when there is time for it.
+    #[test]
+    fn a_slow_card_gets_the_quick_way() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for solid in [false, true] {
+            let slow = Card {
+                rest: 14.0,
+                place: [if solid { 4.0 } else { 0.0 }, 24.0],
+                step: 3.0,
+            };
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            c.slow.on = false;
+            assert!(c.want_solid(gpu, solid));
+            let (id, pos, push) = (0, [0.95, 0.0], [-0.28, 0.0]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            for speed in [0.1, 0.03, 0.5, 4.0] {
+                c.speed = speed;
+                let (on, changes) = play_on(&mut c, &slow, 5.0);
+                let most = if speed == 0.1 { 0.6 } else { 0.0 };
+                assert!(on <= most, "{on} seconds in long frames at {speed}");
+                assert!(changes <= 2);
+            }
+            c.speed = 0.1;
+            let place = [slow.place[0] / 10.0, 2.4];
+            let fast = Card {
+                rest: 2.0,
+                place,
+                step: 0.3,
+            };
+            let (on, changes) = play_on(&mut c, &fast, 130.0);
+            assert!(on > 50.0 && changes == 1, "{on} seconds, {changes} changes");
+        }
+    }
+
+    /// A run of a large ring with a solid moon that is thrown into it, recorded in
+    /// batches of `batch` steps, from its file.
+    fn in_batches(gpu: &GpuContext, batch: u64, solid: bool) -> Clock {
+        let mut c = Clock::new(gpu, LARGE_RING + 1, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, solid));
+        let (id, pos, push) = (0, [0.95, 0.0], [-0.28, 0.0]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        c.plan(0.0);
+        (0..12).for_each(|_| assert_eq!(c.run.frame(batch).unwrap().steps, batch));
+        let name = format!("cosmos-batches-{}-{batch}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        c.save(&path).unwrap();
+        drop(c);
+        let again = Clock::open(gpu, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        again
+    }
+
+    /// A frame as the window has it.
+    fn frame(c: &mut Clock, gpu: &GpuContext, loading: bool) -> f64 {
+        let real = 1.0 / 60.0;
+        let budget = c.plan(real);
+        c.look_ahead(gpu, budget, real, loading);
+        c.step(budget);
+        assert!(c.error.is_none(), "{:?}", c.error);
+        let mut m = [0.0f32; 16];
+        (m[0], m[5], m[15]) = (0.9, 0.9, 1.0);
+        let view = cosmos_gpu::compact::View {
+            view_proj: m,
+            eye: [0.0, 0.0, 50.0],
+            planet_radius: 0.3,
+            moon_radius: 0.02,
+            tau: c.tau(),
+            size: (320, 240),
+            radial: false,
+            gain: 10.0,
+        };
+        c.sim().image(&gpu.client, view).expect("a large ring");
+        c.run.tick() as f64 + c.tau() / c.dt()
+    }
+
+    /// A replay that is slowed down in the middle of a recorded batch goes on in the
+    /// exact way in the next frame, not after the batch, and time in it never stands
+    /// still or jumps. Fast again, it stays on the copy until the batch is over.
+    #[test]
+    fn a_replay_slowed_down_glides_at_once() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for solid in [true, false] {
+            let mut c = in_batches(gpu, 9, solid);
+            (c.slow.on, c.speed) = (false, 2.0);
+            // Some way into the second batch.
+            while c.run.tick() < 9 || c.run.player().unwrap().carried(0).unwrap() < 2 {
+                frame(&mut c, gpu, false);
+            }
+            assert!(!c.sim().draws_finely() && !c.sim().has_gone_ahead());
+            assert_eq!(c.run.tick(), 9);
+            c.speed = 0.1;
+            let mut last = frame(&mut c, gpu, false);
+            assert!(c.sim().draws_finely() && c.sim().has_gone_ahead());
+            assert!(last > 11.0 && c.run.tick() == 9, "{last}");
+            let each = c.speed * moon_period() / 60.0 / c.dt();
+            for k in 0..240 {
+                if k == 200 {
+                    // As far as that may be past the present step.
+                    c.speed = 0.5;
+                }
+                let now = frame(&mut c, gpu, false);
+                let went = now - last;
+                let most = if k < 200 { each } else { 5.0 * each };
+                assert!(went > 0.5 * most && went < 1.5 * most, "{k}: {went} steps");
+                assert!(c.sim().draws_finely(), "{k}");
+                last = now;
+            }
+        }
+    }
+
+    /// The copy that goes ahead is not made while another ring is loading, counts as
+    /// memory that this one holds, and is given back when it has not been needed for a
+    /// while.
+    #[test]
+    fn the_copy_that_goes_ahead_leaves_room_for_others() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let reserved = || {
+            let all = gpu.client.memory_report(cubecl::MemoryScope::Device);
+            all.usage().bytes_reserved
+        };
+        let mut c = in_batches(gpu, 9, true);
+        (c.slow.on, c.speed) = (false, 0.1);
+        let without = c.held();
+        for _ in 0..90 {
+            frame(&mut c, gpu, true);
+            assert!(!c.sim().has_gone_ahead() && !c.sim().may_go_ahead());
+            // Without it a solid moon waits for the end of the batch.
+            assert!(c.tau() < c.dt());
+        }
+        assert_eq!(c.held(), without);
+        for _ in 0..90 {
+            frame(&mut c, gpu, false);
+        }
+        assert!(c.sim().has_gone_ahead());
+        let each = (c.held() - without) / c.n as u64;
+        assert!((24..40).contains(&each), "{each} bytes a particle");
+        let with = reserved();
+        // Not needed at this speed.
+        c.speed = 8.0;
+        for _ in 0..13 {
+            frame(&mut c, gpu, false);
+        }
+        c.paused = true;
+        for _ in 0..620 {
+            frame(&mut c, gpu, true);
+        }
+        assert!(c.sim().has_gone_ahead() && c.held() > without);
+        frame(&mut c, gpu, false);
+        assert!(!c.sim().has_gone_ahead() && c.held() == without);
+        assert!(reserved() + 24_000_000 < with, "{} of {with}", reserved());
     }
 
     /// Two moons collide in slow motion. Every frame of the replay shows what
