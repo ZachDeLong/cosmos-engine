@@ -1568,7 +1568,7 @@ impl Patch {
             .unwrap_or_else(|| [n * 16, n * 16, entries * 4].map(|b| client.empty(b)));
         crate::compact::copy(client, &self.pos, &pos, n * 4);
         crate::compact::copy(client, &self.vel, &vel, n * 4);
-        if self.step == 0 {
+        if self.now() == 0.0 {
             // Nothing has been sorted yet, so there is no table of cells to draw
             // it by. Only the copies get sorted: the sum over all pairs adds up
             // in the order in memory, and has to give the same bits as in a

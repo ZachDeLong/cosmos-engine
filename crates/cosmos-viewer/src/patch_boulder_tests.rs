@@ -84,7 +84,7 @@ impl Desk {
     }
 
     fn with(gpu: &'static GpuContext, plan: &Plan) -> Self {
-        let mut p = PatchMode::new(gpu, Self::FORMAT, plan);
+        let mut p = PatchMode::new(gpu, Self::FORMAT, plan).expect("a patch");
         // The view starts a little off the middle.
         p.camera.goal.target = glam::Vec3::new(0.3, -0.2, 0.0);
         p.camera.now = p.camera.goal;
@@ -583,12 +583,18 @@ fn frames_of_a_throw() {
         let before = p.time();
         p.advance(gpu, 1.0 / 60.0);
         gpu.client.flush().expect("flush");
-        p.to_start = begun.elapsed().as_secs_f64() * 1e3;
+        mark(p, GETTING_READY);
+        p.to_start[0] = begun.elapsed().as_secs_f64() * 1e3;
         mark(p, WAITING);
         let passed = (p.time() - before) / p.patch.dt();
+        let started = Instant::now();
+        mark(p, SHOWING);
         let ahead = p.part * p.patch.stride() * p.patch.dt();
         p.patch.show_boulder(p.boulder_in_hand());
         let shown = p.patch.shown(&gpu.client, ahead);
+        gpu.client.flush().expect("flush");
+        mark(p, SCREEN);
+        p.to_start[1] = started.elapsed().as_secs_f64() * 1e3;
         let mut enc = encoder();
         let scene = p.scene(&shown, &p.camera);
         (p.draw).encode(gpu, &mut backdrop, &mut enc, &view, px, &scene, &mut p.gpu);
@@ -606,7 +612,7 @@ fn frames_of_a_throw() {
         };
         let on_card: f64 = parts.iter().map(|p| p.1).sum();
         let what = format!(
-            "step {:.2}, draw {:.2}, to start {:.2}, share {:.2}, {:?}, passed {passed:.2}",
+            "step {:.2}, draw {:.2}, to start {:.2?}, share {:.2}, {:?}, passed {passed:.2}",
             p.pace.step_ms(),
             p.pace.draw_ms(),
             p.to_start,
