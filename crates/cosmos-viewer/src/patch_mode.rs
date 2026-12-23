@@ -13,11 +13,11 @@
 
 use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
-use crate::hud::count_text;
+use crate::hud::{self, ACCENT, BAD, DIM, WARN, count_text};
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
 use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
-use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
+use crate::{Args, Gfx, Pressed, RECORD_FROM, SETTLE, bench, loading, pressed, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Shape, wavelength};
 use cosmos_gpu::patch::{Gravity, Patch, Setup, Shown, side, step_ms};
@@ -26,7 +26,7 @@ use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
-use winit::keyboard::{Key, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 #[path = "patch_boulder.rs"]
 mod boulder;
@@ -55,12 +55,13 @@ const HILL: Range = 0.5..=MOST_HILL;
 pub const MOST_HILL: f64 = 0.9;
 const SPEED: Range = 0.005..=4.0;
 
-const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
-const DIM: Color32 = Color32::from_rgb(120, 126, 138);
-const WARN: Color32 = Color32::from_rgb(230, 170, 90);
-const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
+/// What that means, and in the panel.
+const ABOUT: &str = "Particles are drawn at the size they collide with. Too far away to see single \
+     ones, the picture shows the light of all of them together. Overlapping ones are pushed apart \
+     (push = 10), or they would sink into each other. Colours, surfaces, light and the planet are \
+     decoration. One size, no spin or friction, nothing sticks or breaks.";
 /// Which gravity is on.
 const PAIRS: &str = "Gravity: every particle pulls on every other one.";
 const MESH: &str = "Gravity: near particles pull one by one, far ones in groups.";
@@ -279,6 +280,8 @@ pub struct PatchMode {
     changes: Vec<(f64, String, String)>,
     clock: f64,
     show_hud: bool,
+    /// Nothing in their place either, for a recording.
+    bare: bool,
     seed: u64,
     exposure: f32,
     error: Option<String>,
@@ -404,6 +407,7 @@ impl PatchMode {
             changes: plan.changes.clone(),
             clock: 0.0,
             show_hud: true,
+            bare: false,
             seed,
             exposure: 1.0,
             error: None,
@@ -626,6 +630,15 @@ impl PatchMode {
         self.camera.now.target = (now / unit).as_vec3();
     }
 
+    /// A key was pressed while these were held.
+    fn press(&mut self, key: &Key, held: ModifiersState) {
+        match pressed(key, held) {
+            Pressed::Key(key) => self.key(key),
+            Pressed::Undo => self.boulder.repeat = true,
+            Pressed::Nothing => {}
+        }
+    }
+
     fn key(&mut self, key: &Key) {
         let speed = &mut self.choice.speed;
         match key {
@@ -643,7 +656,6 @@ impl PatchMode {
                 }
                 "h" | "H" => self.show_hud = !self.show_hud,
                 "b" | "B" => self.boulder.bring = true,
-                "t" | "T" => self.boulder.repeat = true,
                 "[" => *speed = (*speed / 2.0).max(*SPEED.start()),
                 "]" => *speed = (*speed * 2.0).min(*SPEED.end()),
                 _ => {}
@@ -736,7 +748,6 @@ impl PatchMode {
         // Drawn even with the panels hidden.
         egui::Area::new(egui::Id::unique("patch honest"))
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -MARGIN])
-            .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(Color32::from_black_alpha(215))
@@ -745,13 +756,18 @@ impl PatchMode {
                     .show(ui, |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new(gravity).color(ACCENT));
-                            ui.label(RichText::new(HONEST).color(WARN));
+                            hud::note(ui, HONEST, &[ABOUT.into()]);
                         });
                     });
             });
         let stop = coming.is_some_and(|c| loading::show(ctx, c, MARGIN));
         self.boulder_overlay(ctx);
         if !self.show_hud {
+            let name = format!(
+                "Ring patch: {} particles",
+                count_text(self.started.particles)
+            );
+            self.show_hud = !self.bare && hud::closed(ctx, name, |_| ());
             return [false, stop];
         }
         let km = saturn_km(self.choice.hill);
@@ -808,9 +824,11 @@ impl PatchMode {
                 }
                 back = ui.button("Back to the big ring").clicked();
             });
+        let mut open = true;
         egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
             .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
             .resizable(false)
+            .open(&mut open)
             .default_width(270.0)
             // As tall as the contents, up to the scroll area's limit.
             .default_height(2000.0)
@@ -819,6 +837,7 @@ impl PatchMode {
                     .max_height((screen.height() - 2.0 * MARGIN - 62.0).max(80.0))
                     .show(ui, |ui| self.controls(ui, km));
             });
+        self.show_hud = open;
         [back, stop]
     }
 
@@ -899,15 +918,9 @@ impl PatchMode {
         ui.add_space(4.0);
         note(
             ui,
-            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · T throw it again · [ ] speed · H panels",
+            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · Ctrl + Z throw it again · [ ] speed · H panels",
         );
-        note(
-            ui,
-            "Particles are drawn at the size they collide with. Too far away to see single ones, \
-             the picture shows the light of all of them together. Overlapping ones are pushed \
-             apart (push = 10), or they would sink into each other. Colours, surfaces, light and \
-             the planet are decoration. One size, no spin or friction, nothing sticks or breaks.",
-        );
+        note(ui, ABOUT);
     }
 
     /// Find out how much memory is free when the list of numbers opens, and
@@ -1010,7 +1023,7 @@ impl Gfx {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
-                p.key(&event.logical_key);
+                p.press(&event.logical_key, self.held);
             }
             _ => {
                 let pointer = (&mut self.mouse, &mut self.buttons);
@@ -1077,7 +1090,8 @@ impl Gfx {
             };
             p.camera.now = p.camera.goal;
         }
-        p.show_hud &= args.record.as_ref().is_none_or(|r| r.hud);
+        p.bare = args.record.as_ref().is_some_and(|r| !r.hud);
+        p.show_hud &= !p.bare;
         if p.frames > SETTLE {
             p.times.push(real_dt * 1e3);
         }
@@ -1517,6 +1531,52 @@ mod tests {
             _ => None,
         };
         out.shapes.iter().filter_map(text).collect()
+    }
+
+    /// With the panels closed there is still a name, what is not claimed, and the
+    /// button that opens them. A recording has only the words at the bottom.
+    #[test]
+    fn closing_the_panels_leaves_a_way_back() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut plan = Plan::default();
+        plan.choice.particles = 5_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut p = PatchMode::new(gpu, format, &plan).expect("a patch");
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let show = |p: &mut PatchMode, events: Vec<egui::Event>| {
+            texts(&ctx, events, |ui| {
+                p.ui(ui.ctx(), 60.0, None);
+            })
+        };
+        p.key(&Key::Character("h".into()));
+        show(&mut p, vec![]);
+        let all = show(&mut p, vec![]);
+        for part in ["Ring patch: 5,000 particles", HONEST, "Controls"] {
+            assert!(all.iter().any(|t| t.0 == part), "{part} in {all:?}");
+        }
+        assert_eq!(all.len(), 4);
+        let click = |p: &mut PatchMode, name: &str| {
+            let all = show(p, vec![]);
+            let pos = all.iter().find(|t| t.0 == name).unwrap().1;
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            show(p, vec![egui::Event::PointerMoved(pos), button(true)]);
+            show(p, vec![button(false)]);
+            show(p, vec![]);
+            show(p, vec![])
+        };
+        let means = |all: &[(String, egui::Pos2)]| all.iter().any(|t| t.0 == ABOUT);
+        assert!(means(&click(&mut p, HONEST)) && !means(&click(&mut p, HONEST)));
+        assert!(click(&mut p, "Controls").len() > 20 && p.show_hud);
+        (p.show_hud, p.bare) = (false, true);
+        assert_eq!(show(&mut p, vec![]).len(), 2);
     }
 
     /// The panels say which gravity is on, that nothing is claimed, and what

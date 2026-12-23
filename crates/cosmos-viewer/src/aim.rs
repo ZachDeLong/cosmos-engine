@@ -275,7 +275,7 @@ pub struct Sight {
 }
 
 impl Sight {
-    fn see(&self, [x, y]: [f64; 2]) -> Option<Pos2> {
+    pub fn see(&self, [x, y]: [f64; 2]) -> Option<Pos2> {
         guides::project(self.view, x as f32, y as f32, self.size, self.ppp)
     }
 
@@ -293,7 +293,7 @@ impl Sight {
     }
 
     /// How large `radius` looks at `p`, in points.
-    fn large(&self, [x, y]: [f64; 2], radius: f64) -> f32 {
+    pub fn large(&self, [x, y]: [f64; 2], radius: f64) -> f32 {
         let deep = (self.view * Vec4::new(x as f32, y as f32, 0.0, 1.0)).w;
         let scale = self.view.row(1).truncate().length() * 0.5 * self.size.1 / self.ppp;
         radius as f32 * scale / deep.max(1e-6)

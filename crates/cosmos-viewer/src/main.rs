@@ -107,7 +107,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
@@ -123,7 +123,7 @@ pub fn process_ms() -> f64 {
         .get()
         .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3)
 }
-/// How close to the moon marker a press must be to grab it, in points.
+/// How close to a moon's disc a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
 /// A press that moves less than this, in points, is a click and leaves the moon
 /// alone. A drag gives it a round orbit, whatever it had before.
@@ -155,9 +155,48 @@ struct Drag {
     flick: flick::Flick,
 }
 
+/// What a key means while others are held.
+#[derive(Debug, PartialEq)]
+enum Pressed<'a> {
+    Key(&'a Key),
+    /// Go to just before the last throw.
+    Undo,
+    Nothing,
+}
+
+/// With Ctrl no letter does what it does alone: whoever presses Ctrl + R wants no
+/// new ring. AltGr, which many keyboards need for [ and ], comes as Ctrl and Alt.
+fn pressed(key: &Key, held: ModifiersState) -> Pressed<'_> {
+    let ctrl = (held.control_key() || held.super_key()) && !held.alt_key();
+    match key {
+        Key::Character(c) if ctrl && matches!(c.as_str(), "z" | "Z") => Pressed::Undo,
+        Key::Character(_) if ctrl => Pressed::Nothing,
+        key => Pressed::Key(key),
+    }
+}
+
 /// Seconds on the clock that times a [`Drag`]'s flick.
 fn flick_time() -> f64 {
     process_ms() * 1e-3
+}
+
+/// The moon that a press at `mouse`, in pixels, takes hold of: its disc is there, or
+/// at most `reach` points away.
+fn moon_at<'a>(
+    moons: &'a [moons::Moon],
+    sight: &aim::Sight,
+    mouse: (f64, f64),
+    reach: f64,
+) -> Option<&'a moons::Moon> {
+    let away = |m: &moons::Moon| {
+        let (at, ppp) = ([m.r.x, m.r.y], f64::from(sight.ppp));
+        let p = sight.see(at)?;
+        let away = (f64::from(p.x) - mouse.0 / ppp).hypot(f64::from(p.y) - mouse.1 / ppp);
+        Some(away - f64::from(sight.large(at, moons::disc_radius(m.gm))))
+    };
+    let near = moons.iter().filter_map(|m| Some((away(m)?, m)));
+    let near = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    (near.0 <= reach).then_some(near.1)
 }
 
 /// Points on a move's orbit, closed.
@@ -686,6 +725,8 @@ struct Gfx {
     prepared_solid: [(usize, usize); 2],
     mouse: (f64, f64),
     buttons: (bool, bool),
+    /// Ctrl and the like, while they are down.
+    held: ModifiersState,
     /// A moon that waits for a push.
     aim: Option<aim::Aim>,
     drag: Option<Drag>,
@@ -908,6 +949,7 @@ impl App {
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
                 show_hud: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
+                bare: self.args.record.as_ref().is_some_and(|r| !r.hud),
                 show_guides: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
                 guide: opening.map(|o| opening::Guide::new(o, &clock)),
                 ..Default::default()
@@ -929,6 +971,7 @@ impl App {
             prepared_solid: [(0, 0); 2],
             mouse: (0.0, 0.0),
             buttons: (false, false),
+            held: ModifiersState::empty(),
             aim: None,
             drag: None,
             patch: None,
@@ -2302,20 +2345,16 @@ impl Gfx {
             return None;
         }
         let (vp, size) = self.view();
-        let away = |m: &cosmos_reference::moons::Moon| {
-            let at = guides::project(vp, m.r.x as f32, m.r.y as f32, size, 1.0)?;
-            Some((at.x as f64 - self.mouse.0).hypot(at.y as f64 - self.mouse.1))
-        };
         let moons = self.clock.sim().shown_moons(self.clock.tau());
-        let near = moons.iter().filter_map(|m| Some((away(m)?, m)));
-        let (away, moon) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
         // Easier to catch while the screen asks for it.
         let asked = self.display.guide.as_ref();
         let asked = asked.is_some_and(|g| g.asks_for_the_moon());
         let reach = GRAB_POINTS * if asked { 2.5 } else { 1.0 };
-        if away > reach * self.window.scale_factor() {
-            return None;
-        }
+        let sight = aim::Sight {
+            ppp: self.window.scale_factor() as f32,
+            ..self.sight()
+        };
+        let moon = moon_at(&moons, &sight, self.mouse, reach)?;
         let p = camera::ring_plane(vp, self.mouse, size)?;
         let (id, mass, moon) = (moon.id, moon.gm, moon.r);
         Some(Drag {
@@ -2421,7 +2460,18 @@ impl Gfx {
                 if event.state == ElementState::Pressed
                     && !self.egui_ctx.egui_wants_keyboard_input() =>
             {
-                match &event.logical_key {
+                let key = match pressed(&event.logical_key, self.held) {
+                    Pressed::Key(key) => key,
+                    // Not while a moon is in the hand.
+                    Pressed::Undo if self.drag.is_none() => {
+                        if let Some(k) = self.clock.before_the_last_throw() {
+                            self.seek(k);
+                        }
+                        return;
+                    }
+                    _ => return,
+                };
+                match key {
                     Key::Named(NamedKey::Escape) if self.drag.is_some() => self.end_drag(false),
                     // The run stays paused while the moon is held.
                     Key::Named(NamedKey::Space) if self.drag.is_some() => {}
@@ -2477,6 +2527,7 @@ impl ApplicationHandler for App {
                 el.exit()
             }
             WindowEvent::Resized(s) => g.resize(s.width, s.height),
+            WindowEvent::ModifiersChanged(held) => g.held = held.state(),
             WindowEvent::RedrawRequested if g.clips.saving() => g.redraw_clip(),
             WindowEvent::RedrawRequested if g.patch.is_some() => g.redraw_patch(el, &self.args),
             WindowEvent::RedrawRequested => g.redraw(el, &self.args),
@@ -2573,8 +2624,40 @@ fn main() {
 
 #[cfg(test)]
 mod drag_tests {
-    use super::clamp_to_orbits;
+    use super::{GRAB_POINTS, aim::Sight, clamp_to_orbits, moon_at, moons};
     use cosmos_core::replay::{Header, Receipt, Recorder};
+
+    /// All of a moon's disc can be grabbed, however large it looks, and a bit around
+    /// it. A press farther away turns the view.
+    #[test]
+    fn a_near_miss_still_grabs_the_moon() {
+        let moon = |id, x: f64| {
+            let r = cosmos_core::Vec3::new(x, 0.0, 0.0);
+            moons::Moon::circular(id, 1e-5, r, 1.0)
+        };
+        let all = [moon(0, 0.8), moon(1, 0.65)];
+        for (distance, ppp) in [(2.6, 1.0), (0.5, 1.0), (0.5, 1.5)] {
+            let mut camera = super::Camera::new();
+            camera.now.target = glam::Vec3::new(0.8, 0.0, 0.0);
+            camera.now.distance = distance;
+            let size = (1366.0, 768.0);
+            let sight = Sight {
+                view: camera.matrices(size.0 / size.1).0,
+                eye: camera.eye(),
+                size,
+                ppp,
+            };
+            let at = sight.see([0.8, 0.0]).unwrap();
+            let disc = sight.large([0.8, 0.0], moons::disc_radius(1e-5));
+            assert!((disc * ppp > 30.0) == (distance < 1.0), "{disc}");
+            let press = |away: f32| {
+                let px = ((at.x * ppp).into(), ((at.y + away) * ppp).into());
+                moon_at(&all, &sight, px, GRAB_POINTS).map(|m| m.id)
+            };
+            assert_eq!([0.0, disc, disc + 17.0].map(press), [Some(0); 3]);
+            assert_eq!(press(disc + 19.0), None);
+        }
+    }
 
     #[test]
     fn every_dragged_position_is_an_accepted_move() {
@@ -2590,6 +2673,29 @@ mod drag_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{Key, ModifiersState as Held, NamedKey, Pressed, pressed};
+
+    #[test]
+    fn with_ctrl_a_letter_does_nothing_and_z_undoes() {
+        let key = |c: &str| Key::Character(c.into());
+        for c in ["a", "r", "R", "h", "v", "t", "["] {
+            let key = key(c);
+            assert_eq!(pressed(&key, Held::CONTROL), Pressed::Nothing, "{c}");
+            for held in [Held::empty(), Held::SHIFT, Held::CONTROL | Held::ALT] {
+                assert_eq!(pressed(&key, held), Pressed::Key(&key), "{c}, {held:?}");
+            }
+        }
+        for z in ["z", "Z"] {
+            assert_eq!(pressed(&key(z), Held::CONTROL), Pressed::Undo);
+            assert_eq!(pressed(&key(z), Held::empty()), Pressed::Key(&key(z)));
+        }
+        let space = Key::Named(NamedKey::Space);
+        assert_eq!(pressed(&space, Held::CONTROL), Pressed::Key(&space));
     }
 }
 

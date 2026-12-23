@@ -139,7 +139,7 @@ impl Overlay {
                         far - egui::vec2(0.0, 3.0),
                         Align2::CENTER_BOTTOM,
                         &g.name,
-                        FontId::proportional(10.0),
+                        FontId::proportional(crate::hud::SMALLEST),
                         ALIAS_TEXT,
                     );
                 }

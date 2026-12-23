@@ -8,7 +8,7 @@
 
 use crate::camera::{Camera, Pose};
 use crate::guides::project;
-use crate::hud::{ACCENT, Actions, Display, WARN, count_text};
+use crate::hud::{self, Actions, Display, count_text};
 use crate::sim::{Clock, MoonChange};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
@@ -88,6 +88,7 @@ impl Opening {
     pub fn begin(&self, ctx: &GpuContext, clock: &mut Clock) {
         clock.pending_moons = self.changes.to_vec();
         clock.plan(0.0);
+        clock.thrown = false;
         for _ in 0..self.run_up / RUN_UP_BATCH {
             clock.step(RUN_UP_BATCH);
         }
@@ -143,8 +144,6 @@ pub struct Guide {
     time: f64,
     /// Seconds into the camera's move, until it ends or the player takes over.
     camera: Option<f32>,
-    /// Changes of the moons when the window opened.
-    edits: usize,
     /// The speed it set. If the player sets another, that stays.
     speed: f64,
 }
@@ -156,7 +155,6 @@ impl Guide {
             stage: Stage::Grab,
             time: 0.0,
             camera: Some(0.0),
-            edits: clock.sim().edits.len(),
             speed: clock.speed,
         }
     }
@@ -178,11 +176,17 @@ impl Guide {
         self.stage == Stage::Grab
     }
 
+    /// Seconds since the screen has said so.
+    fn asked(&self) -> Option<f64> {
+        let since = self.time - self.opening.ask;
+        (self.stage == Stage::Grab && since >= 0.0).then_some(since)
+    }
+
     /// Before a frame. Returns whether the moon has just been thrown.
     pub fn tick(&mut self, dt: f64, clock: &mut Clock, camera: &mut Camera) -> bool {
         self.time += dt;
         let next = match self.stage {
-            Stage::Grab if clock.sim().edits.len() > self.edits => Stage::Watch,
+            Stage::Grab if clock.thrown => Stage::Watch,
             Stage::Watch if self.time > WATCH => Stage::Back,
             Stage::Back if self.time > HINT || clock.looking_back() => Stage::Done,
             same => same,
@@ -238,10 +242,9 @@ impl Guide {
         size: (f32, f32),
         clip: Option<egui::Rect>,
     ) {
-        let asked = self.time - self.opening.ask;
-        if self.stage != Stage::Grab || asked < 0.0 {
+        let Some(asked) = self.asked() else {
             return;
-        }
+        };
         let fade = (asked as f32 / 0.6).min(1.0);
         let white = Color32::WHITE.gamma_multiply(fade);
         let ppp = ctx.pixels_per_point();
@@ -263,7 +266,10 @@ impl Guide {
         painter.circle_stroke(p, r, egui::Stroke::new(2.0, white));
         let above = p - egui::vec2(0.0, r + 14.0);
         let font = FontId::proportional(20.0);
-        let text = "Grab this moon and throw it";
+        let text = match moons.len() {
+            1 => "Grab this moon and throw it",
+            _ => "Grab this moon and throw it at another one",
+        };
         let text = painter.layout_no_wrap(text.into(), font, white);
         let rect = Align2::CENTER_BOTTOM.anchor_size(above, text.size());
         painter.rect_filled(
@@ -275,41 +281,42 @@ impl Guide {
     }
 }
 
-/// What is on screen instead of the panels. `warning` is what they say about a
-/// run whose moon has been moved, and why.
+/// What is on screen while the panels are closed. `warning` is the note about a run
+/// whose moon has been moved, and what it means.
 pub fn show(
     ctx: &egui::Context,
     clock: &mut Clock,
     d: &mut Display,
     act: &mut Actions,
-    warning: Option<(String, String)>,
+    warning: Option<(String, [String; 2])>,
 ) {
     d.layout.timeline = crate::rewind::bar(ctx, clock, d, act);
-    let area = |name: &str, side: Align2, by: [f32; 2]| {
-        egui::Area::new(egui::Id::unique(name)).anchor(side, by)
+    let what = if clock.is_playback() {
+        "Replay"
+    } else {
+        "Live"
     };
-    area("panels", Align2::RIGHT_TOP, [-14.0, 14.0]).show(ctx, |ui| {
-        let button = egui::Button::new(RichText::new("Controls").size(15.0));
-        if ui.add(button).on_hover_text("Or press H.").clicked() {
-            d.show_hud = true;
+    let name = format!("{what}: {} particles", count_text(clock.n));
+    d.show_hud |= hud::closed(ctx, name, |ui| {
+        if let Some((line, means)) = &warning {
+            hud::note(ui, line, means);
         }
     });
-    area("live", Align2::LEFT_TOP, [18.0, 16.0]).show(ctx, |ui| {
-        let text = format!("Live: {} particles", count_text(clock.n));
-        ui.label(RichText::new(text).color(ACCENT).size(15.0));
-        if let Some((line, why)) = warning {
-            let text = RichText::new("Exploratory: to look at, not to measure.");
-            ui.label(text.color(WARN))
-                .on_hover_text(line + "\n\n" + &why);
-        }
-    });
+    d.thrown |= clock.thrown;
     let back = d.guide.as_ref().is_some_and(|g| g.stage == Stage::Back);
-    if back && let Some(bar) = d.layout.timeline {
+    let asked = d.guide.as_ref().is_none_or(|g| g.asked().is_some());
+    let alone = clock.moon_count() == 1 && clock.can_add_moon() && !clock.looking_back();
+    let hint = match (back, asked && alone && !d.thrown) {
+        (true, _) => Some("Drag this bar back and throw it another way"),
+        (_, true) => Some("For fireworks, press A and throw one moon at the other"),
+        _ => None,
+    };
+    if let (Some(text), Some(bar)) = (hint, d.layout.timeline) {
         let up = -(ctx.content_rect().bottom() - bar.top() + 14.0);
-        area("again", Align2::CENTER_BOTTOM, [0.0, up])
+        egui::Area::new(egui::Id::unique("again"))
+            .anchor(Align2::CENTER_BOTTOM, [0.0, up])
             .interactable(false)
             .show(ctx, |ui| {
-                let text = "Drag this bar back and throw it another way";
                 egui::Frame::new()
                     .fill(SHADE)
                     .corner_radius(6)
@@ -324,7 +331,6 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud;
     use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN};
 
     #[test]
@@ -574,5 +580,90 @@ mod tests {
         d.show_hud = true;
         let all = after(&mut c, &mut d, 1);
         assert!(all.len() > 30 && d.guide.is_none() && !d.follow);
+    }
+    /// One moon alone makes no fireworks. Until the player has thrown one, the screen
+    /// says how to get them, also without the opening. With a second moon there the
+    /// invitation is to throw one at the other.
+    #[test]
+    fn one_moon_alone_gets_a_hint() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let ctx = egui::Context::default();
+        hud::style(&ctx);
+        let size = (1366.0, 768.0);
+        let words = |c: &mut Clock, d: &mut Display| {
+            let mut words = Vec::new();
+            for _ in 0..4 {
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let (view, _, _) = Camera::new().matrices(size.0 / size.1);
+                let mut out = ctx.run_ui(raw, |x| {
+                    if let Some(g) = &d.guide {
+                        g.paint(x.ctx(), &c.sim().shown_moons(0.0), view, size, None);
+                    }
+                    hud::ui(x.ctx(), c, d, &hud::Stats::default());
+                });
+                out.textures_delta.clear();
+                let text = out.shapes.iter().filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                });
+                words = text.collect();
+            }
+            words.join("; ")
+        };
+        let hint = "press A and throw one moon at the other";
+        let new = |preset| Clock::new(gpu, 256, 7, None, None, preset).unwrap();
+        let mut d = Display {
+            show_hud: false,
+            ..Default::default()
+        };
+        // A preset that throws its moon by itself is no throw of the player's.
+        let mut c = new(4);
+        c.speed = 100.0;
+        (0..60).for_each(|_| {
+            let budget = c.plan(0.02);
+            c.step(budget);
+        });
+        assert!(c.sim().edits.len() == 1 && !c.thrown);
+        assert!(words(&mut new(0), &mut d).contains(hint));
+
+        let o = &OPENINGS[1];
+        let mut c = new(0);
+        o.begin(gpu, &mut c);
+        let mut g = Guide::new(o, &c);
+        g.time = o.ask + 1.0;
+        d.guide = Some(g);
+        let alone = words(&mut c, &mut d);
+        assert!(alone.contains(hint) && alone.contains("Grab this moon and throw it;"));
+        c.add_moon(1e-5);
+        c.plan(0.0);
+        let g = d.guide.as_mut().unwrap();
+        assert!(
+            !g.tick(0.1, &mut c, &mut Camera::new()),
+            "nothing was thrown"
+        );
+        let two = words(&mut c, &mut d);
+        assert!(
+            !two.contains(hint) && two.contains("throw it at another one"),
+            "{two}"
+        );
+
+        // Once is enough, in this run and in the next one.
+        let (id, pos, push) = (0, [0.8, 0.0], [0.0; 2]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        c.plan(0.0);
+        assert!(
+            d.guide
+                .as_mut()
+                .unwrap()
+                .tick(0.1, &mut c, &mut Camera::new())
+        );
+        words(&mut c, &mut d);
+        d.guide = None;
+        assert!(!words(&mut new(0), &mut d).contains(hint));
     }
 }
