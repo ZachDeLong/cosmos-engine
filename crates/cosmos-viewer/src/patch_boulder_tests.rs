@@ -542,14 +542,15 @@ fn escape_lets_it_fly_on() {
         let off = |k: usize| (back.pos[k] - was.pos[k]).abs() + (back.vel[k] - was.vel[k]).abs();
         assert_eq!(back.radius, 20.0);
         assert!(off(0) < 12.0 && off(1) < 12.0, "{was:?}, {back:?}");
-        d.p.key(&Key::Character("t".into()));
+        d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL);
         d.frame();
         assert!(d.p.boulder.holds_time() && d.bits() == still, "no way back");
     }
 }
 
-/// A drag on the flying boulder that was meant for the view throws it. T brings
-/// back the moment before, and then Escape lets it fly on.
+/// A drag on the flying boulder that was meant for the view throws it. Ctrl + Z
+/// brings back the moment before, and then Escape lets it fly on. T alone does
+/// nothing, and Ctrl + R starts no other patch.
 #[test]
 fn a_throw_by_mistake_can_be_undone() {
     let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -569,7 +570,11 @@ fn a_throw_by_mistake_can_be_undone() {
     }
     d.left(false, 1.1);
     d.frames(60);
-    d.p.key(&Key::Character("t".into()));
+    d.p.press(&Key::Character("t".into()), ModifiersState::empty());
+    d.p.press(&Key::Character("r".into()), ModifiersState::CONTROL);
+    d.frame();
+    assert!(!d.p.boulder.holds_time() && !d.p.restart);
+    d.p.press(&Key::Character("z".into()), ModifiersState::CONTROL);
     d.frame();
     d.p.key(&Key::Named(NamedKey::Escape));
     d.frames(2);

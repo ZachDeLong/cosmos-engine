@@ -107,7 +107,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
 pub const SEED: u64 = 20261217;
@@ -153,6 +153,26 @@ struct Drag {
     was_paused: bool,
     /// The pointer's recent motion: letting go while it moves is a throw.
     flick: flick::Flick,
+}
+
+/// What a key means while others are held.
+#[derive(Debug, PartialEq)]
+enum Pressed<'a> {
+    Key(&'a Key),
+    /// Go to just before the last throw.
+    Undo,
+    Nothing,
+}
+
+/// With Ctrl no letter does what it does alone: whoever presses Ctrl + R wants no
+/// new ring. AltGr, which many keyboards need for [ and ], comes as Ctrl and Alt.
+fn pressed(key: &Key, held: ModifiersState) -> Pressed<'_> {
+    let ctrl = (held.control_key() || held.super_key()) && !held.alt_key();
+    match key {
+        Key::Character(c) if ctrl && matches!(c.as_str(), "z" | "Z") => Pressed::Undo,
+        Key::Character(_) if ctrl => Pressed::Nothing,
+        key => Pressed::Key(key),
+    }
 }
 
 /// Seconds on the clock that times a [`Drag`]'s flick.
@@ -705,6 +725,8 @@ struct Gfx {
     prepared_solid: [(usize, usize); 2],
     mouse: (f64, f64),
     buttons: (bool, bool),
+    /// Ctrl and the like, while they are down.
+    held: ModifiersState,
     /// A moon that waits for a push.
     aim: Option<aim::Aim>,
     drag: Option<Drag>,
@@ -949,6 +971,7 @@ impl App {
             prepared_solid: [(0, 0); 2],
             mouse: (0.0, 0.0),
             buttons: (false, false),
+            held: ModifiersState::empty(),
             aim: None,
             drag: None,
             patch: None,
@@ -2437,7 +2460,18 @@ impl Gfx {
                 if event.state == ElementState::Pressed
                     && !self.egui_ctx.egui_wants_keyboard_input() =>
             {
-                match &event.logical_key {
+                let key = match pressed(&event.logical_key, self.held) {
+                    Pressed::Key(key) => key,
+                    // Not while a moon is in the hand.
+                    Pressed::Undo if self.drag.is_none() => {
+                        if let Some(k) = self.clock.before_the_last_throw() {
+                            self.seek(k);
+                        }
+                        return;
+                    }
+                    _ => return,
+                };
+                match key {
                     Key::Named(NamedKey::Escape) if self.drag.is_some() => self.end_drag(false),
                     // The run stays paused while the moon is held.
                     Key::Named(NamedKey::Space) if self.drag.is_some() => {}
@@ -2493,6 +2527,7 @@ impl ApplicationHandler for App {
                 el.exit()
             }
             WindowEvent::Resized(s) => g.resize(s.width, s.height),
+            WindowEvent::ModifiersChanged(held) => g.held = held.state(),
             WindowEvent::RedrawRequested if g.clips.saving() => g.redraw_clip(),
             WindowEvent::RedrawRequested if g.patch.is_some() => g.redraw_patch(el, &self.args),
             WindowEvent::RedrawRequested => g.redraw(el, &self.args),
@@ -2638,6 +2673,29 @@ mod drag_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{Key, ModifiersState as Held, NamedKey, Pressed, pressed};
+
+    #[test]
+    fn with_ctrl_a_letter_does_nothing_and_z_undoes() {
+        let key = |c: &str| Key::Character(c.into());
+        for c in ["a", "r", "R", "h", "v", "t", "["] {
+            let key = key(c);
+            assert_eq!(pressed(&key, Held::CONTROL), Pressed::Nothing, "{c}");
+            for held in [Held::empty(), Held::SHIFT, Held::CONTROL | Held::ALT] {
+                assert_eq!(pressed(&key, held), Pressed::Key(&key), "{c}, {held:?}");
+            }
+        }
+        for z in ["z", "Z"] {
+            assert_eq!(pressed(&key(z), Held::CONTROL), Pressed::Undo);
+            assert_eq!(pressed(&key(z), Held::empty()), Pressed::Key(&key(z)));
+        }
+        let space = Key::Named(NamedKey::Space);
+        assert_eq!(pressed(&space, Held::CONTROL), Pressed::Key(&space));
     }
 }
 

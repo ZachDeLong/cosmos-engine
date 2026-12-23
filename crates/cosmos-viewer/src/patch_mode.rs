@@ -17,7 +17,7 @@ use crate::hud::{self, ACCENT, BAD, DIM, WARN, count_text};
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
 use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
-use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
+use crate::{Args, Gfx, Pressed, RECORD_FROM, SETTLE, bench, loading, pressed, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Shape, wavelength};
 use cosmos_gpu::patch::{Gravity, Patch, Setup, Shown, side, step_ms};
@@ -26,7 +26,7 @@ use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
-use winit::keyboard::{Key, NamedKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 #[path = "patch_boulder.rs"]
 mod boulder;
@@ -630,6 +630,15 @@ impl PatchMode {
         self.camera.now.target = (now / unit).as_vec3();
     }
 
+    /// A key was pressed while these were held.
+    fn press(&mut self, key: &Key, held: ModifiersState) {
+        match pressed(key, held) {
+            Pressed::Key(key) => self.key(key),
+            Pressed::Undo => self.boulder.repeat = true,
+            Pressed::Nothing => {}
+        }
+    }
+
     fn key(&mut self, key: &Key) {
         let speed = &mut self.choice.speed;
         match key {
@@ -647,7 +656,6 @@ impl PatchMode {
                 }
                 "h" | "H" => self.show_hud = !self.show_hud,
                 "b" | "B" => self.boulder.bring = true,
-                "t" | "T" => self.boulder.repeat = true,
                 "[" => *speed = (*speed / 2.0).max(*SPEED.start()),
                 "]" => *speed = (*speed * 2.0).min(*SPEED.end()),
                 _ => {}
@@ -910,7 +918,7 @@ impl PatchMode {
         ui.add_space(4.0);
         note(
             ui,
-            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · T throw it again · [ ] speed · H panels",
+            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · Ctrl + Z throw it again · [ ] speed · H panels",
         );
         note(ui, ABOUT);
     }
@@ -1015,7 +1023,7 @@ impl Gfx {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
-                p.key(&event.logical_key);
+                p.press(&event.logical_key, self.held);
             }
             _ => {
                 let pointer = (&mut self.mouse, &mut self.buttons);

@@ -63,6 +63,16 @@ impl Clock {
         Some((from + steps).max(*next))
     }
 
+    /// Just before the last throw or push up to now, or up to where a seek will land.
+    /// So once more goes to before the one before that. What has happened at the very
+    /// start is not the player's.
+    pub fn before_the_last_throw(&self) -> Option<u64> {
+        let now = self.seek.map_or(self.run.tick(), |s| s.landing.tick);
+        let all = self.timeline.as_ref()?.markers.iter().rev();
+        let mut thrown = all.filter(|m| m.moved_to.is_some() && m.tick > 0);
+        Some(thrown.find(|m| m.tick <= now)?.tick - 1)
+    }
+
     /// If this live run looks back and is about to change, it records again from
     /// here. [`Clock::went_on`] or [`Clock::drop_later`] must follow.
     pub(crate) fn go_on(&mut self) -> Option<WentOn> {
@@ -584,10 +594,12 @@ mod tests {
         go(gpu, &mut c, 120);
         c.toggle_pause();
         c.speed = 1.0;
-        while c.tau() < 7.5 * c.dt() {
-            play(&mut c, 1);
+        for _ in 0..100 {
+            if c.tau() < 7.5 * c.dt() {
+                play(&mut c, 1);
+            }
         }
-        assert_eq!(c.run.tick(), 120);
+        assert!(c.run.tick() == 120 && c.tau() >= 7.5 * c.dt());
         let (seen, tau) = (c.sim().shown_moons(c.tau())[0], c.tau());
         let m = c.sim().shown_moons(0.0)[0];
         let (id, pos, vel) = (0, [m.r.x, m.r.y], [m.v.x, m.v.y]);
@@ -742,6 +754,54 @@ mod tests {
         let next = c.jump(true).unwrap();
         go(gpu, &mut c, next);
         assert_eq!(c.run.tick(), 200);
+    }
+
+    /// Ctrl + Z goes to just before the last throw or push, also a second time, and
+    /// from the middle of the way there. A moon that was added or weighed since does
+    /// not count, nor does what an opening did at the start.
+    #[test]
+    fn undo_goes_to_just_before_the_last_throw() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        assert_eq!(c.before_the_last_throw(), None);
+        let (id, push) = (0, [0.0; 2]);
+        let throw = |c: &mut Clock, x: f64| {
+            let pos = [x, 0.0];
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            play(c, 1);
+        };
+        throw(&mut c, 0.9);
+        assert_eq!(c.before_the_last_throw(), None, "at the start");
+        (0..10).for_each(|_| _ = c.step(10));
+        throw(&mut c, 0.8);
+        (0..10).for_each(|_| _ = c.step(10));
+        let m = c.sim().shown_moons(0.0)[0];
+        let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
+        c.pending_moons.push(MoonChange::Steer { id, pos, vel });
+        play(&mut c, 1);
+        let marks = c.timeline.as_ref().unwrap().markers.clone();
+        let at: Vec<u64> = marks.iter().map(|m| m.tick).collect();
+        assert_eq!(at, [0, 100, 200]);
+        (0..5).for_each(|_| _ = c.step(10));
+        c.add_moon(1e-6);
+        c.pending_gm = Some(2e-5);
+        play(&mut c, 1);
+        (0..5).for_each(|_| _ = c.step(10));
+
+        let undo = |c: &Clock| c.before_the_last_throw();
+        assert_eq!(undo(&c), Some(199));
+        c.request_seek(gpu, 199).unwrap();
+        assert_eq!(undo(&c), Some(99), "twice, faster than it gets there");
+        go(gpu, &mut c, 199);
+        assert_eq!((c.run.tick(), c.sim().edits.len()), (190, 2));
+        assert_eq!(undo(&c), Some(99));
+        go(gpu, &mut c, 99);
+        assert_eq!((c.run.tick(), undo(&c)), (90, None));
+        // Seen again, it can be undone again.
+        go(gpu, &mut c, 210);
+        assert_eq!(undo(&c), Some(199));
     }
 
     /// Drag the bar with a pointer, at both ends and onto a change.

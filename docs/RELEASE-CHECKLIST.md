@@ -38,8 +38,8 @@ For Zach, in order. State of 23 December 2026.
 
 **This PC, RTX 5060 Ti**
 
-- [ ] First start as a stranger: throw within a minute, press **H**, press **R**, pick 10 million. Is the speed still sensible?
-- [ ] 50 million: throw, aim, a merger, go back before each, throw again. A clip after each, and one while looking back.
+- [ ] First start as a stranger: throw within a minute, press **A** and throw one moon at the other, click the amber line, open **Controls** and close it with its cross, press **R**, pick 10 million. Is the speed still sensible?
+- [ ] 50 million: throw, aim, a merger. Click the mark of each and press **Space**: you see it again, and at the end the run goes on. **Ctrl + Z**, and throw another way: only now the later marks go. A clip after each, and one while looking back. The amber line in it takes one line.
 - [ ] Change the number of particles while aiming, while going back, while another ring loads. **Esc** during each.
 - [ ] Ring patch from each of those states and back. Boulder in hand, then another number of particles.
 - [ ] Minimise for ten minutes, live and in the patch. Watch the processor in the Task Manager: does one core stay busy? Does the run go on or stand still?
@@ -47,7 +47,7 @@ For Zach, in order. State of 23 December 2026.
 - [ ] Leave it running overnight at 5 periods a second with solid moons. Memory at the start and in the morning. Then go back 5 seconds, and save a clip.
 - [ ] Reset the driver with Win+Ctrl+Shift+B while playing. What does the program say?
 - [ ] Set the screen to 1366 x 768, and to 3840 x 2160 at 150%. All panels readable, nothing hidden for good.
-- [ ] German and French keyboard layout: `[`, `]`, **A**, **M**.
+- [ ] German and French keyboard layout: `[`, `]`, **A**, **M**, **Ctrl + Z**. **Ctrl + R** does nothing.
 - [ ] Save a run and a clip to a nearly full USB stick. No `.partial` file is left.
 
 **The same PC on its AMD graphics**
