@@ -71,6 +71,9 @@ const AHEAD_SPARE: u64 = 1 << 30;
 /// Seconds that a step must last for a replay to be drawn on that copy, for a large
 /// ring and for others. It takes every step twice.
 const AHEAD_STEP: [f64; 2] = [1.0 / 30.0, 1.0 / 120.0];
+/// Seconds until the speed is the usual one after an opening.
+const EASE: f64 = 3.0;
+
 /// Seconds until the free memory is asked for again, and that a copy is kept for
 /// after it was last needed.
 const ASK_AGAIN: f64 = 1.0;
@@ -252,6 +255,8 @@ pub struct Clock {
     pub paused: bool,
     /// Target speed in moon periods per real second.
     pub speed: f64,
+    /// It is on its way to another one: [`Clock::ease_to_usual_speed`].
+    easing: Option<Easing>,
     /// Simulated time owed but not yet stepped (< dt after each frame).
     pub owed: f64,
     /// True when the last frame hit the step budget.
@@ -327,6 +332,23 @@ pub struct Clock {
     /// Tick the last requested seek replays from (0, the current tick or a
     /// keyframe), for the K2 replayed span.
     pub last_seek_source: Option<u64>,
+}
+
+/// A speed that changes by itself.
+#[derive(Clone, Copy, Debug)]
+struct Easing {
+    from: f64,
+    to: f64,
+    seconds: f64,
+    /// What it set last. If the player sets another speed, that stays.
+    set: f64,
+}
+
+impl Easing {
+    /// Whether `speed` is still the one it set. The slider rounds to hundredths.
+    fn goes_on(&self, speed: f64) -> bool {
+        (speed - self.set).abs() < 0.0051
+    }
 }
 
 /// Blocking readbacks: count, wall time and bytes.
@@ -498,7 +520,8 @@ impl Clock {
             seed,
             kernel,
             paused: false,
-            speed: 0.5,
+            speed: PRESETS[0].speed,
+            easing: None,
             owed: 0.0,
             limited: false,
             way: Way::default(),
@@ -839,6 +862,7 @@ impl Clock {
             self.limited = false;
             return 0;
         }
+        self.ease(real_dt);
         let tau = self.tau();
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
@@ -1409,6 +1433,35 @@ impl Clock {
     /// Display-only time past the present step.
     pub fn tau(&self) -> f64 {
         self.tau_after(0)
+    }
+
+    /// Bring the speed to the one that runs of this preset start with, by and by.
+    pub fn ease_to_usual_speed(&mut self) {
+        self.easing = Some(Easing {
+            from: self.speed,
+            to: PRESETS[self.preset].speed,
+            seconds: 0.0,
+            set: self.speed,
+        });
+    }
+
+    /// The speed, or the one it is on its way to.
+    pub fn speed_to_be(&self) -> f64 {
+        let on = self.easing.filter(|e| e.goes_on(self.speed));
+        on.map_or(self.speed, |e| e.to)
+    }
+
+    /// A frame of `real` seconds on the way there.
+    fn ease(&mut self, real: f64) {
+        self.easing.take_if(|e| !e.goes_on(self.speed));
+        let Some(e) = self.easing.as_mut() else {
+            return;
+        };
+        e.seconds += real.min(0.25);
+        let x = (e.seconds / EASE).min(1.0);
+        e.set = e.from * (e.to / e.from).powf(x * x * (3.0 - 2.0 * x));
+        self.speed = e.set;
+        self.easing.take_if(|e| e.seconds >= EASE);
     }
 
     /// The most steps to draw past the present one. Where a splash goes is worked out

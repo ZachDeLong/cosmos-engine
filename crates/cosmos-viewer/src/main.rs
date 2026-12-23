@@ -2235,9 +2235,8 @@ impl Gfx {
             self.display.start_error = Some(format!("Started without solid moons: {why}"));
         }
         if let Some(o) = self.opening {
-            o.begin(&self.ctx, &mut self.clock);
-            let guide = self.display.guide.take();
-            self.display.guide = guide.map(|_| opening::Guide::new(o, &self.clock));
+            let guided = self.display.guide.is_some();
+            self.display.guide = o.begin_again(&self.ctx, &mut self.clock, guided);
         }
         self.display.follow =
             presets::PRESETS[self.clock.preset].follow || self.display.guide.is_some();
@@ -2258,7 +2257,7 @@ impl Gfx {
     /// comparison (rebuilt for the new record).
     fn replace_clock(&mut self, mut c: Clock) {
         self.end_aim(false);
-        c.speed = self.clock.speed;
+        c.speed = self.clock.speed_to_be();
         c.paused = self.clock.paused;
         c.slow.on = self.clock.slow.on;
         if let Some(old) = &self.clock.compare

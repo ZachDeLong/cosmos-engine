@@ -982,8 +982,11 @@ pub fn loading_box(ctx: &egui::Context, text: &str) {
 
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
-    if d.show_hud && d.guide.take().is_some() {
+    if d.show_hud
+        && let Some(g) = d.guide.take()
+    {
         // The panels take over from here.
+        g.leave(clock);
         (d.follow, d.show_guides) = (false, true);
     }
     let tick = clock.run.tick();

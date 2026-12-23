@@ -13,7 +13,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 1. Extract the whole zip into a folder of your own, such as Documents. Do not run it from inside the zip: saved runs would be lost.
 2. Open `cosmos-engine.exe`. Windows may say "Windows protected your PC", because the program is not signed. If you got it from the project's own GitHub page, choose **More info**, then **Run anyway**.
 
-It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. For an untouched ring, choose **One moon outside the ring** under **Start with**.
+It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. It begins in slow motion. A while after your throw, or as soon as you open the panels, time gets up to its usual speed. For an untouched ring, choose **One moon outside the ring** under **Start with**.
 
 ## Controls
 
