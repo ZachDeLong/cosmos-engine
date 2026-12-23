@@ -237,21 +237,28 @@ impl Watch {
     }
 }
 
+/// A new live run, with `solid` moons if there is room for them: rather without
+/// than not at all.
+fn new_ring(n: usize, preset: usize, seed: u64, kernel: Option<XCfg>, solid: bool) -> Work {
+    Box::new(move |desk| {
+        let solid = solid && desk.prepare(n as u64, true, preset).is_ok();
+        if !solid {
+            desk.prepare(n as u64, false, preset)?;
+        }
+        let mut new = Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)?;
+        new.want_solid(&desk.ctx, solid);
+        Ok(new)
+    })
+}
+
 impl Loader {
     /// Start `job` in place of `shown`, the run on screen, which stays as it is
-    /// for now. Stops the one on its way. A new run is one with `solid` moons or
-    /// not; a file says so itself.
+    /// for now. Stops the one on its way. A new run is one with `solid` moons if
+    /// there is room for them; a file says so itself.
     pub fn start(&mut self, ctx: &GpuContext, shown: &Clock, job: Job, solid: bool) {
         let (seed, kernel) = (shown.seed, shown.kernel);
         let work: Work = match &job {
-            &Job::Start(n, preset) => Box::new(move |desk| {
-                desk.prepare(n as u64, solid, preset)?;
-                let mut new =
-                    Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)?;
-                // If it cannot be, the run says why.
-                new.want_solid(&desk.ctx, solid);
-                Ok(new)
-            }),
+            &Job::Start(n, preset) => new_ring(n, preset, seed, kernel, solid),
             Job::Open(path) => {
                 let path = path.clone();
                 Box::new(move |desk| {
@@ -670,6 +677,27 @@ mod tests {
     fn tight(_: &GpuContext, n: u64) -> Option<u64> {
         let enough = (1..).map(|k| k << 20).find(|&b| fits_memory(n, b).is_ok());
         Some(enough? - (1 << 20))
+    }
+
+    /// A ring that fits only without solid moons is started without them.
+    #[test]
+    fn without_room_for_solid_moons_the_ring_still_starts() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        fn just(gpu: &GpuContext, n: u64) -> Option<u64> {
+            Some(tight(gpu, n)? + (1 << 20))
+        }
+        let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        for (free, solid) in [(just as Free, false), (memory_for, true)] {
+            let work = new_ring(LARGE, 0, 7, None, true);
+            loader.start_work(gpu, &clock, Job::Start(LARGE, 0), free, work);
+            let new = done(&mut loader, &mut clock).unwrap();
+            loader.dropped(true);
+            assert_eq!((new.n, new.run.is_solid()), (LARGE, solid));
+            assert!(new.error.is_none());
+        }
     }
 
     /// If only one of two large rings fits, a small one stands in. It stays if

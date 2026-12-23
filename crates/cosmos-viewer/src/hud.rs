@@ -780,7 +780,8 @@ fn count_list(ui: &mut egui::Ui, n: usize, d: &mut Display, act: &mut Actions) {
             .show_ui(ui, |ui| {
                 for count in COUNTS {
                     let room = d.room.unwrap_or(u64::MAX);
-                    let fits = crate::loading::fits(count as u64, d.solid, room);
+                    // Where only solid moons do not fit, it starts without them.
+                    let fits = crate::loading::fits(count as u64, false, room);
                     let mut text = count_text(count);
                     if fits.is_err() {
                         text.push_str("  (not enough graphics memory)");
@@ -912,8 +913,9 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
     ui.checkbox(&mut d.follow, "Turn the view with the selected moon");
     let mut solid = if live { d.solid } else { clock.run.is_solid() };
-    let hint = "Exploratory. Particles that meet a moon's disc splash off it, up and sideways, by a \
-                simple made-up rule.";
+    let hint = "On from the start. Particles that meet a moon's disc splash off it, up and sideways, \
+                by a simple made-up rule: exploratory. Without it they go through the moon. A ring \
+                whose moon nobody has moved is the same either way.";
     let text = "Solid moons: the ring splashes";
     let tick = ui.add_enabled(live, egui::Checkbox::new(&mut solid, text));
     if tick.on_hover_text(hint).changed() {
@@ -921,8 +923,15 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
         act.solid = true;
     }
     if live && d.solid != clock.run.is_solid() {
-        let text = "From the next run on: press R to start one.";
-        ui.label(RichText::new(text).color(WARN).small());
+        let how = if d.solid { "with" } else { "without" };
+        let text = format!("Start a new run {how} solid moons");
+        let text = RichText::new(text).color(Color32::BLACK).strong();
+        let button = egui::Button::new(text).fill(WARN);
+        let hint = "Or press R. This run goes on as it began: its moons were moved before you \
+                    changed this. Save it first to keep it.";
+        if ui.add(button).on_hover_text(hint).clicked() {
+            act.start = Some(clock.n);
+        }
     }
     if solid {
         let text = "Slow motion when a thrown moon reaches the ring";
@@ -2590,6 +2599,95 @@ mod tests {
             "2 edits, 1 move"
         );
         assert_eq!(changes(std::iter::empty()), "0 edits");
+    }
+
+    /// Solid moons are on for whoever starts the program. Until a moon is moved or
+    /// added that changes nothing: the same kernel and bits, the same file, the same
+    /// Accuracy line. A plain ring and a large one, also with a new mass.
+    #[test]
+    fn an_untouched_ring_is_the_tested_one_with_solid_moons_on() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for n in [10_000, 1_000_005] {
+            let run = |solid: bool| {
+                let mut c = Clock::new(gpu, n, QUALIFIED_SEED, None, None, 0).unwrap();
+                assert!(c.want_solid(gpu, solid) && c.run.is_solid() == solid);
+                let mut d = Display {
+                    adapter: format!("a {QUALIFIED_GPU}"),
+                    solid,
+                    ..Default::default()
+                };
+                let mut seen = Vec::new();
+                for (to, gm) in [(QUALIFIED_TICKS, None), (460, Some(2e-5))] {
+                    c.pending_gm = gm;
+                    c.speed = 5.0;
+                    while c.run.tick() < to {
+                        let budget = c.plan(1.0 / 60.0).min(to - c.run.tick());
+                        let size = (64, 64);
+                        let tau = c.tau_after(budget);
+                        let view = cosmos_gpu::compact::View {
+                            view_proj: glam::Mat4::IDENTITY.to_cols_array(),
+                            eye: [0.0, 0.0, 50.0],
+                            planet_radius: 0.26,
+                            moon_radius: 0.022,
+                            tau,
+                            size,
+                            radial: false,
+                            gain: 1.0,
+                        };
+                        c.sim().want_image(view);
+                        c.step(budget);
+                        c.sim().image(&gpu.client, view);
+                        assert!(c.sim().sprites(&gpu.client, tau).is_none());
+                    }
+                    assert!(c.error.is_none() && !c.sim().splashes());
+                    let ctx = egui::Context::default();
+                    style(&ctx);
+                    let out = frames(&ctx, SIZES[0], |e| {
+                        ui(e, &mut c, &mut d, &Stats::default());
+                    });
+                    let row = readable(&out, d.layout.telemetry.unwrap());
+                    let known = |t: &str| t.contains("qualified") || t.contains("edited run");
+                    let row = row.into_iter().find(|(t, _)| known(t)).expect("a row").0;
+                    let sum = c.sim().checksum_live(&gpu.client);
+                    seen.push((sum, row, c.sim().dispatches, c.sim().upload_bytes));
+                }
+                (seen, c.run.encode().unwrap())
+            };
+            let (with, without) = (run(true), run(false));
+            assert_eq!(with, without, "{n}");
+            assert_eq!(with.0[0].1.starts_with("qualified"), n == 10_000);
+        }
+    }
+
+    /// Whoever ticks the box too late gets a button that starts a run with it.
+    #[test]
+    fn solid_moons_too_late_start_a_new_run() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 12, None, None, 0).unwrap();
+        let mut d = Display::default();
+        let name = "Start a new run with solid moons";
+        let shown = |c: &mut Clock, d: &mut Display| {
+            let ctx = egui::Context::default();
+            style(&ctx);
+            let out = frames(&ctx, SIZES[0], |e| {
+                assert!(ui(e, c, d, &Stats::default()).start.is_none());
+            });
+            let all = readable(&out, d.layout.controls.unwrap());
+            all.iter().any(|(t, _)| t == name)
+        };
+        d.solid = true;
+        assert!(c.want_solid(gpu, true) && !shown(&mut c, &mut d));
+        assert!(c.want_solid(gpu, false));
+        let (id, pos, push) = (0, [0.7, 0.0], [0.0; 2]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        c.plan(0.0);
+        assert!(!c.want_solid(gpu, true) && shown(&mut c, &mut d));
+        d.solid = false;
+        assert!(!shown(&mut c, &mut d));
     }
 
     /// The splash rule is named wherever it shows, and only there. Three of the

@@ -198,8 +198,10 @@ pub struct Args {
     pub opening: Option<usize>,
     /// Turn the view with the first moon, also without a preset that does.
     pub follow: bool,
-    /// Particles splash off the moons (ADR-043), without slow motion.
+    /// Particles splash off the moons (ADR-043), as they do when the program is
+    /// started without a choice.
     pub solid: bool,
+    /// No slow motion for that.
     pub no_slow: bool,
     /// Start with the tint of disturbed particles off.
     pub no_tint: bool,
@@ -321,6 +323,9 @@ fn parse_args() -> Args {
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     a.opening = opening::unasked(&v);
+    // Who starts the program without a choice gets moons that the ring splashes
+    // off. Anything from the command line stays as it always was.
+    a.solid = a.opening.is_some();
     let mut i = 0;
     while i < v.len() {
         let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
@@ -2111,6 +2116,9 @@ impl Gfx {
         // Before an opening moves its moons: after that it is too late.
         if !self.clock.want_solid(&self.ctx, self.display.solid) {
             self.display.solid = self.clock.run.is_solid();
+            // The new run itself is fine.
+            let why = self.clock.error.take().unwrap_or_default();
+            self.display.start_error = Some(format!("Started without solid moons: {why}"));
         }
         if let Some(o) = self.opening {
             o.begin(&self.ctx, &mut self.clock);
