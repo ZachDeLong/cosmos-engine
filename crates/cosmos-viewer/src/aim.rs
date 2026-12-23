@@ -1122,7 +1122,8 @@ mod tests {
             c.pending_moons.push(MoonChange::Throw { id, pos, push });
             play(&mut c, 1);
             let place = |c: &Clock| c.sim().shown_moons(c.tau())[0];
-            let far = if ahead { 1.2 } else { 1.3 };
+            // At its farthest point, 1.31, or on the way there.
+            let far = if ahead { 1.28 } else { 1.3 };
             let mut slowed = false;
             for _ in 0..900 {
                 if place(&c).r.norm() > far {
@@ -1136,24 +1137,20 @@ mod tests {
             assert!(before.r.norm() > far, "{}", before.r.norm());
             let s = sight(6.0);
             let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
-            let at = s.see([before.r.x, before.r.y]).unwrap();
-            let tip = before.r + before.v * (0.8 / before.v.norm());
-            let p = match ahead {
-                true => s.see([tip.x, tip.y]).unwrap(),
-                false => at + vec2(-40.0, 15.0),
-            };
+            // Ahead with all that fits, or a little against its motion.
+            let pull = if ahead { 0.8 } else { -0.2 };
+            let tip = before.r + before.v * (pull / before.v.norm());
+            let p = s.see([tip.x, tip.y]).unwrap();
             let p = (p.x.into(), p.y.into());
             assert!(a.follow((&moons_of(c.sim()), 1), tau, &s, Some(p)));
             let push = a.push.clone().unwrap().unwrap();
             let near = push.path.near;
-            assert!(
-                push.part > 0.01
-                    && if ahead {
-                        (near - 1.1).abs() < 2e-3
-                    } else {
-                        near < 1.0
-                    }
-            );
+            let as_asked = if ahead {
+                (near - 1.1).abs() < 2e-3
+            } else {
+                near < 1.0
+            };
+            assert!(push.part > 0.01 && as_asked, "solid {solid}: {near}");
             c.pending_moons.push(a.change(&s, p).unwrap());
             c.paused = true;
             play(&mut c, 1);
