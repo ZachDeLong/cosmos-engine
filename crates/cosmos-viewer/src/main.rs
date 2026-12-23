@@ -166,10 +166,12 @@ enum Pressed<'a> {
 
 /// With Ctrl no letter does what it does alone: whoever presses Ctrl + R wants no
 /// new ring. AltGr, which many keyboards need for [ and ], comes as Ctrl and Alt.
-fn pressed(key: &Key, held: ModifiersState) -> Pressed<'_> {
+/// A key that is held down `repeats`, and undoes only once.
+fn pressed(key: &Key, held: ModifiersState, repeats: bool) -> Pressed<'_> {
     let ctrl = (held.control_key() || held.super_key()) && !held.alt_key();
+    let undo = ctrl && !repeats;
     match key {
-        Key::Character(c) if ctrl && matches!(c.as_str(), "z" | "Z") => Pressed::Undo,
+        Key::Character(c) if undo && matches!(c.as_str(), "z" | "Z") => Pressed::Undo,
         Key::Character(_) if ctrl => Pressed::Nothing,
         key => Pressed::Key(key),
     }
@@ -181,7 +183,7 @@ fn flick_time() -> f64 {
 }
 
 /// The moon that a press at `mouse`, in pixels, takes hold of: its disc is there, or
-/// at most `reach` points away.
+/// at most `reach` points away, and the planet does not cover it.
 fn moon_at<'a>(
     moons: &'a [moons::Moon],
     sight: &aim::Sight,
@@ -190,7 +192,7 @@ fn moon_at<'a>(
 ) -> Option<&'a moons::Moon> {
     let away = |m: &moons::Moon| {
         let (at, ppp) = ([m.r.x, m.r.y], f64::from(sight.ppp));
-        let p = sight.see(at)?;
+        let p = sight.see_past_planet(at)?;
         let away = (f64::from(p.x) - mouse.0 / ppp).hypot(f64::from(p.y) - mouse.1 / ppp);
         Some(away - f64::from(sight.large(at, moons::disc_radius(m.gm))))
     };
@@ -1438,6 +1440,8 @@ impl Gfx {
             eye.lerp(at, near).length() > PLANET_DISC
         };
         let show = moons.len() > 1 && self.display.show_orbit && self.display.show_hud;
+        // One behind the planet cannot be grabbed.
+        let seen = moons.first().is_some_and(|m| named(&m));
         let names: Vec<_> = moons
             .iter()
             .filter(|m| show && named(m))
@@ -1465,7 +1469,9 @@ impl Gfx {
                 a.paint(ui.ctx(), &sight, clip);
             }
             guides::paint_names(ui.ctx(), &names, vp, px, clip);
-            if let Some(g) = &self.display.guide {
+            if let Some(g) = &self.display.guide
+                && seen
+            {
                 g.paint(ui.ctx(), &moons, vp, px, clip);
             }
             if let Some((pos, orbit, limit, text)) = &drag {
@@ -2460,7 +2466,7 @@ impl Gfx {
                 if event.state == ElementState::Pressed
                     && !self.egui_ctx.egui_wants_keyboard_input() =>
             {
-                let key = match pressed(&event.logical_key, self.held) {
+                let key = match pressed(&event.logical_key, self.held, event.repeat) {
                     Pressed::Key(key) => key,
                     // Not while a moon is in the hand.
                     Pressed::Undo if self.drag.is_none() => {
@@ -2656,7 +2662,46 @@ mod drag_tests {
             };
             assert_eq!([0.0, disc, disc + 17.0].map(press), [Some(0); 3]);
             assert_eq!(press(disc + 19.0), None);
+            // Of two, the one whose disc is nearer.
+            let other = sight.see([0.65, 0.0]).unwrap();
+            let between = |part: f32| {
+                let p = at + (other - at) * part;
+                let px = ((p.x * ppp).into(), (p.y * ppp).into());
+                moon_at(&all, &sight, px, 1e9).map(|m| m.id)
+            };
+            assert_eq!([0.0, 0.4, 0.6, 1.0].map(between), [0, 0, 1, 1].map(Some));
         }
+    }
+
+    /// One behind the planet cannot be seen, so a press there turns the view.
+    #[test]
+    fn a_moon_behind_the_planet_is_left_alone() {
+        let r = cosmos_core::Vec3::new(-0.6, 0.0, 0.0);
+        let all = [moons::Moon::circular(0, 1e-5, r, 1.0)];
+        let press = |pitch: f32| {
+            let mut camera = super::Camera::new();
+            camera.now = super::camera::Pose {
+                target: glam::Vec3::ZERO,
+                yaw: 0.0,
+                pitch,
+                distance: 2.6,
+            };
+            // On the side of the planet where the moon is not.
+            if camera.eye().x < 0.0 {
+                camera.now.yaw = std::f32::consts::PI;
+            }
+            let size = (1366.0, 768.0);
+            let sight = Sight {
+                view: camera.matrices(size.0 / size.1).0,
+                eye: camera.eye(),
+                size,
+                ppp: 1.0,
+            };
+            assert!(sight.eye.y.abs() < 1e-3, "{}", sight.eye);
+            let at = sight.see([-0.6, 0.0]).unwrap();
+            moon_at(&all, &sight, (at.x.into(), at.y.into()), GRAB_POINTS).is_some()
+        };
+        assert_eq!([0.1, 1.2].map(press), [false, true]);
     }
 
     #[test]
@@ -2685,17 +2730,25 @@ mod key_tests {
         let key = |c: &str| Key::Character(c.into());
         for c in ["a", "r", "R", "h", "v", "t", "["] {
             let key = key(c);
-            assert_eq!(pressed(&key, Held::CONTROL), Pressed::Nothing, "{c}");
-            for held in [Held::empty(), Held::SHIFT, Held::CONTROL | Held::ALT] {
-                assert_eq!(pressed(&key, held), Pressed::Key(&key), "{c}, {held:?}");
+            for repeats in [false, true] {
+                let with = |held| pressed(&key, held, repeats);
+                assert_eq!(with(Held::CONTROL), Pressed::Nothing, "{c}");
+                for held in [Held::empty(), Held::SHIFT, Held::CONTROL | Held::ALT] {
+                    assert_eq!(with(held), Pressed::Key(&key), "{c}, {held:?}");
+                }
             }
         }
         for z in ["z", "Z"] {
-            assert_eq!(pressed(&key(z), Held::CONTROL), Pressed::Undo);
-            assert_eq!(pressed(&key(z), Held::empty()), Pressed::Key(&key(z)));
+            assert_eq!(pressed(&key(z), Held::CONTROL, false), Pressed::Undo);
+            // Held down, it goes back once and not to the first throw of all.
+            assert_eq!(pressed(&key(z), Held::CONTROL, true), Pressed::Nothing);
+            assert_eq!(
+                pressed(&key(z), Held::empty(), false),
+                Pressed::Key(&key(z))
+            );
         }
         let space = Key::Named(NamedKey::Space);
-        assert_eq!(pressed(&space, Held::CONTROL), Pressed::Key(&space));
+        assert_eq!(pressed(&space, Held::CONTROL, false), Pressed::Key(&space));
     }
 }
 
