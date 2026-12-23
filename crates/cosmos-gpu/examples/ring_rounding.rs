@@ -212,10 +212,17 @@ fn begin(ctx: &GpuContext, sc: &Scenario, dt: f64, case: Case) -> GpuRing {
             // With no moon left, what two have done to the ring is still there.
             let had = if k == 0 { 2 } else { k };
             let list = moons(had);
-            // The first one goes through so fast that what it hits flies off.
-            let fast = MoonMove::thrown(0, [0.95, 0.0], [-1.0, 0.0], 1e-4);
+            // The first one goes through fast at first. A solid one goes forwards, and
+            // faster than any throw is allowed to be, so that some of what it hits
+            // flies off for good.
             let mut start = list.clone();
-            start[0].vel = fast.vel;
+            (start[0].pos, start[0].vel) = match method {
+                TracerMethod::Solid => ([0.6, 0.0], [0.0, 2.3]),
+                _ => {
+                    let fast = MoonMove::thrown(0, [0.95, 0.0], [-1.0, 0.0], 1e-4);
+                    (fast.pos, fast.vel)
+                }
+            };
             ring.start_moons(&start).expect("moons");
             let client = ring.client().clone();
             let about = method == TracerMethod::AboutMoons;
@@ -230,7 +237,7 @@ fn begin(ctx: &GpuContext, sc: &Scenario, dt: f64, case: Case) -> GpuRing {
                     ring.sim.use_near_kernel(&client, true);
                 }
             };
-            for _ in 0..30 {
+            for _ in 0..18 {
                 kick(&mut ring);
                 ring.advance(1).expect("steps");
             }
@@ -375,85 +382,98 @@ fn tell(
     format!("{differ} particles{out}")
 }
 
-/// The median time of a call in each twentieth of a second.
+/// How long each call took, and the driver's trials of other versions among them.
 #[derive(Default)]
 struct Pace {
-    /// Seconds since the first call, microseconds, and whether every result was
-    /// the first one.
-    bins: Vec<(f64, f64, bool)>,
-    open: Vec<f64>,
-    same: bool,
+    /// Seconds since the first call, and microseconds.
+    calls: Vec<(f64, f64)>,
+    /// Trials that begin before this have been looked for.
+    looked: f64,
+    best: Option<Trials>,
+}
+
+/// The driver tries versions for 0.2 to 0.6 s each: three from `at` on, and most
+/// often three more from 1.4 s later on. By how much slower than usual the first
+/// two were, the slower and faster of the second three, and the calls after that.
+#[derive(Clone, Copy)]
+struct Trials {
     at: f64,
+    usual: f64,
+    first: [f64; 2],
+    second: [f64; 2],
+    then: f64,
+    /// How far the first one stands out from what changed anyway.
+    clear: f64,
 }
 
-/// A time in which calls took equally long: from, to, microseconds, and whether
-/// every result was the first one.
-type Level = (f64, f64, f64, bool);
+impl Trials {
+    fn second_too(&self) -> bool {
+        self.second[0].max(self.second[1]) > 0.01 + (self.first[0] - self.clear)
+    }
+}
 
 impl Pace {
-    fn push(&mut self, now: f64, us: f64, same: bool) {
-        if self.open.is_empty() {
-            (self.at, self.same) = (now, true);
-        }
-        self.open.push(us);
-        self.same &= same;
-        if now - self.at >= 0.05 {
-            let us = middle(&mut self.open);
-            self.bins.push((self.at, us, self.same));
-            self.open.clear();
-        }
+    fn push(&mut self, now: f64, us: f64) {
+        self.calls.push((now, us));
     }
 
-    fn levels(&self) -> Vec<Level> {
-        let mut out: Vec<Level> = Vec::new();
-        let mut us = Vec::new();
-        for (k, &(at, one, same)) in self.bins.iter().enumerate() {
-            let to = self.bins.get(k + 1).map_or(at + 0.05, |b| b.0);
-            match out.last_mut() {
-                Some(l) if (one / l.2 - 1.0).abs() < 0.006 && l.3 == same => {
-                    us.push(one);
-                    (l.1, l.2) = (to, middle(&mut us));
-                }
-                _ => {
-                    us = vec![one];
-                    out.push((at, to, one, same));
-                }
+    /// The usual time of a call from `a` to `b`.
+    fn usual(&self, a: f64, b: f64) -> Option<f64> {
+        let [i, j] = [a, b].map(|t| self.calls.partition_point(|c| c.0 < t));
+        let mut all: Vec<f64> = self.calls[i..j].iter().map(|c| c.1).collect();
+        (all.len() > 2).then(|| middle(&mut all))
+    }
+
+    fn at(&self, t: f64) -> Option<Trials> {
+        let far = |a: f64, b: f64| self.usual(t + a, t + b);
+        let (before, between) = (far(-0.5, -0.02)?, far(0.62, 1.35)?);
+        let usual = 0.5 * (before + between);
+        let slower = |a, b| Some(far(a, b)? / usual - 1.0);
+        let then = slower(2.4, 2.9)?;
+        let first = [slower(0.02, 0.18)?, slower(0.22, 0.38)?];
+        Some(Trials {
+            at: t,
+            usual,
+            first,
+            second: [slower(1.42, 1.58)?, slower(1.65, 2.15)?],
+            then,
+            clear: first[0] - (before / between - 1.0).abs(),
+        })
+    }
+
+    /// The clearest trials so far, if there were any.
+    fn trials(&mut self) -> Option<Trials> {
+        let end = self.calls.last().map_or(0.0, |c| c.0) - 2.9;
+        self.looked = self.looked.max(0.6);
+        while self.looked < end {
+            let new = self.at(self.looked);
+            let more = |t: &Trials| t.clear + t.second[1].max(0.0);
+            if new.is_some_and(|n| n.clear > 0.02 && self.best.is_none_or(|b| more(&n) > more(&b)))
+            {
+                self.best = new;
             }
+            self.looked += 0.02;
         }
-        out
+        self.best
     }
 
-    /// The driver tries other versions for 0.2 to 0.4 s each, in two rounds of
-    /// three that begin 1.4 s apart, and most of them are slower. So: the levels
-    /// from the first slow one that lasts so long to just after the last. With the
-    /// end of the first round and of the last one.
-    fn trials(&self) -> Option<(Vec<Level>, f64, f64)> {
-        let mut all: Vec<f64> = self.bins.iter().map(|b| b.1).collect();
-        let usual = middle(&mut all);
-        let levels = self.levels();
-        let slow = |l: &Level| l.2 > 1.02 * usual && (0.12..1.0).contains(&(l.1 - l.0));
-        let first = levels.iter().position(slow)?;
-        let last = levels.iter().rposition(slow)?;
-        let near = &levels[first..(last + 2).min(levels.len())];
-        let near = near.iter().filter(|l| l.1 - l.0 > 0.06).copied().collect();
-        Some((near, levels[first].1, levels[last].1))
-    }
-}
-
-impl Pace {
-    fn tell(&self) -> String {
-        let Some((levels, ..)) = self.trials() else {
+    fn tell(&mut self) -> String {
+        let Some(t) = self.trials() else {
             return "no trial of another version seen".into();
         };
-        let one = |l: &Level| {
-            let other = if l.3 { "" } else { "*" };
-            format!("{:.0}{other} for {:.2} s", l.2, l.1 - l.0)
+        let share = |x: f64| format!("{:+.1}%", 100.0 * x);
+        let second = match t.second_too() {
+            true => format!(", then {} and {}", share(t.second[0]), share(t.second[1])),
+            false => ", no second round".into(),
         };
-        let all: Vec<String> = levels.iter().map(one).collect();
         format!(
-            "trials from {:.2} s on, microseconds a call (* another result): {}",
-            levels[0].0,
-            all.join(", ")
+            "other versions tried from {:.1} s on, {} and {} slower than the usual {:.0} us{second}; \
+             in the end {}",
+            t.at,
+            share(t.first[0]),
+            share(t.first[1]),
+            t.usual,
+            share(t.then)
         )
     }
 }
@@ -484,10 +504,9 @@ fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
         let mut pace = Pace::default();
         let mut round = 0;
         loop {
-            // Until some seconds after the second round of trials.
-            // Some kernels have only the first.
-            let over = |(_, one, two): (_, f64, f64)| {
-                pace.at > two + if two > one + 0.5 { 4.0 } else { 12.0 }
+            // Until some seconds after the trials. Some kernels have one round only.
+            let over = |t: Trials| {
+                t0.elapsed().as_secs_f64() > t.at + if t.second_too() { 7.0 } else { 15.0 }
             };
             let enough = round % 200 == 0 && pace.trials().is_some_and(over);
             if t0.elapsed().as_secs_f64() > seconds || enough {
@@ -508,8 +527,7 @@ fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
             if let Some(raw) = &mut raw {
                 writeln!(raw, "{name},{round},{sum:016x},{us:.1},{now:.4}").expect("written");
             }
-            let same = first.as_ref().is_none_or(|(want, _)| *want == sum);
-            pace.push(now, us, same);
+            pace.push(now, us);
             match &first {
                 None => first = Some((sum, words(&ring))),
                 Some((want, _)) if *want == sum => {}
@@ -626,7 +644,7 @@ fn live(ctx: &GpuContext, steps: u64, n: u64, method: TracerMethod) -> (Vec<u8>,
             if batch == 1 {
                 let took = cubecl::future::block_on(took.resolve());
                 let us = took.map_or(0.0, |t| t.duration().as_secs_f64() * 1e6);
-                pace.push(t.elapsed().as_secs_f64(), us, true);
+                pace.push(t.elapsed().as_secs_f64(), us);
             }
             frame += 1;
             // Not at the end: where a player does something next, a seek does that too.
