@@ -759,7 +759,8 @@ impl Gfx {
             s.warning = sim.close_rule().map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
                 let method = sim.method_now().unwrap_or_default();
-                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), method);
+                let how = (method, sim.pushed_from_outside());
+                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
                 line + &hud::solid_text(sim)
             });
         }

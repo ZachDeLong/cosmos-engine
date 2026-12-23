@@ -479,11 +479,12 @@ fn parse_args() -> Args {
                 let v = next(i);
                 let parse = || {
                     let (f, pull) = v.split_once(':')?;
-                    let pull = match pull.split_once(',') {
-                        Some((x, y)) => Some([x.parse().ok()?, y.parse().ok()?]),
-                        None => (pull != "go").then_some([0.0; 2]),
-                    };
-                    Some((f.parse().ok()?, pull))
+                    let f = f.parse().ok()?;
+                    if pull == "go" {
+                        return Some((f, None));
+                    }
+                    let (x, y) = pull.split_once(',')?;
+                    Some((f, Some([x.parse().ok()?, y.parse().ok()?])))
                 };
                 a.script_aim
                     .push(parse().expect("--script-aim FRAME:X,Y or FRAME:go"));
@@ -1385,7 +1386,9 @@ impl Gfx {
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
             }
             if let Some(a) = &self.aim {
-                a.paint(ui.ctx(), &sight, clip);
+                let panel = self.display.layout.controls;
+                let panel = panel.filter(|_| self.display.show_hud);
+                a.paint(ui.ctx(), &sight, clip, panel);
             }
             guides::paint_names(ui.ctx(), &names, vp, px, clip);
             if let Some(g) = &self.display.guide {

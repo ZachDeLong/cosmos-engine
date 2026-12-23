@@ -33,7 +33,7 @@
 
 use crate::replay::{
     Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
-    is_valid_mass,
+    check_reach, is_valid_mass,
 };
 use crate::run4::{MoonEvent, MoonState, Start, TracerMethod, hash_moons};
 use crate::scenario::Scenario;
@@ -544,12 +544,13 @@ impl<B: RingBackend> Session<B> {
     }
 
     /// Let the moon go at `pos` with `push` added to the circular velocity,
-    /// scaled back if needed ([`MoonMove::thrown`]).
+    /// scaled back if needed ([`MoonMove::thrown`]). Not from farther out than 1.
     pub fn throw_moon(
         &mut self,
         pos: [f64; 2],
         push: [f64; 2],
     ) -> Result<MoonMove, SessionError<B::Error>> {
+        check_reach(self.tick(), pos, TracerMethod::Kicks)?;
         self.place_moon(pos, MoonMove::thrown(0, pos, push, self.moon_mass()).vel)
     }
 
@@ -662,7 +663,26 @@ impl<B: RingBackend> Session<B> {
             _ => 0.0,
         };
         let tick = self.tick();
+        check_reach(tick, pos, TracerMethod::Kicks)?;
         let vel = MoonMove::thrown(tick, pos, push, mass).vel;
+        self.change_moons(&[MoonEvent::Move { tick, id, pos, vel }])
+    }
+
+    /// Put moon `id` at `pos` with exactly the velocity `vel`. Unlike a throw this
+    /// may start farther out than 1, if the orbit comes within that (ADR-052).
+    /// The ring's one moon is 0.
+    pub fn steer_moon(
+        &mut self,
+        id: u32,
+        pos: [f64; 2],
+        vel: [f64; 2],
+    ) -> Result<(), SessionError<B::Error>> {
+        let several =
+            matches!(&self.state, State::Recording(rec) if rec.has_several() || rec.is_solid());
+        if id == 0 && !several {
+            return self.place_moon(pos, vel).map(|_| ());
+        }
+        let tick = self.tick();
         self.change_moons(&[MoonEvent::Move { tick, id, pos, vel }])
     }
 
@@ -1133,6 +1153,8 @@ mod tests {
         refuse_mass_above: Option<f64>,
         fail_advance_at: Option<u64>,
         refuse_moves: bool,
+        /// Steps tracers by any method, and not only by kicks.
+        any_method: bool,
     }
 
     impl RingBackend for Log {
@@ -1165,6 +1187,21 @@ mod tests {
                 return Err("unbound moon".into());
             }
             self.calls.push(Event::Move(*m));
+            Ok(())
+        }
+        fn set_method(&mut self, method: TracerMethod) -> Result<(), String> {
+            match self.any_method || method == TracerMethod::Kicks {
+                true => Ok(()),
+                false => Err(ONLY_KICKS.into()),
+            }
+        }
+        fn first_moon(&self) -> Result<MoonState, String> {
+            let MoonMove { pos, vel, .. } = MoonMove::circular(0, [1.0, 0.0], self.mass);
+            let (id, mass) = (0, self.mass);
+            Ok(MoonState { id, mass, pos, vel })
+        }
+        fn moon_event(&mut self, e: &MoonEvent) -> Result<(), String> {
+            self.calls.push(Event::Moons(*e));
             Ok(())
         }
     }
@@ -1750,6 +1787,55 @@ mod tests {
         let m = s.replay().unwrap().moves().last().unwrap();
         assert_eq!(m, MoonMove::thrown(200, [0.7, 0.0], [0.0, 0.1], 6e-5));
         assert_eq!(s.backend().calls.last(), Some(&Event::Move(m)));
+    }
+
+    /// Only a push of a moon that is on its way may begin farther out than 1, and
+    /// not in a run by kicks (ADR-052). A moon that is dragged, thrown or added
+    /// still has to be within.
+    #[test]
+    fn only_a_push_begins_far_out() {
+        let (far, vel, back) = ([1.3, 0.0], [0.0, 0.8], [0.0, -0.1]);
+        for method in [
+            TracerMethod::Kicks,
+            TracerMethod::AboutMoons,
+            TracerMethod::Solid,
+        ] {
+            let mut s = live(12);
+            s.backend.any_method = true;
+            s.use_method(method).unwrap();
+            s.frame(5).unwrap();
+            for others in [false, true] {
+                if others {
+                    s.add_moon(1e-6, [0.6, 0.0], [0.0; 2]).unwrap();
+                }
+                let (before, calls) = (s.encode().unwrap(), s.backend().calls.clone());
+                assert!(s.throw_moon_of(0, far, back).is_err());
+                assert!(s.throw_moon_of(0, far, [0.0; 2]).is_err());
+                assert!(s.add_moon(1e-6, far, back).is_err());
+                if method == TracerMethod::Kicks {
+                    assert!(s.steer_moon(0, far, vel).is_err());
+                }
+                assert_eq!(s.encode().unwrap(), before, "{method:?}");
+                assert_eq!(s.backend().calls, calls);
+                if method != TracerMethod::Kicks {
+                    s.steer_moon(0, far, vel).unwrap();
+                    let bytes = s.encode().unwrap();
+                    assert_eq!(bytes[8], 5, "the format");
+                    let last = *Replay::decode(&bytes).unwrap().events().last().unwrap();
+                    let (pos, tick, id) = (far, 5, 0);
+                    match method == TracerMethod::Solid || others {
+                        true => {
+                            let e = MoonEvent::Move { tick, id, pos, vel };
+                            assert_eq!(last, Event::Moons(e));
+                        }
+                        false => {
+                            assert!(matches!(last, Event::Move(m) if (m.pos, m.vel) == (far, vel)));
+                        }
+                    }
+                    assert_eq!(s.backend().calls.last(), Some(&last));
+                }
+            }
+        }
     }
 
     #[test]

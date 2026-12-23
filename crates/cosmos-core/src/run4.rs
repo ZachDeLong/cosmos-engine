@@ -44,7 +44,9 @@
 //! events           tag u8, then
 //!                    1 advance   steps u64
 //!                    2 mass      tick u64, id u32, before f64, after f64
-//!                    3 move      tick u64, id u32, x, y, vx, vy f64
+//!                    3 move      tick u64, id u32, x, y, vx, vy f64. In
+//!                                format 5 it may start farther out than 1, if
+//!                                the orbit comes within that (ADR-052)
 //!                    4 hand over tick u64, moon
 //!                    5 add       tick u64, moon
 //!                    6 remove    tick u64, id u32
@@ -76,7 +78,7 @@
 use crate::hash::StableHasher;
 use crate::replay::{
     CloseRule, Event, Header, Kernel, MAGIC, MAX_EVENTS, MAX_RECEIPT_FIELD, MassEdit, MoonMove,
-    Reader, Receipt, Replay, ReplayError, is_valid_mass,
+    Reader, Receipt, Replay, ReplayError, check_reach, is_valid_mass,
 };
 use crate::state::ForceModel;
 
@@ -290,6 +292,7 @@ impl Living {
                     return Err(ReplayError::HeaderMismatch("list of moons"));
                 }
                 check_place(0, m.mass, m.pos, m.vel)?;
+                check_reach(0, m.pos, TracerMethod::Kicks)?;
                 new.alive.push((m.id, m.mass));
             }
             new.next = list.len() as u32;
@@ -396,6 +399,8 @@ impl Living {
                     return bad("the new moon has the wrong number");
                 }
                 check_place(seq, moon.mass, moon.pos, moon.vel)?;
+                // By no method may a moon be added farther out.
+                check_reach(seq, moon.pos, TracerMethod::Kicks)?;
                 self.next += 1;
                 self.alive.push((moon.id, moon.mass));
             }
@@ -987,6 +992,29 @@ mod tests {
         assert!(rec.set_moon_mass(1e-6).is_err(), "which moon?");
         assert!(rec.place_moon([0.7, 0.0], [0.0, 1.2]).is_err());
         assert_eq!(rec.replay(), made);
+    }
+
+    /// A moon that is added, or that a run starts with, has to be within 1 in
+    /// either format. Only a move may start farther out (ADR-052).
+    #[test]
+    fn a_new_moon_is_never_far_out() {
+        for (r, fits) in [(1.0, true), (1.3, false)] {
+            let far = |id: u32| MoonState {
+                id,
+                mass: 1e-5,
+                pos: [r, 0.0],
+                vel: [0.0, 0.85 / f64::sqrt(r)],
+            };
+            let (mut part, mut events) = sample();
+            events[3] = Event::Moons(MoonEvent::Add {
+                tick: 7,
+                moon: far(1),
+            });
+            assert_eq!(build(part.clone(), events).is_ok(), fits, "added at {r}");
+            part.start = Start::Moons(vec![far(0), put(1, 1e-6, [0.7, 0.0])]);
+            let run = build(part, vec![Event::Advance(5)]);
+            assert_eq!(run.is_ok(), fits, "from the start at {r}");
+        }
     }
 
     #[test]

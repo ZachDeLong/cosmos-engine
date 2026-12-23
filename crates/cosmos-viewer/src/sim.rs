@@ -185,12 +185,12 @@ pub enum MoonChange {
     Remove {
         id: u32,
     },
-    /// A throw of a moon that keeps its place ([`crate::aim`]). `pos` is where
-    /// it is at the step boundary, not where it is shown.
+    /// Give a moon that keeps its place another velocity ([`crate::aim`]). Both
+    /// are those at the step boundary, not where it is shown.
     Steer {
         id: u32,
         pos: [f64; 2],
-        push: [f64; 2],
+        vel: [f64; 2],
     },
 }
 
@@ -792,7 +792,7 @@ impl Clock {
                     done.inspect(|_| self.owed = 0.0)
                 }
                 MoonChange::Remove { id } => self.run.remove_moon(id),
-                MoonChange::Steer { id, pos, push } => self.run.throw_moon_of(id, pos, push),
+                MoonChange::Steer { id, pos, vel } => self.run.steer_moon(id, pos, vel),
             };
             match done {
                 Ok(()) => self.error = at_limit(self),

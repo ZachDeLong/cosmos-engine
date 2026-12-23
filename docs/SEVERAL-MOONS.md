@@ -42,7 +42,7 @@ The ring fills up before the GPU does: four moons at today's mass pass close to 
 - **A moon ends when its disc touches the planet's.**
 - **Dropping or throwing one moon onto another** follows the same rule. Dropped on top, they merge at once.
 - **A moon that hits the planet or escapes** is removed, with a line on screen.
-- **Limits.** Placing and throwing keep today's limits (radius 0.45 to 1.0, eccentricity up to 0.3). Moons can push each other past them. The run then continues with: **"A moon has left the tested range of orbits."**
+- **Limits.** Placing and throwing keep today's limits (radius 0.45 to 1.0, eccentricity up to 0.3). A push with the arrow also works farther out, if the new path comes within 1.0 ([ADR-052](../decisions/ADR-052.json)). Moons can push each other past the limits. The run then continues with: **"A moon has left the tested range of orbits."**
 
 ### What you see is what touches
 

@@ -545,6 +545,18 @@ pub const SOLID_LIMITS: &[&str] = &[
     "Compared with steps 16 times shorter (exploratory, research/notes/solid-moons-far.md), the share of the ring that sprays onto far orbits is right within 1.5 percentage points for one moon of up to 3e-4 of the planet, for up to 100 periods. Off a moon that three or more of the heaviest have merged into, far too much or too little sprays. This checks the steps, not the rule.",
 ];
 
+/// What a run in which a moon was pushed from outside 1 says in place of how
+/// right tests found the ring to be.
+pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-052). How right the ring as a whole is after that was not tested.";
+
+/// The limits of such a run.
+pub fn from_outside(mut limits: Vec<&'static str>) -> Vec<&'static str> {
+    let tests = ["EXP-055", "solid-moons-far.md"];
+    limits.retain(|l| !tests.iter().any(|t| l.contains(t)));
+    limits.push(OUTSIDE_LIMIT);
+    limits
+}
+
 /// The further limits that go with a run's [`CloseRule`] and [`TracerMethod`].
 pub fn move_limits(rule: Option<CloseRule>, method: TracerMethod) -> &'static [&'static str] {
     match (rule, method) {
@@ -608,6 +620,9 @@ impl Report {
         }
         if replay.method() == TracerMethod::Solid {
             limits.extend(SOLID_LIMITS);
+        }
+        if replay.pushes_from_outside() {
+            limits = from_outside(limits);
         }
         Self {
             schema: SCHEMA,
@@ -737,6 +752,22 @@ mod tests {
         assert_eq!(new.limits.len(), MODEL_LIMITS.len() + ABOUT_LIMITS.len());
         assert!(new.limits.iter().any(|l| l.contains("EXP-055")));
         assert!(!rep.limits.iter().any(|l| l.contains("EXP-055")));
+        // None of its cases has a moon that was pushed out there. One that was at
+        // 1 then can be a little farther out in the record.
+        for (r, quoted) in [(1.04, true), (1.3, false)] {
+            let vel = [0.0, 0.85 / f64::sqrt(r)];
+            let pos = [r, 0.0];
+            let pushed = MoonMove { pos, vel, ..thrown };
+            let rep = by(Some(pushed), &sum, TracerMethod::AboutMoons);
+            assert_eq!(rep.limits.len(), new.limits.len());
+            let quotes = rep.limits.iter().any(|l| l.contains("EXP-055"));
+            assert_eq!(quotes, quoted);
+            assert_eq!(rep.limits.contains(&OUTSIDE_LIMIT), !quoted);
+        }
+        // With solid moons there is another test that did not have it.
+        let solid = from_outside(SOLID_LIMITS.to_vec());
+        assert_eq!(solid[..2], SOLID_LIMITS[..2]);
+        assert_eq!(solid[2..], [OUTSIDE_LIMIT]);
 
         let old = MoonMove {
             close: CloseRule::Remove,

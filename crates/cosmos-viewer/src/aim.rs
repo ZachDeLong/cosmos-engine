@@ -9,11 +9,11 @@
 //! moon off when it is let go. Started from the moon panel, a click does. Nothing
 //! of it is on screen otherwise.
 
-use crate::Gfx;
 use crate::guides::{self, HALO, TEXT, backed_text};
 use crate::sim::MoonChange;
+use crate::{CLICK_POINTS, Gfx};
 use cosmos_core::Vec3;
-use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, MoonMove};
+use cosmos_core::replay::{CloseRule, MOVE_R_MAX, MOVE_R_MIN, MoonMove};
 use cosmos_gpu::ring::RingSim;
 use cosmos_reference::kepler::kepler_drift;
 use cosmos_reference::moons::{Moon, Moons, PLANET_DISC, disc_radius};
@@ -29,6 +29,12 @@ const STRENGTH: f64 = 0.6;
 /// This close to the moon, in points, the arrow is not out yet and nothing
 /// changes. On a larger disc, as far as that goes.
 const REST: f32 = 8.0;
+/// If only a part of a push fits that is less than this share of the moon's
+/// speed, none does.
+const LEAST: f64 = 5e-4;
+/// Within a step a push can put a moon into another one only if that is this
+/// close.
+const NEIGHBOUR: f64 = 0.5;
 /// Points of a path in each step, and the most steps it can have.
 const FINE: u32 = 8;
 const LONGEST: u32 = 400;
@@ -40,25 +46,36 @@ const GREY: Color32 = Color32::from_rgb(140, 142, 148);
 
 const PULL: &str = "Pull to push it. Let go here and nothing changes.";
 const POINT: &str = "Point where to push it and click. Esc leaves it alone.";
-const TOO_FAR: &str = "Only a moon at radius 0.45 to 1.0 can be pushed.";
+const TOO_CLOSE: &str = "Too close to the planet to push it. Wait until it is farther out.";
+/// Farther out than 1, and the path stays there (ADR-052).
+const TOO_FAR: &str = "Its path has to come within radius 1.0. Pull another way.";
 /// A push lies in the ring's plane, and so does what the record takes.
 const TILTED: &str = "Only a moon in the ring's plane can be pushed.";
+/// Only if its path is at the limit already. A drag to the planet does that.
+const TOO_NEAR: &str = "Its path is as close to the planet as it may be. Pull it straight ahead.";
 const TOO_WILD: &str = "No moon may have such an orbit. Pull another way.";
+const MERGED: &str = "It has just hit another moon. Let it run on for a moment first.";
+const AWAY: &str = "The moon is out of view. Zoom out, or press Esc.";
 
-/// Whether the record takes a moon with this motion. The limits are those of a
-/// throw.
+/// Whether the record takes a moon with this motion (ADR-038, ADR-052).
 fn is_allowed(m: &Moon) -> bool {
-    let pos = [m.r.x, m.r.y];
-    let round = MoonMove::circular(0, pos, m.gm).vel;
-    let push = [m.v.x - round[0], m.v.y - round[1]];
-    // It gives back less than it was asked for if that is too much.
-    let got = MoonMove::thrown(0, pos, push, m.gm);
-    is_near(m) && (got.vel[0] - m.v.x).hypot(got.vel[1] - m.v.y) < 1e-9
+    let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
+    let close = CloseRule::Mark;
+    MoonMove {
+        tick: 0,
+        pos,
+        vel,
+        close,
+    }
+    .fits(m.gm)
 }
 
-fn is_near(m: &Moon) -> bool {
-    // Rounding may put the ring's own moon a hair outside.
-    (MOVE_R_MIN - 1e-9..=MOVE_R_MAX + 1e-9).contains(&m.r.norm())
+/// Whether moon `id` touches anything before `tau`, which is less than a step
+/// after the boundary that `all` are at.
+fn touches(all: &Moons, tau: f64, id: u32) -> bool {
+    let then = all.at(tau);
+    let mut new = then.impacts.iter().filter(|i| i.steps == 0);
+    new.any(|i| i.id == id || i.into == Some(id))
 }
 
 /// The moons at the last step boundary, or the one moon of a ring without others.
@@ -84,56 +101,64 @@ impl Push {
     /// after the step boundary that `all` are at. If the orbit would be one that
     /// no moon may have, it gets as much of the push as possible.
     fn new(all: &Moons, tau: f64, id: u32, push: Vec3) -> Result<Self, &'static str> {
-        let m = all.get(id).ok_or(TOO_FAR)?;
-        if !all.ahead(tau).iter().any(|x| (x.id, x.gm) == (id, m.gm)) {
-            // It has just merged, and that is not in the run yet.
-            return Err(TOO_WILD);
-        }
-        // There, as if there were only the planet, and back. What others do to
-        // it meanwhile cancels out, and no push gives exactly what it was.
+        let m = all.get(id).ok_or(MERGED)?;
+        let shown = all.ahead(tau);
+        let shown = shown.iter().find(|x| (x.id, x.gm) == (id, m.gm));
+        let shown = shown.ok_or(MERGED)?;
+        // To where it is shown as if there were only the planet, and back. What
+        // others do to it meanwhile cancels out, and no push gives exactly what
+        // it was. Only one that is leaving the planet has no such way.
         let mu = all.gm_central + m.gm;
-        let (r, v, _) = kepler_drift(mu, m.r, m.v, tau).map_err(|_| TOO_WILD)?;
+        let there = kepler_drift(mu, m.r, m.v, tau);
+        let (r, v) = there.map_or((shown.r, shown.v), |(r, v, _)| (r, v));
         let start = |given: f64| {
             let (r, v, _) = kepler_drift(mu, r, v + push * given, -tau).ok()?;
             Some(Moon { r, v, ..*m })
         };
-        let fits = |given: f64| start(given).filter(is_allowed);
-        let (given, start) = match (fits(1.0), fits(0.0)) {
-            (Some(m), _) => (1.0, m),
-            (None, Some(mut m)) => {
-                let (mut some, mut much) = (0.0, 1.0);
-                for _ in 0..40 {
-                    let half = 0.5 * (some + much);
-                    match fits(half) {
-                        Some(then) => (some, m) = (half, then),
-                        None => much = half,
-                    }
-                }
-                (some, m)
-            }
-            (None, None) if start(0.0).is_some_and(|m| is_near(&m)) => return Err(TOO_WILD),
-            (None, None) => return Err(TOO_FAR),
+        let with = |start: Moon| {
+            let mut then = all.clone();
+            then.get_mut(id).into_iter().for_each(|m| *m = start);
+            then
         };
-        let mut then = all.clone();
-        *then.get_mut(id).ok_or(TOO_FAR)? = start;
+        let mut others = all.list.iter().filter(|o| o.id != id);
+        let close = others.any(|o| (o.r - m.r).norm() < NEIGHBOUR);
+        // The way back may lead into another moon.
+        let free = |m: &Moon| !(close && touches(&with(*m), tau, id));
+        let fits = |given: f64| start(given).is_some_and(|m| is_allowed(&m) && free(&m));
+        // As much of it as fits. None of it may not either, if others have pulled
+        // the moon onto an orbit that no throw gives. So look for any part.
+        let part = |k: i32| 0.5f64.powf(f64::from(k) / 8.0);
+        let least = LEAST * v.norm() / push.norm();
+        let mut parts = (0..160).take_while(|k| *k == 0 || part(*k) > least);
+        let Some(k) = parts.find(|k| fits(part(*k))) else {
+            let orbit = start(1.0).and_then(|m| m.orbit(all.gm_central));
+            return Err(match orbit.map(|(a, e)| a * (1.0 - e)) {
+                Some(near) if near > MOVE_R_MAX => TOO_FAR,
+                Some(near) if near < MOVE_R_MIN => TOO_NEAR,
+                _ => TOO_WILD,
+            });
+        };
+        let (mut given, mut much) = (part(k), part((k - 1).max(0)));
+        while much - given > 1e-9 {
+            let half = 0.5 * (given + much);
+            match fits(half) {
+                true => given = half,
+                false => much = half,
+            }
+        }
+        let start = start(given).ok_or(TOO_WILD)?;
         Ok(Self {
             start,
             given,
             part: given * push.norm() / v.norm(),
-            path: Path::new(then, tau, id),
+            path: Path::new(with(start), tau, id),
         })
     }
 
     fn change(&self) -> MoonChange {
         let m = &self.start;
-        let pos = [m.r.x, m.r.y];
-        let round = MoonMove::circular(0, pos, m.gm).vel;
-        let push = [m.v.x - round[0], m.v.y - round[1]];
-        MoonChange::Steer {
-            id: m.id,
-            pos,
-            push,
-        }
+        let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
+        MoonChange::Steer { id: m.id, pos, vel }
     }
 
     fn text(&self) -> String {
@@ -248,6 +273,11 @@ impl Sight {
         guides::project(self.view, x as f32, y as f32, self.size, self.ppp)
     }
 
+    fn screen(&self) -> Rect {
+        let size = vec2(self.size.0, self.size.1) / self.ppp;
+        Rect::from_min_size(Pos2::ZERO, size)
+    }
+
     /// The same, unless the planet stands before it.
     fn see_past_planet(&self, p: [f64; 2]) -> Option<Pos2> {
         let way = glam::Vec3::new(p[0] as f32, p[1] as f32, 0.0) - self.eye;
@@ -264,6 +294,18 @@ impl Sight {
     }
 }
 
+/// `text`, moved as little as it takes to be in `area` and not under `panel`,
+/// which is on the right. A moon far out is often near the edge or behind that.
+fn in_view(text: Rect, area: Rect, panel: Option<Rect>) -> Rect {
+    let x = text.left().min(area.right() - text.width());
+    let y = text.top().min(area.bottom() - text.height());
+    let at = Pos2::new(x.max(area.left()), y.max(area.top()));
+    let text = Rect::from_min_size(at, text.size());
+    let over = panel.filter(|p| p.intersects(text));
+    let over = over.map_or(0.0, |p| text.right() - p.left());
+    text.translate(vec2(-over, 0.0))
+}
+
 /// A moon that is being aimed.
 #[derive(Clone, Debug)]
 pub struct Aim {
@@ -274,6 +316,9 @@ pub struct Aim {
     was_paused: bool,
     /// The step the run stands at.
     tick: u64,
+    /// Where the pointer was at first, in pixels, until it has left that place: a
+    /// click beside the moon is no pull.
+    from: Option<(f64, f64)>,
     /// Where the moon is shown, how far from it the arrow starts, in points, and
     /// where the pointer is in the ring's plane, once it is off the moon.
     at: [f64; 2],
@@ -286,13 +331,16 @@ pub struct Aim {
 }
 
 impl Aim {
-    pub fn new(id: u32, by: MouseButton, held: bool, was_paused: bool, tick: u64) -> Self {
+    /// `by` is down already at `from`, unless it is the left one: then the aim
+    /// began in the panel.
+    pub fn new(id: u32, by: MouseButton, from: (f64, f64)) -> Self {
         Self {
             id,
             by,
-            held,
-            was_paused,
-            tick,
+            held: by != MouseButton::Left,
+            was_paused: false,
+            tick: 0,
+            from: Some(from),
             at: [0.0; 2],
             rest: REST,
             tip: None,
@@ -301,37 +349,51 @@ impl Aim {
         }
     }
 
-    /// The pointer is at `pointer`, in pixels, or nowhere in particular. False
-    /// if there is no such moon any more.
+    /// How far the pointer is from the moon, in points, or `None` if it is on it
+    /// or the moon is out of view.
+    fn away(&self, sight: &Sight, (x, y): (f64, f64)) -> Option<f32> {
+        let at = sight.see(self.at).filter(|p| sight.screen().contains(*p))?;
+        let p = Pos2::new(x as f32 / sight.ppp, y as f32 / sight.ppp);
+        Some(at.distance(p)).filter(|far| *far > self.rest)
+    }
+
+    /// The pointer is at `pointer`, in pixels, or nowhere in particular. `all`
+    /// are the moons at the last step boundary, after so many `changes`, and
+    /// shown `tau` later. False if there is no such moon any more.
     pub fn follow(
         &mut self,
-        sim: &RingSim,
+        (all, changes): (&Moons, usize),
         tau: f64,
         sight: &Sight,
         pointer: Option<(f64, f64)>,
     ) -> bool {
-        let all = moons_of(sim);
         let shown = all.ahead(tau);
         let Some(m) = shown.iter().find(|m| m.id == self.id) else {
             return false;
         };
         self.at = [m.r.x, m.r.y];
         self.rest = REST.max(sight.large(self.at, disc_radius(m.gm)));
+        if let (Some(p), Some(from)) = (pointer, self.from)
+            && (p.0 - from.0).hypot(p.1 - from.1) > CLICK_POINTS * f64::from(sight.ppp)
+        {
+            self.from = None;
+        }
+        // Not even a round orbit is allowed there.
+        let too_close = |m: &Moon| {
+            let round = MoonMove::circular(0, [m.r.x, m.r.y], m.gm);
+            round.radius() < 1.0 && !round.fits(m.gm)
+        };
         let why = match all.get(self.id) {
             Some(m) if m.r.z != 0.0 || m.v.z != 0.0 => Some(TILTED),
-            Some(m) if is_near(m) => None,
-            _ => Some(TOO_FAR),
+            Some(m) if too_close(m) => Some(TOO_CLOSE),
+            _ => None,
         };
         if let Some(why) = why {
             (self.tip, self.push, self.known) = (None, Some(Err(why)), None);
             return true;
         }
-        let far = |p: (f64, f64)| {
-            let at = sight.see(self.at)?;
-            let p = Pos2::new(p.0 as f32 / sight.ppp, p.1 as f32 / sight.ppp);
-            Some(at.distance(p)).filter(|far| *far > self.rest)
-        };
-        let Some((p, far)) = pointer.and_then(|p| Some((p, far(p)?))) else {
+        let pointer = pointer.filter(|_| self.from.is_none());
+        let Some((p, far)) = pointer.and_then(|p| Some((p, self.away(sight, p)?))) else {
             (self.tip, self.push, self.known) = (None, None, None);
             return true;
         };
@@ -343,10 +405,10 @@ impl Aim {
         let round = ((all.gm_central + m.gm) / m.r.norm()).sqrt();
         let k = STRENGTH * round * out;
         let push = Vec3::new(tip[0] - self.at[0], tip[1] - self.at[1], 0.0) * k;
-        let known = ([push.x, push.y, m.gm], sim.edits.len());
+        let known = ([push.x, push.y, m.gm], changes);
         if self.known != Some(known) {
             self.known = Some(known);
-            self.push = Some(Push::new(&all, tau, self.id, push));
+            self.push = Some(Push::new(all, tau, self.id, push));
         }
         true
     }
@@ -364,18 +426,31 @@ impl Aim {
         None
     }
 
-    /// What letting go now does to the moon.
-    pub fn change(&self) -> Option<MoonChange> {
+    /// What letting go at `pointer` does to the moon: what is drawn, unless the
+    /// pointer is back on the moon since then.
+    pub fn change(&self, sight: &Sight, pointer: (f64, f64)) -> Option<MoonChange> {
+        self.away(sight, pointer)?;
         let push = self.push.as_ref()?.as_ref().ok()?;
         Some(push.change())
     }
 
-    pub fn paint(&self, ctx: &egui::Context, sight: &Sight, clip: Option<Rect>) {
+    /// The Controls panel is at `panel`.
+    pub fn paint(
+        &self,
+        ctx: &egui::Context,
+        sight: &Sight,
+        clip: Option<Rect>,
+        panel: Option<Rect>,
+    ) {
         let mut painter = ctx.layer_painter(egui::LayerId::background());
         if let Some(c) = clip {
             painter = painter.with_clip_rect(c);
         }
-        let Some(moon) = sight.see(self.at) else {
+        let font = FontId::proportional(12.0);
+        let screen = sight.screen();
+        let Some(moon) = sight.see(self.at).filter(|p| screen.contains(*p)) else {
+            let (at, align) = (screen.center(), Align2::CENTER_CENTER);
+            backed_text(&painter, at, align, AWAY, font, TEXT);
             return;
         };
         let line = |points: Vec<Pos2>, wide: f32, color: Color32| {
@@ -426,8 +501,11 @@ impl Aim {
             true => (self.rest + 24.0, Align2::CENTER_TOP),
             false => (-self.rest - 7.0, Align2::CENTER_BOTTOM),
         };
-        let font = FontId::proportional(12.0);
-        backed_text(&painter, moon + vec2(0.0, off), align, &text, font, TEXT);
+        let laid = painter.layout_no_wrap(text.clone(), font.clone(), TEXT);
+        let at = align.anchor_size(moon + vec2(0.0, off), laid.size());
+        let area = painter.clip_rect().intersect(screen).shrink(8.0);
+        let at = in_view(at, area, panel.map(|p| p.expand(8.0)));
+        backed_text(&painter, at.min, Align2::LEFT_TOP, &text, font, TEXT);
     }
 }
 
@@ -438,17 +516,24 @@ impl Gfx {
             view,
             eye: self.camera.eye(),
             size,
-            ppp: self.window.scale_factor() as f32,
+            ppp: self.egui_ctx.pixels_per_point(),
         }
     }
 
     /// Time stands still until moon `id` is sent off by letting go of `by`.
-    fn take_aim(&mut self, id: u32, by: MouseButton, held: bool) {
+    fn take_aim(&mut self, id: u32, by: MouseButton) {
+        if !self.clock.can_move_moon() {
+            return;
+        }
         self.clock.selected = id;
-        let (paused, tick) = (self.clock.paused, self.clock.run.tick());
-        self.aim = Some(Aim::new(id, by, held, paused, tick));
+        self.aim = Some(Aim {
+            was_paused: self.clock.paused,
+            tick: self.clock.run.tick(),
+            ..Aim::new(id, by, self.mouse)
+        });
         self.clock.paused = true;
-        self.follow_aim();
+        // If one of them is let go meanwhile, the camera does not hear of it.
+        self.buttons = (false, false);
     }
 
     /// Once a frame. What is drawn after this is what letting go does.
@@ -462,7 +547,8 @@ impl Gfx {
         let idle = !a.held && self.egui_ctx.is_pointer_over_egui();
         let pointer = (!idle).then_some(self.mouse);
         let (sim, tau) = (self.clock.sim(), self.clock.tau());
-        if a.follow(sim, tau, &self.sight(), pointer) {
+        let all = (&moons_of(sim), sim.edits.len());
+        if a.follow(all, tau, &self.sight(), pointer) {
             self.aim = Some(a);
         } else {
             self.clock.paused = a.was_paused;
@@ -473,7 +559,8 @@ impl Gfx {
     pub(crate) fn end_aim(&mut self, go: bool) {
         let Some(a) = self.aim.take() else { return };
         self.clock.paused = a.was_paused;
-        if let Some(change) = a.change().filter(|_| go) {
+        let change = a.change(&self.sight(), self.mouse);
+        if let Some(change) = change.filter(|_| go) {
             self.clock.pending_moons.push(change);
             // Whoever went back to push it another way wants to see it.
             self.clock.paused &= !self.clock.looking_back();
@@ -485,7 +572,7 @@ impl Gfx {
         if self.aim.is_some() {
             self.end_aim(false);
         } else if let Some(m) = self.clock.selected() {
-            self.take_aim(m.id, MouseButton::Left, false);
+            self.take_aim(m.id, MouseButton::Left);
         }
     }
 
@@ -505,7 +592,7 @@ impl Gfx {
                 && self.drag.is_none()
                 && let Some(d) = self.drag_from_pointer()
             {
-                self.take_aim(d.id, MouseButton::Right, true);
+                self.take_aim(d.id, MouseButton::Right);
             }
             return self.aim.is_some();
         };
@@ -544,11 +631,12 @@ impl Gfx {
         let (Some(m), sight) = (self.clock.selected(), self.sight()) else {
             return;
         };
-        if let Some(p) = sight.see([m.r.x + x, m.r.y + y]) {
-            self.mouse = ((p.x * sight.ppp).into(), (p.y * sight.ppp).into());
-        }
         if self.aim.is_none() {
-            self.take_aim(m.id, MouseButton::Right, true);
+            self.take_aim(m.id, MouseButton::Right);
+        }
+        if let (Some(a), Some(p)) = (&mut self.aim, sight.see([m.r.x + x, m.r.y + y])) {
+            a.from = None;
+            self.mouse = ((p.x * sight.ppp).into(), (p.y * sight.ppp).into());
         }
     }
 }
@@ -614,17 +702,18 @@ mod tests {
                 assert!(jump < 1e-5, "it jumped by {jump}");
                 assert!((now.v - shown.v - push).norm() < 1e-4);
                 assert_eq!(p.path.hits, None);
-                let mut turned = 0.0;
-                let mut last = now.r;
-                for k in 1.. {
-                    let m = then.ahead(tau + 0.23 * DT * k as f64);
-                    let r = if k < 60 { m[0].r } else { break };
+                let (mut turned, mut last, mut t) = (0.0, now.r, tau);
+                while turned < 0.99 * TAU {
+                    t += 0.23 * DT;
+                    if t >= DT {
+                        then.step();
+                        t -= DT;
+                    }
+                    let r = then.ahead(t)[0].r;
                     turned += last.cross(r).z.atan2(last.dot(r));
                     last = r;
-                    if turned > TAU {
-                        break;
-                    }
-                    assert!(off(&p.path, r) < 3e-4, "{} at step {k}", off(&p.path, r));
+                    let beside = off(&p.path, r);
+                    assert!(beside < 3e-4, "{beside} after {turned}");
                 }
                 let ends = [p.path.points[0], *p.path.points.last().unwrap()];
                 let round = ends.map(|p| p[1].atan2(p[0]));
@@ -668,11 +757,151 @@ mod tests {
         let edge = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.6, 0.8], [0.0; 2])]);
         let small = Vec3::new(0.03, 0.0, 0.0);
         assert!(Push::new(&edge, 0.0, 0, small).is_ok());
-        // Thrown outwards it soon is beyond.
+    }
+
+    /// Farther out than 1 a moon can be pushed as well, as long as its path comes
+    /// back within that. Never onto one that leaves the planet or falls onto it.
+    #[test]
+    fn a_moon_far_out_can_be_pushed_back() {
         let mut far = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.9, 0.0], [0.0, 0.14])]);
-        (0..10).for_each(|_| drop(far.step()));
-        assert!(far.list[0].r.norm() > 1.05);
-        assert_eq!(Push::new(&far, 0.0, 0, small).unwrap_err(), TOO_FAR);
+        (0..16).for_each(|_| drop(far.step()));
+        let (r, v) = (far.list[0].r, far.list[0].v);
+        assert!(r.norm() > 1.3, "{}", r.norm());
+        let push = |k: f64| Push::new(&far, 0.4 * DT, 0, v * k);
+        // A little is a little, both ways.
+        for k in [0.01, -0.01] {
+            let p = push(k).unwrap();
+            assert!(p.given == 1.0 && p.path.near < 1.0 && p.path.hits.is_none());
+        }
+        // Forwards the path would stay outside or leave for good, backwards it
+        // would come too close or fall. Each stops at the limit.
+        for (k, near) in [(0.3, 1.0), (5.0, 1.0), (-0.5, 0.0), (-1.0, 0.0)] {
+            let p = push(k).unwrap();
+            assert!(p.given < 1.0 && is_allowed(&p.start), "{k}");
+            assert!(p.path.near >= 0.45 - 1e-3 && p.path.near <= 1.0 + 1e-3);
+            if near > 0.0 {
+                assert!((p.path.near - near).abs() < 1e-3, "{k}: {}", p.path.near);
+            }
+        }
+        // One that others have pulled out to a round orbit there comes back only
+        // if it is pushed enough.
+        let out = Moon::circular(0, 1e-5, Vec3::new(0.0, 1.3, 0.0), 1.0);
+        let all = Moons::new(1.0, DT, vec![out]);
+        let push = |k: f64| Push::new(&all, 0.0, 0, out.v * k);
+        assert_eq!(push(-0.02).unwrap_err(), TOO_FAR);
+        assert_eq!(push(0.1).unwrap_err(), TOO_FAR);
+        let p = push(-0.1).unwrap();
+        assert!(p.given == 1.0 && p.path.near < 1.0);
+        // The ring's own moon, pushed ahead from where it starts, only just comes
+        // within 1. What would lift that point is refused, and not given as a push
+        // of nothing. Outwards it dips below.
+        let mut own = Moons::new(1.0, DT, vec![moon(0, 1e-5, [1.0, 0.0], [0.0, 0.1])]);
+        (0..6).for_each(|_| drop(own.step()));
+        let out = own.list[0].r / own.list[0].r.norm();
+        let push_own = |k: f64| Push::new(&own, 0.4 * DT, 0, out * k);
+        assert_eq!(push_own(-0.1).unwrap_err(), TOO_FAR);
+        assert_eq!(push_own(0.02).unwrap().given, 1.0);
+        // However far the arrow is pulled, the part of it that fits is found.
+        for k in [-0.9, -9.0] {
+            let p = push(k).unwrap();
+            assert!(p.given < 1.0 && is_allowed(&p.start));
+        }
+    }
+
+    /// One that is leaving the planet for good can be caught, if it is pushed
+    /// against its motion hard enough.
+    #[test]
+    fn a_moon_that_escapes_can_be_caught() {
+        let mut m = moon(0, 1e-5, [0.7, 0.0], [0.0; 2]);
+        (m.r, m.v) = (Vec3::new(1.4, 0.0, 0.0), Vec3::new(0.2, 1.19, 0.0));
+        assert_eq!(m.orbit(1.0), None);
+        let (all, v) = (Moons::new(1.0, DT, vec![m]), m.v);
+        let push = |k: f64| Push::new(&all, 0.6 * DT, 0, v * k);
+        assert_eq!(push(-0.1).unwrap_err(), TOO_FAR);
+        assert_eq!(push(0.3).unwrap_err(), TOO_WILD);
+        let p = push(-0.38).unwrap();
+        assert!(p.given == 1.0 && p.path.near < 1.0 && p.path.hits.is_none());
+        let there = |all: &Moons| all.ahead(0.6 * DT)[0].r;
+        let mut then = all.clone();
+        *then.get_mut(0).unwrap() = p.start;
+        let jump = (there(&then) - there(&all)).norm();
+        assert!(jump < 1e-5, "it jumped by {jump}");
+    }
+
+    /// A push is given from the last step boundary on, and the way back to it may
+    /// lead into another moon. They would merge at once, away from where both are
+    /// on screen. So such a push is not taken whole.
+    #[test]
+    fn a_push_does_not_begin_inside_another_moon() {
+        let two = vec![
+            moon(0, 1e-5, [0.7, 0.0], [0.0; 2]),
+            moon(1, 1e-5, [0.62, 0.0], [0.0; 2]),
+        ];
+        let (all, tau) = (Moons::new(1.0, DT, two), 0.9 * DT);
+        let shown = all.ahead(tau);
+        let out = shown[0].r / shown[0].r.norm();
+        let push = out * (0.3 * shown[0].v.norm());
+        let mu = 1.0 + 1e-5;
+        let (r, v, _) = kepler_drift(mu, shown[0].r, shown[0].v + push, -tau).unwrap();
+        let mut whole = all.clone();
+        (whole.list[0].r, whole.list[0].v) = (r, v);
+        assert!(is_allowed(&whole.list[0]) && touches(&whole, tau, 0));
+        let p = Push::new(&all, tau, 0, push).unwrap();
+        assert!(p.given > 0.1 && p.given < 1.0, "{}", p.given);
+        let mut then = all.clone();
+        *then.get_mut(0).unwrap() = p.start;
+        assert!(!touches(&then, tau, 0) && then.ahead(tau).len() == 2);
+        // Two that touch in this very step have no push of their own.
+        let mut one = all.clone();
+        one.list[1].r = one.list[0].r * 0.945;
+        one.list[1].v = one.list[0].v + out * 0.05;
+        assert_eq!(one.ahead(tau).len(), 1);
+        assert_eq!(Push::new(&one, tau, 0, push).unwrap_err(), MERGED);
+    }
+
+    /// Where the pointer may be without a pull: on the moon, and anywhere until it
+    /// has moved away from where the button went down. In points, so the same with
+    /// larger letters. And where a moon cannot be pushed, it says so at once.
+    #[test]
+    fn a_click_is_no_pull() {
+        let all = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.7, 0.0], [0.0; 2])]);
+        let place = all.ahead(0.3 * DT)[0].r;
+        for ppp in [1.0, 1.5] {
+            let s = Sight { ppp, ..sight(2.7) };
+            let at = s.see([place.x, place.y]).unwrap();
+            let px = |x: f32| Some((((at.x + x) * ppp).into(), (at.y * ppp).into()));
+            let mut a = Aim::new(0, MouseButton::Right, px(15.0).unwrap());
+            let mut pull = |x: f32| {
+                let p = px(x).unwrap();
+                assert!(a.follow((&all, 0), 0.3 * DT, &s, Some(p)));
+                a.change(&s, p).is_some()
+            };
+            let pulls = [15.0, 22.0, 24.0, 15.0, 3.0, 15.0].map(&mut pull);
+            assert_eq!(pulls, [false, false, true, true, false, true], "{ppp}");
+            // Let go on the moon before the next picture is drawn.
+            assert!(a.push.is_some() && a.change(&s, px(3.0).unwrap()).is_none());
+            // Out of view it cannot be aimed.
+            let near = Sight { ppp, ..sight(0.4) };
+            let seen = near.see([place.x, place.y]);
+            assert!(!seen.is_some_and(|p| near.screen().contains(p)));
+            assert!(a.follow((&all, 0), 0.3 * DT, &near, px(60.0)));
+            assert!(a.push.is_none());
+        }
+        // The closest a drag can put it is still a place to push it from, but only
+        // forwards. Any other way the path would dip below that.
+        let s = sight(2.7);
+        let pulled = |r: f64, x: f64, y: f64| {
+            let there = Moon::circular(0, 1e-5, Vec3::new(r, 0.0, 0.0), 1.0);
+            let all = Moons::new(1.0, DT, vec![there]);
+            let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
+            let p = s.see([r + x, y]).map(|p| (p.x.into(), p.y.into()));
+            assert!(a.follow((&all, 0), 0.0, &s, p));
+            a.push.unwrap().map(|p| p.given)
+        };
+        assert_eq!(pulled(0.45, 0.0, 0.2), Ok(1.0));
+        assert_eq!(pulled(0.45, 0.002, 0.2), Err(TOO_NEAR));
+        assert_eq!(pulled(0.45, 0.2, 0.0), Err(TOO_NEAR));
+        assert_eq!(pulled(0.449, 0.0, 0.2), Err(TOO_CLOSE));
     }
 
     /// The line ends where the moon would hit another one, at that moment.
@@ -708,6 +937,29 @@ mod tests {
         assert!((apart - disc_radius(1e-5)).abs() < 1e-4, "{apart}");
     }
 
+    /// The text about a moon at the edge of the screen or behind the Controls
+    /// panel can be read, and that about any other stays where it is.
+    #[test]
+    fn the_text_stays_in_view() {
+        let rect = |x: [f32; 2], y: [f32; 2]| Rect::from_x_y_ranges(x[0]..=x[1], y[0]..=y[1]);
+        let area = rect([8.0, 1592.0], [8.0, 870.0]);
+        let panel = rect([1200.0, 1590.0], [10.0, 300.0]);
+        let at = |x: f32, y: f32| {
+            let text = Rect::from_center_size(Pos2::new(x, y), vec2(300.0, 16.0));
+            let shown = in_view(text, area, Some(panel));
+            assert!(shown.size() == text.size() && area.contains_rect(shown));
+            assert!(!panel.shrink(0.1).intersects(shown));
+            let moved = shown.center() - text.center();
+            (moved.x, moved.y)
+        };
+        assert_eq!(at(800.0, 400.0), (0.0, 0.0));
+        assert_eq!(at(20.0, 400.0), (138.0, 0.0));
+        assert_eq!(at(1500.0, 400.0), (-58.0, 0.0));
+        assert_eq!(at(1500.0, 200.0), (-450.0, 0.0));
+        assert_eq!(at(800.0, 2.0), (0.0, 14.0));
+        assert_eq!(at(800.0, 900.0), (0.0, -38.0));
+    }
+
     /// The planet hides what is behind it, and nothing else.
     #[test]
     fn the_planet_hides_the_far_side() {
@@ -727,12 +979,12 @@ mod tests {
     #[test]
     fn letting_go_sends_it_off() {
         use MouseButton::{Left, Middle, Right};
-        let mut a = Aim::new(0, Right, true, false, 0);
+        let mut a = Aim::new(0, Right, (0.0, 0.0));
         assert_eq!(a.button(Left, false, false), None);
         assert_eq!(a.button(Right, false, true), Some(true));
         assert_eq!(a.button(Left, true, false), Some(false));
         // From the panel: a click, and not the one on the panel itself.
-        let mut a = Aim::new(0, Left, false, false, 0);
+        let mut a = Aim::new(0, Left, (0.0, 0.0));
         assert_eq!(a.button(Left, false, true), None);
         assert_eq!(a.button(Left, true, true), None);
         assert_eq!(a.button(Left, false, false), None);
@@ -769,12 +1021,13 @@ mod tests {
             assert!(tau > 0.1 * c.dt(), "in the middle of a step");
             let place = |c: &Clock| c.sim().shown_moons(c.tau())[0];
             let (before, edits) = (place(&c), c.sim().edits.len());
-            for s in [sight(2.7), sight(0.6), sight(9.0)] {
-                let mut a = Aim::new(0, MouseButton::Right, true, false, c.run.tick());
+            let all = moons_of(c.sim());
+            for s in [sight(2.7), sight(1.2), sight(9.0)] {
+                let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
                 let at = s.see([before.r.x, before.r.y]).unwrap();
                 let mut pull = |x: f32, y: f32| {
                     let p = Some(((at.x + x) as f64, (at.y + y) as f64));
-                    assert!(a.follow(c.sim(), tau, &s, p));
+                    assert!(a.follow((&all, edits), tau, &s, p));
                     a.push.clone().map(|p| p.unwrap().part)
                 };
                 assert_eq!(pull(0.0, 0.0), None);
@@ -784,15 +1037,14 @@ mod tests {
                 assert!(least > 0.0 && least < 3e-3, "{least}");
                 assert!(pull(rest + 20.0, 0.0).unwrap() > least);
                 assert_eq!(pull(0.0, 1.0), None, "back on the moon");
-                assert_eq!(a.change(), None);
             }
             let s = sight(2.7);
-            let mut a = Aim::new(0, MouseButton::Right, true, false, c.run.tick());
+            let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
             let at = s.see([before.r.x, before.r.y]).unwrap();
             let p = ((at.x + 40.0) as f64, (at.y - 25.0) as f64);
-            assert!(a.follow(c.sim(), tau, &s, Some(p)));
+            assert!(a.follow((&all, edits), tau, &s, Some(p)));
             let push = a.push.clone().unwrap().unwrap();
-            c.pending_moons.push(a.change().unwrap());
+            c.pending_moons.push(a.change(&s, p).unwrap());
             c.paused = true;
             c.plan(0.0);
             assert_eq!(c.error, None);
@@ -814,6 +1066,95 @@ mod tests {
                 let beside = off(&push.path, r);
                 assert!(beside < 3e-4, "{beside} beside the line, {others} others");
             }
+        }
+    }
+
+    fn play(c: &mut Clock, frames: u32) {
+        for _ in 0..frames {
+            let steps = c.plan(1.0 / 60.0);
+            c.step(steps);
+            assert_eq!(c.error, None);
+        }
+    }
+
+    /// The ring, the moons and the changes so far, as one number each.
+    fn state(c: &Clock) -> (u64, u64, Vec<[u64; 4]>, usize) {
+        let ring = c.run.backend();
+        let sum = ring.sim.checksum_live(ring.client());
+        let bits = |m: &Moon| [m.r.x, m.r.y, m.v.x, m.v.y].map(f64::to_bits);
+        let moons = c.sim().shown_moons(0.0).iter().map(bits).collect();
+        (c.run.tick(), sum, moons, c.sim().edits.len())
+    }
+
+    fn seek(gpu: &cosmos_gpu::GpuContext, c: &mut Clock, tick: u64) {
+        c.request_seek(gpu, tick).unwrap();
+        while c.seeking() {
+            play(c, 1);
+        }
+    }
+
+    /// A push from farther out than 1 (ADR-052), with solid moons and without:
+    /// the moon keeps its place and follows the line. Going back past the push
+    /// and ahead again ends in the same bits, and so does the file, which is in
+    /// format 5.
+    #[test]
+    fn a_push_from_far_out_is_kept_like_any_other() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for solid in [false, true] {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            (c.speed, c.slow.on) = (1.0, false);
+            assert!(c.want_solid(gpu, solid));
+            let (id, pos, push) = (0, [0.95, 0.0], [0.0, 0.14]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            play(&mut c, 1);
+            let place = |c: &Clock| c.sim().shown_moons(c.tau())[0];
+            for _ in 0..600 {
+                if place(&c).r.norm() > 1.3 {
+                    break;
+                }
+                play(&mut c, 1);
+            }
+            let (before, tau, pushed) = (place(&c), c.tau(), c.run.tick());
+            assert!(before.r.norm() > 1.3, "{}", before.r.norm());
+            let s = sight(6.0);
+            let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
+            let at = s.see([before.r.x, before.r.y]).unwrap();
+            let p = ((at.x - 40.0) as f64, (at.y + 15.0) as f64);
+            assert!(a.follow((&moons_of(c.sim()), 1), tau, &s, Some(p)));
+            let push = a.push.clone().unwrap().unwrap();
+            assert!(push.part > 0.01 && push.path.near < 1.001);
+            c.pending_moons.push(a.change(&s, p).unwrap());
+            c.paused = true;
+            play(&mut c, 1);
+            assert_eq!((c.tau(), c.run.tick()), (tau, pushed));
+            assert!((place(&c).r - before.r).norm() < 1e-6, "it jumped");
+            c.paused = false;
+            let (mut turned, mut last) = (0.0, before.r);
+            while turned < 0.98 * TAU {
+                play(&mut c, 1);
+                let r = place(&c).r;
+                turned += last.cross(r).z.atan2(last.dot(r));
+                last = r;
+                let beside = off(&push.path, r);
+                assert!(beside < 3e-4, "{beside} beside the line, solid {solid}");
+            }
+            let end = state(&c);
+            seek(gpu, &mut c, pushed - 1);
+            assert!(c.looking_back() && c.sim().edits.len() < end.3);
+            seek(gpu, &mut c, u64::MAX);
+            assert_eq!((c.looking_back(), state(&c)), (false, end.clone()));
+
+            let name = format!("far-{}-{solid}.cosmosrp", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            c.save(&path).unwrap();
+            let format = std::fs::read(&path).unwrap()[8];
+            let mut again = Clock::open(gpu, &path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(format, 5, "older programs refuse it by this number");
+            seek(gpu, &mut again, u64::MAX);
+            assert_eq!(state(&again), end, "solid {solid}");
         }
     }
 }
