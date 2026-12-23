@@ -53,6 +53,7 @@ For Zach, in order. State of 23 December 2026.
 **The same PC on its AMD graphics**
 
 - [ ] 1 million, solid moons, eight moons, speed slider to the far right for a minute. Time runs slower than asked, and nothing else happens. Save other work first all the same.
+- [ ] The same with **One moon outside the ring** and no throw. v0.2.0 ends within seconds ([why](../research/notes/built-in-graphics-start.md)).
 - [ ] The opening, a throw, a clip, the ring patch with a boulder.
 
 **A laptop with two graphics cards, if you can borrow one**

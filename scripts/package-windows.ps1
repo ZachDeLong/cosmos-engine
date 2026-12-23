@@ -123,6 +123,8 @@ each under its own licence.
 
 The Rust standard library's notices are in RUST-LIBRARY-NOTICES.html.
 A crate's source code is at https://crates.io/crates/<name>/<version>.
+wgpu-hal has one change on top, which is described with its source code in
+third_party of https://github.com/ZachDeLong/cosmos-engine.
 
 $rule
 1. MOZILLA PUBLIC LICENSE 2.0

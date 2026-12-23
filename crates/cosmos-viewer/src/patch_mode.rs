@@ -1134,14 +1134,8 @@ impl Gfx {
         }
         mark(p, WAITING);
 
-        let tex = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            other => {
-                eprintln!("surface: {other:?}; reconfiguring");
-                self.surface.configure(&self.ctx.device, &self.config);
-                return;
-            }
+        let Some(tex) = super::picture(&self.surface, &self.ctx, &self.config) else {
+            return;
         };
         let view = tex.texture.create_view(&Default::default());
         let size = (self.config.width, self.config.height);

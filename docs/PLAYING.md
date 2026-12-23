@@ -15,6 +15,8 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 
 It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. Close the panels with the cross on them or **H**, and the picture has the screen again, with the bar and that button on it. It begins in slow motion. A while after your throw, or as soon as you open the panels, time gets up to its usual speed. For an untouched ring, choose **One moon outside the ring** under **Start with**.
 
+If it ever says that the graphics card stopped answering, the card had more to do than it could finish in time. Close other programs that use it, such as a game or a video, and start again with fewer particles or a lower speed.
+
 ## Controls
 
 - Drag the background: turn the view. Right or middle drag: move it. Wheel: zoom. **C** resets the view.
