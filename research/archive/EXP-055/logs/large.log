@@ -1,0 +1,110 @@
+Tue Dec 22 13:21:05 PST 2026
+18afa77d8af6e8c67700df9870854a896a8c0b26
+final state digest 0x567fec44d17a3f94 at tick 1021 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5698 of 10000 tracers, 0 of them lost
+after the first 300 frames: median 2.74 ms, p95 3.63, p99 7.37, longest 7.49 over 200 frames, 11.93 periods/s
+saved 491 events to tick 1021 in target/exp055/runs/moved-thrown-10000.cosmosrp
+final state digest 0x567fec44d17a3f94 at tick 1021 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5698 of 10000 tracers, 0 of them lost
+SAME new run, thrown, 10000
+final state digest 0xfe8e969ffa071d6e at tick 1001 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 4804 of 10000 tracers, 0 of them lost
+after the first 300 frames: median 2.68 ms, p95 4.32, p99 8.09, longest 8.84 over 200 frames, 11.94 periods/s
+saved 493 events to tick 1001 in target/exp055/runs/moved-several-10000.cosmosrp
+final state digest 0xfe8e969ffa071d6e at tick 1001 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 4804 of 10000 tracers, 0 of them lost
+SAME new run, several, 10000
+final state digest 0x5685c64361260a18 at tick 2295 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 1779, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 4935 of 10000 tracers, 0 of them lost
+after the first 300 frames: median 3.98 ms, p95 18.59, p99 33.99, longest 35.44 over 200 frames, 11.95 periods/s
+saved 498 events to tick 2295 in target/exp055/runs/moved-merger-10000.cosmosrp
+final state digest 0x5685c64361260a18 at tick 2295 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 1779, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 4935 of 10000 tracers, 0 of them lost
+SAME new run, merger, 10000
+final state digest 0xb662758dacf496ae at tick 1741 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5369 of 10000 tracers, 0 of them lost
+after the first 300 frames: median 14.69 ms, p95 38.02, p99 70.90, longest 130.66 over 200 frames, 11.48 periods/s
+saved 163 events to tick 1741 in target/exp055/runs/moved-back-10000.cosmosrp
+final state digest 0xb662758dacf496ae at tick 1741 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5369 of 10000 tracers, 0 of them lost
+SAME new run, back, 10000
+final state digest 0xb9c23ffde3a3a4c3 at tick 5016 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 866530 of 1000000 tracers, 441 of them lost
+after the first 300 frames: median 14.35 ms, p95 43.65, p99 139.29, longest 169.97 over 200 frames, 12.04 periods/s
+saved 493 events to tick 5016 in target/exp055/runs/moved-thrown-1000000.cosmosrp
+final state digest 0xb9c23ffde3a3a4c3 at tick 5016 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 866530 of 1000000 tracers, 441 of them lost
+after the first 300 frames: median 2.71 ms, p95 7.56, p99 16.37, longest 28.95 over 311 frames, 40.70 periods/s
+SAME new run, thrown, 1000000
+final state digest 0x2baade60e606e794 at tick 1227 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 503572 of 1000000 tracers, 1 of them lost
+after the first 300 frames: median 2.50 ms, p95 5.29, p99 10.95, longest 13.29 over 200 frames, 11.98 periods/s
+saved 481 events to tick 1227 in target/exp055/runs/moved-several-1000000.cosmosrp
+final state digest 0x2baade60e606e794 at tick 1227 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 503572 of 1000000 tracers, 1 of them lost
+SAME new run, several, 1000000
+final state digest 0x369f4a2ee41471da at tick 1196 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 810, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 417532 of 1000000 tracers, 1 of them lost
+after the first 300 frames: median 2.61 ms, p95 12.17, p99 28.05, longest 30.66 over 200 frames, 11.94 periods/s
+saved 481 events to tick 1196 in target/exp055/runs/moved-merger-1000000.cosmosrp
+final state digest 0x369f4a2ee41471da at tick 1196 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 810, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 417532 of 1000000 tracers, 1 of them lost
+SAME new run, merger, 1000000
+final state digest 0x9b0fd7986911cb78 at tick 597 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 278321 of 1000000 tracers, 0 of them lost
+after the first 300 frames: median 2.74 ms, p95 15.32, p99 26.15, longest 30.10 over 200 frames, 0.00 periods/s
+saved 153 events to tick 597 in target/exp055/runs/moved-back-1000000.cosmosrp
+final state digest 0x9b0fd7986911cb78 at tick 597 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 278321 of 1000000 tracers, 0 of them lost
+SAME new run, back, 1000000
+final state digest 0x8a45167552829707 at tick 5265 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 43695948 of 50000000 tracers, 29944 of them lost
+after the first 300 frames: median 32.79 ms, p95 53.19, p99 83.55, longest 121.37 over 200 frames, 7.90 periods/s
+saved 503 events to tick 5265 in target/exp055/runs/moved-thrown-50000000.cosmosrp
+final state digest 0x8a45167552829707 at tick 5265 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 43695948 of 50000000 tracers, 29944 of them lost
+after the first 300 frames: median 29.07 ms, p95 37.61, p99 40.23, longest 43.51 over 139 frames, 10.01 periods/s
+SAME new run, thrown, 50000000
+final state digest 0xd6441245e58d31f2 at tick 5439 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 32361629 of 50000000 tracers, 609 of them lost
+after the first 300 frames: median 28.13 ms, p95 38.93, p99 49.59, longest 51.11 over 200 frames, 10.39 periods/s
+saved 505 events to tick 5439 in target/exp055/runs/moved-several-50000000.cosmosrp
+final state digest 0xd6441245e58d31f2 at tick 5439 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 32361629 of 50000000 tracers, 609 of them lost
+after the first 300 frames: median 28.12 ms, p95 37.41, p99 45.23, longest 48.20 over 187 frames, 10.06 periods/s
+SAME new run, several, 50000000
+final state digest 0xb90eacae416228d5 at tick 5072 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 2868, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 25773725 of 50000000 tracers, 382 of them lost
+after the first 300 frames: median 30.66 ms, p95 36.58, p99 41.40, longest 41.61 over 200 frames, 8.21 periods/s
+saved 505 events to tick 5072 in target/exp055/runs/moved-merger-50000000.cosmosrp
+final state digest 0xb90eacae416228d5 at tick 5072 (raw tracer state bits and moons)
+moons (number, mass): [(1, 1e-5), (2, 0.00011)]; last to end: Some(Ended { tick: 2868, id: 0, how: Merged { into: 2 } })
+[exploratory] passed close to a moon: 25773725 of 50000000 tracers, 382 of them lost
+after the first 300 frames: median 30.65 ms, p95 38.25, p99 53.88, longest 55.68 over 180 frames, 8.17 periods/s
+SAME new run, merger, 50000000
+final state digest 0xc11889381c035686 at tick 1900 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27286273 of 50000000 tracers, 1 of them lost
+after the first 300 frames: median 22.03 ms, p95 25.37, p99 32.57, longest 51.45 over 200 frames, 11.96 periods/s
+saved 195 events to tick 1900 in target/exp055/runs/moved-back-50000000.cosmosrp
+final state digest 0xc11889381c035686 at tick 1900 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 27286273 of 50000000 tracers, 1 of them lost
+SAME new run, back, 50000000
+final state digest 0xaefaf1a4d5e539c1 at tick 134 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 3121301 of 50000000 tracers, 0 of them lost
+after the first 300 frames: median 5.95 ms, p95 17.55, p99 32.32, longest 123.90 over 1200 frames, 0.48 periods/s
+saved 133 events to tick 134 in target/exp055/runs/beside.cosmosrp
+final state digest 0xaefaf1a4d5e539c1 at tick 134 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 3121301 of 50000000 tracers, 0 of them lost
+SAME loaded beside another, 50000000
+Tue Dec 22 13:38:12 PST 2026

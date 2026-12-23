@@ -74,7 +74,7 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.
-- Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles and time running fast, frames take a third longer, or up to two thirds with the heaviest moon.
+- Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles the top speed is 12 moon periods a second instead of 16, and 11 with the heaviest moon.
 
 ## Files
 

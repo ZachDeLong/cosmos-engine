@@ -1,0 +1,115 @@
+case, periods | lost %: new, old, fine | far %: new, old, fine | worst band %: new, old | wrong band %: new, old | tinted %: new, fine | new, old
+parked-0.62-2e-6, 20 | 0.000 0.082 0.000 | 0.00 0.29 0.00 | -0.3 -10.4 | 0.03 0.82 | 6.3 6.3 | Pass Close
+parked-0.62-2e-6, 100 | 0.000 0.185 0.000 | 0.00 0.53 0.00 | -2.6 -11.6 | 0.22 1.14 | 7.8 7.8 | Pass Close
+parked-0.62-1e-5, 20 | 0.000 0.386 0.000 | 0.00 0.91 0.00 | -1.8 -11.1 | 0.18 1.27 | 11.8 11.8 | Pass Close
+parked-0.62-1e-5, 100 | 0.000 0.906 0.001 | 0.00 1.90 0.00 | -1.8 -20.6 | 0.24 2.12 | 13.0 13.1 | Pass Fail
+parked-0.62-4e-5, 20 | 0.000 1.322 0.000 | 0.00 2.58 0.00 | +2.4 -35.9 | 0.31 2.35 | 19.5 19.6 | Pass Fail
+parked-0.62-4e-5, 100 | 0.001 2.958 0.000 | 0.14 5.18 0.12 | +2.1 -16.8 | 0.36 3.59 | 21.3 21.4 | Pass Fail
+parked-0.62-2e-4, 20 | 0.000 4.702 0.000 | 2.96 7.90 3.16 | +2.2 -27.1 | 0.50 4.76 | 33.9 33.9 | Pass Fail
+parked-0.62-2e-4, 100 | 0.001 10.889 0.001 | 8.36 11.66 8.29 | +4.3 -46.7 | 0.49 6.78 | 36.0 36.0 | Pass Fail
+parked-0.62-3e-4, 20 | 0.001 6.345 0.000 | 6.42 11.03 6.56 | +2.1 -20.2 | 0.44 5.46 | 35.7 35.8 | Pass Fail
+    reference, step halved: lost -0.001, lost or far +0.03, worst band +0.4 %: Pass
+parked-0.62-3e-4, 100 | 0.001 14.819 0.001 | 13.90 13.69 14.37 | +4.3 -36.2 | 0.58 7.56 | 38.1 38.1 | Pass Fail
+    reference, step halved: lost -0.002, lost or far +0.05, worst band -1.4 %: Pass
+parked-0.78-2e-6, 20 | 0.000 0.116 0.000 | 0.00 0.46 0.00 | -0.6 -8.1 | 0.06 0.99 | 8.6 8.6 | Pass Pass
+parked-0.78-2e-6, 100 | 0.000 0.283 0.000 | 0.00 0.96 0.00 | +1.4 -9.2 | 0.19 1.53 | 12.1 12.1 | Pass Close
+parked-0.78-1e-5, 20 | 0.000 0.484 0.000 | 0.00 1.55 0.00 | -1.7 -24.9 | 0.17 1.88 | 18.3 18.3 | Pass Fail
+parked-0.78-1e-5, 100 | 0.000 1.131 0.000 | 0.09 3.27 0.09 | +3.1 -28.3 | 0.34 2.83 | 20.4 20.5 | Pass Fail
+parked-0.78-4e-5, 20 | 0.000 1.684 0.000 | 2.23 5.70 2.23 | +3.8 -26.7 | 0.28 3.81 | 30.4 30.4 | Pass Fail
+parked-0.78-4e-5, 100 | 0.000 3.842 0.000 | 5.38 9.85 5.37 | -4.4 -47.9 | 0.45 5.43 | 33.5 33.5 | Pass Fail
+parked-0.78-2e-4, 20 | 0.001 5.002 0.000 | 8.97 10.50 9.24 | +1.8 -34.2 | 0.36 4.58 | 39.2 39.2 | Pass Fail
+parked-0.78-2e-4, 100 | 0.003 11.577 0.000 | 16.15 14.14 16.31 | +1.3 -20.9 | 0.35 6.64 | 42.4 42.3 | Pass Fail
+throw-0.66-2e-6, 20 | 0.000 0.061 0.000 | 0.00 0.16 0.00 | -0.9 -1.7 | 0.17 0.35 | 30.4 30.3 | Pass Pass
+throw-0.66-2e-6, 100 | 0.000 0.346 0.000 | 0.01 0.80 0.00 | -3.0 -5.2 | 0.57 0.95 | 45.5 45.5 | Pass Close
+throw-0.66-1e-5, 20 | 0.000 0.346 0.000 | 0.01 0.86 0.01 | -1.5 -4.5 | 0.27 0.94 | 41.6 41.6 | Pass Close
+throw-0.66-1e-5, 100 | 0.000 1.647 0.000 | 0.13 3.79 0.13 | +5.6 -6.2 | 0.49 1.72 | 53.6 53.6 | Pass Fail
+throw-0.66-4e-5, 20 | 0.000 1.293 0.000 | 0.23 3.18 0.23 | +2.7 -5.8 | 0.47 1.36 | 52.4 52.4 | Pass Fail
+throw-0.66-4e-5, 100 | 0.000 5.692 0.000 | 2.09 11.82 2.00 | -3.7 -21.5 | 0.63 5.42 | 61.0 61.0 | Pass Fail
+throw-0.66-2e-4, 20 | 0.000 6.083 0.000 | 7.51 14.41 7.55 | +6.0 -20.5 | 0.69 4.78 | 65.5 65.5 | Pass Fail
+throw-0.66-2e-4, 100 | 0.000 19.429 0.000 | 21.32 26.49 21.13 | -4.8 -41.7 | 0.68 10.96 | 73.6 73.6 | Pass Fail
+throw-0.66-3e-4, 20 | 0.000 8.509 0.000 | 12.66 19.76 12.61 | +2.8 -24.4 | 0.56 6.27 | 73.5 73.4 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.03, worst band -0.9 %: Pass
+throw-0.66-3e-4, 100 | 0.001 24.953 0.000 | 29.59 28.88 29.76 | -4.0 -49.1 | 0.42 12.21 | 80.1 80.1 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.17, worst band -2.3 %: Pass
+throw-0.75-2e-6, 20 | 0.000 0.043 0.000 | 0.22 0.13 0.23 | -3.0 +1.8 | 0.37 0.31 | 53.0 52.8 | Pass Pass
+throw-0.75-2e-6, 100 | 0.000 0.237 0.000 | 1.12 0.70 1.10 | -5.4 +4.0 | 0.66 0.88 | 75.9 75.7 | Pass Pass
+throw-0.75-1e-5, 20 | 0.000 0.193 0.000 | 1.13 0.69 1.09 | -3.2 +2.9 | 0.51 0.78 | 67.3 67.2 | Pass Pass
+throw-0.75-1e-5, 100 | 0.000 1.041 0.000 | 5.21 3.36 5.10 | -4.6 +6.6 | 0.71 1.85 | 78.8 78.8 | Pass Close
+throw-0.75-4e-5, 20 | 0.000 0.823 0.000 | 4.14 2.63 4.15 | -1.8 +6.0 | 0.46 1.33 | 75.1 75.0 | Pass Pass
+throw-0.75-4e-5, 100 | 0.000 4.161 0.000 | 17.00 11.28 16.97 | +3.0 +10.4 | 0.50 2.61 | 82.1 82.1 | Pass Fail
+throw-0.75-2e-4, 20 | 0.000 3.916 0.000 | 17.65 12.10 17.65 | -4.3 +11.6 | 0.50 1.66 | 85.3 85.3 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.00, worst band -0.6 %: Pass
+throw-0.75-2e-4, 100 | 0.010 17.658 0.000 | 40.86 28.69 41.26 | -2.8 -13.1 | 0.42 2.15 | 88.0 88.0 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.02, worst band -3.3 %: Pass
+steep-0.61-2e-6, 20 | 0.000 0.037 0.000 | 0.14 0.13 0.14 | -1.8 +1.6 | 0.38 0.36 | 43.6 43.5 | Pass Pass
+steep-0.61-2e-6, 100 | 0.000 0.237 0.000 | 0.70 0.63 0.70 | -2.0 -3.5 | 0.52 0.69 | 55.7 55.3 | Pass Pass
+steep-0.61-1e-5, 20 | 0.000 0.230 0.000 | 0.69 0.61 0.71 | +1.5 +3.0 | 0.35 0.66 | 53.4 53.4 | Pass Pass
+steep-0.61-1e-5, 100 | 0.000 1.183 0.000 | 3.32 2.99 3.31 | -2.7 +6.7 | 0.68 1.65 | 61.6 61.6 | Pass Close
+steep-0.61-4e-5, 20 | 0.000 0.932 0.000 | 2.73 2.49 2.84 | -3.5 +6.2 | 0.49 1.46 | 61.7 61.7 | Pass Pass
+steep-0.61-4e-5, 100 | 0.012 4.532 0.000 | 10.92 10.26 11.40 | +3.6 -5.4 | 0.54 1.64 | 67.7 67.7 | Pass Fail
+steep-0.61-2e-4, 20 | 0.000 4.486 0.000 | 12.49 10.83 12.34 | +2.5 +4.3 | 0.51 1.12 | 76.5 76.4 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.05, worst band +0.8 %: Pass
+steep-0.61-2e-4, 100 | 0.036 18.391 0.001 | 30.32 26.31 30.20 | +4.1 -27.5 | 0.52 7.04 | 81.8 81.7 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.16, worst band +4.9 %: Pass
+steep-0.61-3e-4, 20 | 0.000 6.589 0.000 | 17.41 15.16 17.25 | -4.4 -10.4 | 0.44 1.83 | 78.9 78.8 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.04, worst band +1.0 %: Pass
+steep-0.61-3e-4, 100 | 0.132 24.278 0.008 | 36.92 29.14 37.35 | -4.6 -31.5 | 0.51 8.19 | 83.3 83.2 | Pass Fail
+    reference, step halved: lost +0.001, lost or far +0.19, worst band -3.2 %: Pass
+edge-0.90-2e-6, 20 | 0.000 0.020 0.000 | 0.27 0.11 0.26 | -0.5 +1.4 | 0.06 0.19 | 9.2 9.2 | Pass Pass
+edge-0.90-2e-6, 100 | 0.000 0.101 0.000 | 1.22 0.54 1.21 | -2.8 +6.7 | 0.14 0.56 | 16.4 16.4 | Pass Pass
+edge-0.90-1e-5, 20 | 0.000 0.125 0.000 | 1.31 0.53 1.33 | -1.1 +3.4 | 0.12 0.33 | 14.6 14.6 | Pass Pass
+edge-0.90-1e-5, 100 | 0.000 0.486 0.000 | 4.55 2.51 4.59 | -1.8 +3.3 | 0.24 0.65 | 21.6 21.6 | Pass Close
+edge-0.90-4e-5, 20 | 0.000 0.468 0.000 | 4.78 3.18 4.77 | -1.0 +1.9 | 0.12 0.41 | 22.1 22.1 | Pass Close
+edge-0.90-4e-5, 100 | 0.000 1.982 0.000 | 10.49 7.70 10.56 | -2.3 -4.9 | 0.20 1.12 | 30.2 30.1 | Pass Close
+edge-0.90-2e-4, 20 | 0.000 2.562 0.000 | 12.74 10.01 12.82 | +1.1 -3.4 | 0.27 0.95 | 42.5 42.5 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.00, worst band -0.1 %: Pass
+edge-0.90-2e-4, 100 | 0.000 8.341 0.000 | 19.45 13.83 19.29 | +1.7 -13.6 | 0.24 2.38 | 47.2 47.2 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.04, worst band +2.6 %: Pass
+three, 20 | 0.000 2.075 0.000 | 0.32 5.50 0.35 | +3.0 -25.3 | 0.37 4.02 | 53.5 53.7 | Pass Fail
+three, 100 | 0.001 6.060 0.000 | 4.16 14.60 4.15 | -3.3 -30.4 | 0.55 7.57 | 65.6 65.7 | Pass Fail
+five-light, 20 | 0.000 0.366 0.000 | 0.56 1.36 0.55 | +1.2 -3.5 | 0.20 0.88 | 35.9 35.9 | Pass Close
+five-light, 100 | 0.000 1.609 0.000 | 2.41 6.01 2.33 | +3.9 -12.0 | 0.60 3.48 | 72.8 72.9 | Pass Fail
+seven-mixed, 20 | 0.000 1.769 0.000 | 4.44 7.94 4.56 | -1.4 -22.3 | 0.44 3.77 | 54.5 54.7 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.01, worst band +0.2 %: Pass
+seven-mixed, 100 | 0.000 5.044 0.000 | 10.19 16.07 10.47 | -3.0 -25.1 | 0.65 6.12 | 70.3 70.4 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.04, worst band -2.5 %: Pass
+sharing-60, 20 | 0.000 0.976 0.000 | 0.00 1.95 0.00 | -1.1 -33.4 | 0.21 2.85 | 18.8 18.9 | Pass Fail
+sharing-60, 100 | 0.001 2.165 0.000 | 0.00 4.14 0.00 | -7.5 -53.3 | 0.48 3.98 | 21.1 21.2 | Pass Fail
+crossing-two, 20 | 0.000 0.751 0.000 | 1.24 2.24 1.28 | +4.2 -9.3 | 0.55 1.71 | 73.8 73.7 | Pass Close
+    reference, step halved: lost +0.000, lost or far -0.01, worst band +0.3 %: Pass
+crossing-two, 100 | 0.002 2.949 0.005 | 6.78 8.20 6.83 | +3.7 -28.4 | 0.66 4.00 | 97.6 97.6 | Pass Fail
+    reference, step halved: lost +0.000, lost or far -0.04, worst band +3.1 %: Pass
+heavy-apart, 20 | 0.000 4.265 0.001 | 10.60 11.97 10.73 | +3.0 -12.1 | 0.28 3.45 | 45.8 46.1 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.00, worst band +0.2 %: Pass
+heavy-apart, 100 | 0.011 11.510 0.011 | 19.35 18.08 19.23 | +3.3 -24.7 | 0.46 6.05 | 54.8 55.0 | Pass Fail
+    reference, step halved: lost -0.004, lost or far +0.12, worst band +1.7 %: Pass
+merging-three, 20 | 0.001 1.311 0.000 | 0.01 2.73 0.01 | -1.8 -26.8 | 0.32 2.85 | 26.4 26.4 | Pass Fail
+merging-three, 100 | 0.002 3.275 0.000 | 0.11 5.82 0.14 | -2.8 -26.3 | 0.34 4.72 | 28.6 28.7 | Pass Fail
+merging-heavy, 20 | 0.001 1.400 0.000 | 2.89 3.09 2.95 | +1.5 -6.1 | 0.21 0.81 | 12.1 12.2 | Pass Close
+merging-heavy, 100 | 0.001 3.386 0.000 | 3.39 3.37 3.47 | -0.9 -7.3 | 0.33 1.46 | 12.8 12.9 | Pass Fail
+session, 20 | 0.005 1.849 0.003 | 11.30 7.98 11.18 | -2.5 -10.0 | 0.51 2.20 | 65.5 65.6 | Pass Close
+    reference, step halved: lost +0.000, lost or far +0.04, worst band +0.9 %: Pass
+session, 100 | 0.015 3.858 0.010 | 14.55 11.02 14.30 | -5.0 -14.5 | 0.42 2.84 | 70.2 70.2 | Pass Fail
+    reference, step halved: lost +0.000, lost or far +0.08, worst band +1.6 %: Pass
+merging-beyond, 20 | 0.006 13.335 0.004 | 22.00 23.05 22.24 | -5.8 -42.7 | 0.80 7.39 | 65.9 65.9 | Pass Fail
+merging-beyond, 100 | 0.015 30.324 0.005 | 37.44 23.43 37.60 | +7.1 -57.7 | 0.88 10.86 | 70.2 70.2 | Pass Fail
+    (reported, not judged)
+long-throw-1e-5, 1000 | 0.000 13.900 0.000 | 10.79 21.43 10.82 | +0.0 +0.0 | 1.63 9.58 | 73.2 73.0 | Pass Fail
+long-parked-1e-5, 1000 | 0.000 4.220 0.000 | 0.41 6.36 0.47 | +0.0 +0.0 | 0.60 4.93 | 20.5 20.5 | Pass Fail
+long-throw-2e-4, 1000 | 0.380 61.710 0.025 | 53.00 19.86 53.03 | +0.0 +0.0 | 1.22 17.00 | 85.4 85.3 | Pass Fail
+    (reported, not judged)
+REBOUND, parked-0.62-2e-4, 20: lost 0.000 / 0.026 %, far 3.16 / 3.16 % (ours / theirs); apart, median and 99%: 9.9e-11 9.0e-10 away from the moons, 2.1e-6 1.2e0 near them: PASS
+REBOUND, parked-0.62-2e-4, 100: lost 0.001 / 0.050 %, far 8.29 / 8.48 % (ours / theirs); apart, median and 99%: 1.1e-9 2.8e-8 away from the moons, 8.6e-1 2.0e0 near them: PASS
+REBOUND, throw-0.75-1e-5, 20: lost 0.000 / 0.000 %, far 1.09 / 1.09 % (ours / theirs); apart, median and 99%: 6.2e-11 5.3e-10 away from the moons, 2.2e-9 3.0e-4 near them: PASS
+REBOUND, throw-0.75-1e-5, 100: lost 0.000 / 0.000 %, far 5.10 / 5.15 % (ours / theirs); apart, median and 99%: 2.3e-10 6.6e-9 away from the moons, 1.5e-1 2.1e0 near them: PASS
+REBOUND, steep-0.61-3e-4, 20: lost 0.000 / 0.006 %, far 17.25 / 17.22 % (ours / theirs); apart, median and 99%: 3.1e-11 1.1e-9 away from the moons, 2.1e-5 1.6e0 near them: PASS
+REBOUND, steep-0.61-3e-4, 100: lost 0.008 / 0.027 %, far 37.35 / 37.24 % (ours / theirs); apart, median and 99%: 1.5e-10 1.1e-7 away from the moons, 1.0e0 4.2e0 near them: PASS
+REBOUND, five-light, 20: lost 0.000 / 0.000 %, far 0.55 / 0.55 % (ours / theirs); apart, median and 99%: 5.9e-11 2.5e-9 away from the moons, 2.6e-9 3.3e-5 near them: PASS
+REBOUND, five-light, 100: lost 0.000 / 0.005 %, far 2.33 / 2.37 % (ours / theirs); apart, median and 99%: 9.9e-10 1.5e-3 away from the moons, 1.4e-2 1.6e0 near them: PASS
+REBOUND, crossing-two, 20: lost 0.000 / 0.000 %, far 1.28 / 1.28 % (ours / theirs); apart, median and 99%: 5.8e-11 8.4e-10 away from the moons, 2.1e-9 6.3e-3 near them: PASS
+REBOUND, crossing-two, 100: lost 0.005 / 0.007 %, far 6.83 / 6.77 % (ours / theirs); apart, median and 99%: 7.5e-10 3.6e-8 away from the moons, 1.8e-2 1.9e0 near them: PASS
+R1 PASS: 20 within, 0 close, 0 over
+R2 PASS
+C1 PASS: the old method fails in 14 heavy cases
+L1-L3 PASS: 38 cases pass, 0 close, 0 fail
+L4 PASS: more lost than before in []

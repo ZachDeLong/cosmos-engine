@@ -506,6 +506,8 @@ pub enum ReplayError {
     UnsupportedMethod(u32),
     /// A run with solid moons from a preview ([`run4::PREVIEW_METHOD`]).
     Preview,
+    /// A method for the moons themselves that this version does not have.
+    UnsupportedMoonMethod(u32),
     UnsupportedGenerator(u32),
     UnknownCode {
         field: &'static str,
@@ -614,6 +616,10 @@ impl fmt::Display for ReplayError {
             Preview => write!(
                 f,
                 "a preview of this program made this run: its ring splashes off the moons in an earlier way, which this version does not have. The preview can still play it"
+            ),
+            UnsupportedMoonMethod(n) => write!(
+                f,
+                "another version of this program made this run: it moves the moons by method {n}, which this version does not have"
             ),
             UnsupportedGenerator(v) => write!(
                 f,
