@@ -25,6 +25,8 @@ pub type Sprite = [f32; WORDS];
 const GLOW: f64 = 0.0;
 const SPARK: f64 = 0.2;
 const FIRE: f64 = 0.4;
+/// Not a glow: the shock ring.
+const RING: f64 = 1.0;
 
 fn glow(kind: f64, from: Vec3, to: Vec3, half: f64, color: [f64; 3], lift: f64) -> Sprite {
     let [r, g, b] = color;
@@ -37,7 +39,7 @@ fn glow(kind: f64, from: Vec3, to: Vec3, half: f64, color: [f64; 3], lift: f64) 
 fn ring(at: Vec3, radius: f64, lean: Vec3, color: [f64; 3], front: f64) -> Sprite {
     let [r, g, b] = color;
     [
-        at.x, at.y, at.z, radius, lean.x, lean.y, 0.0, 1.0, r, g, b, front,
+        at.x, at.y, at.z, radius, lean.x, lean.y, 0.0, RING, r, g, b, front,
     ]
     .map(|x| x as f32)
 }
@@ -202,6 +204,12 @@ pub fn scene(then: &Moons, tau: f64) -> Vec<Sprite> {
     out
 }
 
+/// What of `scene` the player wants to see: the shock ring, and the rest.
+pub fn wanted(mut scene: Vec<Sprite>, ring: bool, flash: bool) -> Vec<Sprite> {
+    scene.retain(|s| if s[7] == RING as f32 { ring } else { flash });
+    scene
+}
+
 /// The pass that draws them, over everything else in the scene.
 pub struct ImpactPass {
     buffer: wgpu::Buffer,
@@ -314,6 +322,22 @@ mod tests {
         // It does not cover the two moons it starts between.
         let widest = flash.iter().map(|s| s[3]).fold(0.0, f32::max);
         assert!(widest < 1.5 * MOON_DISC as f32, "{widest}");
+    }
+
+    /// The blue ring and the rest can be switched off, each on its own.
+    #[test]
+    fn the_shock_ring_goes_alone() {
+        let m = crash(0.5);
+        let tau = m.at(DT * 0.999).impacts[0].at * DT + 0.02;
+        let all = scene(&m.at(tau), tau);
+        let rings = |s: &[Sprite]| s.iter().filter(|s| s[7] == RING as f32).count();
+        assert_eq!(rings(&all), 1);
+        assert_eq!(wanted(all.clone(), true, true), all);
+        let without = wanted(all.clone(), false, true);
+        assert_eq!((rings(&without), without.len()), (0, all.len() - 1));
+        let alone = wanted(all.clone(), true, false);
+        assert_eq!((rings(&alone), alone.len()), (1, 1));
+        assert!(wanted(all, false, false).is_empty());
     }
 
     /// The same simulated time gives the same picture, whichever step it is

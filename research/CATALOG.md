@@ -54,7 +54,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **planned** · Steps about the moons on rings and moons that were not used to find them
 
-### [Architecture decisions](#architecture-decisions), 45 records
+### [Architecture decisions](#architecture-decisions), 46 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -101,6 +101,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-046](#adr-046) · **provisional** · Step about a moon when a tracer comes close to it
+- [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2121,13 +2122,15 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
+**Used by** [ADR-047](#adr-047)
+
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
 
 ### ADR-043
 
 **Solid moons: ring particles splash off a moon by a simple rule** · 2026-12-22 · provisional · [record](../decisions/ADR-043.json)
 
-**Decision** With a switch that is off by default, a ring particle whose way through a step meets a moon's drawn disc leaves from that point with 20 to 60% of the speed it came with, scattered around the surface's normal. The chance comes from the particle's number and the step, so a run repeats. A copy of the several-moons kernel (crates/cosmos-gpu/src/solid.rs) does this in the big ring, 1 million to 50 million particles, with one more word per particle for the tilt of its new orbit, so that a splash rises out of the ring's plane. Drawing works out the coming step and stops it on the way, so that slow motion shows each particle meet the moon and leave it. Splashed particles are drawn ten times brighter. The run goes into slow motion by itself the first two times a thrown moon crosses the ring, also after going back to before that. It is method 4 of run-file format 5, one of the ways a run can step its particles once a moon has been thrown, next to steps about the moon (ADR-046), and can be chosen until then. Runs without it, wh_polar and the default solver are unchanged. Files from the previews of 22 December 2026, method 2 in format 4, are refused by name. Built on a branch of its own until Zach has tried it (docs/COLLISIONS.md, a draft).
+**Decision** A ring particle whose way through a step meets a moon's drawn disc leaves from that point with 20 to 60% of the speed it came with, scattered around the surface's normal. The chance comes from the particle's number and the step, so a run repeats. A copy of the several-moons kernel (crates/cosmos-gpu/src/solid.rs) does this in the big ring, 1 million to 50 million particles, with one more word per particle for the tilt of its new orbit, so that a splash rises out of the ring's plane. Drawing works out the coming step and stops it on the way, so that slow motion shows each particle meet the moon and leave it. Splashed particles are drawn ten times brighter. The run goes into slow motion by itself the first two times a thrown moon crosses the ring, also after going back to before that. It is method 4 of run-file format 5, one of the ways a run can step its particles once a moon has been thrown, next to steps about the moon (ADR-046), and can be chosen until then. Runs without it, wh_polar and the default solver are unchanged. Zach tried it on 22 December 2026 and wants it on by default: it is on for whoever starts the program without options, and a switch turns it off. Until a moon is moved or added it changes nothing, not even a bit. Programs started with options, benchmarks and tests begin without it. Files from the previews of 22 December 2026, method 2 in format 4, are refused by name.
 
 **Why** Zach asked for rings that explode when a moon goes into them. In reality a moon thrown through a ring sweeps a lane clean, because the ice hits it at kilometres per second. The kernel already finds how near each particle comes to each moon within a step, so contact costs little. A step is short enough: with steps of a quarter the length as many particles are hit. On the GPU the hits and the momentum they give agree with an f64 version within 0.4%. At 1 million particles the frame time does not change. At 50 million one thrown solid moon adds about 0.5 ms, on packed orbits (1 ms before). The brightness is there because the splash was otherwise too faint to see.
 
@@ -2135,7 +2138,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Limits** No accuracy claim. The splash rule is invented and decides what the explosion looks like. Every particle stays one particle; real ice breaks and turns to vapour. Splashed particles fly through the ring and each other, where in a dense ring they would soon hit something. Solid moons take no steps about the moon (ADR-046): what comes so near that it would need one has hit the disc first, and what a moon is set down on feels the pull of a ball and not of a point (research/notes/solid-and-near-moon.md). That holds where the disc is wider than the moon's Hill radius. It is so across the ring for every mass a player can set; for one moon thrown farther out no error was measured. Three or more of the heaviest moons merged outgrow their disc and spray far too much or too little, and the screen says so (research/notes/solid-moons-far.md). The moon is not slowed down, moons are drawn and touched at about four times their natural size, and throws stay in the ring's plane. A moon's pull out of the plane of a splashed particle's orbit is left out. The brightness is chosen by eye.
 
-**Revisit** When Zach has tried it: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, throws leave the plane, or discs get smaller than the Hill radius: then solid moons need steps about the moon too. If ADR-046 is dropped, this goes back to a method of its own in format 4.
+**Revisit** If the splash should look different: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, throws leave the plane, or discs get smaller than the Hill radius: then solid moons need steps about the moon too. If ADR-046 is dropped, this goes back to a method of its own in format 4.
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
 
@@ -2177,6 +2180,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-039](#adr-039) · [ADR-044](#adr-044)
 
+**Used by** [ADR-047](#adr-047)
+
 **Evidence** [loading-results.txt](../research/notes/loading-results.txt)
 
 ### ADR-046
@@ -2198,6 +2203,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Used by** [ADR-043](#adr-043) · [EXP-055](#exp-055)
 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py)
+
+### ADR-047
+
+**Gravity on a mesh in the ring patch, chosen by how long a step takes** · 2026-12-22 · accepted · [record](../decisions/ADR-047.json)
+
+**Decision** The ring patch offers 5,000 to 2 million particles, and all of them attract each other. Up to 60,000 the pull is added up between all pairs, as before and with the same bits, if this card can do that in the time of a frame. More particles, and slower cards, get a mesh for the pull of distant particles, with near pairs added one by one (docs/RING-PATCH-MESH.md). The program times this when it makes a patch and keeps the choice while the patch runs. The screen says in words which gravity is on, and still that there is no accuracy claim. The mesh always has enough layers for the strongest gravity that can be chosen, so nothing has to be made anew while the patch runs. If a step does not fit into a frame, it is spread over several: the picture keeps 60 frames a second, time runs slower, and the screen says so and offers a number of particles that runs at full speed. Cards that take very long for the pixels draw fewer of them. A new patch is made beside the running one. On 22 December 2026 Zach had seen clips of the trial and asked to get the particles 'locked down'. The lead session took that as a yes to the mesh as a finished part, and decided that slow cards use it below 60,000 particles too. Claude wrote and tested it.
+
+**Why** All pairs stop at 60,000 particles at 60 fps on an RTX 5060 Ti, and take 284 ms a step on the graphics built into a Ryzen 7 9700X, where the mesh takes 5. The mesh is within 0.55% of the exact pull of an endless ring, and all pairs are 1 to 3% off, because they cut the ring off around each particle. The same wakes form with both (eight mesh and twelve direct seeds per setting). On the RTX, 2 million particles hold 60 fps at the default density. Which shape of mesh is fastest differs between the two cards by up to a third, so it is tried and not looked up.
+
+**Alternatives** The mesh for every number: simpler, 30 times faster at 60,000 and closer to the exact pull. It would change every run made so far, and all pairs are the simple sum that the mesh was checked against. Choosing by the card's name: a list that is never complete. Letting the frame rate drop, or refusing large numbers in dense patches: the first is what players notice most, and the second takes away what a patient player may want to see. Steps with fewer particles far away or a longer time step: another model, which would have to be tested again. A lower resolution for every card that is slow for any reason: it does not help when the steps are what takes long.
+
+**Limits** No accuracy claim. Two cards, one computer. Wakes were compared at optical depths of 0.5 and 0.6 only. In the most crowded setting time runs at 0.7 times the speed asked for with 1 million particles and 0.2 times with 2 million. On the built-in graphics the picture is drawn with 40% of the pixels a side, and time still runs slower with more than about 30,000 particles, or 15,000 while other programs keep the processor busy. If another program keeps the card busy when the first patch is made, a card that is quick enough can get the mesh. The choice between two shapes that are equally fast can differ from one start to the next, and so can the last bits of a run with a mesh.
+
+**Revisit** If wakes on the mesh differ from all pairs by more than 5% in dispersion or 2.5 degrees at any depth, if a card picks a slow shape, if the patch gets a moonlet or particles of different sizes, or if patches are to be saved and replayed: then the choice has to be part of the record.
+
+**Depends on** [ADR-042](#adr-042) · [ADR-045](#adr-045)
+
+**Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
 ## Assumptions
 

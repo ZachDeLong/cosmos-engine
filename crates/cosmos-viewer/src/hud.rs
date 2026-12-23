@@ -47,8 +47,13 @@ pub struct Display {
     pub moon_ratio: f64,
     /// The moon it was last set from.
     pub ratio_of: Option<u32>,
-    /// Tint tracers that passed close to a moon. The warning always shows.
+    /// Tint tracers that passed close to a moon. Off until asked for (Zach,
+    /// 22 December 2026); the warning always shows.
     pub tint: bool,
+    /// The blue ring when moons collide.
+    pub shock_ring: bool,
+    /// The flash and debris when moons collide.
+    pub flash: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
     /// Particles splash off the moons, in this run or from the next one on.
@@ -124,7 +129,9 @@ impl Default for Display {
             loading: None,
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             ratio_of: None,
-            tint: true,
+            tint: false,
+            shock_ring: true,
+            flash: true,
             follow: false,
             solid: false,
             first_move: None,
@@ -317,7 +324,7 @@ pub fn drag_text(m: &MoonMove, mass: f64, limit: f64) -> String {
         None => format!("orbit radius {:.3}", m.radius()),
     };
     if limit > 0.0 {
-        format!("{orbit} · shaded: tracers passing here are tinted")
+        format!("{orbit} · shaded: tracers here pass close to it")
     } else {
         format!("{orbit} · massless moon, disturbs nothing")
     }
@@ -396,9 +403,9 @@ pub fn moved_text(
                 ),
                 format!(
                     "Since a moon was first moved or added, {} tracers have come within {hill} \
-                     Hill radii of {moon}. They are tinted for the rest of the run (in the Density \
-                     colours), because {why}. {} of them are lost: their orbit failed or escaped, \
-                     and they are no longer drawn. {how_far}",
+                     Hill radii of {moon}. T tints them (in the Density colours). Their paths are \
+                     not reliable, because {why}. {} of them are lost: their orbit failed or \
+                     escaped, and they are no longer drawn. {how_far}",
                     grouped(sum.marked_tracers),
                     grouped(sum.lost_tracers)
                 ),
@@ -906,7 +913,7 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
     if clock.can_move_moon() {
         ui.label(
-            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, tracers that come within 3 Hill radii of a moon are tinted.")
+            RichText::new("Drag a moon to a new circular orbit (radius 0.45 to 1.0), or let go while moving to throw it. Esc cancels. Moons pull on each other and merge when they touch. Exploratory: from then on, T tints the tracers that come within 3 Hill radii of a moon.")
                 .color(DIM)
                 .small(),
         );
@@ -1366,6 +1373,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             );
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbits and numbers");
+            ui.checkbox(&mut d.shock_ring, "Blue ring when moons collide");
+            ui.checkbox(&mut d.flash, "Flash and debris when moons collide");
             ui.add_enabled(
                 guides_note.is_none(),
                 egui::Checkbox::new(&mut d.show_guides, "Resonance guides"),
@@ -1383,7 +1392,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · E blue ring · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -2312,6 +2321,8 @@ mod tests {
                         show_hud,
                         details,
                         color_mode,
+                        // Asked for with T: the longest text.
+                        tint: true,
                         ..Default::default()
                     };
                     let out = frames(&ctx, size, |c| {

@@ -34,6 +34,9 @@ pub(crate) const WAY: usize = 2;
 pub(crate) const SUMS: usize = 64;
 /// Threads per cube of [`unpack`].
 const PIXELS: u32 = 256;
+/// Most words of an image that one dispatch goes through: a device need not
+/// take more than 65,535 cubes in a row. 4K fits into one, 5K does not.
+const MOST_PIXELS: usize = 65_535 * PIXELS as usize;
 
 /// Words of one row of pairs in an image `wide` pixels across.
 pub(crate) fn half(wide: u32) -> u32 {
@@ -102,7 +105,8 @@ fn draw_pairs(
     }
 }
 
-/// Add what `pairs` holds to the image, and add up its light.
+/// Add `len` words of what `pairs` holds to the image, from word `from`, and add up
+/// their light.
 #[cube(launch)]
 fn unpack(
     pairs: &[u32],
@@ -111,6 +115,8 @@ fn unpack(
     wide: u32,
     high: u32,
     half: u32,
+    from: u32,
+    len: u32,
 ) {
     let sum = Shared::<[Atomic<u32>]>::new_slice(1usize);
     let lane = UNIT_POS;
@@ -118,9 +124,10 @@ fn unpack(
         sum[0usize].store(0u32);
     }
     sync_cube();
-    let i = ABSOLUTE_POS as u32;
+    let at = ABSOLUTE_POS as u32;
     let plane = wide * high;
-    if i < plane * 2u32 {
+    if at < len {
+        let i = from + at;
         let second = i / plane;
         let j = i - second * plane;
         let y = j / wide;
@@ -129,9 +136,9 @@ fn unpack(
         let row = second * 2u32 * set + y * half;
         let mut v = (pairs[(row + (x >> 1u32)) as usize] >> ((x & 1u32) * 16u32)) & 65535u32;
         if x > 0u32 {
-            let from = x - 1u32;
-            let word = pairs[(row + set + (from >> 1u32)) as usize];
-            v += (word >> ((from & 1u32) * 16u32)) & 65535u32;
+            let left = x - 1u32;
+            let word = pairs[(row + set + (left >> 1u32)) as usize];
+            v += (word >> ((left & 1u32) * 16u32)) & 65535u32;
         }
         image[i as usize] += v;
         sum[0usize].fetch_add(v);
@@ -180,12 +187,12 @@ fn judge(way: &mut [u32], added: &[u32], found: &[u32]) {
     }
 }
 
-/// Clear an image that is drawn with four writes.
+/// Clear `len` words of an image that is drawn with four writes, from `from`.
 #[cube(launch)]
-fn wipe(image: &mut [u32], way: &[u32], n: u32) {
+fn wipe(image: &mut [u32], way: &[u32], from: u32, len: u32) {
     let i = ABSOLUTE_POS as u32;
-    if i < n && way[FOUR] == 1u32 {
-        image[i as usize] = 0u32;
+    if i < len && way[FOUR] == 1u32 {
+        image[(from + i) as usize] = 0u32;
     }
 }
 
@@ -274,19 +281,25 @@ impl Pairs {
         let (wide, high) = self.size;
         let pixels = (wide * high * 2) as usize;
         let way = || arg(&self.way, WAY);
-        let over = || (groups(pixels, PIXELS), CubeDim::new_1d(PIXELS));
-        let (cubes, dim) = over();
-        unpack::launch(
-            client,
-            cubes,
-            dim,
-            arg(&self.pairs.0, self.pairs.1),
-            arg(image, pixels),
-            arg(&self.found, SUMS),
-            wide,
-            high,
-            half(wide),
-        );
+        let parts = || {
+            let from = (0..pixels).step_by(MOST_PIXELS);
+            from.map(|from| (from, (pixels - from).min(MOST_PIXELS)))
+        };
+        for (from, len) in parts() {
+            unpack::launch(
+                client,
+                groups(len, PIXELS),
+                CubeDim::new_1d(PIXELS),
+                arg(&self.pairs.0, self.pairs.1),
+                arg(image, pixels),
+                arg(&self.found, SUMS),
+                wide,
+                high,
+                half(wide),
+                from as u32,
+                len as u32,
+            );
+        }
         judge::launch(
             client,
             CubeCount::Static(1, 1, 1),
@@ -295,7 +308,16 @@ impl Pairs {
             arg(&self.added, SUMS),
             arg(&self.found, SUMS),
         );
-        let (cubes, dim) = over();
-        wipe::launch(client, cubes, dim, arg(image, pixels), way(), pixels as u32);
+        for (from, len) in parts() {
+            wipe::launch(
+                client,
+                groups(len, PIXELS),
+                CubeDim::new_1d(PIXELS),
+                arg(image, pixels),
+                way(),
+                from as u32,
+                len as u32,
+            );
+        }
     }
 }

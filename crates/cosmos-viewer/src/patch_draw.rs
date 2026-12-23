@@ -4,9 +4,10 @@
 //! read from the simulation's own buffers.
 
 use crate::camera::{Camera, Pose};
+use crate::gpu_time::GpuTime;
 use crate::render::{DEPTH_FORMAT, FrameUniform, HDR_FORMAT, Renderer};
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::patch::Shown;
+use cosmos_gpu::patch::{Cover, Shown};
 use cosmos_gpu::render::SharedAllocation;
 use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
 
@@ -54,6 +55,9 @@ const GLOW: f32 = 0.06;
 /// Radius in pixels of the smallest spheres. Further away than where a
 /// particle is as small as that, fewer and larger spheres are drawn (`Far`).
 const SMALLEST: f32 = 1.25;
+/// Further away than that, the light of all particles together takes the place
+/// of this much of the picture. The rest keeps the look of single ones.
+const TOGETHER: f32 = 0.8;
 /// The ring has thinned out to nothing this many pixels below the horizon, seen
 /// from `LOW` radii above the plane or more. It starts at `THIN` times as many.
 const HORIZON: f32 = 4.0;
@@ -65,6 +69,13 @@ const LAYER: f32 = 20.0;
 /// Up to this many particles, those on the edges of the maps are drawn on both
 /// sides. With more, one particle is about a texel there.
 const EDGES: u32 = 200_000;
+
+/// The parts of a frame, for [`GpuTime`], that work on every pixel.
+pub const PIXELS: [&str; 4] = [SKY, LIGHT, GLOW_PASS, OUTLINES];
+const SKY: &str = "planet and sky";
+const LIGHT: &str = "light";
+const GLOW_PASS: &str = "glow";
+const OUTLINES: &str = "outlines";
 
 /// Decoration: the sun and the stars are turned this much from where the big
 /// ring has them.
@@ -88,10 +99,19 @@ pub struct Scene<'a> {
     /// Distance to the planet's centre over the planet's radius.
     pub distance: f32,
     pub exposure: f32,
+    /// How far particles are from the plane, root mean square, and about how
+    /// far apart clumps are, or 0 without gravity. In radii.
+    pub height: f32,
+    pub clumps: f32,
+    /// Share of the pixels to draw along each side. Below 1 the picture is
+    /// enlarged at the end.
+    pub share: f32,
 }
 
 struct Targets {
     size: (u32, u32),
+    /// The finished picture before it is enlarged.
+    small: Option<wgpu::TextureView>,
     /// Which sphere each pixel shows: image times particles + slot + 1.
     #[cfg(test)]
     id_texture: wgpu::Texture,
@@ -120,6 +140,10 @@ pub struct PatchDraw {
     sun_map: wgpu::TextureView,
     near_map: wgpu::TextureView,
     sampler: wgpu::Sampler,
+    /// Format of the window, and what enlarges a smaller picture to it, once
+    /// that was needed.
+    format: wgpu::TextureFormat,
+    enlarge: Option<wgpu::util::TextureBlitter>,
     targets: Option<Targets>,
     /// Images of the patch in the last frame, and spheres sent to the GPU.
     pub drawn: (usize, usize),
@@ -591,7 +615,7 @@ impl PatchDraw {
                 mapped_at_creation: false,
             })
         };
-        let uniform = make("patch view", 992, wgpu::BufferUsages::UNIFORM);
+        let uniform = make("patch view", 1008, wgpu::BufferUsages::UNIFORM);
         let images = make(
             "patch images",
             16 * IMAGES as u64,
@@ -603,7 +627,7 @@ impl PatchDraw {
                 entries,
             })
         };
-        let data: Vec<_> = (0..6).map(|k| entry(k, buffer(k == 0))).collect();
+        let data: Vec<_> = (0..7).map(|k| entry(k, buffer(k == 0))).collect();
         let data_layout = layout(&data);
         let smp = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
         let blurred = [entry(2, texture(SMOOTH)), entry(3, smp)];
@@ -679,13 +703,17 @@ impl PatchDraw {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
+            format: surface,
+            enlarge: None,
             targets: None,
             drawn: (0, 0),
         }
     }
 
-    fn ensure_targets(&mut self, device: &wgpu::Device, size: (u32, u32)) {
-        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+    /// Make the targets for a picture of this size, which gets enlarged or not.
+    fn ensure_targets(&mut self, device: &wgpu::Device, size: (u32, u32), enlarge: bool) {
+        let same = |t: &Targets| t.size == size && t.small.is_some() == enlarge;
+        if self.targets.as_ref().is_some_and(same) {
             return;
         }
         let make = |label, format| {
@@ -737,6 +765,7 @@ impl PatchDraw {
         );
         self.targets = Some(Targets {
             size,
+            small: enlarge.then(|| make("patch small", self.format)),
             #[cfg(test)]
             id_texture,
             hdr,
@@ -749,7 +778,8 @@ impl PatchDraw {
     }
 
     /// Record everything into `encoder`, ending in `surface`. `backdrop` draws
-    /// the sky and the planet.
+    /// the sky and the planet. `time` gets a mark for every part.
+    #[allow(clippy::too_many_arguments)]
     pub fn encode(
         &mut self,
         ctx: &GpuContext,
@@ -758,8 +788,15 @@ impl PatchDraw {
         surface: &wgpu::TextureView,
         size: (u32, u32),
         scene: &Scene<'_>,
+        time: &mut GpuTime,
     ) {
-        self.ensure_targets(&ctx.device, size);
+        let enlarge = scene.share < 1.0;
+        let fewer = |k: u32| ((k as f32 * scene.share) as u32).max(1);
+        let size = match enlarge {
+            true => (fewer(size.0), fewer(size.1)),
+            false => size,
+        };
+        self.ensure_targets(&ctx.device, size, enlarge);
         let (n, side) = (scene.particles as u32, scene.size as f32);
         let aspect = size.0 as f32 / size.1 as f32;
         let (_, right, up) = scene.camera.matrices(aspect);
@@ -806,7 +843,14 @@ impl PatchDraw {
             ),
             Vec4::new(near.at.x, near.at.y, near.half, size.1 as f32),
             Vec4::new(look.far.from, look.far.start, look.far.end, GLOW),
-            Vec4::new(look.far.height, look.far.depth, 0.0, 0.0),
+            Vec4::new(look.far.height, look.far.depth, scene.clumps, 0.0),
+            Vec4::new(
+                scene.shown.cover.side as f32,
+                scene.shown.cover.side.ilog2() as f32 - 1.0,
+                scene.height,
+                // The larger the pixels, the coarser the grain of the rest.
+                1.0 - (1.0 - TOGETHER) * scene.share,
+            ),
         ]);
         let mut frame = words(&frame);
         let mut whole = vec![[n, scene.shown.m, sun_used, near.texels]];
@@ -815,12 +859,14 @@ impl PatchDraw {
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
 
         let (shown, bytes) = (scene.shown, 4 * n as u64);
-        let shared = [&shown.pos, &shown.cells, &shown.start, &shown.slots]
+        let map = &shown.cover.map;
+        let shared = [&shown.pos, &shown.cells, &shown.start, &shown.slots, map]
             .map(|h| SharedAllocation::of_handle(ctx, h));
         let ends = 4 * (shown.m as u64 * shown.m as u64 + 1);
-        let sizes = [4 * bytes, bytes, ends, bytes];
-        let [pos, cell, start, slots] =
-            [0, 1, 2, 3].map(|k| wgpu::BindingResource::Buffer(shared[k].binding(sizes[k])));
+        let squares = 4 * Cover::len(shown.cover.side) as u64;
+        let sizes = [4 * bytes, bytes, ends, bytes, squares];
+        let [pos, cell, start, slots, cover] =
+            [0, 1, 2, 3, 4].map(|k| wgpu::BindingResource::Buffer(shared[k].binding(sizes[k])));
         let data = bind(
             &ctx.device,
             &self.data_layout,
@@ -831,10 +877,12 @@ impl PatchDraw {
                 (3, cell),
                 (4, start),
                 (5, slots),
+                (6, cover),
             ],
         );
         let t = self.targets.as_ref().expect("made above");
 
+        time.mark(encoder, SKY);
         planet_and_sky(ctx, backdrop, encoder, t, scene, size);
 
         let low = Some(wgpu::Color {
@@ -843,13 +891,26 @@ impl PatchDraw {
         });
         let sides = if n <= EDGES { 4 } else { 1 };
         let near_count = if near.texels > 0 { n } else { 0 };
-        for (map, used, pipe, count) in [
-            (&self.sun_map, sun_used, &self.sun_pipe, sides * n),
-            (&self.near_map, near.texels, &self.near_pipe, near_count),
+        for (name, map, used, pipe, count) in [
+            (
+                "sun map",
+                &self.sun_map,
+                sun_used,
+                &self.sun_pipe,
+                sides * n,
+            ),
+            (
+                "near sun map",
+                &self.near_map,
+                near.texels,
+                &self.near_pipe,
+                near_count,
+            ),
         ] {
             if count == 0 {
                 continue;
             }
+            time.mark(encoder, name);
             let mut p = pass(encoder, "patch sun map", map, low, None);
             p.set_viewport(0.0, 0.0, used as f32, used as f32, 0.0, 1.0);
             p.set_pipeline(pipe);
@@ -857,6 +918,7 @@ impl PatchDraw {
             p.draw(0..3, 0..count);
         }
         let none = Some(wgpu::Color::TRANSPARENT);
+        time.mark(encoder, "spheres");
         {
             let mut p = pass(encoder, "patch spheres", &t.ids, none, Some(&t.depth));
             p.set_pipeline(&self.ball_pipe);
@@ -866,7 +928,7 @@ impl PatchDraw {
                 p.draw(0..3, first..first + g.images * g.spheres);
             }
         }
-        let mut full = |label, view, clear, pipe, data: Option<&_>, group: &_| {
+        let full = |encoder: &mut _, label, view, clear, pipe, data: Option<&_>, group: &_| {
             let mut p = pass(encoder, label, view, clear, None);
             p.set_pipeline(pipe);
             p.set_bind_group(0, data, &[]);
@@ -874,7 +936,9 @@ impl PatchDraw {
             p.draw(0..3, 0..1);
         };
         let (shade, last) = (&self.shade_pipe, &self.final_pipe);
+        time.mark(encoder, LIGHT);
         full(
+            encoder,
             "patch light",
             &t.hdr,
             None,
@@ -882,10 +946,37 @@ impl PatchDraw {
             Some(&data),
             &t.shade_bind,
         );
+        time.mark(encoder, GLOW_PASS);
         for (view, from) in &t.blurs {
-            full("patch glow", view, none, &self.shrink_pipe, None, from);
+            full(
+                encoder,
+                "patch glow",
+                view,
+                none,
+                &self.shrink_pipe,
+                None,
+                from,
+            );
         }
-        full("patch", surface, none, last, Some(&data), &t.final_bind);
+        time.mark(encoder, OUTLINES);
+        full(
+            encoder,
+            "patch",
+            t.small.as_ref().unwrap_or(surface),
+            none,
+            last,
+            Some(&data),
+            &t.final_bind,
+        );
+        if let Some(small) = &t.small {
+            let make = || {
+                wgpu::util::TextureBlitterBuilder::new(&ctx.device, self.format)
+                    .sample_type(wgpu::FilterMode::Linear)
+                    .build()
+            };
+            let blitter = self.enlarge.get_or_insert_with(make);
+            blitter.copy(&ctx.device, encoder, small, surface);
+        }
     }
 }
 
@@ -1210,7 +1301,8 @@ mod tests {
         let out = make_texture(&ctx.device, "out", size, 1, format);
         let mut enc = ctx.device.create_command_encoder(&Default::default());
         let view = out.create_view(&Default::default());
-        draw.encode(ctx, backdrop, &mut enc, &view, size, scene);
+        let mut time = GpuTime::new(&ctx.device, &ctx.queue);
+        draw.encode(ctx, backdrop, &mut enc, &view, size, scene, &mut time);
         let ids = &draw.targets.as_ref().expect("made").id_texture;
         let copies = [&out, ids].map(|t| crate::bench::encode_capture(&ctx.device, &mut enc, t));
         ctx.queue.submit([enc.finish()]);
@@ -1330,10 +1422,12 @@ mod tests {
         (0.5 + 0.5 * below / (0.5 * camera.fov_y).tan()) * rows as f32
     }
 
-    /// Far away, few spheres stand for many. They have to look like all of
-    /// them: the same light, colours and gaps as in a view of the same place
-    /// enlarged four times, in which every particle is drawn, and the same grain
-    /// as the spheres a little nearer, which are drawn one for one.
+    /// Far away, few spheres stand for many, and further away still gives the
+    /// light of all particles together most of the picture. Both have to look
+    /// like all of them: the same light, colours and gaps as in a view of the
+    /// same place enlarged four times, in which every particle is drawn. The
+    /// grain of the spheres a little nearer, which are drawn one for one, gets
+    /// finer and never coarser.
     #[test]
     fn the_ring_far_away_looks_like_all_its_particles() {
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
@@ -1355,6 +1449,9 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                height: 1.8,
+                clumps: 40.0,
+                share: 1.0,
             };
             shoot(ctx, &mut draw, &mut backdrop, picture, &scene)
         };
@@ -1384,7 +1481,8 @@ mod tests {
                 (ratio - Vec3::ONE).abs().max_element() < 0.12,
                 "light {ratio}"
             );
-            assert!((here.spread / next - 1.0).abs() < 0.25, "grain");
+            let finer = here.spread / next;
+            assert!((0.3..1.1).contains(&finer), "grain");
             assert!((here.gaps - all.gaps).abs() < 0.05, "gaps");
         }
 
@@ -1407,6 +1505,95 @@ mod tests {
         assert!(shows[0] > 0.95 && shows[93] < 0.03);
         let steepest = shows.windows(2).map(|g| (g[0] - g[1]).abs());
         assert!(steepest.fold(0.0, f32::max) < 0.12, "a hard line");
+    }
+
+    /// Seen from far above, clumps show, and they are the real ones: the picture
+    /// is close to one of the same place enlarged four times, in which every
+    /// particle is drawn. Without the light of all particles together, chance
+    /// would decide where the few that are drawn lie.
+    #[test]
+    fn clumps_show_from_far_above() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
+        let mut draw = PatchDraw::new(ctx, format);
+        let n = 60_000;
+        let mut patch = clumped(ctx, n, 1500);
+        let shown = patch.shown(&ctx.client, 0.0);
+        let size = (1920, 1080);
+        for (what, pitch, distance, least, light) in [
+            ("from above", 1.3, 4000.0f32, 0.9, 0.12),
+            ("from the side", 0.6, 3000.0, 0.8, 0.12),
+            ("from low", 0.3, 2500.0, 0.7, 0.25),
+            ("from below", -0.8, 3000.0, 0.6, 0.25),
+        ] {
+            let mut shoot = |zoom: f32| {
+                let mut camera = Camera::new();
+                camera.fov_y = 2.0 * ((0.5 * camera.fov_y).tan() / zoom).atan();
+                camera.now = Pose {
+                    target: Vec3::ZERO,
+                    yaw: 0.52,
+                    pitch,
+                    distance: distance / UNIT,
+                };
+                let scene = Scene {
+                    shown: &shown,
+                    particles: n,
+                    size: patch.setup().size,
+                    camera: &camera,
+                    home: [0; 2],
+                    distance: 1.6,
+                    exposure: 1.0,
+                    height: 1.8,
+                    clumps: 40.0,
+                    share: 1.0,
+                };
+                shoot(ctx, &mut draw, &mut backdrop, size, &scene)
+            };
+            let (plain, large) = (shoot(1.0), shoot(4.0));
+            // Squares of six pixels in the middle, and what they show of it.
+            let square = 6;
+            let bright = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+            let mut pairs = Vec::new();
+            for (i, j) in (0..70).flat_map(|i| (0..40).map(move |j| (i, j))) {
+                let (x, y) = (960 + square * (i - 35), 540 + square * (j - 20));
+                let (u, v) = (4 * (x - 960) + 960, 4 * (y - 540) + 540);
+                let few = area(
+                    &plain,
+                    x as u32..(x + square) as u32,
+                    y as u32..(y + square) as u32,
+                );
+                let far = 4 * square;
+                let all = area(
+                    &large,
+                    u as u32..(u + far) as u32,
+                    v as u32..(v + far) as u32,
+                );
+                pairs.push([bright(few.color), bright(all.color)]);
+            }
+            let count = pairs.len() as f32;
+            let mean = |k: usize| pairs.iter().map(|p| p[k]).sum::<f32>() / count;
+            let (a, b) = (mean(0), mean(1));
+            let sum = |f: &dyn Fn(&[f32; 2]) -> f32| pairs.iter().map(f).sum::<f32>() / count;
+            let both = sum(&|p| (p[0] - a) * (p[1] - b));
+            let (one, other) = (sum(&|p| (p[0] - a).powi(2)), sum(&|p| (p[1] - b).powi(2)));
+            let like = both / (one * other).sqrt();
+            let contrast = (one / other).sqrt();
+            eprintln!(
+                "{what}: correlation {like:.3}, light {:.3}, contrast {contrast:.3} times that of \
+                 all particles, which vary by {:.3} of {b:.3}",
+                a / b,
+                other.sqrt()
+            );
+            assert!(like > least, "{what}: {like}");
+            assert!((a / b - 1.0).abs() < light, "{what}: light {}", a / b);
+            assert!(
+                (0.7..1.3).contains(&contrast),
+                "{what}: contrast {contrast}"
+            );
+        }
     }
 
     /// The big ring's shader for the planet has no number for its very middle
@@ -1440,6 +1627,9 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                height: 1.8,
+                clumps: 40.0,
+                share: 1.0,
             };
             let ([color, ids], row) = frame(ctx, &mut draw, &mut backdrop, size, &scene);
             let to_planet = camera.eye() + Vec3::NEG_X * 10.0;
@@ -1508,10 +1698,22 @@ mod tests {
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
+                height: 1.8,
+                clumps: 40.0,
+                share: 1.0,
             };
             let mut enc = ctx.device.create_command_encoder(&Default::default());
             let view = out.create_view(&Default::default());
-            draw.encode(ctx, &mut backdrop, &mut enc, &view, picture, &scene);
+            let mut time = GpuTime::new(&ctx.device, &ctx.queue);
+            draw.encode(
+                ctx,
+                &mut backdrop,
+                &mut enc,
+                &view,
+                picture,
+                &scene,
+                &mut time,
+            );
             let ids = &draw.targets.as_ref().expect("made").id_texture;
             let ids = crate::bench::encode_capture(&ctx.device, &mut enc, ids);
             ctx.queue.submit([enc.finish()]);

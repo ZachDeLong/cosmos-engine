@@ -68,6 +68,12 @@ impl Far {
         (most / cover).min(1.0)
     }
 
+    /// The part of all particles that there is at the distance `away`, for a
+    /// picture of all of them. It falls below 1 where the ring thins out.
+    pub fn left_over(&self, away: f32) -> f32 {
+        self.cover(away).1.min(1.0)
+    }
+
     /// Particles ranked higher than this are not drawn where the share is
     /// `share`. More than the share, because the last of them are smaller.
     pub fn limit(share: f32) -> f32 {

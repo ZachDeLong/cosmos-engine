@@ -92,7 +92,7 @@ I would build 2 only if the picture above looks like something to play with. The
 
 ## 4. Honest and repeatable
 
-- **Off by default**, never on in qualified runs. `wh_polar` and its compact copy stay untouched. *Test:* old runs and files end in the same bits.
+- **Off by default**, never on in qualified runs. *(Zach has since played it: solid moons are on for whoever starts the program without options, and change nothing until a moon is moved or added.)* `wh_polar` and its compact copy stay untouched. *Test:* old runs and files end in the same bits.
 - **In the run file.** Format 4 already stores a particle-method number, now 1. Solid moons become 2, which older builds refuse. *(As built: method 4 of format 5. Number 2 was only in previews.)*
 - **On screen:** "Exploratory: particles splash off the moon by a simple rule and pass through each other."
 - **Tests.** Hits and total momentum given to the splash within 1% of an f64 CPU version. No hit adds energy, seen from the moon. Same bits on replay and after seeking back. p95 under 16.7 ms at 1M; 50M reported.

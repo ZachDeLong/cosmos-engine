@@ -62,13 +62,16 @@ mod encbench;
 mod encbench43;
 mod fatal;
 mod flick;
+mod gpu_time;
 mod guides;
 mod hud;
 mod loading;
 mod mp4;
 mod opening;
 mod patch_draw;
+mod patch_load;
 mod patch_mode;
+mod patch_pace;
 mod presets;
 mod qualify;
 mod record;
@@ -203,8 +206,6 @@ pub struct Args {
     pub solid: bool,
     /// No slow motion for that.
     pub no_slow: bool,
-    /// Start with the tint of disturbed particles off.
-    pub no_tint: bool,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -276,7 +277,6 @@ fn parse_args() -> Args {
         follow: false,
         solid: false,
         no_slow: false,
-        no_tint: false,
         kernel: None,
         replay: None,
         run_file: None,
@@ -387,7 +387,6 @@ fn parse_args() -> Args {
             "--follow-moon" => a.follow = true,
             "--solid" => a.solid = true,
             "--no-slow" => a.no_slow = true,
-            "--no-tint" => a.no_tint = true,
             "--patch" => drop(a.patch.get_or_insert_default()),
             "--patch-unpaced" => a.patch_unpaced = true,
             "--patch-set" | "--patch-at" => {
@@ -650,6 +649,8 @@ struct Gfx {
     drag: Option<Drag>,
     /// The ring patch, while it is open.
     patch: Option<patch_mode::PatchMode>,
+    /// Makes another one beside it.
+    patch_loader: patch_load::Loader,
     /// Makes large rings and opens files beside the run on screen.
     loader: loading::Loader,
     bench: Option<bench::Recorder>,
@@ -849,7 +850,6 @@ impl App {
                     || presets::PRESETS[clock_preset].follow
                     || opening.is_some(),
                 solid: self.args.solid,
-                tint: !self.args.no_tint,
                 run_path: self
                     .args
                     .run_file
@@ -885,6 +885,7 @@ impl App {
             buttons: (false, false),
             drag: None,
             patch: None,
+            patch_loader: Default::default(),
             loader: Default::default(),
             bench,
             enc,
@@ -1624,7 +1625,10 @@ impl Gfx {
         }));
         self.renderer.set_discs(&self.ctx.queue, &discs);
         let impacts = self.clock.sim().shown_impacts(tau);
-        let impacts = impacts.map(|m| render::impact::scene(&m, tau));
+        let impacts = impacts.map(|m| {
+            let all = render::impact::scene(&m, tau);
+            render::impact::wanted(all, self.display.shock_ring, self.display.flash)
+        });
         self.renderer
             .impacts
             .set(&self.ctx.queue, &impacts.unwrap_or_default());
@@ -2309,6 +2313,7 @@ impl Gfx {
                         }
                         "v" | "V" => self.save_clip(),
                         "t" | "T" => self.display.tint = !self.display.tint,
+                        "e" | "E" => self.display.shock_ring = !self.display.shock_ring,
                         "f" | "F" => self.display.follow = !self.display.follow,
                         "o" | "O" => self.display.show_orbit = !self.display.show_orbit,
                         _ => {}
@@ -2372,6 +2377,7 @@ impl ApplicationHandler for App {
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         if let Some(g) = &mut self.gfx {
             g.loader = Default::default();
+            g.patch_loader = Default::default();
             g.clips = Default::default();
         }
     }

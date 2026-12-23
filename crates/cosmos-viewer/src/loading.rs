@@ -142,7 +142,9 @@ impl Desk {
         if fits(n, solid, free).is_ok() {
             return Ok(());
         }
-        fits(n, solid, free + self.held)?;
+        // The small one takes room too, and so frees none for a small old one.
+        let without = (free + self.held).saturating_sub(STAND_IN);
+        fits(n, solid, without)?;
         let small = Clock::new(&self.ctx, LARGE_RING, self.seed, None, None, preset)?;
         self.tell(News::StandIn(Box::new(small)))?;
         let free = (self.free)(&self.ctx, n).unwrap_or(u64::MAX);
@@ -198,6 +200,8 @@ pub struct Shown {
 
 const STANDS_IN: &str = "The graphics memory cannot hold both rings, so the old one is gone. \
      1\u{a0}million particles stand in until the new ring is ready.";
+/// Device bytes it may take, with its saved start.
+const STAND_IN: u64 = 200_000_000;
 /// What failing or stopping leaves then.
 const LEFT: &str = "Continuing with 1 million.";
 
@@ -707,6 +711,8 @@ mod tests {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
+        // Large enough that dropping it frees more than the small one takes.
+        const OLD: usize = 6_000_000;
         static ASKED: AtomicU32 = AtomicU32::new(0);
         fn tight_at_first(gpu: &GpuContext, n: u64) -> Option<u64> {
             match ASKED.fetch_add(1, Relaxed) {
@@ -715,7 +721,7 @@ mod tests {
             }
         }
         let start = |loader: &mut Loader, free: Free| {
-            let mut clock = Clock::new(gpu, LARGE, 7, None, None, 0).unwrap();
+            let mut clock = Clock::new(gpu, OLD, 7, None, None, 0).unwrap();
             let work = move |desk: &Desk| {
                 desk.prepare(LARGE as u64, false, 1)?;
                 Clock::make(&desk.ctx, LARGE, 7, None, None, 0, &desk.progress)
@@ -747,6 +753,54 @@ mod tests {
         start(&mut loader, tight);
         let said = loader.cancel().unwrap();
         assert_eq!(said, "Loading was cancelled. Continuing with 1 million.");
+    }
+
+    /// If the new ring would not fit beside the small one either, the old one is
+    /// not given up for it.
+    #[test]
+    fn the_old_ring_stays_if_its_room_is_not_enough() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut clock = Clock::new(gpu, LARGE, 7, None, None, 0).unwrap();
+        let mut loader = Loader::default();
+        let work = |desk: &Desk| {
+            desk.prepare(LARGE as u64, false, 0)?;
+            panic!("there was no room")
+        };
+        loader.start_work(gpu, &clock, Job::Start(LARGE, 0), tight, Box::new(work));
+        let e = done(&mut loader, &mut clock).err().unwrap();
+        assert!(e.starts_with("not enough graphics memory"), "{e}");
+        assert!(!e.contains(LEFT), "{e}");
+        loader.dropped(true);
+        assert_eq!(clock.n, LARGE);
+    }
+
+    /// A start with moons of its own needs no more room than one without, for
+    /// which it is counted, also while its saved start is taken anew.
+    #[test]
+    fn a_preset_with_several_moons_takes_no_more_room() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        const N: usize = 20_000_000;
+        if check_memory(gpu, N as u64).is_err() {
+            return;
+        }
+        let took = |preset: usize| {
+            let _ = gpu.client.memory_cleanup();
+            let before = memory(gpu)[1];
+            let clock = Clock::new(gpu, N, 7, None, None, preset).unwrap();
+            let took = memory(gpu)[1] - before;
+            drop(clock);
+            took
+        };
+        let mut presets = crate::presets::PRESETS.iter();
+        let several = presets.position(|p| p.moons().is_some()).unwrap();
+        // The first of its kind in a process also makes smaller pools.
+        took(0);
+        let (one, several) = (took(0), took(several));
+        assert!(several < one + 100_000_000, "{several} instead of {one}");
     }
 
     /// A large replay is opened in the same way, and its ring is checked against

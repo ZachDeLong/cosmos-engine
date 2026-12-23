@@ -893,8 +893,9 @@ impl RingBackend for GpuRing {
 
     fn start_moons(&mut self, moons: &[MoonState]) -> Result<(), GpuRingError> {
         self.hand_over(moons.iter().map(Moon::from).collect())?;
-        // The copy taken when the ring was built has the ring's own moon.
-        if self.tick0.is_some() {
+        // The copy taken when the ring was built has the ring's own moon. It
+        // goes first: there may be no room for both.
+        if self.tick0.take().is_some() {
             self.tick0 = self.sim.snapshot(&self.client);
         }
         Ok(())

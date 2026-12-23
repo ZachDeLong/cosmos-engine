@@ -437,7 +437,12 @@ fn an_image_is_the_same_with_two_writes_as_with_four() {
     let scales = [1.2, 40.0, 1.2, 2000.0, 0.3, 1.2];
     let rest = std::iter::repeat_n(1.2, 65);
     for (k, scale) in scales.into_iter().chain(rest).enumerate() {
-        let size = [(600, 500), (601, 333)][k % 2];
+        // The first and the one drawn with four writes after a spill also on a
+        // screen so wide that one dispatch cannot go through its pixels.
+        let size = match k {
+            0 | 4 => (5120, 2160),
+            _ => [(600, 500), (601, 333)][k % 2],
+        };
         let plane = (size.0 * size.1) as usize;
         let tau = k as f64 * 1e-4;
         let v = View {

@@ -23,19 +23,20 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
 - **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
-- **F** turns the view with the selected moon. **T** switches the tint off and on.
+- **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
+- **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
 - The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
 
-1. Drag the moon through the ring and let go while the mouse is moving. Tinted particles have passed close to it.
+1. Drag the moon through the ring and let go while the mouse is moving. The particles it hits splash off it, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Press **T** to tint the particles that have passed close to it.
 2. Let it run for a minute. The moon slowly shapes the ring.
 3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
 4. Raise the moon mass, press **Apply**, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
-7. Tick **Solid moons: the ring splashes** in the Controls panel and throw a moon into the ring. Particles that meet it splash off, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Drag the timeline back to before the hit to see it again. Press **T** to see the splash in its natural colour. If moons were thrown or added before you ticked it, press **R** first.
+7. Untick **Solid moons: the ring splashes** in the Controls panel, and particles go through the moons, as they do when you start the program with options. If a moon has already been moved in this run, a yellow button appears that starts a new one.
 8. Press **Save**, then **Open and replay**: the same run plays back exactly.
 
 ## Ring patch: particles up close
@@ -47,10 +48,15 @@ Press **Ring patch** in the Controls panel. You see a small square of ring, repe
 3. Zoom in with the wheel until you see single particles, then press **[** a few times for slow motion.
 4. Lower **Distance from the planet**. Closer in, the planet's tide wins and clumps stay small.
 5. Raise the density, or lower the bounciness.
+6. Pick more particles, up to 2 million, and zoom out with the wheel. From far above, the clumps form a pattern of long, slanted lanes. With 60,000 particles the same piece of it repeats over and over. With 2 million it fills the whole view.
 
 Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
 
-It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Far away, where they would be smaller than a pixel, a few larger ones stand for all of them. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself. Gravity works up to 60,000 particles.
+Another number of particles or density needs a new patch. The one you see goes on until that is ready, which takes up to 4 seconds. **Cancel** or **Esc** stops it.
+
+If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.
+
+It is exploratory and makes no accuracy claim. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
 
 ## More particles
 
@@ -62,12 +68,12 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 - In the big ring, particles feel the planet and the moons, but **not each other**: no collisions, clumping or ring gravity. The ring patch has those. The moons feel each other, but not the particles.
 - So real gaps with sharp edges, such as the Cassini Division, and narrow rings held in place by shepherd moons do not form here. The moons are also far heavier than those in Saturn's rings.
-- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles go through them, unless the moons are solid.
-- With solid moons, particles splash off a moon by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.
+- The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles splash off them, or go through them if the moons are not solid.
+- Moons are solid from the start, and particles splash off them by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.
 - The flash, shock ring and debris of a collision between moons are decoration, like the planet's bands and the shadows. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
-- Paths of tinted particles are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.
+- Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods. Let a heavy moon run for much longer and too many particles get lost.
 - Close to a moved moon there is more to work out. At normal speed you will not notice. With 50 million particles and time running fast, frames take a third longer, or up to two thirds with the heaviest moon.
 
 ## Files
