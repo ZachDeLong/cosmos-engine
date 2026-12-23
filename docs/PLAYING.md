@@ -95,6 +95,6 @@ It starts with 1 million. Pick another number in the **Particles** list on the C
 
 Clips go into your Videos folder as `Cosmos Engine clip.mp4`, `Cosmos Engine clip-2.mp4` and so on, and never replace one another. They are 1080p at 60 pictures a second and stay under 20 MB. The N editions of Windows can save them only with Microsoft's Media Feature Pack.
 
-Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
+Saved runs go into the program's folder unless you type another path. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. To play one back you can also drop it on `cosmos-engine.exe`. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
 
 A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons, and v0.2.0 none in which a moon was moved with a newer version. Runs that were saved with v0.2.0 or before open here and play back as they were, also where that version lost too many particles near a moon. A damaged file is refused.

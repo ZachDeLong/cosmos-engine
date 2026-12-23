@@ -268,6 +268,15 @@ pub struct Args {
     pub patch_unpaced: bool,
 }
 
+/// The run file that was dropped on the program, or that Windows opens with it:
+/// then its path is all there is.
+fn dropped(arguments: &[String]) -> Option<PathBuf> {
+    match arguments {
+        [path] if !path.starts_with('-') => Some(path.into()),
+        _ => None,
+    }
+}
+
 fn parse_args() -> Args {
     let mut a = Args {
         tracers: 1_000_000,
@@ -331,11 +340,15 @@ fn parse_args() -> Args {
         master: false,
         throws: Vec::new(),
     };
-    let v: Vec<String> = std::env::args().skip(1).collect();
+    let mut v: Vec<String> = std::env::args().skip(1).collect();
     a.opening = opening::unasked(&v);
+    a.replay = dropped(&v);
     // Who starts the program without a choice gets moons that the ring splashes
     // off. Anything from the command line stays as it always was.
-    a.solid = a.opening.is_some();
+    a.solid = a.opening.is_some() || a.replay.is_some();
+    if a.replay.is_some() {
+        v.clear();
+    }
     let mut i = 0;
     while i < v.len() {
         let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
@@ -2571,6 +2584,21 @@ mod drag_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod dropped_tests {
+    use super::dropped;
+
+    #[test]
+    fn a_file_dropped_on_the_program_is_replayed() {
+        let of = |v: &[&str]| dropped(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let path = r"D:\Müll Halde\ring-run.cosmosrp";
+        assert_eq!(of(&[path]), Some(path.into()));
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&["--bench"]), None);
+        assert_eq!(of(&["--replay", path]), None, "that is read as ever");
     }
 }
 
