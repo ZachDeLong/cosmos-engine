@@ -33,9 +33,9 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 
 - **It hits, and the ring hits back,** by the same rule as between two particles. What a particle gains, the boulder loses. Without gravity, [REBOUND](https://rebound.readthedocs.io) gives the same slowing and spray as the trial within 5%, and the game is within 3% of the trial.
 - **It pulls, and is pulled,** the same way with direct sum and with the mesh: added particle by particle, from its nearest copy.
-- **With clumps the lane is hard to see,** because the gaps between them are as wide (picture 2; 4 is without gravity). From above it is plain for 2 or 3 seconds. Then the clumps close it.
+- **With clumps the lane is hard to see,** because the gaps between them are as wide (picture 2 of the trial; 4 is without gravity). From above it is plain for 2 or 3 seconds. Then the clumps close it.
 - **At the edge** it leaves and comes back in on the other side, like every particle. So every copy of the patch has its own boulder. At 60,000 particles you see them, 614 radii apart. At 2 million it is 3,545.
-- **It stays.** After a small one (10) the clumps are back in half a minute. A large one (20) goes on shaping the ring: after five orbits it is half as full for 100 radii on both sides, and two streams of ice run up to the boulder (picture 6).
+- **It stays.** After a small one (10) the clumps are back in half a minute. A large one (20) goes on shaping the ring: after five orbits it is half as full for 100 radii on both sides, and two streams of ice run up to the boulder (picture 6 of the trial).
 
 ## What is invented
 

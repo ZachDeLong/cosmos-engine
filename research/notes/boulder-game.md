@@ -6,7 +6,7 @@
 
 **Question.** The trial ran on the processor, in f64, with moves of 0.6 radii. The game uses f32, moves of up to 1.26 radii and a card that also has to draw. What is left of the trial's results, and what does a throw cost?
 
-**What I did.** `crates/cosmos-gpu/src/boulder.rs` has the kernels, `crates/cosmos-viewer/src/patch_boulder.rs` the hand and the view. The limits below were set in the trial's note before any of it was written. Whole throws start from the trial's own patches and are measured with its own ruler (`--example boulder -- judge`). RTX 5060 Ti, driver 621.47. [All numbers](boulder-game-results.txt).
+**What I did.** `crates/cosmos-gpu/src/boulder.rs` has the kernels, `crates/cosmos-viewer/src/patch_boulder.rs` the hand and the view. The limits below were set in the trial's note before any of it was written. Whole throws start from the trial's own patches and are measured with its own ruler (`--example boulder -- judge`). RTX 5060 Ti, driver 621.47. [All numbers](boulder-game-results.txt). `cargo research validate gpu`: 424 tests passed, none failed.
 
 ## What I saw
 
@@ -44,6 +44,7 @@
 
 ## What this does not show
 
+- **The window.** Somebody was at the computer, so the times and pictures come from the game's own code drawing into a texture, and the throw with the mouse from a test that sends it a window's events. How evenly frames reach the screen during a throw was not measured.
 - **Other cards.** The built-in graphics hit the same 410 particles in the same 60 cases, and pass the boulder's other tests. That is two cards in one computer.
 - **Large patches against the trial.** That had 60,000 particles. At 2 million only the bits, the times and the pictures were looked at.
 - **Long runs.** The gap that a large boulder clears in five orbits was seen in the trial only.
