@@ -1,0 +1,34 @@
+{
+  "id": "EXP-055",
+  "title": "Steps about the moons on rings and moons that were not used to find them",
+  "date": "2026-12-22",
+  "status": "passed",
+  "summary": "Passed on every registered level. In all 38 judged cases, on the RTX 5060 Ti and on the built-in AMD graphics, the new steps are within 1 point of a much finer reference in what is lost (largest miss 0.12) and in what is lost or scattered far (0.49), and within 10% in every band (7.5%). The old method misses by up to 26 points and 53%, and fails 15 and 14 of the 15 heavy cases. The reference agrees with itself at half the step and with REBOUND 5.2.5 in five cases. Files of v0.2.0 and runs that move no moon are the same to the last bit, and so are 13 new runs live and replayed, up to 50 million. No submission took over 0.67 s. The two cases that were only reported, expected to miss, did not: a throw of 2e-4 over 1,000 periods loses 0.33 to 0.38% instead of 0.03%, and a giant of 6e-4 is off by up to 7.1% in its worst band. Times, not judged: no slower to speak of at 1 and 5 periods a second with 50 million; the top speed there falls by 22 to 29%. One deviation, written down before any comparison: REBOUND groups in which the time stood still were followed tracer by tracer; all finished.",
+  "rationale": "A change to the default method for moved moons needs a preregistered study on fixtures that were not used to find it (ADR-036). The trial set the levels on 56 cases and nine systems of its own.",
+  "alternatives": "Accept the trial as it is, which tested the method on the cases that shaped it. Judge single paths, which the method does not promise. Only REBOUND as the reference: it is the outside check here, in five cases.",
+  "limits": "Up to 3e-4 of the planet's mass and 100 periods after the last change; 1,000 periods only for the usual moon and only for what is lost. One to seven moons, one shape of ring, one plane, massless tracers. Not judged: single paths, patterns around the ring, the tint, times.",
+  "revisit": "On any change of the kernel, the step, the reach or the number of parts of a step.",
+  "depends_on": [
+    "ADR-036",
+    "ADR-038",
+    "ADR-040",
+    "ADR-046"
+  ],
+  "evidence": [
+    "docs/validation/near-moon-protocol.md",
+    "docs/validation/near-moon-results.md",
+    "research/archive/EXP-055/README.md",
+    "research/archive/EXP-055/check.txt",
+    "research/archive/EXP-055/amd/check.txt",
+    "research/notes/exp055-rebound.py",
+    "research/notes/near-moon.md",
+    "research/notes/near-moon.py"
+  ],
+  "commits": [
+    "bc0e64ce6f354900ac60d5530cf365c8c32bd8e9",
+    "18afa77d8af6e8c67700df9870854a896a8c0b26",
+    "8858b09d2f617378062ae89a3c49e463fffc6a96"
+  ],
+  "design": "preregistered",
+  "reproduce": "docs/validation/near-moon-protocol.md: cargo build --release -p cosmos-gpu --example exp055 -p cosmos-viewer, then bash scripts/exp055.sh fine outside card amd exact large long time top check."
+}

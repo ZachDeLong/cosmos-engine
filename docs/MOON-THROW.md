@@ -2,9 +2,11 @@
 
 Design · 21 December 2026 · Claude · **Approved by Zach and built** as Tier 1 work with one Tier 2 note (ADR-036). The decision is [ADR-038](../decisions/ADR-038.json), which replaces the removal rule in [ADR-037](../decisions/ADR-037.json).
 
+**Since 22 December 2026** new runs with a moved moon use [steps about the moon](NEAR-MOON.md) ([ADR-046](../decisions/ADR-046.json)) and are saved as format 5. That mends the false losses described below. Files of format 2 and 3 still play back as this page says.
+
 **Goal.** Flick the moon and watch it stir up the ring. Save it and replay it exactly.
 
-**No accuracy claim.** The solver is unchanged, and close passes are still not solved.
+**No accuracy claim** was made with this version. The solver was unchanged, and close passes were not solved.
 
 ## Change 1: mark close tracers instead of removing them
 
@@ -15,7 +17,7 @@ This applies to dragging too. Removal deletes tracers that would really stay in 
 | Removing close tracers (ADR-037) | 59–87% |
 | Keeping them (now) | 2–10.5% |
 
-After the first move, a tracer that passes within 3 Hill radii of the moon stays in the ring and is **tinted** for the rest of the run. Tracers whose orbit fails or escapes disappear and are counted as **lost**.
+After the first move, a tracer that passes within 3 Hill radii of the moon stays in the ring and is marked for the rest of the run. **T** tints the marked ones; the tint is off until then (Zach, 22 December 2026). Tracers whose orbit fails or escapes disappear and are counted as **lost**.
 
 **Correction, 22 December 2026.** The reference behind the numbers in this section had the same fault as the engine. A [finer one](../research/notes/heavy-moon.md) shows that the engine throws out up to 8% of the ring in 20 periods where almost nothing is really lost, and more in longer runs, and that the density in the worst narrow band is off by up to 40% with a heavy moon parked in the ring. Keeping close tracers is still right: they really do stay.
 
@@ -68,4 +70,4 @@ A harder flick is scaled back until it fits, so a throw always works.
 
 Backward or tilted throws, throwing the moon out of the system, several moons, and tracers hitting the moon.
 
-**Revisit** if people read the tinted paths as predictions, or once an encounter solver passes.
+**Revisit** if people read the tinted paths as predictions, or once an encounter solver passes. (Steps about the moon do so for the ring as a whole, not for single paths. The tint stays.)

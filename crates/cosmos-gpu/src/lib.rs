@@ -25,6 +25,7 @@ pub mod loading;
 pub mod math64;
 pub mod mesh;
 pub mod moons;
+pub mod near;
 pub mod packing;
 pub mod patch;
 pub mod patch_fit;

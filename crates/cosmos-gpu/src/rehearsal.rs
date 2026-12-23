@@ -12,6 +12,7 @@ use crate::loading::{Progress, named, ring_in};
 use crate::moons;
 use crate::ring_session::GpuRing;
 use cosmos_core::replay::MoonMove;
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::RingBackend;
 use cosmos_reference::moons::MAX_MOONS;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -19,9 +20,11 @@ use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 
 /// The parts of [`play`] that every ring needs, the others being for several
-/// moons.
+/// moons: in a new run, and then in one from a file that was made before steps
+/// about the moons.
 const FIRST: usize = 9;
-const ALL: usize = FIRST + 2 * (MAX_MOONS + 1);
+const SEVERAL: usize = 2 * (MAX_MOONS + 1);
+const ALL: usize = FIRST + 2 * SEVERAL;
 
 /// It runs on a thread of its own. Dropping it ends it.
 pub struct Rehearsal {
@@ -41,6 +44,9 @@ impl Rehearsal {
             let Some(ctx) = ctx.aside() else { return };
             let ring = ring_in(&ctx, 0, 64, CHUNK, 1, &Progress::default());
             let Ok((_, mut ring)) = ring else { return };
+            if ring.set_method(TracerMethod::AboutMoons).is_err() {
+                return;
+            }
             for part in 0..ALL {
                 if part == FIRST {
                     tell.get_or_init(|| ());
@@ -117,7 +123,8 @@ fn play(ctx: &GpuContext, ring: &mut GpuRing, part: usize) -> Option<()> {
         _ => {
             let k = part - FIRST;
             let chunk = &ring.sim.compact.as_ref()?.chunks[0];
-            moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1);
+            let (k, near) = (k % SEVERAL, k < SEVERAL);
+            moons::prepare(&ctx.client, chunk, k / 2, k % 2 == 1, near);
         }
     }
     Some(())

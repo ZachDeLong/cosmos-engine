@@ -12,6 +12,7 @@
 use crate::ring::Summary;
 use crate::ring_session::hill_radius;
 use cosmos_core::replay::{CloseRule, Header, Replay};
+use cosmos_core::run4::TracerMethod;
 use cosmos_core::scenario::RING_MOON_A;
 use cosmos_core::timeline::Timeline;
 use cosmos_reference::lanes;
@@ -504,27 +505,39 @@ pub const REMOVE_LIMITS: &[&str] = &[
     "This run file is format 2, because it moves the moon.",
 ];
 
-/// Further limits of a run in which the moon was moved or thrown and close
-/// tracers are marked (ADR-038).
+/// Further limits of a run from before steps about the moons, in which the moon
+/// was moved or thrown and close tracers are marked (ADR-038).
 pub const MARK_LIMITS: &[&str] = &[
     "The moon was moved or thrown by hand (exploratory, ADR-038). Tracers that come within the encounter radius after that stay in the ring and are marked. Their close passes are not resolved, so their exact paths are not reliable.",
     "A moon in the ring throws out tracers that should stay. In an exploratory f64 comparison over 20 moon periods (research/notes/heavy-moon.md), the heaviest moon threw out up to 8% of the ring where almost none is really lost, and the ring's density was off by up to 40% in its worst radial bin.",
     "Lost tracers are missing from the radial profiles and are counted there as non-finite.",
-    "This run file is format 3, because it moves the moon.",
+    "This run was made by a version from before steps about the moons (file format 3 or 4), and is stepped as it was then.",
 ];
 
-/// Further limits of a format 4 run, which may have several moons (ADR-040).
+/// Further limits of a run in which a moon was moved, thrown or added and tracers
+/// take steps about it when they come close (ADR-046).
+pub const ABOUT_LIMITS: &[&str] = &[
+    "A moon was moved, thrown or added by hand (exploratory, ADR-038). A tracer that comes close to a moon after that follows an orbit about it for that step (ADR-046). Those that come within the encounter radius are marked. The exact path of a single one is not a prediction.",
+    "For the ring as a whole, EXP-055 compares with a much finer method: tracers lost and scattered far within 1 percentage point, and the number in every 0.02-wide band within 10%. That is for one to seven moons, masses up to 3e-4 of the planet and up to 100 periods after the last change, and for up to 1,000 periods only for what a moon of 1e-5 loses.",
+    "Known to be wrong: in much longer runs a heavy thrown moon loses too many tracers. A moon heavier than 3e-4, which only mergers make, was not judged.",
+    "Lost tracers are missing from the radial profiles and are counted there as non-finite.",
+    "This run file is format 5. Versions up to 0.2.0 refuse it.",
+];
+
+/// Further limits of a run that may have several moons (ADR-040).
 pub const SEVERAL_LIMITS: &[&str] = &[
     "Several moons (exploratory, ADR-040): up to eight, in one plane, pulling on each other. Their paths are computed in f64; the tracers feel each of them once a step.",
     "Two moons merge when the discs they are drawn as touch. The discs are about four times the size moons as dense as the planet would have, and wider than the distance at which they could swing each other round, so close passes mostly end in mergers. The merged moon keeps their mass and momentum; real moons may bounce, break up or be torn apart by tides.",
     "Where close moons go is chaotic: a run repeats exactly from its file, but a tiny change of the start gives another history.",
 ];
 
-/// The further limits that go with a run's [`CloseRule`].
-pub fn move_limits(rule: Option<CloseRule>) -> &'static [&'static str] {
+/// The further limits that go with a run's [`CloseRule`], and with steps `about`
+/// the moons or without.
+pub fn move_limits(rule: Option<CloseRule>, about: bool) -> &'static [&'static str] {
     match rule {
         None => &[],
         Some(CloseRule::Remove) => REMOVE_LIMITS,
+        Some(CloseRule::Mark) if about => ABOUT_LIMITS,
         Some(CloseRule::Mark) => MARK_LIMITS,
     }
 }
@@ -575,7 +588,10 @@ impl Report {
             });
         }
         let mut limits = MODEL_LIMITS.to_vec();
-        limits.extend(move_limits(rule));
+        limits.extend(move_limits(
+            rule,
+            replay.method() == TracerMethod::AboutMoons,
+        ));
         if several {
             limits.extend(SEVERAL_LIMITS);
         }
@@ -665,14 +681,16 @@ mod tests {
         use cosmos_core::replay::{Event, MoonMove, Receipt};
         let h = Header::ring(12, 512).unwrap();
         let hist = RadialHistogram::empty();
-        let make = |m: Option<MoonMove>, sum: &Summary| {
+        let by = |m: Option<MoonMove>, sum: &Summary, method| {
             let mut events = vec![Event::Advance(100)];
             events.extend(m.map(Event::Move));
             let replay = Replay::new(h, events, Receipt::default()).unwrap();
+            let replay = replay.with_method(method).unwrap();
             let n = ring_numbers(&h, 100, 0, 1e-5, sum, 0);
             let p = profile_out(&h, 0, 100, &hist, &hist, None);
             Report::new("test", &replay, "x", "m".into(), 100, n, vec![p])
         };
+        let make = |m, sum: &Summary| by(m, sum, TracerMethod::Kicks);
         let plain = format!("{:?}", make(None, &Summary::default()));
         for word in ["removed", "moved_to", "lost", "thrown"] {
             // Fields that are absent from the output print as `None`.
@@ -701,6 +719,10 @@ mod tests {
         assert_eq!(rep.run.edits[0].thrown_range, Some([near, far]));
         assert_eq!(rep.limits.len(), MODEL_LIMITS.len() + MARK_LIMITS.len());
         assert!(rep.profiles[0].label.observable.contains("lost"));
+        let new = by(Some(thrown), &sum, TracerMethod::AboutMoons);
+        assert_eq!(new.limits.len(), MODEL_LIMITS.len() + ABOUT_LIMITS.len());
+        assert!(new.limits.iter().any(|l| l.contains("EXP-055")));
+        assert!(!rep.limits.iter().any(|l| l.contains("EXP-055")));
 
         let old = MoonMove {
             close: CloseRule::Remove,

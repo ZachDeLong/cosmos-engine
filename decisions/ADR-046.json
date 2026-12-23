@@ -1,0 +1,29 @@
+{
+  "id": "ADR-046",
+  "title": "Step about a moon when a tracer comes close to it",
+  "date": "2026-12-22",
+  "status": "accepted",
+  "summary": "From the first time a moon is moved, thrown or added, a new run takes each step that would bring a tracer within one Hill radius of a moon as an exact orbit about that moon, with the planet's tide and the other moons as the kick. All other steps keep the arithmetic of wh_polar. Such runs are written in format 5, which holds the number of the method (3); versions up to 0.2.0 refuse it by its format number. Untouched rings, runs that only change the moon's mass, wh_polar and every older file stay as they were to the last bit, and files of format 2 to 4 play back with the kernels they were made with. With these steps the viewer takes at most 256 in a frame up to 1 million tracers and 400 million tracer-steps or 16 steps above, at 50 million 12 as before, so that a run file never holds a batch that another computer's driver cannot take. On any card it takes no more than fit in a tenth of a second by the graphics card's own clock. Zach approved building it in on 22 December 2026, after reading docs/NEAR-MOON.md with its cost in fast runs; Claude wrote it. EXP-055 passed on every registered level on two graphics cards that day.",
+  "rationale": "The old method gives a tracer close to a moon one huge kick and throws out up to 8% of the ring in 20 periods where almost nothing is really lost, 29% in 100 (research/notes/heavy-moon.md). In the trial the new one was within 1 point in what is lost and scattered, and within 10% in every band, in 56 cases with one moon and nine systems of several. At 50 million it costs nothing measurable for one step a frame, and 1.35 to 1.7 times as much for twelve. One layout for formats 4 and 5 keeps one reader. A new format number, and not only a new method number in format 4, because v0.2.0 answers that with 'version 5 is not supported' instead of a message about its header.",
+  "alternatives": "Leave the fault and warn of it, which was the state before. More steps per orbit: 64 instead of 16 lose as much. Shorter steps near the moon: 7 to 14 times the work, and a third to half of the false losses stay. Give the moon a soft core of 0.6 Hill radii: nearly free and nothing lost, but throws scatter a third to a half too few. The earlier encounter solvers (EXP-037, 039, 040, 042, 043) aimed at single paths that can be run backwards, and none was adopted. Use it for untouched rings too: it would change every run and gain nothing, because no tracer comes near a moon at 1.0. Keep 1,024 steps in a frame at 1 million: integrated graphics would then be busy for about 1.9 s, and Windows resets a driver after 2.",
+  "limits": "Right for the ring as a whole, not for single paths near a moon: the warning stays, and so does the tint, which is off until T is pressed (Zach, 22 December 2026). Judged on two graphics cards, for one to seven moons up to 3e-4 and up to 100 periods after the last change; for 1,000 periods only what the usual moon (1e-5) loses. Heavy thrown moons lose too many tracers in long runs: 0.3% instead of 0.03% in 1,000 periods at 2e-4. Moons heavier than 3e-4, which only mergers make, are not judged. At 50 million the top speed falls by 22 to 29%. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).",
+  "revisit": "If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.",
+  "depends_on": [
+    "ADR-029",
+    "ADR-031",
+    "ADR-036",
+    "ADR-038",
+    "ADR-040",
+    "ADR-044"
+  ],
+  "evidence": [
+    "research/notes/near-moon.md",
+    "research/notes/near-moon.py",
+    "docs/validation/near-moon-protocol.md",
+    "docs/validation/near-moon-results.md"
+  ],
+  "commits": [
+    "95b6e4605d0aab15dbb179dd4727ffe73512a2a4",
+    "ff82cf9ff520dc545c945ad753f779b968b2eebc"
+  ]
+}

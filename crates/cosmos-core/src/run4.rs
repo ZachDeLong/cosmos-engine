@@ -1,13 +1,19 @@
-//! Run-file format 4: runs with several moons (ADR-040,
-//! docs/SEVERAL-MOONS.md).
+//! Run-file formats 4 and 5: runs with several moons (ADR-040,
+//! docs/SEVERAL-MOONS.md), and runs whose tracers take steps about the moons
+//! (ADR-046, docs/NEAR-MOON.md).
 //!
-//! A run that only ever has the ring's own moon stays in formats 1 and 3, and
+//! A run that never moves a moon and never has others stays in format 1. One
+//! that moved its one moon before format 5 existed is in format 2 or 3.
 //! [`crate::replay::Replay`] reads and writes those as it always did. It calls
-//! this module for version 4 only.
+//! this module for the others.
+//!
+//! The two have one layout. Format 5 is for tracer methods that format 4 does
+//! not have, so a program that only knows 4 says at once which format it cannot
+//! read. It also holds runs that have moved their one moon without a hand-over.
 //!
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
-//! format version   u32      4
+//! format version   u32      4 or 5
 //! ring kind        u32      1 = the standard ring; others are refused
 //! ring parameters  u32 length, bytes: empty for kind 1
 //! preset           u32 length, UTF-8: a name to show, never checked
@@ -18,7 +24,11 @@
 //! dt               f64 │
 //! moon mass        f64 │
 //! initial hash     u64 ┘
-//! tracer method    u32      1 = wh_polar until the hand-over, then wh_moons
+//! tracer method    u32      format 4: 1 = wh_polar until the hand-over, then
+//!                               wh_moons
+//!                           format 5: 3 = wh_polar until the first move or the
+//!                               hand-over, then wh_near
+//!                           2 is taken: splashes off solid moons (ADR-043)
 //! moon method      u32      2 = cosmos_reference::moons: moons merge when the
 //!                               discs that are drawn touch. 1, never
 //!                               released, let them merge at a quarter of that
@@ -36,7 +46,9 @@
 //!                    6 remove    tick u64, id u32
 //!                    7 ended     tick u64, id u32, how u8, into u32
 //! final tick       u64
-//! moons hash       u64      of the moons at the final tick
+//! moons hash       u64      of the moons at the final tick. 0 without a
+//!                               hand-over: the exact orbit of one moon calls
+//!                               the platform's sin and cos
 //! checksum         u64      FNV-1a hash of every byte before it
 //! ```
 //!
@@ -50,7 +62,9 @@
 //! until then calls the platform's `sin` and `cos`.
 //!
 //! Until then the moon's changes are [`Event::Edit`] and [`Event::Move`], as in
-//! formats 1 to 3. Afterwards every change is a [`MoonEvent`].
+//! formats 1 to 3. Afterwards every change is a [`MoonEvent`]. Format 4 always
+//! has a hand-over or starts with other moons. Format 5 has one of these or a
+//! move, and otherwise the run belongs in format 1.
 //!
 //! **Ended** is a check, not a command. Playback works out for itself that two
 //! moons merged, and refuses to go on if the file says otherwise.
@@ -63,10 +77,11 @@ use crate::replay::{
 use crate::state::ForceModel;
 
 pub const FORMAT_VERSION_MOONS: u32 = 4;
+/// The format of runs with a [`TracerMethod`] that format 4 does not have.
+pub const FORMAT_VERSION_METHOD: u32 = 5;
 /// Most moons at one time.
 pub const MAX_MOONS: usize = 8;
 const STANDARD_RING: u32 = 1;
-const TRACER_METHOD: u32 = 1;
 const MOON_METHOD: u32 = 2;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
@@ -77,6 +92,37 @@ const CHECK_BYTES: u64 = 8;
 /// methods, starting moons, the final hash and the checksum.
 pub(crate) const MORE_HEADER_BYTES: u64 =
     8 + 4 + MAX_RECEIPT_FIELD as u64 + 8 + 5 + MAX_MOONS as u64 * MOON_BYTES + 8 + CHECK_BYTES;
+
+/// How tracers are stepped once a moon has been moved or others have joined it.
+/// Until then every run steps by `wh_polar`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TracerMethod {
+    /// Every moon is a kick, however close (formats 2 to 4). Close to a moon
+    /// this throws out tracers that really stay.
+    #[default]
+    Kicks,
+    /// A step that would bring a tracer close to a moon follows an exact orbit
+    /// about that moon (format 5, ADR-046).
+    AboutMoons,
+}
+
+impl TracerMethod {
+    /// Its number in a file. 2 is taken by solid moons (ADR-043).
+    pub fn number(self) -> u32 {
+        match self {
+            Self::Kicks => 1,
+            Self::AboutMoons => 3,
+        }
+    }
+
+    /// The format of a run with several moons and this method.
+    pub fn format_version(self) -> u32 {
+        match self {
+            Self::Kicks => FORMAT_VERSION_MOONS,
+            Self::AboutMoons => FORMAT_VERSION_METHOD,
+        }
+    }
+}
 
 /// A moon relative to the planet, in the ring plane (G = 1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,7 +187,8 @@ pub enum MoonEvent {
     },
 }
 
-/// What a format 4 record holds beyond the header, receipt and events.
+/// What a record with several moons holds beyond the header, receipt, method
+/// and events.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Several {
     pub preset: String,
@@ -377,10 +424,18 @@ pub(crate) fn validate(
     Ok(moons.tick)
 }
 
-pub(crate) fn encode(r: &Replay, part: &Several) -> Vec<u8> {
+/// Write a version 4 or 5 record.
+pub(crate) fn encode(r: &Replay) -> Vec<u8> {
     let h = r.header();
+    // A run with one moon has none of this.
+    let none = Several {
+        preset: String::new(),
+        start: Start::Ring,
+        moons_hash: 0,
+    };
+    let part = r.several().unwrap_or(&none);
     let mut out = Out(MAGIC.to_vec());
-    out.u32(FORMAT_VERSION_MOONS);
+    out.u32(r.method().format_version());
     out.u32(STANDARD_RING);
     out.string("");
     out.string(&part.preset);
@@ -389,7 +444,7 @@ pub(crate) fn encode(r: &Replay, part: &Several) -> Vec<u8> {
     out.u64(h.tracers);
     out.f64s(&[h.encounter_hill_factor, h.dt, h.moon_mass]);
     out.u64(h.initial_hash);
-    out.u32(TRACER_METHOD);
+    out.u32(r.method().number());
     out.u32(MOON_METHOD);
     match &part.start {
         Start::Ring => out.0.push(0),
@@ -417,14 +472,14 @@ fn checksum(bytes: &[u8]) -> u64 {
     h.finish()
 }
 
-/// Read a version 4 record from its first byte.
+/// Read a version 4 or 5 record from its first byte.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
     let mut r = Reader { bytes, pos: 0 };
     if r.take(MAGIC.len())? != MAGIC {
         return Err(ReplayError::BadMagic);
     }
     let version = r.u32()?;
-    if version != FORMAT_VERSION_MOONS {
+    if !(FORMAT_VERSION_MOONS..=FORMAT_VERSION_METHOD).contains(&version) {
         return Err(ReplayError::UnsupportedVersion(version));
     }
     let Some((bytes, sum)) = bytes.split_last_chunk::<{ CHECK_BYTES as usize }>() else {
@@ -450,8 +505,14 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         moon_mass: r.f64()?,
         initial_hash: r.u64()?,
     };
-    if (r.u32()?, r.u32()?) != (TRACER_METHOD, MOON_METHOD) {
-        return Err(ReplayError::HeaderMismatch("method"));
+    let number = r.u32()?;
+    let method = [TracerMethod::Kicks, TracerMethod::AboutMoons]
+        .into_iter()
+        .find(|m| (m.format_version(), m.number()) == (version, number))
+        .ok_or(ReplayError::UnsupportedMethod(number))?;
+    let number = r.u32()?;
+    if number != MOON_METHOD {
+        return Err(ReplayError::UnsupportedMoonMethod(number));
     }
     let start = match r.u8()? {
         0 => Start::Ring,
@@ -503,7 +564,19 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         start,
         moons_hash,
     };
-    let replay = Replay::with_moons(header, part, events, receipt)?;
+    let replay = if several {
+        Replay::with_moons(header, part, events, receipt)?
+    } else {
+        // One moon, moved without a hand-over. Nothing else has a place here.
+        if version == FORMAT_VERSION_MOONS {
+            return Err(ReplayError::HeaderMismatch("format version"));
+        }
+        if !part.preset.is_empty() || moons_hash != 0 {
+            return Err(ReplayError::HeaderMismatch("list of moons"));
+        }
+        Replay::new(header, events, receipt)?
+    };
+    let replay = replay.with_method(method)?;
     if replay.final_tick() != final_tick {
         return Err(ReplayError::FinalTickMismatch {
             expected: replay.final_tick(),
@@ -772,21 +845,108 @@ mod tests {
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
     }
 
-    /// The number of the rule by which moons merge is under the checksum, and a
-    /// file with the first rule is refused even if its checksum is right.
+    /// The method of the moons is under the checksum. A file with another one,
+    /// the first rule for merging or one of a later version, is refused by
+    /// number even if its checksum is right, in both formats.
     #[test]
-    fn a_file_with_another_contact_rule_is_refused() {
+    fn a_file_with_another_moon_method_is_refused() {
         let (part, events) = sample();
         let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8 + 4;
-        let mut bytes = build(part, events).unwrap().encode();
-        assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
-        bytes[at] = 1;
-        assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
-        let end = bytes.len() - CHECK_BYTES as usize;
-        let sum = checksum(&bytes[..end]);
-        bytes[end..].copy_from_slice(&sum.to_le_bytes());
-        let other = Err(ReplayError::HeaderMismatch("method"));
-        assert_eq!(Replay::decode(&bytes), other);
+        let old = build(part, events).unwrap();
+        let new = old.clone().with_method(TracerMethod::AboutMoons).unwrap();
+        for (file, method) in [(&old, 1), (&old, 3), (&new, 1), (&new, 3)] {
+            let mut bytes = file.encode();
+            assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
+            bytes[at] = method;
+            assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
+            let end = bytes.len() - CHECK_BYTES as usize;
+            let sum = checksum(&bytes[..end]);
+            bytes[end..].copy_from_slice(&sum.to_le_bytes());
+            let other = ReplayError::UnsupportedMoonMethod(method as u32);
+            assert!(
+                other
+                    .to_string()
+                    .contains(&format!("moons by method {method},"))
+            );
+            assert_eq!(Replay::decode(&bytes), Err(other));
+        }
+    }
+
+    /// Every method has its own format, and a file with a method that its format
+    /// does not have is refused by number, even if its checksum is right.
+    #[test]
+    fn the_method_decides_the_format() {
+        let (part, events) = sample();
+        let old = build(part.clone(), events).unwrap();
+        let new = old.clone().with_method(TracerMethod::AboutMoons).unwrap();
+        assert_ne!(old, new);
+        assert_eq!((old.format_version(), new.format_version()), (4, 5));
+        let (a, b) = (old.encode(), new.encode());
+        assert_eq!(Replay::decode(&b).unwrap(), new);
+        assert_eq!(Replay::decode(&a).unwrap(), old);
+        let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8;
+        let differ: Vec<usize> = (0..a.len() - 8).filter(|&i| a[i] != b[i]).collect();
+        assert_eq!(differ, [8, at], "the format and the method");
+        for (file, method) in [(&a, 2u8), (&a, 3), (&b, 1), (&b, 2), (&b, 4)] {
+            let mut bad = file.clone();
+            bad[at] = method;
+            let end = bad.len() - CHECK_BYTES as usize;
+            let sum = checksum(&bad[..end]);
+            bad[end..].copy_from_slice(&sum.to_le_bytes());
+            let no = Err(ReplayError::UnsupportedMethod(method as u32));
+            assert_eq!(Replay::decode(&bad), no);
+        }
+    }
+
+    /// A run that moves its one moon needs no hand-over in format 5. Without a
+    /// move it stays in format 1.
+    #[test]
+    fn one_moved_moon_in_format_5() {
+        let header = Header::ring(5, 16).unwrap();
+        let mut rec = Recorder::new(header, Receipt::default()).unwrap();
+        rec.set_method(TracerMethod::AboutMoons);
+        rec.advance(3).unwrap();
+        rec.set_moon_mass(2e-5).unwrap();
+        let before = rec.replay();
+        assert_eq!(
+            (before.format_version(), before.method()),
+            (1, TracerMethod::Kicks)
+        );
+        let m = MoonMove::thrown(3, [0.7, 0.1], [0.1, 0.2], 2e-5);
+        rec.place_moon(m.pos, m.vel).unwrap();
+        rec.advance(9).unwrap();
+        let mut run = rec.replay();
+        assert_eq!(
+            (run.format_version(), run.method()),
+            (5, TracerMethod::AboutMoons)
+        );
+        let bytes = run.encode();
+        assert_eq!(Replay::decode(&bytes).unwrap(), run);
+        run.add_checksum();
+        assert_eq!(run.encode(), bytes, "it has one already");
+        for n in 0..bytes.len() {
+            assert!(Replay::decode(&bytes[..n]).is_err(), "cut at {n}");
+        }
+        for (at, bit) in (0..bytes.len()).flat_map(|at| (0..8).map(move |b| (at, b))) {
+            let mut bad = bytes.clone();
+            bad[at] ^= 1 << bit;
+            assert!(Replay::decode(&bad).is_err(), "byte {at} bit {bit}");
+        }
+
+        // The old method would have made it a format 3 file.
+        rec.set_method(TracerMethod::Kicks);
+        let old = rec.replay();
+        assert_eq!((old.format_version(), old.events()), (3, run.events()));
+        // A run that removes tracers, or has no moved moon, has no such steps.
+        let about = TracerMethod::AboutMoons;
+        assert!(before.with_method(about).is_err());
+        let mut events = run.events().to_vec();
+        events[2] = Event::Move(MoonMove {
+            close: CloseRule::Remove,
+            ..MoonMove::circular(3, m.pos, 2e-5)
+        });
+        let removes = Replay::new(header, events, Receipt::default()).unwrap();
+        assert!(removes.with_method(about).is_err());
     }
 
     /// The recorder keeps the same rules, and a refusal changes nothing.

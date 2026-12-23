@@ -669,7 +669,8 @@ impl Gfx {
             let sim = self.clock.sim();
             s.warning = sim.close_rule().map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
-                hud::moved_text(&sum, rule, sim.n, sim.moons().is_some()).0
+                let (several, about) = (sim.moons().is_some(), sim.steps_about_moons());
+                hud::moved_text(&sum, rule, sim.n, several, about).0
             });
         }
         s.next += 1;

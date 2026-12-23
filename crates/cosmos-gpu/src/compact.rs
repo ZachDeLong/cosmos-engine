@@ -727,7 +727,7 @@ pub fn expected_upload_bytes(batches: &[u64]) -> u64 {
 /// them. Windows resets a graphics driver when one submission takes two
 /// seconds, and a batch of 2,000 steps for 50M tracers took longer (2.4 s, all
 /// its chunks in one submission). This is about 25 ms on that card.
-const MOST_WORK: u64 = 1_000_000_000;
+pub(crate) const MOST_WORK: u64 = 1_000_000_000;
 
 /// (first batch end, batch count, steps) of one dispatch.
 type Dispatch = (usize, usize, u64);
@@ -736,7 +736,17 @@ type Dispatch = (usize, usize, u64);
 /// [`FUSE_MAX_STEPS`] steps and [`MOST_WORK`] (a longer batch gets its own):
 /// the dispatches, the step each batch ends at, and the last of those.
 pub(crate) fn plan(n: usize, start: u64, batches: &[u64]) -> (Vec<Dispatch>, Vec<u32>, u64) {
-    let most = (MOST_WORK / n.max(1) as u64).min(FUSE_MAX_STEPS);
+    plan_for(n, start, batches, 1)
+}
+
+/// [`plan`] for a kernel whose steps take up to `cost` times as long.
+pub(crate) fn plan_for(
+    n: usize,
+    start: u64,
+    batches: &[u64],
+    cost: u64,
+) -> (Vec<Dispatch>, Vec<u32>, u64) {
+    let most = (MOST_WORK / (n.max(1) as u64 * cost)).min(FUSE_MAX_STEPS);
     let mut plan: Vec<Dispatch> = Vec::new();
     let mut ends = Vec::with_capacity(batches.len());
     let mut end = start;
