@@ -2,11 +2,26 @@
 //! (research/notes/ring-rounding.md)
 //!
 //! ```text
-//! ring_rounding kernels SECONDS [WORD...]    every kernel, or those whose name has a WORD
-//! ring_rounding list [WORD...]               only their names
-//! ring_rounding run STEPS TRACERS solid|about FILE    a long live run, replayed and saved
-//! ring_rounding replay FILE                  that run again, in this process
+//! cargo run --release -p cosmos-gpu --example ring_rounding -- ...
+//!
+//! list [WORD...]                 the names of the kernels
+//! kernels SECONDS [WORD...]      all of them, or those whose name has a WORD (or ends
+//!                                with it: 'solid-1 large$'), each for so long at most
+//! run STEPS TRACERS solid|about FILE    a long live run, replayed, and saved
+//! replay FILE                    that run again, in this process
+//!
+//! For a release, and for a new driver: what a player meets first, a run, and that
+//! run in a new process. About 25 minutes.
+//!
+//! kernels 60 solid-1 solid-2 solid-3 about-1 untouched
+//! run 500000 1000000 solid ring.run
+//! replay ring.run
 //! ```
+//!
+//! **What is wanted:** `0 of ... otherwise` with `other versions tried from ...`
+//! below it for every kernel, and `0 of 200 places differ`. Without the second line
+//! the first says little: give that kernel more time. Nothing else should use the
+//! card meanwhile. It can look like a trial, though it changes no result.
 //!
 //! After some seconds of use the driver may run another compiled version of a
 //! kernel, and nothing in CubeCL or naga forbids that version to round otherwise
@@ -484,6 +499,21 @@ fn middle(all: &mut [f64]) -> f64 {
     all.get(all.len() / 2).copied().unwrap_or(0.0)
 }
 
+/// One bit of one particle is another one: that must be seen, and said rightly.
+fn notices_a_bit(ring: &mut GpuRing) {
+    let client = ring.client().clone();
+    let (want, was) = (ring.sim.checksum_live(&client), words(ring));
+    let [good, bad] = [0; 2].map(|_| ring.sim.snapshot(&client).expect("a copy"));
+    ring.sim.corrupt_snapshot_word(&client, &bad, 0, 0);
+    ring.sim.restore(&client, &bad);
+    let (got, told) = (ring.sim.checksum_live(&client), tell(&words(ring), &was));
+    let right = "1 particles; state: words [1, 0, 0, 0], by 1, 2 to 15 and more units [1, 0, 0]";
+    assert!(got != want && told == right, "a wrong bit: {told}");
+    ring.sim.restore(&client, &good);
+    assert_eq!(ring.sim.checksum_live(&client), want);
+    println!("one wrong bit in one particle is noticed");
+}
+
 fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
     let mut raw = std::env::var("RAW")
         .ok()
@@ -492,11 +522,16 @@ fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
     let client = &ctx.client;
     let fps: Option<f64> = std::env::var("FPS").ok().and_then(|f| f.parse().ok());
     let begun = Instant::now();
+    let mut checked = false;
     for case in wanted(words_of) {
         let name = case.name();
         let mut ring = begin(ctx, &sc, h.dt, case);
         let from = ring.sim.snapshot(client).expect("a copy");
         let crowd = crowd(&ring);
+        if !checked {
+            notices_a_bit(&mut ring);
+            checked = true;
+        }
         let start = begun.elapsed().as_secs_f64();
         let t0 = Instant::now();
         let mut first = None;
@@ -504,9 +539,11 @@ fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
         let mut pace = Pace::default();
         let mut round = 0;
         loop {
-            // Until some seconds after the trials. Some kernels have one round only.
+            // Until some seconds after the trials. Some kernels have one round only. And
+            // something else on the card can look like a trial, so not too soon.
             let over = |t: Trials| {
-                t0.elapsed().as_secs_f64() > t.at + if t.second_too() { 7.0 } else { 15.0 }
+                let long = if t.second_too() { 7.0 } else { 15.0 };
+                t0.elapsed().as_secs_f64() > f64::max(25.0, t.at + long)
             };
             let enough = round % 200 == 0 && pace.trials().is_some_and(over);
             if t0.elapsed().as_secs_f64() > seconds || enough {
