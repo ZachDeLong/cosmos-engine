@@ -452,6 +452,8 @@ impl Gfx {
                 eprintln!("clip: drawing {} pictures", s.shots.len());
                 self.clips.note = None;
                 self.clips.saving = Some(Box::new(s));
+                // Nobody sees them let go meanwhile.
+                self.buttons = (false, false);
             }
             Err(e) => {
                 eprintln!("no clip: {e}");

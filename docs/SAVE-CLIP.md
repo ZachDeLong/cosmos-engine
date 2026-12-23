@@ -10,7 +10,7 @@
 4. **The run returns** to where it was, and goes on or stays paused as before.
 5. **Windows' own encoder** makes the video on another thread, in memory. The file is written when it is whole, under a name that is still free.
 
-The window can be resized, covered or minimised meanwhile. Esc stops the clip, and closing the program ends at once; neither leaves a file. If the disk is full, the folder cannot be written to or there is no encoder, a line on screen says so and the run is as it was.
+The window can be resized, covered or minimised meanwhile. Esc or closing the program stops the clip, and leaves no file. Only when all pictures are drawn and the file is being finished is it too late for that: then Esc does nothing, and closing waits a moment until the file is written. If the computer goes off in that moment, half a file can stay. If the disk is full, the folder cannot be written to or there is no encoder, a line on screen says so and the run is as it was.
 
 ## What it takes
 

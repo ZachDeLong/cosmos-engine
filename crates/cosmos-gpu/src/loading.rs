@@ -95,12 +95,12 @@ impl Progress {
         }
     }
 
-    fn start(&self, all: u64) {
+    pub(crate) fn start(&self, all: u64) {
         self.done.store(0, Relaxed);
         self.all.store(all, Relaxed);
     }
 
-    fn add(&self, n: u64) {
+    pub(crate) fn add(&self, n: u64) {
         self.done.fetch_add(n, Relaxed);
     }
 }

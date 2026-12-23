@@ -17,7 +17,7 @@ This applies to dragging too. Removal deletes tracers that would really stay in 
 | Removing close tracers (ADR-037) | 59–87% |
 | Keeping them (now) | 2–10.5% |
 
-After the first move, a tracer that passes within 3 Hill radii of the moon stays in the ring and is **tinted** for the rest of the run. Tracers whose orbit fails or escapes disappear and are counted as **lost**.
+After the first move, a tracer that passes within 3 Hill radii of the moon stays in the ring and is marked for the rest of the run. **T** tints the marked ones; the tint is off until then (Zach, 22 December 2026). Tracers whose orbit fails or escapes disappear and are counted as **lost**.
 
 **Correction, 22 December 2026.** The reference behind the numbers in this section had the same fault as the engine. A [finer one](../research/notes/heavy-moon.md) shows that the engine throws out up to 8% of the ring in 20 periods where almost nothing is really lost, and more in longer runs, and that the density in the worst narrow band is off by up to 40% with a heavy moon parked in the ring. Keeping close tracers is still right: they really do stay.
 

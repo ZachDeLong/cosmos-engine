@@ -15,9 +15,11 @@
 //! With gravity:
 //! `pull`: every particle's pull against the CPU model, and its limit.
 //! `free`: momentum and energy without collisions, on both.
-//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [twice]`: 20 orbits, written as
-//! `ring-patch wakes` does for `ring-patch.py measure`. `twice` repeats the run
-//! and compares bits.
+//! `wakes DIR TAU HILL EPS SIZE SEED [PUSH] [mesh] [twice] [shots]`: 20 orbits,
+//! written as `ring-patch wakes` does for `ring-patch.py measure`. `mesh` puts
+//! gravity on a mesh. `twice` repeats the run and compares bits.
+//! `shots` writes the snapshots instead of counting their pairs, which takes
+//! many minutes: `ring-patch-mesh.py maps DIR` counts them faster.
 //! `overlap TAU HILL EPS SIZE SEED [PUSH]`: how far particles sink into each
 //! other, orbit by orbit. `overlap-file FILE...`: the same for the last
 //! snapshot of a wake run.
@@ -27,6 +29,7 @@
 mod cpu;
 
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::mesh::Shape;
 use cosmos_gpu::patch::{Bodies, PASSES, Patch, Setup, Tally, side};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -474,7 +477,7 @@ fn wakes(
     size: f64,
     seed: u64,
     push: f64,
-    twice: bool,
+    [mesh, twice, raw]: [bool; 3],
 ) {
     const SETTLE: u32 = 5 * STEPS;
     const MEASURED: u32 = 15 * STEPS;
@@ -493,7 +496,11 @@ fn wakes(
         contacts: true,
         push,
     };
-    let new = || Patch::new(c, setup, &pos, &vel).expect("patch");
+    let new = || {
+        let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+        p.use_mesh(c, mesh.then(|| Shape::fit(size, n, hill)));
+        p
+    };
     let mut p = new();
     let mut shots = Vec::new();
     // Per block: c2, Wxx, Wyy, Wzz, Wxy, samples, then flow.
@@ -539,6 +546,8 @@ fn wakes(
             p.steps_done()
         );
     }
+    // Whoever shares the GPU can have it now.
+    println!("# the rest runs on the CPU");
 
     let rows: Vec<[f64; 6]> = sums
         .iter()
@@ -552,7 +561,8 @@ fn wakes(
     let lam = 48.0 * PI * hill.powi(3) * tau;
     let m = 2 * (12.8 * size / lam).round() as usize;
     let mut line = format!(
-        "contact=Together tau={tau} size={size} n={n} steps={STEPS} eps={eps} seed={seed} real=32 hill={hill} push={push}"
+        "contact=Together tau={tau} size={size} n={n} steps={STEPS} eps={eps} seed={seed} real=32 hill={hill} push={push} gravity={}",
+        if mesh { "mesh" } else { "direct" }
     );
     for (k, name) in ["c2", "Wxx", "Wyy", "Wzz", "Wxy", "nu"].iter().enumerate() {
         let mean = rows.iter().map(|q| q[k]).sum::<f64>() / BLOCKS as f64;
@@ -576,6 +586,15 @@ fn wakes(
         std::fs::write(format!("{dir}/{name}"), bytes).expect("write output");
     };
     write("run.txt", format!("{line}\n").as_bytes());
+    if raw {
+        // Per snapshot: the offset of the edge, then x and y of every particle.
+        let numbers = shots.iter().flat_map(|(pos, shift)| {
+            let places = pos.iter().flat_map(|q| [q[0], q[1]]);
+            std::iter::once(*shift).chain(places)
+        });
+        let bytes: Vec<u8> = numbers.flat_map(f32::to_le_bytes).collect();
+        return write("shots.bin", &bytes);
+    }
     let maps: Vec<u8> = shots
         .iter()
         .flat_map(|(pos, shift)| cpu::separations(pos, size, *shift, m))
@@ -774,7 +793,7 @@ fn main() {
             let [tau, hill, eps, size, seed] =
                 std::array::from_fn(|k| number(k + 2).expect("DIR TAU HILL EPS SIZE SEED"));
             let push = number(7).unwrap_or(0.0);
-            let twice = args.last().is_some_and(|a| a == "twice");
+            let words = ["mesh", "twice", "shots"].map(|w| args.iter().any(|a| a == w));
             return wakes(
                 &ctx,
                 &args[1],
@@ -784,7 +803,7 @@ fn main() {
                 size,
                 seed as u64,
                 push,
-                twice,
+                words,
             );
         }
         _ => {}

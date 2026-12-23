@@ -415,3 +415,173 @@ fn gravity_switches_between_steps() {
     let (a, b) = (run(false), run(true));
     assert_eq!(a, b);
 }
+
+/// Done piece by piece, a step gives the same bits, however it is cut. Until
+/// its last piece the patch shows as it was, and changes wait for the next one.
+#[test]
+fn a_step_in_pieces_is_the_same_step() {
+    use cosmos_gpu::mesh::Shape;
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let n = 9_000;
+    let size = side(n, 0.5);
+    let (pos, vel) = scatter_start(n, size, 0.81, 9);
+    let mesh = Shape::fit(size, n, 0.81);
+    for (hill, mesh) in [(0.0, None), (0.81, None), (0.81, Some(mesh))] {
+        let new = || {
+            let setup = Setup {
+                hill,
+                push: 10.0,
+                ..setup(size, false)
+            };
+            let mut p = Patch::new(c, setup, &pos, &vel).expect("patch");
+            p.use_mesh(c, mesh);
+            p
+        };
+        let (mut whole, mut cut, mut seen) = (new(), new(), new());
+        let read = |h: &cubecl::server::Handle| c.read_one(h.clone()).expect("read").to_vec();
+        for k in 0..12u32 {
+            whole.change(hill, if k < 7 { 0.5 } else { 0.2 }, 10.0);
+            whole.step(c);
+            let shown = |p: &mut Patch| {
+                let s = p.shown(c, 0.004);
+                let all = [&s.pos, &s.cells, &s.slots, &s.start].map(read);
+                (all, [s.shift, s.step_shift], s.turns, p.steps_done())
+            };
+            // Before the first step, showing it sorts it, and the sum over all
+            // pairs runs in that order. So another one is shown then.
+            let before = shown(if k == 0 { &mut seen } else { &mut cut });
+            let pieces: Vec<u32> = (0..cut.costs().len() as u32)
+                .map(|j| 1 + j % 4 * k)
+                .collect();
+            cut.begin(c, &pieces);
+            let mut done = 0;
+            loop {
+                let (_, piece, of) = cut.next_piece().expect("under way");
+                assert!(piece < of);
+                if k == 6 && done == 1 {
+                    cut.change(hill, 0.2, 10.0);
+                }
+                if done % 5 == 0 {
+                    assert!(before == shown(&mut cut), "step {k}, piece {done}");
+                }
+                done += 1;
+                if cut.go_on(c) {
+                    break;
+                }
+            }
+            assert!(cut.next_piece().is_none() && done as usize >= pieces.len());
+            assert_eq!(whole.steps_done(), cut.steps_done());
+        }
+        assert!(
+            bits(&whole.bodies(c)) == bits(&cut.bodies(c)),
+            "hill {hill}"
+        );
+    }
+}
+
+/// The grid that finds overlaps while particles are placed changes nothing:
+/// looking at all of them gives the same places.
+#[test]
+fn a_start_is_the_same_without_a_grid() {
+    use cosmos_core::rng::Rng;
+    for (n, tau, hill) in [(700, 0.5, 0.81), (900, 2.0, 0.9), (60, 0.1, 0.0)] {
+        let size = side(n, tau);
+        let (pos, _) = scatter_start(n, size, hill, 21);
+        let speed = match hill {
+            0.0 => 1.0f64,
+            _ => (2.0 * 3.36 * 12.0 * hill.powi(3) * tau / std::f64::consts::PI).max(1.0),
+        };
+        let height = speed.max(2.7 * tau);
+        let (mut rng, mut other) = (Rng::new(21), Rng::new(!21));
+        let mut normal = || {
+            let long = (-2.0 * other.uniform_open0().ln()).sqrt();
+            long * (std::f64::consts::TAU * other.uniform()).cos()
+        };
+        let mut want: Vec<[f32; 3]> = Vec::new();
+        for _ in 0..n {
+            let mut p = [0.0f32; 3];
+            for _ in 0..200 {
+                p = [
+                    ((rng.uniform() - 0.5) * size) as f32,
+                    ((rng.uniform() - 0.5) * size) as f32,
+                    (height * normal()) as f32,
+                ];
+                let off = |k: usize, o: &[f32; 3]| {
+                    let d = (p[k] - o[k]) as f64;
+                    d - size * (d / size).round()
+                };
+                let touches = |o: &[f32; 3]| {
+                    let up = (p[2] - o[2]) as f64;
+                    off(0, o).powi(2) + off(1, o).powi(2) + up.powi(2) < 4.0
+                };
+                if !want.iter().any(touches) {
+                    break;
+                }
+            }
+            want.push(p);
+        }
+        assert_eq!(pos, want, "{n} at {tau}");
+    }
+}
+
+/// The map for far views has every particle in it, where it is, in all of its
+/// levels, also across the edges.
+#[test]
+fn the_map_has_every_particle() {
+    use cosmos_gpu::patch::Cover;
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    let size = 100.0;
+    // One in a corner, one on the sliding edge and three inside.
+    let pos = [
+        [50.0f32, 50.0, 0.0],
+        [-50.0, 11.0, 2.0],
+        [3.1, -20.2, 0.0],
+        [3.3, -20.9, 1.0],
+        [-31.0, 27.0, 0.0],
+    ];
+    let mut p = Patch::new(c, setup(size, false), &pos, &[[0.0; 3]; 5]).unwrap();
+    // The edges slide a quarter of a patch.
+    let ahead = 0.25 / 1.5;
+    let shown = p.shown(c, ahead);
+    let read = |h: &cubecl::server::Handle, len: usize| -> Vec<f32> {
+        let b = c.read_one(h.clone()).expect("read");
+        let all = b.as_chunks::<4>().0.iter().take(len);
+        all.map(|q| f32::from_le_bytes(*q)).collect()
+    };
+    let side = shown.cover.side as usize;
+    let square = size / side as f64;
+    assert!(
+        side.is_power_of_two() && (2.0..=4.0).contains(&square),
+        "{square}"
+    );
+    let map = read(&shown.cover.map, Cover::len(side as u32));
+    let at = read(&shown.pos, 20);
+    let (mut from, mut m) = (0, side);
+    while m >= 2 {
+        let level = &map[from..from + m * m];
+        // Together they cover five times pi.
+        let all: f64 = level.iter().map(|q| *q as f64).sum::<f64>() * (size / m as f64).powi(2);
+        assert!(
+            (all / (5.0 * std::f64::consts::PI) - 1.0).abs() < 0.01,
+            "{m}: {all}"
+        );
+        // Each is in the squares around it.
+        for q in at.as_chunks::<4>().0 {
+            let x = q[0] as f64 / size;
+            let y = q[1] as f64 / size + x * 0.25;
+            let near = |v: f64, k: usize| {
+                let d = v * m as f64 - (k as f64 + 0.5);
+                (d - m as f64 * (d / m as f64).round()).abs() < 1.0
+            };
+            let here = (0..m * m).filter(|k| near(x, k / m) && near(y, k % m));
+            let sum: f64 = here.map(|k| level[k] as f64).sum::<f64>();
+            let sum = sum * (size / m as f64).powi(2);
+            assert!(sum > 0.99 * std::f64::consts::PI, "{q:?} at {m}: {sum}");
+        }
+        from += m * m;
+        m /= 2;
+    }
+    assert_eq!(from, map.len());
+}

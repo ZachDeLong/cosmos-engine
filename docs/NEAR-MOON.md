@@ -53,7 +53,7 @@ A slower card takes fewer of these steps in a frame, so that no frame needs much
 
 ## What is still wrong
 
-- **Paths of single particles** near a moon are still not predictions. The tint and the warning stay.
+- **Paths of single particles** near a moon are still not predictions. The warning stays, and **T** tints the particles that passed close.
 - **Long runs with a heavy thrown moon lose too many:** 0.3% in 1,000 periods with a moon of 2×10⁻⁴, where 0.03% would really go (EXP-055), and 1.5% in 1,800 periods with one of 10⁻⁴, where it would be 0.1%. Before, it was over 60%.
 - **The hardest case is not perfect.** The heaviest moon on the steepest orbit lost 0.7% in 100 periods in the trial, where 0.2% would really go. Before, it lost 27%. The steepest in EXP-055 lost 0.13%, where 0.01% would go.
 - **Giants.** When several of the heaviest moons merge, the result is heavier than anything the levels were set for. EXP-055 tried one of 6×10⁻⁴ without judging it: what is lost was right, and the worst band was off by 7%.

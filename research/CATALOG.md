@@ -54,7 +54,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 
-### [Architecture decisions](#architecture-decisions), 44 records
+### [Architecture decisions](#architecture-decisions), 45 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -100,6 +100,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-046](#adr-046) · **accepted** · Step about a moon when a tracer comes close to it
+- [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -2120,6 +2121,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
+**Used by** [ADR-047](#adr-047)
+
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
 
 ### ADR-044
@@ -2158,6 +2161,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-039](#adr-039) · [ADR-044](#adr-044)
 
+**Used by** [ADR-047](#adr-047)
+
 **Evidence** [loading-results.txt](../research/notes/loading-results.txt)
 
 ### ADR-046
@@ -2170,7 +2175,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Leave the fault and warn of it, which was the state before. More steps per orbit: 64 instead of 16 lose as much. Shorter steps near the moon: 7 to 14 times the work, and a third to half of the false losses stay. Give the moon a soft core of 0.6 Hill radii: nearly free and nothing lost, but throws scatter a third to a half too few. The earlier encounter solvers (EXP-037, 039, 040, 042, 043) aimed at single paths that can be run backwards, and none was adopted. Use it for untouched rings too: it would change every run and gain nothing, because no tracer comes near a moon at 1.0. Keep 1,024 steps in a frame at 1 million: integrated graphics would then be busy for about 1.9 s, and Windows resets a driver after 2.
 
-**Limits** Right for the ring as a whole, not for single paths near a moon: the tint and the warning stay. Judged on two graphics cards, for one to seven moons up to 3e-4 and up to 100 periods after the last change; for 1,000 periods only what the usual moon (1e-5) loses. Heavy thrown moons lose too many tracers in long runs: 0.3% instead of 0.03% in 1,000 periods at 2e-4. Moons heavier than 3e-4, which only mergers make, are not judged. At 50 million the top speed falls by 22 to 29%. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).
+**Limits** Right for the ring as a whole, not for single paths near a moon: the warning stays, and so does the tint, which is off until T is pressed (Zach, 22 December 2026). Judged on two graphics cards, for one to seven moons up to 3e-4 and up to 100 periods after the last change; for 1,000 periods only what the usual moon (1e-5) loses. Heavy thrown moons lose too many tracers in long runs: 0.3% instead of 0.03% in 1,000 periods at 2e-4. Moons heavier than 3e-4, which only mergers make, are not judged. At 50 million the top speed falls by 22 to 29%. Patterns around the ring are not checked. Solid moons are another method with a number of its own (4 is kept for it; 2 was used by builds that were never released).
 
 **Revisit** If a kernel, the step or the reach of one Hill radius changes. If moons get discs smaller than their Hill radius, or tracers start to collide. If people read the tinted paths as predictions.
 
@@ -2181,6 +2186,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py) · [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon-results.md](../docs/validation/near-moon-results.md)
 
 **Git** `95b6e4605d` → `ff82cf9ff5`
+
+### ADR-047
+
+**Gravity on a mesh in the ring patch, chosen by how long a step takes** · 2026-12-22 · accepted · [record](../decisions/ADR-047.json)
+
+**Decision** The ring patch offers 5,000 to 2 million particles, and all of them attract each other. Up to 60,000 the pull is added up between all pairs, as before and with the same bits, if this card can do that in the time of a frame. More particles, and slower cards, get a mesh for the pull of distant particles, with near pairs added one by one (docs/RING-PATCH-MESH.md). The program times this when it makes a patch and keeps the choice while the patch runs. The screen says in words which gravity is on, and still that there is no accuracy claim. The mesh always has enough layers for the strongest gravity that can be chosen, so nothing has to be made anew while the patch runs. If a step does not fit into a frame, it is spread over several: the picture keeps 60 frames a second, time runs slower, and the screen says so and offers a number of particles that runs at full speed. Cards that take very long for the pixels draw fewer of them. A new patch is made beside the running one. On 22 December 2026 Zach had seen clips of the trial and asked to get the particles 'locked down'. The lead session took that as a yes to the mesh as a finished part, and decided that slow cards use it below 60,000 particles too. Claude wrote and tested it.
+
+**Why** All pairs stop at 60,000 particles at 60 fps on an RTX 5060 Ti, and take 284 ms a step on the graphics built into a Ryzen 7 9700X, where the mesh takes 5. The mesh is within 0.55% of the exact pull of an endless ring, and all pairs are 1 to 3% off, because they cut the ring off around each particle. The same wakes form with both (eight mesh and twelve direct seeds per setting). On the RTX, 2 million particles hold 60 fps at the default density. Which shape of mesh is fastest differs between the two cards by up to a third, so it is tried and not looked up.
+
+**Alternatives** The mesh for every number: simpler, 30 times faster at 60,000 and closer to the exact pull. It would change every run made so far, and all pairs are the simple sum that the mesh was checked against. Choosing by the card's name: a list that is never complete. Letting the frame rate drop, or refusing large numbers in dense patches: the first is what players notice most, and the second takes away what a patient player may want to see. Steps with fewer particles far away or a longer time step: another model, which would have to be tested again. A lower resolution for every card that is slow for any reason: it does not help when the steps are what takes long.
+
+**Limits** No accuracy claim. Two cards, one computer. Wakes were compared at optical depths of 0.5 and 0.6 only. In the most crowded setting time runs at 0.7 times the speed asked for with 1 million particles and 0.2 times with 2 million. On the built-in graphics the picture is drawn with 40% of the pixels a side, and time still runs slower with more than about 30,000 particles, or 15,000 while other programs keep the processor busy. If another program keeps the card busy when the first patch is made, a card that is quick enough can get the mesh. All pairs are used if the pull takes at most 13.2 ms: at 60 frames a second there is no room for more beside the drawing (corrected on 22 December 2026, before that it was a whole frame). An RTX 5060 Ti needs 9.5 ms when nothing else is on, so another program that slows it down by 40% while a patch is made gives it the mesh. Cards 1.36 to 1.39 times slower than that still get all pairs and are a little too slow for them. The choice between two shapes that are equally fast can differ from one start to the next, and so can the last bits of a run with a mesh.
+
+**Revisit** If wakes on the mesh differ from all pairs by more than 5% in dispersion or 2.5 degrees at any depth, if a card picks a slow shape, if the patch gets a moonlet or particles of different sizes, or if patches are to be saved and replayed: then the choice has to be part of the record.
+
+**Depends on** [ADR-042](#adr-042) · [ADR-045](#adr-045)
+
+**Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
 ## Assumptions
 
