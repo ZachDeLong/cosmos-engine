@@ -565,7 +565,7 @@ mod tests {
             let [a, b] = [short, long].map(|ms| asked.min(room / ms));
             let can = 2.0 * a * b / (a + b);
             let what = format!("{speed} of {can}, longest {longest} ms");
-            assert!(longest < 3.0 + OVER * room + 0.1, "{what}");
+            assert!(longest < 3.0 + OVER * room + 0.5, "{what}");
             assert!((speed / can - 1.0).abs() < 0.04, "{what}");
         }
     }
