@@ -10,7 +10,9 @@
 //! 2. `ball_*`: which sphere every pixel shows, with exact depth. Far away,
 //!    where a particle is smaller than a pixel, fewer and larger spheres stand
 //!    for all of them (`far.rs`).
-//! 3. `shade_fs`: light on that sphere, once per pixel.
+//! 3. `shade_fs`: light on that sphere, once per pixel. Further away still, the
+//!    few spheres give way to the light of all particles together, as densely as
+//!    they lie there (`from_afar`).
 //! 4. `shrink_fs`: a small, blurred copy, for a glow around what is bright.
 //! 5. `final_fs`: smooth outlines, the glow and the tone curve.
 //!
@@ -36,7 +38,7 @@ use far::Far;
 type Flat = Image!(2D, type = f32, sampled);
 type Ids = Image!(2D, type = u32, sampled);
 
-/// Per-frame uniforms, std140, 992 bytes. Mirrored on the host. Lengths are in
+/// Per-frame uniforms, std140, 1008 bytes. Mirrored on the host. Lengths are in
 /// particle radii.
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -60,8 +62,12 @@ pub struct View {
     pub near: Vec4,
     /// (the three distances of [`Far`], glow)
     pub far: Vec4,
-    /// (its height and depth, 0, 0)
+    /// (its height and depth, about how far apart clumps are, 0)
     pub level: Vec4,
+    /// The map of how densely particles lie: (squares along its finest level,
+    /// the number of its coarsest level, root mean square height of particles
+    /// above the plane, share of `from_afar` in the picture far away)
+    pub cover: Vec4,
     /// (particles, cells along one side, texels along the sun map of the whole
     /// patch, along the finer one)
     pub count: UVec4,
@@ -379,6 +385,161 @@ fn light(
         + warm * (0.45 * view.planet.w * edge * behind * open)
 }
 
+/// Optical depth of the ring seen from above at the place `at` of the map, from
+/// level `level` of it.
+fn depth_in(view: &View, cover: &[f32], at: Vec2, level: u32) -> f32 {
+    let mut from = 0;
+    let mut m = view.cover.x as u32;
+    let mut k = 0;
+    while k < level {
+        from += m * m;
+        m /= 2;
+        k += 1;
+    }
+    // Between the middles of four squares. It wraps with the patch.
+    let p = fract(at) * m as f32 + Vec2::splat(m as f32 - 0.5);
+    let base = p.floor();
+    let t = p - base;
+    let wrap = m - 1;
+    let (r, c) = (base.x as u32, base.y as u32);
+    let low = from + (r & wrap) * m;
+    let high = from + ((r + 1) & wrap) * m;
+    let (left, right) = (c & wrap, (c + 1) & wrap);
+    let v00 = cover[(low + left) as usize];
+    let v01 = cover[(low + right) as usize];
+    let v10 = cover[(high + left) as usize];
+    let v11 = cover[(high + right) as usize];
+    let a = v00 + (v01 - v00) * t.y;
+    let b = v10 + (v11 - v10) * t.y;
+    a + (b - a) * t.x
+}
+
+/// The same as a mean over about `wide` radii.
+fn depth_around(view: &View, cover: &[f32], at: Vec2, wide: f32) -> f32 {
+    let square = view.lattice.x / view.cover.x;
+    let level = (wide / square).max(1.0).log2().min(view.cover.y);
+    let low = level.floor();
+    let a = depth_in(view, cover, at, low as u32);
+    if level - low < 0.01 {
+        return a;
+    }
+    a + (depth_in(view, cover, at, low as u32 + 1) - a) * (level - low)
+}
+
+/// Mean of `ice` over all particles.
+const MEAN_ICE: Vec3 = vec3(0.707, 0.754, 0.802);
+
+/// The tone curve, for brightness `x`, and back.
+fn curve(x: f32) -> f32 {
+    let k = 1.0 + 0.5 * x;
+    1.0 - 1.0 / (k * k)
+}
+
+fn uncurve(y: f32) -> f32 {
+    2.0 * (1.0 / (1.0 - y.min(0.98)).sqrt() - 1.0)
+}
+
+fn bright(c: Vec3) -> f32 {
+    c.dot(vec3(0.2126, 0.7152, 0.0722))
+}
+
+/// What a camera sees of the ring in direction `dir`, whose plane is `away`
+/// from it, if it takes in all particles at once: their light, and the share of
+/// the view that they cover.
+///
+/// Particles lie as densely as the map says. Within a small area they are taken
+/// to be spread at random, which gives the usual formulas for how many are
+/// hidden behind others or in their shadow. The more of the space they fill,
+/// the less they overlap. The numbers for that and for thin rings are fitted to
+/// pictures in which every particle is drawn, at five settings and four angles
+/// (docs/RING-PATCH.md, section 7).
+fn from_afar(view: &View, cover: &[f32], dir: Vec3, away: f32) -> Vec4 {
+    let q = view.eye.truncate() + dir * away;
+    let steep = dir.z.abs().max(1.0e-3);
+    let level = (1.0 - steep * steep).max(0.0).sqrt();
+    let per = 1.0 / level.max(1.0e-3);
+    let along = vec2(dir.x * per, dir.y * per);
+    // Over the thickness of the ring, the line of sight goes over this much of
+    // the plane. A pixel covers some of it, too.
+    let pixel = view.eye.w * away;
+    let height = view.cover.z;
+    let reach = (height * level / steep).max(0.4 * pixel / steep);
+    let wide = pixel.max(reach);
+    let mut sum = 0.0;
+    let mut k = 0;
+    while k < 5 {
+        let off = k as f32 - 2.0;
+        let share = if k == 2 {
+            0.403
+        } else if k == 1 || k == 3 {
+            0.244
+        } else {
+            0.0545
+        };
+        let at = to_map(view, vec2(q.x, q.y) + along * (off * reach));
+        let depth = depth_around(view, cover, at, wide);
+        sum += share * depth * (1.0 + 0.43 * depth / height);
+        k += 1;
+    }
+    // Towards the horizon the ring thins out.
+    let depth = sum * far(view).left_over(away);
+    let covered = 1.0 - (-depth / steep).exp();
+    // How much of what is in view the sun reaches, from the same side of the
+    // ring or through it.
+    let sun = view.sun.truncate();
+    let seen = covered.max(1.0e-4) * steep;
+    let lit = if dir.z < 0.0 {
+        let both = 1.0 / steep + 1.0 / sun.z;
+        let some = (1.0 - (-depth * both).exp()) / (both * seen);
+        // These are the shadows in a thick ring. In a thin one, those that are
+        // seen lie on top and are in the sun.
+        let thick = 1.0 - (-(height - 1.2).max(0.0) / 12.0).exp();
+        1.0 - (1.0 - some) * thick
+    } else {
+        let both = 1.0 / steep - 1.0 / sun.z;
+        let sum = if (both * depth).abs() < 1.0e-3 {
+            depth
+        } else {
+            (1.0 - (-depth * both).exp()) / both
+        };
+        (-depth / sun.z).exp() * sum / seen
+    };
+    // The mean over the half of a sphere that faces the eye, from six places,
+    // each in the sun or not. The mean is one of what the screen shows, whose
+    // tone curve takes more from what is bright.
+    let to_eye = -dir;
+    let a = to_eye.cross(view.up.truncate()).normalize();
+    let b = a.cross(to_eye);
+    let mut color = Vec3::ZERO;
+    let mut shown = 0.0;
+    let mut k = 0;
+    while k < 6 {
+        let (x, y, z) = if k == 0 {
+            (0.45, 0.0, 0.893)
+        } else if k == 1 {
+            (-0.45, 0.0, 0.893)
+        } else if k == 2 {
+            (0.6, 0.6, 0.529)
+        } else if k == 3 {
+            (-0.6, 0.6, 0.529)
+        } else if k == 4 {
+            (-0.6, -0.6, 0.529)
+        } else {
+            (0.6, -0.6, 0.529)
+        };
+        let n = a * x + b * y + to_eye * z;
+        let day = light(view, MEAN_ICE, n, n, to_eye, 1.0, 0.8);
+        let night = light(view, MEAN_ICE, n, n, to_eye, 0.0, 0.8);
+        color += day * lit + night * (1.0 - lit);
+        let exposed = |c: Vec3| curve(bright(c) * view.sun.w);
+        shown += exposed(day) * lit + exposed(night) * (1.0 - lit);
+        k += 1;
+    }
+    // Six places make it a tenth too bright.
+    let light = uncurve(0.9 * covered * shown / 6.0) / view.sun.w;
+    (color * (light / bright(color).max(1.0e-6))).extend(covered)
+}
+
 /// Full-screen triangle.
 #[spirv(vertex)]
 pub fn full_vs(
@@ -563,6 +724,7 @@ pub fn shade_fs(
     #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] images: &[Vec4],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 3)] cells: &[u32],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] start: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 6)] cover: &[f32],
     #[spirv(descriptor_set = 1, binding = 0)] sun_map: &Flat,
     #[spirv(descriptor_set = 1, binding = 1)] near_map: &Flat,
     #[spirv(descriptor_set = 1, binding = 4)] ids: &Ids,
@@ -573,9 +735,26 @@ pub fn shade_fs(
         IVec2::new(at.x as i32, at.y as i32),
         lod(0u32),
     );
+    // The planet and the stars are dimmed, so that the ice stands out.
+    let behind = 1.0 - BACKDROP;
+    let dir = ray(view, pixel).normalize();
+    // Far away, the more so the more particles each sphere there stands for,
+    // this pixel shows all of those around the place where it sees the plane.
+    let far_away = |away: f32| smoothstep(1.0, 2.5, away / view.far.x);
+    let away = -view.eye.z / dir.z;
+    let mut all = Vec4::ZERO;
+    let mut share = 0.0;
+    if away > view.far.x && away < view.far.z {
+        // Large clumps show with the spheres alone, and unless seen from
+        // above, in all their depth.
+        let large = smoothstep(20.0, 50.0, view.level.z / (view.eye.w * away));
+        let slanted = 1.0 - smoothstep(0.6, 0.9, dir.z.abs());
+        share = view.cover.w * far_away(away) * (1.0 - large * slanted);
+        let seen = from_afar(view, cover, dir, away);
+        all = seen.truncate().extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
+    }
     if id.x == 0 {
-        // The planet and the stars are dimmed, so that the ice stands out.
-        *out = Vec3::ZERO.extend(1.0 - BACKDROP);
+        *out = all * share + Vec3::ZERO.extend(behind) * (1.0 - share);
         return;
     }
     let n = view.count.x;
@@ -586,7 +765,6 @@ pub fn shade_fs(
     let image = images[((id.x - 1) / n) as usize];
     let to = ball.truncate() + image.truncate() - eye;
     let r = radius(view, to.length(), ball.w, image.w).max(1.0e-3);
-    let dir = ray(view, pixel).normalize();
     let along = to.dot(dir);
     let miss = to - dir * along;
     let t = along - (r * r - miss.dot(miss)).max(0.0).sqrt();
@@ -634,18 +812,17 @@ pub fn shade_fs(
     let left = far(view).left(to.length());
     lit = 1.0 - (1.0 - lit) * left;
     open = 1.0 - (1.0 - open) * left;
-    *out = light(view, base, round, normal, -dir, lit, open).extend(1.0);
+    let one = light(view, base, round, normal, -dir, lit, open).extend(1.0);
+    // A sphere close by may be in front of all that.
+    let share = share * far_away(to.length());
+    *out = all * share + one * (1.0 - share);
 }
 
 /// HDR to display, as the big ring's `tone_fs`: slope 1 at first, then slowly
 /// levelling off, mostly on luminance.
 fn tone(view: &View, c: Vec3) -> Vec3 {
     let c = c * view.sun.w;
-    let curve = |x: f32| {
-        let k = 1.0 + 0.5 * x;
-        1.0 - 1.0 / (k * k)
-    };
-    let l = c.dot(vec3(0.2126, 0.7152, 0.0722));
+    let l = bright(c);
     let kept = c * (curve(l) / l.max(1e-6));
     let each = vec3(curve(c.x), curve(c.y), curve(c.z));
     mix(each, kept, 0.6).max(Vec3::ZERO).min(Vec3::ONE)
