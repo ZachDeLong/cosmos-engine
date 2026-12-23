@@ -1020,7 +1020,11 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
         let text = "Not here. Go back to before the first throw, or to the end.";
         tick = tick.on_disabled_hover_text(text);
     }
-    let changed = tick.on_hover_text(hint).changed();
+    let drops = match back {
+        true => "This drops what came after. ",
+        false => "",
+    };
+    let changed = tick.on_hover_text(format!("{drops}{hint}")).changed();
     if changed {
         (d.solid, d.wants_solid) = (solid, solid);
     }

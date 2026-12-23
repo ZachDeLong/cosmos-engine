@@ -10,7 +10,7 @@
 //! of it is on screen otherwise.
 
 use crate::guides::{self, HALO, TEXT, backed_text};
-use crate::sim::MoonChange;
+use crate::sim::{Clock, MoonChange};
 use crate::{CLICK_POINTS, Gfx};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, MOVE_R_MIN, MoonMove, PUSH_NEAR_MAX, THROW_E_MAX};
@@ -85,6 +85,15 @@ fn touches(all: &Moons, tau: f64, id: u32) -> bool {
 fn moons_of(sim: &RingSim) -> Moons {
     let one = || Moons::new(sim.two_body.gm_central, sim.dt, sim.shown_moons(0.0));
     sim.moons().cloned().unwrap_or_else(one)
+}
+
+/// The moons at the last step that is shown, and the time shown since then.
+/// [`Clock::plan`] makes the change at that step ([`Clock::catch_up`]).
+fn last_shown(clock: &Clock) -> (Moons, f64) {
+    let (mut all, steps) = (moons_of(clock.sim()), clock.steps_shown());
+    (0..steps).for_each(|_| _ = all.step());
+    let tau = clock.tau() - steps as f64 * clock.dt();
+    (all, tau.max(0.0))
 }
 
 /// What a push does to a moon.
@@ -285,7 +294,7 @@ impl Sight {
     }
 
     /// The same, unless the planet stands before it.
-    fn see_past_planet(&self, p: [f64; 2]) -> Option<Pos2> {
+    pub fn see_past_planet(&self, p: [f64; 2]) -> Option<Pos2> {
         let way = glam::Vec3::new(p[0] as f32, p[1] as f32, 0.0) - self.eye;
         let near = (-self.eye.dot(way) / way.length_squared()).clamp(0.0, 1.0);
         let open = (self.eye + way * near).length() > PLANET_DISC as f32;
@@ -544,8 +553,8 @@ impl Gfx {
         // On its way from the button to the moon the pointer means nothing yet.
         let idle = !a.held && self.egui_ctx.is_pointer_over_egui();
         let pointer = (!idle).then_some(self.mouse);
-        let (sim, tau) = (self.clock.sim(), self.clock.tau());
-        let all = (&moons_of(sim), sim.edits.len());
+        let (all, tau) = last_shown(&self.clock);
+        let all = (&all, self.clock.sim().edits.len());
         if a.follow(all, tau, &self.sight(), pointer) {
             self.aim = Some(a);
         } else {
@@ -1079,6 +1088,63 @@ mod tests {
                 last = r;
                 let beside = off(&push.path, r);
                 assert!(beside < 3e-4, "{beside} beside the line, {others} others");
+            }
+        }
+    }
+
+    /// The same for a run that is seen again slower than it was, in the middle of a
+    /// recorded batch of steps: the line begins at the moon and is the way that it
+    /// goes, also with another moon there.
+    #[test]
+    fn the_line_is_right_within_a_recorded_batch() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for others in [false, true] {
+            let mut c = Clock::new(gpu, 256, 12, None, None, 0).unwrap();
+            let (pos, push) = ([0.7, 0.0], [0.05, 0.1]);
+            c.pending_moons.push(MoonChange::Throw { id: 0, pos, push });
+            if others {
+                let (mass, pos, push) = (1e-5, [0.1, -0.98], [0.0; 2]);
+                c.pending_moons.push(MoonChange::Add { mass, pos, push });
+            }
+            play(&mut c, 1);
+            (0..20).for_each(|_| _ = c.step(12));
+            seek(gpu, &mut c, 100);
+            let from = c.run.tick();
+            (c.speed, c.paused) = (0.6, false);
+            for _ in 0..200 {
+                if c.tau() < 6.4 * c.dt() {
+                    play(&mut c, 1);
+                }
+            }
+            assert!(c.run.tick() == from && c.tau() > 6.4 * c.dt());
+            let place = |c: &Clock| c.sim().shown_moons(c.tau())[0];
+            let before = place(&c);
+            let s = sight(2.7);
+            let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
+            let at = s.see([before.r.x, before.r.y]).unwrap();
+            let p = ((at.x + 40.0) as f64, (at.y - 25.0) as f64);
+            let (all, tau) = last_shown(&c);
+            assert!(a.follow((&all, 1), tau, &s, Some(p)));
+            let push = a.push.clone().unwrap().unwrap();
+            let [x, y] = push.path.points[0];
+            assert!((x - before.r.x).hypot(y - before.r.y) < 1e-3, "{x}, {y}");
+            c.pending_moons.push(a.change(&s, p).unwrap());
+            c.paused = true;
+            c.plan(0.0);
+            assert_eq!((c.looking_back(), c.error.as_ref()), (false, None));
+            let after = place(&c);
+            assert!((after.r - before.r).norm() < 1e-5, "it jumped");
+            c.paused = false;
+            let (mut turned, mut last) = (0.0, after.r);
+            while turned < 0.98 * TAU {
+                play(&mut c, 1);
+                let r = place(&c).r;
+                turned += last.cross(r).z.atan2(last.dot(r));
+                last = r;
+                let beside = off(&push.path, r);
+                assert!(beside < 3e-4, "{beside} beside the line, {others}");
             }
         }
     }
