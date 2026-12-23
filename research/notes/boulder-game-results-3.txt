@@ -1,0 +1,58 @@
+# Frames in the window behind boulder-game.md, 22 December 2026. RTX 5060 Ti, driver 621.47, 1920 x 1080. Nobody had touched the
+# computer for at least ten minutes. cosmos-viewer with the options given. The first 300 frames are left out of the times, and a
+# throw from the command line is in frame 312.
+
+## 20:07, commit 9d35763: the program as it is now
+-- running besides this, in cores: cosmos_reference-1acc8c436c344624 1, rustc 1
+== x60-throw: --window 1920x1080 --patch --patch-set warm=2500 --patch-at 5.2:throw=20,300,200 --frames 1200
+ended with 0
+ring patch: 60000 particles, gravity Pairs, a step takes 10.28 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3533 steps, 10 images, 600000 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.61, longest 16.72 over 900 frames
+on the graphics card, median ms: steps 10.03, a new patch 0.01, waiting for the processor 0.00, between steps 0.04, waiting for the screen 0.03, planet and sky 0.10, sun map 0.13, spheres 0.19, light 0.64, glow 0.02, outlines 0.31, panels 0.02
+== x2m-throw: --window 1920x1080 --patch --patch-set particles=2000000 --patch-set warm=900 --patch-at 5.2:throw=20,300,200 --frames 1200
+ended with 0
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.28 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 1932 steps, 3 images, 4871001 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.63, longest 16.71 over 900 frames
+on the graphics card, median ms: steps 9.07, a new patch 0.00, waiting for the processor 0.00, between steps 0.54, waiting for the screen 0.03, planet and sky 0.10, sun map 0.86, near sun map 0.54, spheres 1.36, light 0.56, glow 0.02, outlines 0.29, panels 0.02
+
+## 20:06, commit 9d35763: played with the mouse and the keyboard, by messages posted to the window, and recorded
+== play by posted messages, recorded
+ended with 0
+20:06:39.885 window 7997126 1920x1080
+  1.08 s  B
+  2.85 s  flung away from the viewer
+  9.56 s  T
+ 11.34 s  flung to the right
+ 17.05 s  B
+ 18.80 s  put down
+ 21.06 s  B
+ 22.06 s  Esc
+recorded C:/Users/zachd/AppData/Local/Temp/claude/s/494877123008/scratchpad/play/play.mp4 (1500 video frames from 1500 pictures, over 0.1 s: [])
+ring patch: 60000 particles, gravity Pairs, a step takes 10.34 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3169 steps, 5 images, 300000 spheres, 1920x1080
+after the first 300 frames: mean 16.67 ms, median 16.67, p95 16.67, p99 16.67, longest 16.77 over 1261 frames
+on the graphics card, median ms: steps 9.99, a new patch 0.06, waiting for the processor 0.06, between steps 0.04, waiting for the screen 0.03, planet and sky 0.11, sun map 0.13, spheres 0.17, light 0.62, glow 0.13, outlines 0.29, panels 0.72
+
+## 19:11, commit a30f98b: without a boulder, and with one before its programs were made when the ring patch opens
+# The longest frames with a throw are the ones in which it is made. The first throw of a new build also waited for the programs.
+-- running besides this, in cores: belt_long 3.1, python 1, python 1
+== w60-none: --window 1920x1080 --patch --patch-set warm=2500 --frames 1200
+ended with 0
+ring patch: 60000 particles, gravity Pairs, a step takes 10.42 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3696 steps, 618 images, 535945 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.70, longest 16.82 over 900 frames
+on the graphics card, median ms: steps 10.06, a new patch 0.01, waiting for the processor 0.00, between steps 0.04, waiting for the screen 0.03, planet and sky 0.14, sun map 0.22, spheres 0.29, light 0.76, glow 0.02, outlines 0.27, panels 0.01
+== w60-throw: --window 1920x1080 --patch --patch-set warm=2500 --patch-at 5.2:throw=20,300,200 --frames 1200
+ended with 0
+ring patch: 60000 particles, gravity Pairs, a step takes 10.28 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3537 steps, 9 images, 540000 spheres, 1920x1080
+after the first 300 frames: mean 16.87 ms, median 16.60, p95 16.60, p99 16.70, longest 250.81 over 900 frames
+on the graphics card, median ms: steps 10.19, a new patch 0.01, waiting for the processor 0.01, between steps 0.04, waiting for the screen 0.03, planet and sky 0.11, sun map 0.12, spheres 0.19, light 0.64, glow 0.02, outlines 0.31, panels 0.02
+== w2m-none: --window 1920x1080 --patch --patch-set particles=2000000 --patch-set warm=900 --frames 1200
+ended with 0
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.17 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 2097 steps, 29 images, 2155472 spheres, 1920x1080
+after the first 300 frames: mean 16.61 ms, median 16.60, p95 16.64, p99 16.82, longest 19.61 over 900 frames
+on the graphics card, median ms: steps 9.09, a new patch 0.01, waiting for the processor 0.01, between steps 0.54, waiting for the screen 0.03, planet and sky 0.14, sun map 0.86, near sun map 0.70, spheres 0.80, light 0.68, glow 0.02, outlines 0.27, panels 0.01
+== w2m-throw: --window 1920x1080 --patch --patch-set particles=2000000 --patch-set warm=900 --patch-at 5.2:throw=20,300,200 --frames 1200
+ended with 0
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 9.37 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 1934 steps, 3 images, 4871001 spheres, 1920x1080
+after the first 300 frames: mean 16.64 ms, median 16.60, p95 16.60, p99 16.70, longest 48.68 over 900 frames
+on the graphics card, median ms: steps 9.19, a new patch 0.01, waiting for the processor 0.00, between steps 0.54, waiting for the screen 0.03, planet and sky 0.10, sun map 0.86, near sun map 0.54, spheres 1.36, light 0.56, glow 0.02, outlines 0.29, panels 0.02
+-- running besides this, in cores: belt_long 3.1, python 1, python 1, rustc 1, rustc 1, rustc 0.5, rustc 0.3

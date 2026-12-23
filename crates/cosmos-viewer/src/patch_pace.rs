@@ -186,7 +186,8 @@ impl Pace {
         step_ms <= FRAME - SPARE - self.draw
     }
 
-    /// Gravity may have been switched. A step takes other passes then.
+    /// Gravity may have been switched, or a boulder needs more moves. A step takes
+    /// other passes then.
     fn follow(&mut self, steps: &impl Steps) {
         let plain = steps.costs();
         if plain.len() == self.costs.len() || steps.next().is_some() {
@@ -248,11 +249,15 @@ impl Pace {
             // it goes slower until that has caught up.
             let ahead = *part - self.share(steps);
             let mut want = *part + share.min(OVER * can - ahead).max(0.25 * share);
-            let mut spent = 0.0;
+            let (mut spent, mut mixed) = (0.0, false);
             loop {
                 let Some((pass, piece, of)) = steps.next() else {
                     if want <= 0.0 || fits || again {
                         break;
+                    }
+                    if steps.costs().len() != self.costs.len() {
+                        self.follow(steps);
+                        mixed = true;
                     }
                     let pieces: Vec<u32> = (self.costs.iter())
                         .map(|c| (c / PIECE).ceil() as u32)
@@ -276,6 +281,10 @@ impl Pace {
                 spent += cost;
                 self.done.push((pass, cost));
             }
+            if mixed {
+                // Passes of two kinds of step: nothing to learn from their time.
+                self.done.clear();
+            }
             *part = want.max(0.0);
         }
         // A little late is only the frames' unevenness.
@@ -294,7 +303,10 @@ impl Pace {
     /// How long the card took for the last frame's steps and for drawing it, in
     /// ms, if it says.
     pub fn took(&mut self, steps: Option<f64>, draw: Option<f64>) {
-        let expected: f64 = self.done.iter().map(|d| d.1).sum();
+        // While time stands still no frame does any steps, and what the last one
+        // did must not count again.
+        let done = std::mem::take(&mut self.done);
+        let expected: f64 = done.iter().map(|d| d.1).sum();
         // A clock that shows no time at all is broken.
         if let Some(ms) = steps.filter(|ms| expected > 0.05 && *ms > 0.0) {
             let ratio = ms / expected;
@@ -305,14 +317,14 @@ impl Pace {
             } else if !self.trial {
                 // One odd frame must not count for much.
                 let by = ratio.clamp(0.5, 2.0).powf(LEARN);
-                let mut passes: Vec<usize> = self.done.iter().map(|d| d.0).collect();
+                let mut passes: Vec<usize> = done.iter().map(|d| d.0).collect();
                 passes.sort_unstable();
                 passes.dedup();
                 passes.into_iter().for_each(|k| self.costs[k] *= by);
             }
             self.times = self.times.saturating_add(1);
             if self.whole && self.steady {
-                let steps = (self.done.len() / self.costs.len()) as f64;
+                let steps = (done.len() / self.costs.len()) as f64;
                 let took = ms / (steps * self.plain);
                 self.needs = match took < self.needs {
                     true => took,
@@ -400,6 +412,13 @@ mod tests {
         cut: f64,
         now: Option<(usize, u32, Vec<u32>)>,
         steps: u32,
+        /// After every so many steps the last passes are done once more or once
+        /// less, as with a boulder that needs another number of moves.
+        changes: u32,
+        /// How many times as long as the first time they take then.
+        more: f64,
+        /// The longer steps have no sum over all pairs: gravity is switched.
+        switched: bool,
         /// Milliseconds of work since the last frame.
         spent: f64,
     }
@@ -416,7 +435,25 @@ mod tests {
                 cut: 1.0,
                 now: None,
                 steps: 0,
+                changes: u32::MAX,
+                more: 1.0,
+                switched: false,
                 spent: 0.0,
+            }
+        }
+
+        fn stepped(&mut self) {
+            self.steps += 1;
+            if self.steps.is_multiple_of(self.changes) {
+                self.do_last_passes(if self.costs.len() > 10 { 1 } else { 2 });
+            }
+        }
+
+        fn do_last_passes(&mut self, times: usize) {
+            for (all, more) in [(&mut self.costs, 1.0), (&mut self.real, self.more)] {
+                all.truncate(10);
+                let last: Vec<f64> = all[6..].iter().map(|ms| ms * more).collect();
+                (1..times).for_each(|_| all.extend(&last));
             }
         }
     }
@@ -427,13 +464,13 @@ mod tests {
         }
 
         fn is_steady(&self) -> bool {
-            self.cut > 1.0
+            self.cut > 1.0 && !(self.switched && self.costs.len() > 10)
         }
 
         fn whole(&mut self) {
             assert!(self.now.is_none());
-            self.steps += 1;
             self.spent += self.real.iter().sum::<f64>();
+            self.stepped();
         }
 
         fn begin(&mut self, pieces: &[u32]) {
@@ -447,15 +484,16 @@ mod tests {
         }
 
         fn go_on(&mut self) -> bool {
+            let cut = if self.is_steady() { self.cut } else { 1.0 };
             let (pass, piece, of) = self.now.as_mut().expect("begun");
-            self.spent += self.cut * self.real[*pass] / f64::from(of[*pass]);
+            self.spent += cut * self.real[*pass] / f64::from(of[*pass]);
             *piece += 1;
             if *piece == of[*pass] {
                 (*pass, *piece) = (*pass + 1, 0);
             }
             if *pass == of.len() {
                 self.now = None;
-                self.steps += 1;
+                self.stepped();
                 return true;
             }
             false
@@ -522,6 +560,112 @@ mod tests {
             assert!(uneven < 0.25 * can, "{uneven}: {what}");
             let steps = f64::from(fake.steps) / 3000.0;
             assert!((steps / can - 1.0).abs() < 0.05, "{what}");
+        }
+    }
+
+    /// A boulder changes how many passes a step has, also in the middle of a
+    /// frame. Each kind of step runs as fast as it can alone, evenly, and no frame
+    /// does more than it may. What each pass takes is learned for each kind, and
+    /// from that kind only, though both begin with a guess that is far off.
+    #[test]
+    fn steps_may_change_on_the_way() {
+        for (slower, asked) in [(1.0, 1.0), (1.9, 1.0), (3.5, 1.0), (1.9, 0.3)] {
+            let mut fake = Fake::new(slower);
+            fake.changes = 7;
+            let short: f64 = fake.real.iter().sum();
+            let long = short + fake.real[6..].iter().sum::<f64>();
+            let (speed, longest, _) = run(&mut fake, 3.0, asked, 3000);
+            let room = Pace::room_beside(3.0);
+            let [a, b] = [short, long].map(|ms| asked.min(room / ms));
+            let can = 2.0 * a * b / (a + b);
+            let what = format!("{speed} of {can}, longest {longest} ms");
+            assert!(longest < 3.0 + OVER * room + 0.5, "{what}");
+            assert!((speed / can - 1.0).abs() < 0.04, "{what}");
+
+            let mut fake = Fake::new(slower);
+            fake.changes = 7;
+            let mut pace = Pace::new(&fake, short, 3.0);
+            let (mut part, mut since) = (0.0, 0);
+            for k in 0..3000 {
+                let kind = fake.costs.len();
+                fake.spent = 0.0;
+                let passed = pace.frame(&mut fake, &mut part, asked);
+                pace.took(Some(fake.spent), Some(3.0));
+                since = if fake.costs.len() == kind {
+                    since + 1
+                } else {
+                    0
+                };
+                // After whole steps the picture is ahead of the work, and time
+                // waits for it in one frame.
+                let least = if since == 1 { 0.25 } else { 0.98 };
+                let passed = passed / if kind == 10 { a } else { b };
+                let even = (least..1.02).contains(&passed);
+                assert!(
+                    k < 60 || even,
+                    "{passed} in frame {k}, {since} after a change"
+                );
+            }
+            let other = pace.others.values().next().expect("the other kind");
+            for costs in [&pace.costs, &other.0] {
+                let real = Fake::new(slower).real;
+                let real = real.iter().chain(&real[6..]);
+                let sums = costs
+                    .iter()
+                    .zip(real)
+                    .fold([0.0; 2], |s, (a, b)| [s[0] + a, s[1] + b]);
+                assert!(
+                    (sums[0] / sums[1] - 1.0).abs() < 0.05,
+                    "{sums:?} ms, {slower} {asked}"
+                );
+            }
+        }
+    }
+
+    /// The sum over all pairs with a boulder that comes and goes, as in the
+    /// default patch. A step fits whole without it, but not with it, because its
+    /// passes take longer than the costs say. Each kind is judged by itself.
+    #[test]
+    fn all_pairs_with_a_boulder_now_and_then() {
+        let mut fake = Fake::new(0.85);
+        (fake.cut, fake.changes, fake.more) = (1.35, 7, 2.0);
+        let short: f64 = fake.real.iter().sum();
+        let long = short + 2.0 * fake.real[6..].iter().sum::<f64>();
+        let room = Pace::room_beside(3.0);
+        assert!(short < room && long > room + LATE);
+        let mut pace = Pace::new(&fake, short, 3.0);
+        let (mut part, mut all, mut longest) = (0.0, 0.0, 0.0f64);
+        for k in 0..3000 {
+            fake.spent = 0.0;
+            let passed = pace.frame(&mut fake, &mut part, 1.0);
+            pace.took(Some(fake.spent), Some(3.0));
+            if k >= 600 {
+                all += passed;
+                longest = longest.max(3.0 + fake.spent);
+            }
+        }
+        let (speed, slow) = (all / 2400.0, room / (1.35 * long));
+        let can = 2.0 * slow / (1.0 + slow);
+        let what = format!("{speed} of {can}, longest {longest} ms");
+        assert!(longest < 3.0 + OVER * room + 0.5, "{what}");
+        assert!((speed / can - 1.0).abs() < 0.06, "{what}");
+    }
+
+    /// Steps with a number of moves that is new begin with what is known of the
+    /// card from the others.
+    #[test]
+    fn a_new_kind_of_step_begins_with_a_good_guess() {
+        let mut fake = Fake::new(2.0);
+        fake.cut = 1.35;
+        let mut pace = Pace::new(&fake, fake.real.iter().sum(), 3.0);
+        for times in [2, 4, 1, 3] {
+            fake.do_last_passes(times);
+            pace.follow(&fake);
+            let real: f64 = fake.real.iter().sum();
+            for guess in [pace.step_ms(), pace.needs * pace.plain] {
+                let what = format!("{times} times: {guess} ms, really {real}");
+                assert!((guess / real - 1.0).abs() < 0.05, "{what}");
+            }
         }
     }
 
@@ -625,6 +769,36 @@ mod tests {
         }
     }
 
+    /// During a pause, or with a boulder in hand, the card does no steps. That
+    /// says nothing about how long they take, and afterwards all goes on as
+    /// before.
+    #[test]
+    fn a_pause_teaches_nothing() {
+        for (slower, cut) in [(1.0, 1.35), (1.9, 1.0), (1.9, 1.35), (3.5, 1.0)] {
+            let mut fake = Fake::new(slower);
+            fake.cut = cut;
+            let real: f64 = fake.real.iter().sum();
+            let mut pace = Pace::new(&fake, real, 3.0);
+            let mut part = 0.0;
+            let mut go = |pace: &mut Pace| {
+                let mut longest = 0.0f64;
+                for _ in 0..300 {
+                    fake.spent = 0.0;
+                    pace.frame(&mut fake, &mut part, 1.0);
+                    pace.took(Some(fake.spent), Some(3.0));
+                    longest = longest.max(3.0 + fake.spent);
+                }
+                longest
+            };
+            let before = go(&mut pace);
+            let (ms, needs) = (pace.step_ms(), pace.needs);
+            (0..600).for_each(|_| pace.took(Some(0.01), Some(3.0)));
+            assert_eq!((pace.step_ms(), pace.needs), (ms, needs));
+            let after = go(&mut pace);
+            assert!(after < before + 0.1, "{before} ms, then {after} ms");
+        }
+    }
+
     /// In slow motion a long step has many frames, and none is long.
     #[test]
     fn slow_motion_spreads_the_work_evenly() {
@@ -644,15 +818,30 @@ mod tests {
     }
 
     /// The sum over all pairs takes longer in pieces. A few slow frames may not
-    /// leave it in pieces for ever.
+    /// leave it in pieces for ever. Nor if gravity was off at first.
     #[test]
     fn all_pairs_go_back_to_whole_steps() {
+        for switched in [false, true] {
+            all_pairs_go_back(switched);
+        }
+    }
+
+    fn all_pairs_go_back(switched: bool) {
         let mut fake = Fake::new(1.3);
-        fake.cut = 2.0;
+        (fake.cut, fake.switched) = (2.0, switched);
+        if switched {
+            fake.do_last_passes(2);
+            fake.changes = 40;
+        }
         let real: f64 = fake.real.iter().sum();
         let mut pace = Pace::new(&fake, real, 2.0);
         let (mut part, mut late, mut passed) = (0.0, 0, 0.0);
         for k in 0..400 {
+            if fake.costs.len() == 10 {
+                fake.changes = u32::MAX;
+            }
+            // By then gravity is on.
+            assert!(k < 90 || fake.is_steady());
             fake.spent = 0.0;
             let now = pace.frame(&mut fake, &mut part, 1.0);
             // Something else is on for a while.
@@ -661,7 +850,7 @@ mod tests {
             late += (k >= 200 && (now - 1.0).abs() > 1e-9) as u32;
             passed += if (105..130).contains(&k) { now } else { 0.0 };
         }
-        assert_eq!(late, 0, "it stayed in pieces");
+        assert_eq!(late, 0, "it stayed in pieces, switched: {switched}");
         assert!(passed < 20.0, "{passed} steps while there was no time");
     }
 

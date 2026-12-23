@@ -1,6 +1,6 @@
 # Ring patch: particles that collide and attract
 
-Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Built so far: [collisions](../research/notes/ring-patch-gpu.md), [gravity between all pairs](../research/notes/ring-patch-gravity.md), [gravity on a mesh](RING-PATCH-MESH.md) for more particles and for slower cards, and the mode in the viewer (section 7). [ADR-042](../decisions/ADR-042.json) and [ADR-047](../decisions/ADR-047.json) record the decisions. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Built so far: [collisions](../research/notes/ring-patch-gpu.md), [gravity between all pairs](../research/notes/ring-patch-gravity.md), [gravity on a mesh](RING-PATCH-MESH.md) for more particles and for slower cards, the mode in the viewer (section 7), and [a boulder to throw into it](BOULDER.md). [ADR-042](../decisions/ADR-042.json), [ADR-047](../decisions/ADR-047.json) and [ADR-050](../decisions/ADR-050.json) record the decisions. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
 
 **Goal.** A second mode in the sandbox: a small square of ring, seen up close, where particles bounce off each other and clump under their own gravity. **No accuracy claim** until the checks below pass on the GPU.
 
@@ -88,6 +88,7 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 | Where a particle would be smaller than about a pixel, fewer are drawn, each larger. They are the same ones in every frame, at their own places | All of them would be millions of flickering dots. This way light, colours, grain and gaps go on into the distance. A test compares it with an enlarged view in which every particle is drawn |
 | Further away still, the light of all particles together makes up most of the picture | See below. It is how clumps show from far above |
 | Between steps, each particle is drawn where its own orbit takes it | Slow motion is smooth, and a step ends exactly where the drawing was heading. Only gravity's kick in mid-step is missing, a gap of about 0.001 radii |
+| Of the nearest copies of the patch, only the columns of cells that may be in view are drawn | With 2 million particles the picture takes 1 to 2 ms less, and does not get slower near the edge of the patch. A test checks that no pixel changes ([note](../research/notes/boulder-game.md)) |
 | The patch is repeated around itself, sliding as the simulation has it. Towards the horizon the ring thins out | It looks like a ring going on, and not like a square |
 | The camera moves along with the particles it looks at | Otherwise, away from the middle, they would race past |
 | Up to 60,000 particles the pull is added up between all pairs, if the card can do that and draw in the time of a frame: the pull may take 13.2 ms, and an RTX 5060 Ti needs 9.5. Otherwise, and for up to 2 million, it goes over a mesh | [ADR-047](../decisions/ADR-047.json). The program times it when it makes a patch (`patch_fit.rs`), and keeps the choice while that runs. The screen says which one is on |
@@ -130,7 +131,7 @@ This chip shares its memory with the processor. When other programs kept 95% of 
 
 All of these are in the [note](../research/notes/ring-patch-any-card.md), with the raw output.
 
-**Still to come:** a moonlet, a way in from the big ring, and saving and replaying.
+**Still to come:** a way in from the big ring, and saving and replaying.
 
 **Not in this version:** friction and spin, mixed sizes, sticking or breaking, effects back on the big ring, and claims about large waves in dense rings (overstability).
 

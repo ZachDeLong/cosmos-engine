@@ -55,7 +55,7 @@ impl Pose {
         }
     }
 
-    fn eye(&self) -> Vec3 {
+    pub fn eye(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
         let (sp, cp) = self.pitch.sin_cos();
         // z is the ring normal.

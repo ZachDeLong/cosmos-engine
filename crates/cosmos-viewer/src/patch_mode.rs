@@ -20,13 +20,16 @@ use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Shape, wavelength};
-use cosmos_gpu::patch::{Gravity, Patch, Setup, side, step_ms};
+use cosmos_gpu::patch::{Gravity, Patch, Setup, Shown, side, step_ms};
 use cosmos_gpu::patch_fit::MOST_PAIRS;
 use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, NamedKey};
+
+#[path = "patch_boulder.rs"]
+mod boulder;
 
 /// Steps per orbit, and per second of watching at speed 1: an orbit in 8.3 s.
 const STEPS: u32 = 500;
@@ -116,7 +119,9 @@ impl Choice {
         let (n, size) = (self.particles, self.size());
         let shapes = Shape::candidates(size, n, MOST_HILL).into_iter();
         let with = shapes.map(|s| Patch::bytes(n, size, Some(s))).max();
-        SPARE + with.expect("at least one shape")
+        // And two copies to go back to: before a boulder's last throw, and before
+        // it was taken from the ring for another one.
+        SPARE + 2 * 32 * n as u64 + with.expect("at least one shape")
     }
 
     /// About how far particles are from the ring's plane, root mean square, and
@@ -207,7 +212,9 @@ pub struct Plan {
 impl Plan {
     pub const USAGE: &str = "--patch-set KEY=VALUE or --patch-at SECOND:KEY=VALUE, with \
         particles, density, bounce, hill, speed or gravity=on|off; --patch-set also takes \
-        warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close";
+        warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close, \
+        SECOND:throw=RADIUS,SPEED,DEGREES (0 is away from the planet, 90 along the orbit) and \
+        SECOND:boulder=here|again|out";
 
     pub fn set(&mut self, text: &str) -> Option<()> {
         let (key, value) = text.split_once('=')?;
@@ -225,13 +232,24 @@ impl Plan {
     pub fn set_at(&mut self, text: &str) -> Option<()> {
         let (second, rest) = text.split_once(':')?;
         let (key, value) = rest.split_once('=').unwrap_or((rest, ""));
-        if rest != "close" {
-            Choice::default().set(key, value)?;
+        match key {
+            _ if rest == "close" => {}
+            "throw" => _ = throw_script(value)?,
+            "boulder" => ["here", "again", "out"].contains(&value).then_some(())?,
+            _ => Choice::default().set(key, value)?,
         }
         self.changes
             .push((second.parse().ok()?, key.into(), value.into()));
         Some(())
     }
+}
+
+/// A boulder's size, speed and direction in degrees, for `--patch-at`.
+fn throw_script(value: &str) -> Option<[f64; 3]> {
+    let v: Option<Vec<f64>> = value.split(',').map(|x| x.parse().ok()).collect();
+    let [radius, speed, heading] = v?.try_into().ok()?;
+    let fine = boulder::SIZES.contains(&radius) && (0.0..=boulder::LOOP).contains(&speed);
+    fine.then_some([radius, speed, heading])
 }
 
 pub struct PatchMode {
@@ -244,6 +262,7 @@ pub struct PatchMode {
     next: Option<Made>,
     /// Calls of [`Patch::rehearse_gravity`] left for it.
     rehearsed: usize,
+    boulder: boulder::Player,
     draw: PatchDraw,
     fineness: Fineness,
     camera: Camera,
@@ -346,6 +365,7 @@ impl PatchMode {
             time_pairs(ctx);
         }
         let Made { mut patch, fit, .. } = make(ctx, ctx, &plan.choice, seed, &Stages::default())?;
+        boulder::rehearse(ctx)?;
         for k in 0..plan.warm {
             patch.step(&ctx.client);
             if k % 20 == 0 {
@@ -371,6 +391,7 @@ impl PatchMode {
             pace,
             next: None,
             rehearsed: 0,
+            boulder: boulder::Player::new(&ctx.device),
             draw: PatchDraw::new(ctx, surface),
             fineness: Fineness::default(),
             camera,
@@ -476,6 +497,7 @@ impl PatchMode {
         self.patch = made.patch;
         self.started = made.choice;
         self.part = 0.0;
+        self.boulder.forget();
         if let Some(w) = self.watch.as_mut() {
             w.ready = Some((w.since.elapsed().as_secs_f64(), 0));
         }
@@ -509,7 +531,7 @@ impl PatchMode {
 
     /// Time shown, in units of 1/(orbital rate).
     fn time(&self) -> f64 {
-        (self.patch.steps_done() as f64 + self.part) * self.patch.dt()
+        (self.patch.now() + self.part * self.patch.stride()) * self.patch.dt()
     }
 
     /// Take the steps due after `real_dt` seconds, or this frame's share of
@@ -519,18 +541,22 @@ impl PatchMode {
         let c = self.choice;
         let hill = if c.gravity { c.hill } else { 0.0 };
         self.patch.change(hill, c.bounce, PUSH);
-        if !self.paused {
+        if !self.paused && !self.boulder.holds_time() {
             // A hitch is not made up for, and says nothing about the card.
             let hitch = real_dt > 0.05;
             let real_dt = real_dt.min(0.1);
+            let share = self.boulder_pace(real_dt);
+            let stride = self.patch.stride();
             let mut steps = OnCard(&mut self.patch, &ctx.client);
-            let asked = real_dt * RATE * c.speed;
+            let asked = real_dt * RATE * c.speed * share / stride;
             let passed = self.pace.frame(&mut steps, &mut self.part, asked);
+            // The next step may be of another length.
+            self.part = (self.part * stride / self.patch.stride()).min(0.999);
             if asked > 0.0 && !hitch {
                 self.reached += (passed / asked - self.reached) * real_dt;
             }
         }
-        self.drift(self.time() - before);
+        self.drift(before);
     }
 
     /// What the graphics card said about the last frame.
@@ -574,8 +600,11 @@ impl PatchMode {
     }
 
     /// Particles further out fall behind. The camera goes along with those it
-    /// looks at, and is put back into the middle patch when it leaves that.
-    fn drift(&mut self, passed: f64) {
+    /// looks at, or with the boulder, and is put back into the middle patch when
+    /// it leaves that. `before` is the time in the last frame.
+    fn drift(&mut self, before: f64) {
+        let along = self.follow_boulder(before);
+        let passed = if along { 0.0 } else { self.time() - before };
         let size = self.patch.setup().size;
         let slid = 1.5 * self.time();
         let shift = slid.rem_euclid(1.0) * size;
@@ -601,17 +630,97 @@ impl PatchMode {
         let speed = &mut self.choice.speed;
         match key {
             Key::Named(NamedKey::Space) => self.paused = !self.paused,
+            Key::Named(NamedKey::Escape) if self.boulder.holds_time() => {
+                self.boulder.cancel = true;
+            }
             Key::Named(NamedKey::Escape) => self.stop = true,
             Key::Character(c) => match c.as_str() {
                 "g" | "G" => self.choice.gravity = !self.choice.gravity,
                 "r" | "R" => self.restart = true,
-                "c" | "C" => self.camera.goal = HOME,
+                "c" | "C" => {
+                    self.camera.goal = HOME;
+                    self.leave_boulder();
+                }
                 "h" | "H" => self.show_hud = !self.show_hud,
+                "b" | "B" => self.boulder.bring = true,
+                "t" | "T" => self.boulder.repeat = true,
                 "[" => *speed = (*speed / 2.0).max(*SPEED.start()),
                 "]" => *speed = (*speed * 2.0).min(*SPEED.end()),
                 _ => {}
             },
             _ => {}
+        }
+    }
+
+    /// What the mouse does in a window of this size, `now` in seconds. It is at
+    /// `mouse`, in pixels, and the left or another button is down.
+    fn pointer(
+        &mut self,
+        ctx: &GpuContext,
+        event: &WindowEvent,
+        (mouse, buttons): (&mut (f64, f64), &mut (bool, bool)),
+        over_ui: bool,
+        size: (f32, f32),
+        now: f64,
+    ) {
+        match event {
+            WindowEvent::MouseInput { state, button, .. } => {
+                let down = *state == ElementState::Pressed && !over_ui;
+                match button {
+                    MouseButton::Left if self.is_pressed() => self.open_hand(ctx, now),
+                    MouseButton::Left if down && self.grab(*mouse, size, now) => {}
+                    MouseButton::Left => buttons.0 = down,
+                    MouseButton::Right | MouseButton::Middle => buttons.1 = down,
+                    _ => {}
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let (dx, dy) = (position.x - mouse.0, position.y - mouse.1);
+                *mouse = (position.x, position.y);
+                if self.is_pressed() {
+                    self.carry(ctx, *mouse, size, now);
+                } else if buttons.0 {
+                    self.keep_view();
+                    self.camera.orbit(dx as f32, dy as f32);
+                } else if buttons.1 {
+                    self.leave_boulder();
+                    self.camera.pan(dx as f32, dy as f32);
+                }
+            }
+            WindowEvent::Focused(false) => {
+                *buttons = (false, false);
+                self.drop_grip();
+            }
+            WindowEvent::MouseWheel { delta, .. } if !over_ui => {
+                self.keep_view();
+                self.camera.zoom(match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// What there is to draw.
+    fn scene<'a>(&self, shown: &'a Shown, camera: &'a Camera) -> Scene<'a> {
+        let drawn = Choice {
+            hill: self.choice.hill,
+            ..self.started
+        };
+        let heap = drawn.heap(self.patch.gravity());
+        Scene {
+            shown,
+            particles: self.patch.len(),
+            size: self.patch.setup().size,
+            camera,
+            home: self.home,
+            distance: (saturn_km(self.choice.hill) / SATURN_KM) as f32,
+            exposure: self.exposure,
+            height: heap[0] as f32,
+            clumps: heap[1] as f32,
+            top: self.boulder_spray(),
+            share: self.fineness.share() as f32,
         }
     }
 
@@ -641,6 +750,7 @@ impl PatchMode {
                     });
             });
         let stop = coming.is_some_and(|c| loading::show(ctx, c, MARGIN));
+        self.boulder_overlay(ctx);
         if !self.show_hud {
             return [false, stop];
         }
@@ -657,7 +767,8 @@ impl PatchMode {
                 ui.label(format!("{orbits:.1} orbits since the start"));
                 let slowed = self.is_slowed();
                 let speed = self.choice.speed * if slowed { self.reached } else { 1.0 };
-                let here = STEPS as f64 / RATE / speed.max(1e-3);
+                let shown = speed * self.slow_motion();
+                let here = STEPS as f64 / RATE / shown.max(1e-3);
                 let hours = orbit_hours(km);
                 let faster = two_digits(3600.0 * hours / here);
                 let text = format!(
@@ -667,7 +778,14 @@ impl PatchMode {
                     count_text(faster),
                 );
                 ui.label(RichText::new(text).color(DIM).small());
-                if slowed {
+                if slowed && self.boulder_slows() {
+                    let text = format!(
+                        "A boulder this fast needs several short steps in place of one, and that \
+                         is too much for this graphics card. Until it is slower, time runs at \
+                         {speed:.2} ×, so that the picture stays smooth."
+                    );
+                    ui.label(RichText::new(text).color(WARN).small());
+                } else if slowed {
                     let text = format!(
                         "This is too much for this graphics card at the speed you chose. Time \
                          runs at {speed:.2} × instead, so that the picture stays smooth."
@@ -719,8 +837,11 @@ impl PatchMode {
             }
             if ui.button("Reset view").clicked() {
                 self.camera.goal = HOME;
+                self.leave_boulder();
             }
         });
+        ui.add_space(6.0);
+        self.boulder_controls(ui);
         ui.add_space(6.0);
         let text = RichText::new("Gravity between particles").strong();
         ui.checkbox(&mut self.choice.gravity, text);
@@ -778,7 +899,7 @@ impl PatchMode {
         ui.add_space(4.0);
         note(
             ui,
-            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\n[ ] speed · H panels",
+            "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · T throw it again · [ ] speed · H panels",
         );
         note(
             ui,
@@ -882,36 +1003,19 @@ impl Gfx {
         let egui = &self.egui_ctx;
         let over_ui = egui.egui_wants_pointer_input() || egui.is_pointer_over_egui();
         let typing = egui.egui_wants_keyboard_input();
+        let size = (self.config.width as f32, self.config.height as f32);
+        let now = crate::flick_time();
         let Some(p) = self.patch.as_mut() else { return };
         match event {
-            WindowEvent::MouseInput { state, button, .. } => {
-                let down = *state == ElementState::Pressed && !over_ui;
-                match button {
-                    MouseButton::Left => self.buttons.0 = down,
-                    MouseButton::Right | MouseButton::Middle => self.buttons.1 = down,
-                    _ => {}
-                }
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
-                self.mouse = (position.x, position.y);
-                if self.buttons.0 {
-                    p.camera.orbit(dx as f32, dy as f32);
-                } else if self.buttons.1 {
-                    p.camera.pan(dx as f32, dy as f32);
-                }
-            }
-            WindowEvent::Focused(false) => self.buttons = (false, false),
-            WindowEvent::MouseWheel { delta, .. } if !over_ui => p.camera.zoom(match delta {
-                MouseScrollDelta::LineDelta(_, y) => *y,
-                MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
-            }),
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
                 p.key(&event.logical_key);
             }
-            _ => {}
+            _ => {
+                let pointer = (&mut self.mouse, &mut self.buttons);
+                p.pointer(&self.ctx, event, pointer, over_ui, size, now);
+            }
         }
     }
 
@@ -980,8 +1084,12 @@ impl Gfx {
         let mut back = false;
         while let Some(k) = p.changes.iter().position(|c| c.0 <= p.clock) {
             let (_, key, value) = p.changes.remove(k);
-            match key.as_str() {
-                "close" => back = true,
+            match (key.as_str(), value.as_str()) {
+                ("close", _) => back = true,
+                ("throw", v) => p.boulder.script = throw_script(v),
+                ("boulder", "again") => p.boulder.repeat = true,
+                ("boulder", "out") => p.boulder.take = true,
+                ("boulder", _) => p.boulder.bring = true,
                 _ => p.choice.set(&key, &value).expect("checked when read"),
             }
         }
@@ -1000,6 +1108,7 @@ impl Gfx {
         };
         let started = Instant::now();
         mark(p, STEPS_TAKEN);
+        p.boulder_wishes(&self.ctx);
         p.advance(&self.ctx, real_dt);
         // The step can run while the panels are laid out here.
         self.ctx.client.flush().expect("flush compute");
@@ -1058,29 +1167,14 @@ impl Gfx {
             pixels_per_point: out.pixels_per_point,
         };
 
-        let ahead = p.part * p.patch.dt();
+        let ahead = p.part * p.patch.stride() * p.patch.dt();
+        p.patch.show_boulder(p.boulder_in_hand());
         let shown = p.patch.shown(&self.ctx.client, ahead);
         self.ctx.client.flush().expect("flush compute");
         mark(p, SCREEN);
         p.to_start[1] = started.elapsed().as_secs_f64() * 1e3;
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
-        let drawn = Choice {
-            hill: p.choice.hill,
-            ..p.started
-        };
-        let heap = drawn.heap(p.patch.gravity());
-        let scene = Scene {
-            shown: &shown,
-            particles: p.patch.len(),
-            size: p.patch.setup().size,
-            camera: &p.camera,
-            home: p.home,
-            distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
-            exposure: p.exposure,
-            height: heap[0] as f32,
-            clumps: heap[1] as f32,
-            share: p.fineness.share() as f32,
-        };
+        let scene = p.scene(&shown, &p.camera);
         p.draw.encode(
             &self.ctx,
             &mut self.renderer,
@@ -1131,9 +1225,11 @@ impl Gfx {
             .as_mut()
             .is_some_and(|r| r.capture(&self.ctx.device, &mut enc, &tex.texture));
         let p = self.patch.as_mut().expect("the patch is open");
+        p.look_at_boulder(&self.ctx, &mut enc, &shown);
         p.gpu.end(&mut enc);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
         p.gpu.after_submit();
+        p.boulder_submitted();
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
@@ -1400,7 +1496,7 @@ mod tests {
     }
 
     /// One frame of `show` without a window: the texts in it and where they are.
-    fn texts(
+    pub(super) fn texts(
         ctx: &egui::Context,
         events: Vec<egui::Event>,
         mut show: impl FnMut(&mut egui::Ui),

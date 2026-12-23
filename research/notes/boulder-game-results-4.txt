@@ -1,0 +1,13 @@
+# Frames in the window behind boulder-game.md, 22 December 2026, 20:37, commit 5e76a46. As in boulder-game-results-3.txt, but with
+# more to do in one run: a boulder in hand at 5.2 s, thrown at 7 s, thrown again from 13 s on, another one at 15 s.
+-- running besides this, in cores: python 1
+== y60: --window 1920x1080 --patch --patch-set warm=2500 --patch-at 5.2:boulder=here --patch-at 7:throw=20,300,200 --patch-at 13:boulder=again --patch-at 15:throw=30,150,90 --frames 1500
+ended with 0
+ring patch: 60000 particles, gravity Pairs, a step takes 9.95 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 3277 steps, 12 images, 720000 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.61, longest 16.61 over 1200 frames
+on the graphics card, median ms: steps 9.78, a new patch 0.01, waiting for the processor 0.01, between steps 0.04, waiting for the screen 0.03, planet and sky 0.11, sun map 0.13, spheres 0.25, light 0.70, glow 0.02, outlines 0.29, panels 0.02
+== y2m: --window 1920x1080 --patch --patch-set particles=2000000 --patch-set warm=900 --patch-at 5.2:boulder=here --patch-at 7:throw=20,300,200 --patch-at 13:boulder=again --patch-at 15:throw=30,150,90 --frames 1500
+ended with 0
+ring patch: 2000000 particles, gravity Mesh(Shape { log2: 10, layers: 16 }), a step takes 8.90 ms, 1.00 of the speed asked for, 1.00 of the pixels a side, 1675 steps, 3 images, 3594604 spheres, 1920x1080
+after the first 300 frames: mean 16.60 ms, median 16.60, p95 16.60, p99 16.60, longest 20.73 over 1200 frames
+on the graphics card, median ms: steps 8.68, a new patch 0.00, waiting for the processor 0.01, between steps 0.53, waiting for the screen 0.03, planet and sky 0.11, sun map 0.86, near sun map 0.65, spheres 1.05, light 0.59, glow 0.02, outlines 0.29, panels 0.02
