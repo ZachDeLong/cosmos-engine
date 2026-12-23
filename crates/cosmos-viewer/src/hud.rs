@@ -48,6 +48,10 @@ pub struct Display {
     pub ratio_of: Option<u32>,
     /// Tint tracers that passed close to a moon. The warning always shows.
     pub tint: bool,
+    /// The blue ring when moons collide.
+    pub shock_ring: bool,
+    /// The flash and debris when moons collide.
+    pub flash: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
     /// When this run's first move was seen, in egui's seconds.
@@ -122,6 +126,8 @@ impl Default for Display {
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             ratio_of: None,
             tint: true,
+            shock_ring: true,
+            flash: true,
             follow: false,
             first_move: None,
             run_path: "ring-run.cosmosrp".into(),
@@ -1289,6 +1295,8 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             );
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbits and numbers");
+            ui.checkbox(&mut d.shock_ring, "Blue ring when moons collide");
+            ui.checkbox(&mut d.flash, "Flash and debris when moons collide");
             ui.add_enabled(
                 guides_note.is_none(),
                 egui::Checkbox::new(&mut d.show_guides, "Resonance guides"),
@@ -1306,7 +1314,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · E blue ring · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)

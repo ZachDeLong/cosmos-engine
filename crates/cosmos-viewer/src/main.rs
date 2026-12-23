@@ -1567,7 +1567,10 @@ impl Gfx {
         }));
         self.renderer.set_discs(&self.ctx.queue, &discs);
         let impacts = self.clock.sim().shown_impacts(tau);
-        let impacts = impacts.map(|m| render::impact::scene(&m, tau));
+        let impacts = impacts.map(|m| {
+            let all = render::impact::scene(&m, tau);
+            render::impact::wanted(all, self.display.shock_ring, self.display.flash)
+        });
         self.renderer
             .impacts
             .set(&self.ctx.queue, &impacts.unwrap_or_default());
@@ -2232,6 +2235,7 @@ impl Gfx {
                         }
                         "v" | "V" => self.save_clip(),
                         "t" | "T" => self.display.tint = !self.display.tint,
+                        "e" | "E" => self.display.shock_ring = !self.display.shock_ring,
                         "f" | "F" => self.display.follow = !self.display.follow,
                         "o" | "O" => self.display.show_orbit = !self.display.show_orbit,
                         _ => {}

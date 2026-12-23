@@ -24,6 +24,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** switches the tint off and on.
+- **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
 - The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
