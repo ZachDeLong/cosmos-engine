@@ -888,7 +888,7 @@ impl Saving {
 }
 
 /// Paint what egui made onto a picture.
-fn paint(
+pub fn paint(
     ctx: &egui::Context,
     renderer: &mut egui_wgpu::Renderer,
     mut out: egui::FullOutput,

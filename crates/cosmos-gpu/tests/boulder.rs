@@ -79,7 +79,13 @@ fn one_move_is_that_of_the_trial() {
         let mut p = patch(ctx, 3000, 0.5, hill, 37 * case as u64);
         let size = p.setup().size;
         // Every third one near an edge.
-        let near = |q: f64| if case % 3 == 0 { 0.5 - 0.02 * q } else { q - 0.5 };
+        let near = |q: f64| {
+            if case % 3 == 0 {
+                0.5 - 0.02 * q
+            } else {
+                q - 0.5
+            }
+        };
         let at = [0, 1, 2].map(|k| near(rng.uniform()) * [size, size, 2.0][k]);
         let to = [0, 1, 2].map(|k| (rng.uniform() - 0.5) * [1.0, 1.0, 0.3][k]);
         let long = to.iter().map(|q| q * q).sum::<f64>().sqrt();
@@ -131,10 +137,14 @@ fn one_move_is_that_of_the_trial() {
         }
         for k in 0..3 {
             worst[2] = worst[2].max((now.vel[k] - there.1[k]).abs() / scale);
-            worst[3] = worst[3].max((f64::from(gave[k]) - given[k]).abs() / (scale * count as f64 + 1.0));
+            worst[3] =
+                worst[3].max((f64::from(gave[k]) - given[k]).abs() / (scale * count as f64 + 1.0));
         }
     }
-    eprintln!("{hits} hits, {across} boulders over an edge; largest difference in a speed {:.1e}, in a place {:.1e}, in the boulder's speed {:.1e}, in what it gave {:.1e}", worst[0], worst[1], worst[2], worst[3]);
+    eprintln!(
+        "{hits} hits, {across} boulders over an edge; largest difference in a speed {:.1e}, in a place {:.1e}, in the boulder's speed {:.1e}, in what it gave {:.1e}",
+        worst[0], worst[1], worst[2], worst[3]
+    );
     assert!(hits > 300 && across > 5);
     assert!(worst[0] < 1e-4 && worst[1] < 1e-3 && worst[2] < 1e-5 && worst[3] < 1e-4);
 }
@@ -158,13 +168,51 @@ fn sums(p: &Patch, ctx: &GpuContext) -> [f64; 4] {
 #[test]
 fn momentum_is_kept() {
     let Some(ctx) = context() else { return };
-    for (hill, moves) in [
-        (0.0, Moves { shorter: 1, each: 4 }),
-        (0.81, Moves { shorter: 1, each: 4 }),
-        (0.81, Moves { shorter: 4, each: 1 }),
-        (0.81, Moves { shorter: 1, each: 3 }),
+    let shape = cosmos_gpu::mesh::Shape::fit(side(5000, 0.5), 5000, 0.81);
+    for (hill, mesh, moves) in [
+        (
+            0.0,
+            None,
+            Moves {
+                shorter: 1,
+                each: 4,
+            },
+        ),
+        (
+            0.81,
+            None,
+            Moves {
+                shorter: 1,
+                each: 4,
+            },
+        ),
+        (
+            0.81,
+            None,
+            Moves {
+                shorter: 4,
+                each: 1,
+            },
+        ),
+        (
+            0.81,
+            None,
+            Moves {
+                shorter: 1,
+                each: 3,
+            },
+        ),
+        (
+            0.81,
+            Some(shape),
+            Moves {
+                shorter: 1,
+                each: 3,
+            },
+        ),
     ] {
         let mut p = patch(ctx, 5000, 0.5, hill, 0);
+        p.use_mesh(&ctx.client, mesh);
         let b = ball([5.0, -8.0, 0.0], [-240.0, 60.0, 5.0], 10.0);
         p.put_boulder(&ctx.client, &b, 1);
         p.divide(moves);
@@ -187,7 +235,12 @@ fn momentum_is_kept() {
             / (b.mass() * b.speed());
         let gave = p.boulder_gave(&ctx.client).unwrap();
         let now = p.boulder(&ctx.client).unwrap();
-        eprintln!("Hill ratio {hill}, {moves:?}: {} hits, momentum off by {off:.1e} of the throw, loop {:.0} of {:.0}", gave[3], now.reach(), b.reach());
+        eprintln!(
+            "Hill ratio {hill}, {mesh:?}, {moves:?}: {} hits, momentum off by {off:.1e} of the throw, loop {:.0} of {:.0}",
+            gave[3],
+            now.reach(),
+            b.reach()
+        );
         assert!(off < 1e-5 && gave[3] > 500.0);
     }
 }
@@ -208,10 +261,22 @@ fn a_throw_repeats_to_the_last_bit() {
             let go = |p: &mut Patch| {
                 p.put_boulder(&ctx.client, &b, 5);
                 for moves in [
-                    Moves { shorter: 4, each: 1 },
-                    Moves { shorter: 2, each: 2 },
-                    Moves { shorter: 1, each: 3 },
-                    Moves { shorter: 1, each: 4 },
+                    Moves {
+                        shorter: 4,
+                        each: 1,
+                    },
+                    Moves {
+                        shorter: 2,
+                        each: 2,
+                    },
+                    Moves {
+                        shorter: 1,
+                        each: 3,
+                    },
+                    Moves {
+                        shorter: 1,
+                        each: 4,
+                    },
                 ] {
                     p.divide(moves);
                     for _ in 0..8 {

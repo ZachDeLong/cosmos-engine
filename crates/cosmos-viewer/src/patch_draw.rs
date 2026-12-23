@@ -240,7 +240,7 @@ impl Pipe<'_> {
     }
 }
 
-fn make_texture(
+pub fn make_texture(
     device: &wgpu::Device,
     label: &str,
     size: (u32, u32),
@@ -1092,8 +1092,6 @@ fn planet_and_sky(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    mod boulder;
 
     /// The images drawn are those the simulation collides with: one square out
     /// is `shift` further back.

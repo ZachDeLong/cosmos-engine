@@ -20,7 +20,7 @@ use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, RECORD_FROM, SETTLE, bench, loading, record};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Shape, wavelength};
-use cosmos_gpu::patch::{Gravity, Patch, Setup, side, step_ms};
+use cosmos_gpu::patch::{Gravity, Patch, Setup, Shown, side, step_ms};
 use cosmos_gpu::patch_fit::MOST_PAIRS;
 use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
@@ -627,6 +627,28 @@ impl PatchMode {
         }
     }
 
+    /// What there is to draw.
+    fn scene<'a>(&self, shown: &'a Shown, camera: &'a Camera) -> Scene<'a> {
+        let drawn = Choice {
+            hill: self.choice.hill,
+            ..self.started
+        };
+        let heap = drawn.heap(self.patch.gravity());
+        Scene {
+            shown,
+            particles: self.patch.len(),
+            size: self.patch.setup().size,
+            camera,
+            home: self.home,
+            distance: (saturn_km(self.choice.hill) / SATURN_KM) as f32,
+            exposure: self.exposure,
+            height: heap[0] as f32,
+            clumps: heap[1] as f32,
+            top: self.boulder_spray(),
+            share: self.fineness.share() as f32,
+        }
+    }
+
     /// The panels. Returns whether to go back to the big ring, and whether to
     /// stop what is loading.
     fn ui(&mut self, ctx: &egui::Context, fps: f64, coming: Option<&loading::Shown>) -> [bool; 2] {
@@ -1087,24 +1109,7 @@ impl Gfx {
         p.patch.show_boulder(p.boulder_in_hand());
         let shown = p.patch.shown(&self.ctx.client, ahead);
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
-        let drawn = Choice {
-            hill: p.choice.hill,
-            ..p.started
-        };
-        let heap = drawn.heap(p.patch.gravity());
-        let scene = Scene {
-            shown: &shown,
-            particles: p.patch.len(),
-            size: p.patch.setup().size,
-            camera: &p.camera,
-            home: p.home,
-            distance: (saturn_km(p.choice.hill) / SATURN_KM) as f32,
-            exposure: p.exposure,
-            height: heap[0] as f32,
-            clumps: heap[1] as f32,
-            top: p.boulder_spray(),
-            share: p.fineness.share() as f32,
-        };
+        let scene = p.scene(&shown, &p.camera);
         p.draw.encode(
             &self.ctx,
             &mut self.renderer,

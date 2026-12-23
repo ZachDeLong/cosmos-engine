@@ -322,8 +322,8 @@ fn travel(
             let tz = dz + part * gz;
             let r = f32::sqrt(tx * tx + ty * ty + tz * tz);
             if r > 0.0f32 {
-                let open = ((nu - bw.u) * tx + (nv - bw.v - 1.5f32 * tx) * ty + (nw - bw.w) * tz)
-                    / r;
+                let open =
+                    ((nu - bw.u) * tx + (nv - bw.v - 1.5f32 * tx) * ty + (nw - bw.w) * tz) / r;
                 if open < 0.0f32 {
                     let mut apart = 0.0f32 - keep * open;
                     let least = push * (reach - r);

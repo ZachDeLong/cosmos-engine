@@ -138,7 +138,10 @@ fn time(ctx: &GpuContext, n: usize, gravity: &str, radius: f64) {
             wait(ctx);
         }
     }
-    println!("{n} particles, {gravity}: {:.3} ms a step without a boulder", step_ms(ctx, &mut p));
+    println!(
+        "{n} particles, {gravity}: {:.3} ms a step without a boulder",
+        step_ms(ctx, &mut p)
+    );
     let kept = p.keep(&ctx.client);
     for speed in [50.0, 100.0, 200.0, 300.0, 400.0] {
         p.go_back(&ctx.client, &kept);
@@ -180,7 +183,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ctx = GpuContext::new().expect("a graphics card");
     match args.first().map(String::as_str) {
-        Some("judge") => judge(&ctx, &args[1], args[2].parse().expect("places"), &args[3..].join(" ")),
+        Some("judge") => judge(
+            &ctx,
+            &args[1],
+            args[2].parse().expect("places"),
+            &args[3..].join(" "),
+        ),
         Some("time") => {
             let radius = args.get(3).map_or(20.0, |r| r.parse().expect("a radius"));
             time(&ctx, args[1].parse().expect("particles"), &args[2], radius);

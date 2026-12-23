@@ -882,7 +882,9 @@ impl Pass {
 
     /// The passes of a step with a boulder: `each` moves, each with contacts, and
     /// the pull in the middle. That is between two moves, or in the middle of
-    /// one, as without a boulder.
+    /// one, as without a boulder. For a mesh that takes one more sort, so with
+    /// three moves or more it pulls before that move and not in its middle. The
+    /// pulls are a step apart all the same.
     fn with_boulder(gravity: Gravity, each: u32) -> Vec<Pass> {
         let sort = [Pass::Sums, Pass::Place, Pass::Reorder];
         let travel = |from: u32, to: u32, sort: bool| Pass::Travel {
@@ -898,28 +900,30 @@ impl Pass {
             all.push(Pass::Contacts);
         };
         let half = each / 2;
-        let odd = each % 2 == 1;
+        let meshed = matches!(gravity, Gravity::Mesh(_));
+        let within = each % 2 == 1 && !(meshed && each > 1);
         if gravity == Gravity::Off {
             (0..each).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
             return all;
         }
         (0..half).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
-        let meshed = matches!(gravity, Gravity::Mesh(_));
-        if odd {
+        if within {
             all.push(travel(2 * half, each, meshed));
         }
         match gravity {
-            Gravity::Mesh(_) if odd => all.extend(sort),
+            Gravity::Mesh(_) if within => all.extend(sort),
             Gravity::Mesh(_) => all.push(Pass::Settled),
             _ => all.push(Pass::Pairs),
         }
         if meshed {
             all.extend((0..PARTS.len()).map(Pass::Mesh));
         }
-        if odd {
+        let mut from = half;
+        if within {
             go(&mut all, each, 2 * half + 2);
+            from += 1;
         }
-        (each - half..each).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
+        (from..each).for_each(|k| go(&mut all, 2 * k, 2 * k + 2));
         all
     }
 
