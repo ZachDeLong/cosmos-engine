@@ -119,8 +119,9 @@ impl Choice {
         let (n, size) = (self.particles, self.size());
         let shapes = Shape::candidates(size, n, MOST_HILL).into_iter();
         let with = shapes.map(|s| Patch::bytes(n, size, Some(s))).max();
-        // And a copy to go back to, to throw a boulder again.
-        SPARE + 32 * n as u64 + with.expect("at least one shape")
+        // And two copies to go back to: before a boulder's last throw, and before
+        // it was taken from the ring for another one.
+        SPARE + 2 * 32 * n as u64 + with.expect("at least one shape")
     }
 
     /// About how far particles are from the ring's plane, root mean square, and
@@ -666,8 +667,8 @@ impl PatchMode {
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = *state == ElementState::Pressed && !over_ui;
                 match button {
-                    MouseButton::Left if self.has_grip() => self.open_hand(ctx, now),
-                    MouseButton::Left if down && self.grab(ctx, *mouse, size, now) => {}
+                    MouseButton::Left if self.is_pressed() => self.open_hand(ctx, now),
+                    MouseButton::Left if down && self.grab(*mouse, size, now) => {}
                     MouseButton::Left => buttons.0 = down,
                     MouseButton::Right | MouseButton::Middle => buttons.1 = down,
                     _ => {}
@@ -676,8 +677,8 @@ impl PatchMode {
             WindowEvent::CursorMoved { position, .. } => {
                 let (dx, dy) = (position.x - mouse.0, position.y - mouse.1);
                 *mouse = (position.x, position.y);
-                if self.has_grip() {
-                    self.carry(*mouse, size, now);
+                if self.is_pressed() {
+                    self.carry(ctx, *mouse, size, now);
                 } else if buttons.0 {
                     self.keep_view();
                     self.camera.orbit(dx as f32, dy as f32);

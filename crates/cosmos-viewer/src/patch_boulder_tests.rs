@@ -39,20 +39,25 @@ fn steps_are_short_enough() {
     let dt = std::f64::consts::TAU / f64::from(STEPS);
     for rate in [0.005, 0.1, 0.27, 0.5, 0.9, 1.0, 2.0] {
         for speed in [0.0, 80.0, 100.0, 200.0, 300.0, 600.0] {
-            let m = divided(rate, dt, speed);
-            let far = speed * dt / f64::from(m.shorter * m.each);
-            assert!(far < 1.27, "{far} at {rate}, {speed}");
-            assert!(rate.min(1.0) * f64::from(m.shorter) <= 1.0 + 1e-6);
+            for fits in [true, false] {
+                let m = divided(rate, dt, speed, |_| fits);
+                let far = speed * dt / f64::from(m.shorter * m.each);
+                assert!(far < 1.27, "{far} at {rate}, {speed}");
+                assert!(rate.min(1.0) * f64::from(m.shorter) <= 1.0 + 1e-6);
+                // Every short step costs as much as a long one.
+                let one = speed * dt < 1.26;
+                assert!(m.shorter == 1 || fits && !one, "{m:?} at {rate}, {speed}");
+            }
         }
     }
     assert_eq!(
-        divided(0.265, dt, 300.0),
+        divided(0.265, dt, 300.0, |_| true),
         Moves {
             shorter: 2,
             each: 2
         }
     );
-    let each = [100.0, 200.0, 300.0].map(|v| divided(1.0, dt, v).each);
+    let each = [100.0, 200.0, 300.0].map(|v| divided(1.0, dt, v, |_| true).each);
     assert_eq!(each, [1, 2, 3]);
 }
 
@@ -71,6 +76,9 @@ fn the_nearest_copy() {
 struct Desk {
     p: PatchMode,
     gpu: &'static GpuContext,
+    /// Where the pointer is, and which buttons are down.
+    mouse: (f64, f64),
+    buttons: (bool, bool),
 }
 
 impl Desk {
@@ -88,7 +96,12 @@ impl Desk {
         // The view starts a little off the middle.
         p.camera.goal.target = glam::Vec3::new(0.3, -0.2, 0.0);
         p.camera.now = p.camera.goal;
-        let mut desk = Self { p, gpu };
+        let mut desk = Self {
+            p,
+            gpu,
+            mouse: (0.0, 0.0),
+            buttons: (false, false),
+        };
         desk.frames(5);
         desk
     }
@@ -121,17 +134,100 @@ impl Desk {
         (f64::from(px.x), f64::from(px.y))
     }
 
-    /// Grab the boulder at `from`, and let go of it at `to` after a tenth of
-    /// a second.
-    fn fling(&mut self, from: DVec2, to: DVec2, wait: f64) {
+    /// What the window reports of the mouse, `now` in seconds.
+    fn send(&mut self, event: &WindowEvent, now: f64) {
+        let pointer = (&mut self.mouse, &mut self.buttons);
         let (gpu, size) = (self.gpu, Self::SIZE);
-        assert!(self.p.grab(gpu, self.pixel(from), size, 1.0), "missed");
-        for k in 1..=10 {
-            let part = f64::from(k) / 10.0;
-            let px = self.pixel(from.lerp(to, part));
-            self.p.carry(px, size, 1.0 + 0.1 * part);
+        self.p.pointer(gpu, event, pointer, false, size, now);
+    }
+
+    fn point(&mut self, px: (f64, f64), now: f64) {
+        let device_id = winit::event::DeviceId::dummy();
+        let position = px.into();
+        let moved = WindowEvent::CursorMoved {
+            device_id,
+            position,
+        };
+        self.send(&moved, now);
+    }
+
+    fn button(&mut self, button: MouseButton, down: bool, now: f64) {
+        let device_id = winit::event::DeviceId::dummy();
+        let state = match down {
+            true => ElementState::Pressed,
+            false => ElementState::Released,
+        };
+        let press = WindowEvent::MouseInput {
+            device_id,
+            state,
+            button,
+        };
+        self.send(&press, now);
+    }
+
+    fn left(&mut self, down: bool, now: f64) {
+        self.button(MouseButton::Left, down, now);
+    }
+
+    /// The point that pixel `px` shows of a ball of this radius with its middle at
+    /// `at`, from there.
+    fn point_of_ball(&self, at: DVec2, radius: f64, px: DVec2) -> DVec3 {
+        let (vp, ..) = self.p.camera.matrices(Self::SIZE.0 / Self::SIZE.1);
+        let (from, dir) = sight(vp, px.into(), Self::SIZE);
+        let to = at.extend(0.0) - from;
+        let along = to.dot(dir);
+        let deep = (radius * radius - to.length_squared() + along * along).sqrt();
+        let point = from + dir * (along - deep) - at.extend(0.0);
+        assert!((point.length() - radius).abs() < 1e-6, "beside it");
+        point
+    }
+
+    /// Grab the boulder in the middle, `now` in seconds, and draw it from `from` to
+    /// `to` in a tenth of a second.
+    fn draw(&mut self, from: DVec2, to: DVec2, now: f64) {
+        let px = self.shows(from.extend(0.0));
+        let radius = self.p.boulder_radius();
+        let point = self.point_of_ball(from, radius, px);
+        self.point(px.into(), now);
+        self.left(true, now);
+        for k in 1..=12 {
+            let part = f64::from(k) / 12.0;
+            let px = self.shows(from.lerp(to, part).extend(0.0) + point);
+            self.point(px.into(), now + 0.1 * part);
         }
-        self.p.open_hand(gpu, 1.1 + wait);
+    }
+
+    /// And let go of it, `wait` after that.
+    fn fling(&mut self, from: DVec2, to: DVec2, wait: f64) {
+        self.draw(from, to, 1.0);
+        self.left(false, 1.1 + wait);
+    }
+
+    fn held(&self) -> &Held {
+        match &self.p.boulder.is {
+            Is::InHand(held) => held,
+            _ => panic!("not in hand"),
+        }
+    }
+
+    /// The boulder's middle now, in the copy of the patch that the view is in.
+    fn middle(&self) -> DVec2 {
+        let b = self.p.boulder.place(self.p.time()).expect("in the ring");
+        let (size, shift) = (self.p.patch.setup().size, self.p.slide_now());
+        image_near(
+            DVec2::new(b.pos[0], b.pos[1]),
+            self.p.looks_at(),
+            size,
+            shift,
+        )
+    }
+
+    /// The pixel that shows a point in space, in radii.
+    fn shows(&self, at: DVec3) -> DVec2 {
+        let (vp, ..) = self.p.camera.matrices(Self::SIZE.0 / Self::SIZE.1);
+        let p = vp.as_dmat4().project_point3(at / f64::from(UNIT));
+        let (x, y) = (0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y);
+        DVec2::new(x * f64::from(Self::SIZE.0), y * f64::from(Self::SIZE.1))
     }
 
     fn loose(&self) -> &Loose {
@@ -171,8 +267,10 @@ fn put_grabbed_flung_and_thrown_again() {
     );
 
     // Beside it there is nothing to grab.
-    let beside = d.pixel(middle + DVec2::new(0.0, 60.0));
-    assert!(!d.p.grab(gpu, beside, Desk::SIZE, 0.0));
+    d.point(d.pixel(middle + DVec2::new(0.0, 60.0)), 0.0);
+    d.left(true, 0.0);
+    assert!(!d.p.has_grip() && d.buttons.0);
+    d.left(false, 0.0);
     // 15 radii in a tenth of a second: 150 a second, a speed of 199.
     d.fling(middle, middle + DVec2::new(15.0, 0.0), 0.0);
     let l = d.loose();
@@ -239,39 +337,15 @@ fn the_mouse_throws_it() {
         return;
     };
     let mut d = Desk::new(gpu, 6_000);
-    let device_id = winit::event::DeviceId::dummy();
-    let moved = |(x, y): (f64, f64)| WindowEvent::CursorMoved {
-        device_id,
-        position: (x, y).into(),
-    };
-    let press = |state, button| WindowEvent::MouseInput {
-        device_id,
-        state,
-        button,
-    };
-    let (down, up) = (ElementState::Pressed, ElementState::Released);
-    let (left, right) = (MouseButton::Left, MouseButton::Right);
-    let (mut mouse, mut buttons) = ((0.0, 0.0), (false, false));
-    let mut send = |d: &mut Desk, event: WindowEvent, now: f64| {
-        let pointer = (&mut mouse, &mut buttons);
-        d.p.pointer(gpu, &event, pointer, false, Desk::SIZE, now);
-    };
     d.p.key(&Key::Character("b".into()));
     d.frame();
     let from = d.p.looks_at();
-    let a = d.pixel(from);
-    send(&mut d, moved(a), 1.0);
-    send(&mut d, press(down, left), 1.0);
-    assert!(d.p.has_grip());
     // Up on the screen, 25 radii in a tenth of a second.
     let way = DVec2::new(-0.87, -0.5) * 25.0;
-    for k in 1..=12 {
-        let part = f64::from(k) / 12.0;
-        let to = moved(d.pixel(from + way * part));
-        send(&mut d, to, 1.0 + 0.1 * part);
-    }
+    d.draw(from, from + way, 1.0);
+    assert!(d.p.has_grip());
     d.frame();
-    send(&mut d, press(up, left), 1.1);
+    d.left(false, 1.1);
     let l = d.loose();
     let [u, v, _] = l.seen.vel;
     assert!((u.hypot(2.0 * v) - LOOP).abs() < 1.0 && (v / u - 0.5 / 0.87).abs() < 0.02);
@@ -281,32 +355,258 @@ fn the_mouse_throws_it() {
 
     // Far from the boulder, on empty space.
     let yaw = d.p.camera.goal.yaw;
-    send(&mut d, moved((300.0, 900.0)), 2.0);
-    send(&mut d, press(down, left), 2.0);
-    send(&mut d, moved((340.0, 900.0)), 2.1);
-    send(&mut d, press(up, left), 2.1);
+    d.point((300.0, 900.0), 2.0);
+    d.left(true, 2.0);
+    d.point((340.0, 900.0), 2.1);
+    d.left(false, 2.1);
     assert!(d.p.camera.goal.yaw != yaw && d.p.boulder.follows);
     assert!(d.p.boulder.from.is_none(), "the view would still rise");
-    send(&mut d, press(down, right), 2.2);
-    send(&mut d, moved((300.0, 880.0)), 2.3);
-    send(&mut d, press(up, right), 2.3);
+    d.button(MouseButton::Right, true, 2.2);
+    d.point((300.0, 880.0), 2.3);
+    d.button(MouseButton::Right, false, 2.3);
     assert!(!d.p.boulder.follows);
 
     // Grabbed in flight, time stops. The window loses the mouse: it stays.
-    let now = d.p.boulder.place(d.p.time()).expect("loose");
-    let at = image_near(
-        DVec2::new(now.pos[0], now.pos[1]),
-        d.p.looks_at(),
-        d.p.patch.setup().size,
-        d.p.slide_now(),
-    );
     d.p.camera.now = d.p.camera.goal;
-    let px = d.pixel(at);
-    send(&mut d, moved(px), 3.0);
-    send(&mut d, press(down, left), 3.0);
+    let px = d.pixel(d.middle());
+    d.point(px, 3.0);
+    d.left(true, 3.0);
+    d.point((px.0 + 9.0, px.1), 3.05);
     assert!(d.p.has_grip() && d.p.boulder.holds_time());
-    send(&mut d, WindowEvent::Focused(false), 3.1);
+    d.send(&WindowEvent::Focused(false), 3.1);
     assert!(!d.p.has_grip() && d.p.boulder.holds_time());
+}
+
+/// The point of the ball that was grabbed stays under the pointer, wherever on it
+/// that is, near its top above all. So the ball is as fast as the hand.
+#[test]
+fn what_is_grabbed_stays_under_the_pointer() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    for radius in [10.0, 20.0, 30.0] {
+        let mut d = Desk::new(gpu, 6_000);
+        d.p.boulder.radius = radius;
+        d.p.boulder.bring = true;
+        d.frames(60);
+        let start = d.held().at;
+        let middle = d.shows(start.extend(0.0));
+        // How large it is on screen.
+        let across = d.shows(start.extend(radius)).distance(middle);
+        for (x, y) in [
+            (0.0, -0.8),
+            (0.0, 0.8),
+            (-0.8, 0.0),
+            (0.6, -0.5),
+            (0.0, 0.0),
+        ] {
+            let px = middle + DVec2::new(x, y) * across;
+            let point = d.point_of_ball(start, radius, px);
+            d.point(px.into(), 1.0);
+            d.left(true, 1.0);
+            for way in [(90.0, 0.0), (0.0, -60.0), (-200.0, 70.0), (0.0, 0.0)] {
+                let px = px + DVec2::from(way);
+                d.point(px.into(), 1.1);
+                let off = d.shows(d.held().at.extend(0.0) + point) - px;
+                assert!(
+                    off.length() < 1.5,
+                    "{off} from the pointer: {radius}, {x}, {y}"
+                );
+            }
+            d.send(&WindowEvent::Focused(false), 1.2);
+        }
+    }
+}
+
+/// From just above the ring a level plane is nearly a line. The boulder still
+/// goes where the pointer goes, and not to the horizon.
+#[test]
+fn from_low_down_it_follows_too() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    for pitch in [0.12, 0.06, -0.1] {
+        let mut d = Desk::new(gpu, 6_000);
+        d.p.camera.goal.pitch = pitch;
+        d.p.boulder.bring = true;
+        d.frames(60);
+        let start = d.held().at;
+        let middle = d.shows(start.extend(0.0));
+        for y in [-60.0, 0.0, 60.0] {
+            d.point((middle + DVec2::Y * y).into(), 1.0);
+            d.left(true, 1.0);
+            assert!(d.p.has_grip());
+            let way = DVec2::new(50.0, -4.0 * f64::from(pitch.signum()));
+            d.point((middle + DVec2::Y * y + way).into(), 1.1);
+            let went = d.shows(d.held().at.extend(0.0)) - middle;
+            assert!(
+                went.distance(way) < 20.0,
+                "{went}, not {way}, at {pitch}, {y}"
+            );
+            d.point((middle + DVec2::Y * y).into(), 1.2);
+            d.send(&WindowEvent::Focused(false), 1.2);
+        }
+    }
+}
+
+/// The view keeps the boulder in the middle after a throw, and people click
+/// there. That changes nothing, to the last bit: it flies on, and there is still
+/// the throw to go back to.
+#[test]
+fn a_click_on_the_flying_boulder_changes_nothing() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    let run = |click: bool| {
+        let mut d = Desk::new(gpu, 6_000);
+        let still = d.bits();
+        d.p.boulder.script = Some([20.0, 150.0, 200.0]);
+        d.frames(40);
+        if click {
+            let px = d.pixel(d.middle());
+            d.point(px, 1.0);
+            d.left(true, 1.0);
+            // A hand is never quite still.
+            d.point((px.0 + 2.0, px.1 - 1.0), 1.05);
+        }
+        d.frame();
+        assert!(!d.p.boulder.holds_time(), "time stopped");
+        if click {
+            d.left(false, 1.1);
+        }
+        d.frames(60);
+        let (l, goal) = (d.loose(), d.p.camera.goal);
+        let seen = (l.seen, l.since, l.slowed);
+        let view = [goal.pitch, goal.distance, goal.target.x, goal.target.y];
+        let flown = (d.bits(), seen, view, d.p.time());
+        d.p.boulder.repeat = true;
+        d.frame();
+        assert!(d.p.boulder.holds_time() && d.bits() == still, "no way back");
+        flown
+    };
+    assert!(run(true) == run(false));
+}
+
+/// Taken from the ring by a drag, or by B, and put back with Escape, the boulder
+/// flies on as it did, at the size it has, in slow motion if it was. The throw
+/// before can still be gone back to.
+#[test]
+fn escape_lets_it_fly_on() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    for by_mouse in [true, false] {
+        let mut d = Desk::new(gpu, 6_000);
+        let still = d.bits();
+        d.p.boulder.script = Some([20.0, 150.0, 200.0]);
+        d.frames(40);
+        let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
+        let (since, slowed, time) = (d.loose().since, d.loose().slowed, d.p.time());
+        if by_mouse {
+            let px = d.pixel(d.middle());
+            d.point(px, 1.0);
+            d.left(true, 1.0);
+            d.point((px.0 + 80.0, px.1 - 30.0), 1.1);
+            assert!(d.p.has_grip() && !d.p.patch.has_boulder());
+        } else {
+            d.p.key(&Key::Character("b".into()));
+        }
+        d.frame();
+        assert!(d.p.boulder.holds_time());
+        d.p.boulder.radius = 8.0;
+        d.frames(20);
+        d.p.key(&Key::Named(NamedKey::Escape));
+        d.frame();
+        d.left(false, 1.5);
+        d.frame();
+        let l = d.loose();
+        assert_eq!(d.p.boulder.radius, 20.0);
+        assert!(l.since > since && l.since < since + 0.1, "{}", l.since);
+        assert!((l.slowed - slowed).abs() < 0.05 && d.p.time() < time + 0.05);
+        let back = d.p.patch.boulder(&gpu.client).expect("back in the ring");
+        let was = real.after(d.p.time() - time);
+        let off = |k: usize| (back.pos[k] - was.pos[k]).abs() + (back.vel[k] - was.vel[k]).abs();
+        assert_eq!(back.radius, 20.0);
+        assert!(off(0) < 12.0 && off(1) < 12.0, "{was:?}, {back:?}");
+        d.p.key(&Key::Character("t".into()));
+        d.frame();
+        assert!(d.p.boulder.holds_time() && d.bits() == still, "no way back");
+    }
+}
+
+/// A drag on the flying boulder that was meant for the view throws it. T brings
+/// back the moment before, and then Escape lets it fly on.
+#[test]
+fn a_throw_by_mistake_can_be_undone() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    let mut d = Desk::new(gpu, 6_000);
+    d.p.boulder.script = Some([20.0, 150.0, 200.0]);
+    d.frames(40);
+    let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
+    let time = d.p.time();
+    let px = d.pixel(d.middle());
+    d.point(px, 1.0);
+    d.left(true, 1.0);
+    for k in 1..=10 {
+        let part = f64::from(k) / 10.0;
+        d.point((px.0 + 150.0 * part, px.1), 1.0 + 0.1 * part);
+    }
+    d.left(false, 1.1);
+    d.frames(60);
+    d.p.key(&Key::Character("t".into()));
+    d.frame();
+    d.p.key(&Key::Named(NamedKey::Escape));
+    d.frames(2);
+    let back = d.p.patch.boulder(&gpu.client).expect("back in the ring");
+    let was = real.after(d.p.time() - time);
+    let off = |k: usize| (back.pos[k] - was.pos[k]).abs() + (back.vel[k] - was.vel[k]).abs();
+    assert!(off(0) < 12.0 && off(1) < 12.0, "{was:?}, {back:?}");
+}
+
+/// Wherever the view is, B puts the boulder where the player sees it, and not so
+/// close that the eye is inside.
+#[test]
+fn b_brings_it_into_view() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    let mut d = Desk::new(gpu, 6_000);
+    for (what, pitch, distance, pan) in [
+        ("as at first", 0.25, 2.0, (0.0, 0.0)),
+        ("moved up", 0.25, 2.0, (0.0, 700.0)),
+        ("moved down", 0.25, 2.0, (0.0, -700.0)),
+        ("moved aside", 0.25, 2.0, (900.0, 300.0)),
+        ("close by", 0.6, 0.1, (0.0, 0.0)),
+        ("level", 0.0, 2.0, (0.0, 200.0)),
+        ("from below", -0.3, 3.0, (0.0, 500.0)),
+        ("from far above", 1.5, 12.0, (300.0, -300.0)),
+    ] {
+        let goal = &mut d.p.camera.goal;
+        (goal.pitch, goal.distance) = (pitch, distance);
+        goal.target.z = 0.0;
+        d.p.camera.pan(pan.0, pan.1);
+        d.p.key(&Key::Character("b".into()));
+        d.frame();
+        d.p.camera.now = d.p.camera.goal;
+        // It is in every copy of the patch, and the view may be in another one.
+        let (size, shift) = (d.p.patch.setup().size, d.p.slide_now());
+        let at = image_near(d.held().at, d.p.looks_at(), size, shift);
+        let at = at.extend(0.0);
+        let eye = d.p.camera.eye().as_dvec3() * f64::from(UNIT);
+        assert!(
+            at.distance(eye) > 3.0 * 20.0,
+            "{what}: {:.0}",
+            at.distance(eye)
+        );
+        let px = d.shows(at);
+        let inside = (px.x - 960.0).abs() < 800.0 && (px.y - 540.0).abs() < 450.0;
+        let ahead = (d.p.camera.goal.target.as_dvec3() * f64::from(UNIT) - eye).dot(at - eye);
+        assert!(inside && ahead > 0.0, "{what}: {px}");
+        d.p.key(&Key::Named(NamedKey::Escape));
+        d.frame();
+    }
 }
 
 /// A hand that has stopped puts it down. Taken up again and put away with
@@ -336,17 +636,26 @@ fn put_down_and_taken_up_again() {
 
     let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
     assert_eq!(real.radius, 12.0);
-    let at = DVec2::new(real.pos[0], real.pos[1]);
-    assert!(d.p.grab(gpu, d.pixel(at), Desk::SIZE, 5.0));
+    // Beside a small one there is nothing to grab, whatever size is chosen.
+    d.p.boulder.radius = 30.0;
+    let at = d.middle();
+    d.point(d.pixel(at + DVec2::new(0.0, 25.0)), 4.0);
+    d.left(true, 4.0);
+    assert!(d.buttons.0, "it grabbed something");
+    d.left(false, 4.0);
+    d.p.boulder.radius = 12.0;
+    d.point(d.pixel(at), 5.0);
+    d.left(true, 5.0);
+    d.point(d.pixel(at + DVec2::new(20.0, 0.0)), 5.1);
     assert!(d.p.boulder.holds_time() && !d.p.patch.has_boulder());
-    let before = d.bits();
-    d.p.carry(d.pixel(at + DVec2::new(20.0, 0.0)), Desk::SIZE, 5.1);
+    // What is kept is the patch with the boulder in it, as it was.
     d.p.boulder.cancel = true;
+    d.p.paused = true;
     d.frame();
+    d.p.paused = false;
     let back = d.p.patch.boulder(&gpu.client).expect("back in the ring");
     let off = (back.pos[0] - real.pos[0]).hypot(back.pos[1] - real.pos[1]);
     assert!(off < 1.0 && d.p.patch.has_boulder(), "{real:?}, {back:?}");
-    assert!(before.len() == d.bits().len());
 
     // Another patch has none.
     let mut loader = Loader::default();
@@ -374,6 +683,11 @@ fn the_panel_says_what_slows_time() {
     let mut d = Desk::new(gpu, 30_000);
     d.p.boulder.script = Some([20.0, 300.0, 180.0]);
     d.frame();
+    let Is::Loose(l) = &mut d.p.boulder.is else {
+        panic!("not in the ring");
+    };
+    // The slow motion is over.
+    (l.since, l.slowed) = (10.0, 1.0);
     d.p.patch.divide(Moves {
         shorter: 1,
         each: 3,
@@ -400,6 +714,53 @@ fn the_panel_says_what_slows_time() {
     let (its, all) = ("A boulder this fast", "This is too much");
     assert!(says(&mut d, step, its) && !says(&mut d, step, all));
     assert!(says(&mut d, 2.0 * step, all) && !says(&mut d, 2.0 * step, its));
+    // At half the speed there is time for one move in each step, but not for
+    // three.
+    d.p.choice.speed = 0.5;
+    assert!(says(&mut d, 2.0 * step, its) && !says(&mut d, 2.0 * step, all));
+}
+
+/// A card on which a step takes 28 ms runs at half the speed as chosen, and a
+/// boulder at rest in the ring does not change that. A fast one takes more moves,
+/// but no shorter steps that the card has no time for.
+#[test]
+fn a_boulder_at_rest_costs_a_slow_card_nothing() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    for (speed, chosen) in [(0.0, 0.5), (0.0, 0.25), (60.0, 0.5), (300.0, 0.5)] {
+        let mut d = Desk::new(gpu, 6_000);
+        d.p.choice.speed = chosen;
+        d.p.boulder.script = Some([20.0, speed, 200.0]);
+        d.frame();
+        let Is::Loose(l) = &mut d.p.boulder.is else {
+            panic!("not in the ring");
+        };
+        l.since = 10.0;
+        // Steps are timed on this card, and the pace knows of another one.
+        let room = 16.67 - 1.5 - 4.0;
+        let step = 0.9 * room / chosen;
+        let one = |d: &mut Desk| {
+            d.p.patch.divide(Moves::default());
+            let steps = OnCard(&mut d.p.patch, &gpu.client);
+            d.p.pace = Pace::new(&steps, step, 4.0);
+        };
+        one(&mut d);
+        let before = d.p.time();
+        d.p.advance(gpu, 1.0 / 60.0);
+        let moves = d.p.patch.moves();
+        assert_eq!(moves.shorter, 1, "{moves:?} at speed {speed}");
+        assert_eq!(moves.each > 1, speed > 100.0);
+        for _ in 0..90 {
+            d.p.advance(gpu, 1.0 / 60.0);
+        }
+        let passed = (d.p.time() - before) / d.p.patch.dt() / 91.0;
+        let want = if speed > 100.0 { 0.6 } else { 0.95 };
+        assert!(
+            passed > want * chosen,
+            "{passed:.3} of {chosen} at speed {speed}"
+        );
+    }
 }
 
 /// Draws what the window would show.
@@ -535,11 +896,12 @@ fn pictures_of_the_hand() {
     studio.picture(&mut d, "waits");
     let from = d.p.looks_at();
     let now = crate::flick_time();
-    assert!(d.p.grab(gpu, d.pixel(from), Desk::SIZE, now - 0.1));
+    d.point(d.pixel(from), now - 0.1);
+    d.left(true, now - 0.1);
     for k in 1..=10 {
         let part = f64::from(k) / 10.0;
         let to = from + DVec2::new(-9.0, 9.0) * part;
-        d.p.carry(d.pixel(to), Desk::SIZE, now - 0.1 + 0.1 * part);
+        d.point(d.pixel(to), now - 0.1 + 0.1 * part);
     }
     studio.picture(&mut d, "moves");
     std::thread::sleep(Duration::from_millis(400));

@@ -37,8 +37,9 @@ use spirv_std::{Image, Sampler};
 
 pub mod boulder;
 mod far;
-use boulder::BOULDER;
+mod ids;
 use far::Far;
+use ids::BOULDER;
 
 type Flat = Image!(2D, type = f32, sampled);
 type Ids = Image!(2D, type = u32, sampled);

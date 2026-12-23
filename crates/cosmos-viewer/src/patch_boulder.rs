@@ -10,7 +10,6 @@
 //! as in the simulation. The view's lengths are [`UNIT`] times as large.
 
 use super::*;
-use crate::camera::ring_plane;
 use crate::flick::Flick;
 use crate::guides::project;
 use crate::patch_draw::HEIGHT;
@@ -41,11 +40,17 @@ const HIGH: f32 = 0.85;
 const BACK: f32 = 18.0;
 /// A hand slower than this share of the view's distance a second holds still.
 const STILL: f64 = 0.1;
+/// A pointer that moves by fewer pixels than this has only clicked.
+const CLICK: f64 = 4.0;
+/// So many of its radii away the view is at least, when the boulder is brought.
+const CLOSE: f64 = 5.0;
 
 const GOLD: Color32 = Color32::from_rgb(255, 214, 120);
 const HELD: &str =
     "Let go while moving to throw it. Hold still, and it starts here as a small moon.";
+const HELD_AGAIN: &str = "Let go while moving to throw it. Esc, and it goes on as before.";
 const WAITING_FOR_HAND: &str = "Grab the boulder and fling it. Esc puts it away.";
+const WAITING_AGAIN: &str = "Grab the boulder and fling it. Esc, and it goes on as before.";
 const SLOWLY: &str = "The first hit is shown in slow motion.";
 
 pub(super) enum Is {
@@ -58,12 +63,32 @@ pub(super) enum Is {
 pub(super) struct Held {
     /// Its middle, seen from the middle of the patch that the view is in.
     at: DVec2,
-    /// The pointer has it: its path, and where the boulder is from there.
-    grip: Option<(Flick, DVec2)>,
-    /// The patch before it was taken in hand.
+    grip: Option<Grip>,
+    /// The patch before it was taken in hand, and the boulder and the size chosen,
+    /// if it was in the ring then.
     before: Kept,
-    /// It was in the ring then.
-    was_loose: bool,
+    was: Option<(Loose, f64)>,
+    /// What to throw again if this one is put back.
+    again: Option<Again>,
+}
+
+/// The pointer has the boulder.
+struct Grip {
+    /// The boulder's path.
+    flick: Flick,
+    /// The point of the ball that goes with the pointer, from its middle. It stays
+    /// at its height above the ring.
+    point: DVec3,
+    /// Where that point is on screen, from the pointer, in pixels.
+    off: DVec2,
+}
+
+/// The left button is down on the boulder in the ring. It goes on until the
+/// pointer moves.
+struct Press {
+    px: DVec2,
+    /// The point of the ball under the pointer, from its middle.
+    point: DVec3,
 }
 
 /// The boulder in the ring.
@@ -79,11 +104,26 @@ pub(super) struct Loose {
     slowed: f64,
 }
 
+impl Loose {
+    /// In no slow motion.
+    fn calm(seen: Boulder, at: f64) -> Self {
+        Self {
+            seen,
+            at,
+            since: SLOW_FOR + EASE,
+            slow: LEAST,
+            slowed: 1.0,
+        }
+    }
+}
+
 /// What to go back to for another throw.
 struct Again {
     before: Kept,
     at: DVec2,
     radius: f64,
+    /// There is a boulder in it: the one thrown was taken from the ring.
+    was_loose: bool,
 }
 
 pub(super) struct Player {
@@ -91,6 +131,7 @@ pub(super) struct Player {
     /// The size chosen, in particle radii.
     pub radius: f64,
     again: Option<Again>,
+    press: Option<Press>,
     /// The view goes along.
     follows: bool,
     /// The view's height and distance at the throw, until the player changes one.
@@ -103,8 +144,6 @@ pub(super) struct Player {
     pub repeat: bool,
     /// A throw from the command line: size, speed and direction.
     pub script: Option<[f64; 3]>,
-    /// Throws so far. Decides where particles in its way go.
-    throws: u32,
     /// The size of the last throw's loop, and when it was.
     spray: Option<(f64, f64)>,
     /// The boulder's place in the last picture is read back through it.
@@ -165,15 +204,21 @@ fn slowed(since: f64, slow: f64, speed: f64) -> f64 {
     least.powf(((SLOW_FOR + EASE - since) / EASE).clamp(0.0, 1.0))
 }
 
-/// How the steps are divided when time runs `rate` times as fast as usual: no
-/// more than one step a frame, and none so long that the boulder goes too far
-/// in one of its moves.
-fn divided(rate: f64, dt: f64, speed: f64) -> Moves {
-    let mut shorter = 1;
-    while shorter < PARTS_OF_STEP && rate * f64::from(2 * shorter) <= 1.0 + 1e-6 {
-        shorter *= 2;
+/// How the steps are divided when time runs `rate` times as fast as usual. None
+/// is so long that the boulder goes too far in one of its moves. In slow motion,
+/// shorter steps with fewer moves look smoother than long ones with many. But the
+/// particles pull on each other in every step, however short. So steps are made
+/// shorter only for a fast boulder, for at most one a frame, and if that `fits`.
+fn divided(rate: f64, dt: f64, speed: f64, fits: impl Fn(Moves) -> bool) -> Moves {
+    let mut moves = Moves::of(1, dt, speed);
+    while moves.each > 1 && moves.shorter < PARTS_OF_STEP {
+        let finer = Moves::of(2 * moves.shorter, dt, speed);
+        if rate * f64::from(finer.shorter) > 1.0 + 1e-6 || !fits(finer) {
+            break;
+        }
+        moves = finer;
     }
-    Moves::of(shorter, dt, speed)
+    moves
 }
 
 /// The line of sight through surface pixel `px`: from where, and the way.
@@ -228,6 +273,7 @@ impl Player {
             is: Is::Away,
             radius: 20.0,
             again: None,
+            press: None,
             follows: false,
             from: None,
             bring: false,
@@ -235,7 +281,6 @@ impl Player {
             take: false,
             repeat: false,
             script: None,
-            throws: 0,
             spray: None,
             look: Look::new(device),
         }
@@ -250,6 +295,7 @@ impl Player {
     pub fn forget(&mut self) {
         self.is = Is::Away;
         self.again = None;
+        self.press = None;
         self.follows = false;
         self.from = None;
         self.spray = None;
@@ -260,6 +306,14 @@ impl Player {
         match &self.is {
             Is::Loose(l) => Some(l.seen.after(time - l.at)),
             _ => None,
+        }
+    }
+
+    /// There is a throw to go back to.
+    fn can_repeat(&self) -> bool {
+        match &self.is {
+            Is::InHand(held) => held.again.is_some(),
+            _ => self.again.is_some(),
         }
     }
 }
@@ -296,7 +350,10 @@ impl PatchMode {
         if std::mem::take(&mut self.boulder.take) {
             self.land(ctx);
             self.patch.take_boulder();
-            self.boulder.is = Is::Away;
+            if let Is::InHand(held) = std::mem::replace(&mut self.boulder.is, Is::Away) {
+                self.boulder.again = held.again;
+            }
+            self.boulder.press = None;
             self.boulder.follows = false;
         }
         if std::mem::take(&mut self.boulder.repeat) {
@@ -316,38 +373,67 @@ impl PatchMode {
         if self.boulder.holds_time() {
             return;
         }
-        let at = self.looks_at();
+        let at = self.look_at_ring();
         self.take_in_hand(ctx, at);
+    }
+
+    /// The place in the ring that the middle of the view shows. If that is much
+    /// nearer or further away than what the view turns about, or if there is none,
+    /// the view moves to where the ring is. It keeps away from the boulder that
+    /// will be there.
+    fn look_at_ring(&mut self) -> DVec2 {
+        let unit = f64::from(UNIT);
+        let close = (CLOSE * self.boulder_radius() / unit) as f32;
+        let goal = &mut self.camera.goal;
+        goal.distance = goal.distance.max(close);
+        let eye = goal.eye().as_dvec3() * unit;
+        let to = goal.target.as_dvec3() * unit - eye;
+        let part = -eye.z / to.z;
+        if (0.7..=3.0).contains(&part) {
+            return (eye + to * part).truncate();
+        }
+        goal.target.z = 0.0;
+        self.looks_at()
     }
 
     fn take_in_hand(&mut self, ctx: &GpuContext, at: DVec2) {
         self.land(ctx);
-        let was_loose = matches!(self.boulder.is, Is::Loose(_));
-        // Two copies of a large patch may not fit.
-        self.boulder.again = None;
         let before = self.patch.keep(&ctx.client);
         self.patch.take_boulder();
+        self.boulder.press = None;
+        let was = match std::mem::replace(&mut self.boulder.is, Is::Away) {
+            Is::Loose(l) => Some((l, self.boulder.radius)),
+            _ => None,
+        };
         self.boulder.is = Is::InHand(Box::new(Held {
             at,
             grip: None,
             before,
-            was_loose,
+            was,
+            again: self.boulder.again.take(),
         }));
     }
 
     fn throw_again(&mut self, ctx: &GpuContext) {
-        let Some(again) = self.boulder.again.take() else {
-            return;
+        let again = match &mut self.boulder.is {
+            Is::InHand(held) => held.again.take(),
+            _ => self.boulder.again.take(),
         };
+        let Some(again) = again else { return };
         self.land(ctx);
         self.patch.go_back(&ctx.client, &again.before);
+        let seen = self.patch.boulder(&ctx.client);
+        let was = seen.filter(|_| again.was_loose);
+        let was = was.map(|b| (Loose::calm(b, self.time()), b.radius));
         self.patch.take_boulder();
+        self.boulder.press = None;
         self.boulder.radius = again.radius;
         self.boulder.is = Is::InHand(Box::new(Held {
             at: again.at,
             grip: None,
             before: again.before,
-            was_loose: false,
+            was,
+            again: None,
         }));
         let unit = f64::from(UNIT);
         let to = (again.at / unit).as_vec2().extend(0.0);
@@ -355,6 +441,7 @@ impl PatchMode {
         if let Some([pitch, distance]) = self.boulder.from.take() {
             (self.camera.goal.pitch, self.camera.goal.distance) = (pitch, distance);
         }
+        self.look_at_ring();
         self.boulder.follows = false;
     }
 
@@ -366,15 +453,15 @@ impl PatchMode {
         let Is::InHand(held) = std::mem::replace(&mut self.boulder.is, Is::Away) else {
             return;
         };
-        if held.was_loose {
+        self.boulder.again = held.again;
+        if let Some((was, radius)) = held.was {
             self.patch.go_back(&ctx.client, &held.before);
             let seen = self.patch.boulder(&ctx.client);
+            self.boulder.radius = radius;
             self.boulder.is = Is::Loose(Loose {
                 seen: seen.expect("it was there"),
                 at: self.time(),
-                since: SLOW_FOR + EASE,
-                slow: LEAST,
-                slowed: 1.0,
+                ..was
             });
         }
     }
@@ -392,13 +479,14 @@ impl PatchMode {
             vel,
             radius: self.boulder_radius(),
         };
-        self.boulder.throws += 1;
-        let seed = self.boulder.throws;
+        // The same throw from the same moment gives the same.
+        let seed = self.patch.steps_done() as u32;
         self.patch.put_boulder(&ctx.client, &b, seed);
         self.boulder.again = Some(Again {
             before: held.before,
             at: held.at,
             radius: self.boulder.radius,
+            was_loose: held.was.is_some(),
         });
         self.boulder.is = Is::Loose(Loose {
             seen: b,
@@ -440,14 +528,27 @@ impl PatchMode {
         share
     }
 
+    /// How long a step takes on this card if the boulder moves so often in it.
+    fn step_ms_with(&self, each: u32) -> f64 {
+        let sum = |costs: Vec<f64>| costs.iter().sum::<f64>();
+        let share = sum(self.patch.costs_with(each)) / sum(self.patch.costs());
+        share * self.pace.step_ms()
+    }
+
     /// Divide the next steps for a time that runs `rate` times as fast as usual.
     fn divide_steps(&mut self, rate: f64) {
         let Some(now) = self.boulder.place(self.time()) else {
             return;
         };
-        let mut moves = divided(rate, self.patch.dt(), now.speed());
-        // A shorter step from here on may end before the moment shown.
         let old = self.patch.moves();
+        let fits = |m: Moves| {
+            // Some reserve before it changes to that, or it would go to and fro.
+            let reserve = if m.shorter > old.shorter { 1.2 } else { 1.0 };
+            let ms = rate * f64::from(m.shorter) * self.step_ms_with(m.each);
+            self.pace.keeps_up(reserve * ms)
+        };
+        let mut moves = divided(rate, self.patch.dt(), now.speed(), fits);
+        // A shorter step from here on may end before the moment shown.
         if self.part * f64::from(moves.shorter) / f64::from(old.shorter) >= 1.0 {
             moves = Moves::of(old.shorter, self.patch.dt(), now.speed());
         }
@@ -552,84 +653,138 @@ impl PatchMode {
         }
     }
 
-    /// The left button went down at surface pixel `px` of a window of this size:
-    /// grab the boulder if it is there. `now` is in seconds.
-    pub(super) fn grab(
-        &mut self,
-        ctx: &GpuContext,
-        px: (f64, f64),
+    /// The boulder's copy in the ring whose middle is shown nearest to surface
+    /// pixel `px`, of those that `take` accepts. It gets the middle of each, and
+    /// the line of sight.
+    fn copy_at<T>(
+        &self,
+        middle: DVec2,
+        px: DVec2,
         size: (f32, f32),
-        now: f64,
-    ) -> bool {
+        take: impl Fn(DVec3, DVec3, DVec3) -> Option<(f64, T)>,
+    ) -> Option<(DVec2, T)> {
         let (vp, ..) = self.camera.matrices(size.0 / size.1);
-        let middle = match &self.boulder.is {
-            Is::Away => return false,
-            Is::InHand(held) => held.at.extend(0.0),
+        let (from, dir) = sight(vp, px.into(), size);
+        let (wide, shift) = (self.patch.setup().size, self.slide_now());
+        let near = image_near(middle, self.looks_at(), wide, shift);
+        let copies = (-2..=2).flat_map(|kx| (-2..=2).map(move |ky| (f64::from(kx), f64::from(ky))));
+        let copies = copies.map(|(kx, ky)| near + DVec2::new(kx * wide, ky * wide - kx * shift));
+        let good = copies.filter_map(|at| Some((at, take(at.extend(0.0), from, dir)?)));
+        let first = good.min_by(|a, b| a.1.0.total_cmp(&b.1.0));
+        first.map(|(at, (_, found))| (at, found))
+    }
+
+    /// The boulder under surface pixel `px`, if there is one: its middle, and the
+    /// point of it that is seen there, from the middle.
+    fn under(&self, px: DVec2, size: (f32, f32)) -> Option<(DVec2, DVec3)> {
+        let (middle, r) = match &self.boulder.is {
+            Is::Away => return None,
+            Is::InHand(held) => (held.at.extend(0.0), self.boulder_radius()),
             Is::Loose(_) => {
-                let Some(b) = self.boulder.place(self.time()) else {
-                    return false;
-                };
-                DVec3::from(b.pos)
+                let b = self.boulder.place(self.time())?;
+                (DVec3::from(b.pos), b.radius)
             }
         };
-        let (from, dir) = sight(vp, px, size);
-        let (wide, shift) = (self.patch.setup().size, self.slide_now());
-        let r = self.boulder_radius();
-        // Its copies near the view can be grabbed too. The nearest counts.
-        let near = image_near(middle.truncate(), self.looks_at(), wide, shift);
-        let mut found: Option<(f64, DVec2)> = None;
-        for kx in -2..=2 {
-            for ky in -2..=2 {
-                let (kx, ky) = (f64::from(kx), f64::from(ky));
-                let at = near + DVec2::new(kx * wide, ky * wide - kx * shift);
-                let to = at.extend(middle.z) - from;
-                let along = to.dot(dir);
-                let miss = to.length_squared() - along * along;
-                if along > 0.0 && miss < r * r && found.is_none_or(|f| along < f.0) {
-                    found = Some((along, at));
-                }
-            }
-        }
-        let Some((_, at)) = found else { return false };
-        if let Is::Loose(_) = self.boulder.is {
-            self.take_in_hand(ctx, at);
-        }
-        let unit = f64::from(UNIT);
-        let Is::InHand(held) = &mut self.boulder.is else {
+        // The nearest of its copies is in front of the others.
+        self.copy_at(middle.truncate(), px, size, |at, from, dir| {
+            let to = at + DVec3::Z * middle.z - from;
+            let along = to.dot(dir);
+            let miss = to.length_squared() - along * along;
+            let away = along - (r * r - miss).max(0.0).sqrt();
+            (along > 0.0 && miss < r * r).then(|| (away, dir * away - to))
+        })
+    }
+
+    /// The surface pixel that shows a point, in radii.
+    fn pixel_of(&self, p: DVec3, size: (f32, f32)) -> Option<DVec2> {
+        let (vp, ..) = self.camera.matrices(size.0 / size.1);
+        let q = vp.as_dmat4() * (p / f64::from(UNIT)).extend(1.0);
+        let at = DVec2::new(0.5 + 0.5 * q.x / q.w, 0.5 - 0.5 * q.y / q.w);
+        (q.w > 0.0).then_some(at * DVec2::new(size.0.into(), size.1.into()))
+    }
+
+    /// The left button went down at surface pixel `px` of a window of this size.
+    /// If the boulder is there, the pointer takes hold of it, `now` in seconds.
+    /// One in the ring goes on until the pointer moves.
+    pub(super) fn grab(&mut self, px: (f64, f64), size: (f32, f32), now: f64) -> bool {
+        let px = DVec2::from(px);
+        let Some((at, point)) = self.under(px, size) else {
             return false;
         };
-        held.at = at;
-        let hand = ring_plane(vp, px, size).map(|p| DVec2::from(p) * unit);
+        match &mut self.boulder.is {
+            Is::InHand(held) => {
+                held.at = at;
+                self.take_hold(px, size, point, now);
+            }
+            _ => self.boulder.press = Some(Press { px, point }),
+        }
+        true
+    }
+
+    /// The pointer has the boulder from now on, at this point of it.
+    fn take_hold(&mut self, px: DVec2, size: (f32, f32), point: DVec3, now: f64) {
+        // Seen from about its own height, a level plane is nearly a line. Then the
+        // boulder's middle goes with the pointer.
+        let up = f64::from(self.camera.eye().z * UNIT);
+        let level = point.z * up.signum() > 0.6 * up.abs();
+        let point = if level { DVec3::ZERO } else { point };
+        let Is::InHand(held) = &self.boulder.is else {
+            return;
+        };
+        let at = held.at;
+        let shown = self.pixel_of(at.extend(0.0) + point, size).unwrap_or(px);
         let mut flick = Flick::default();
         flick.add(now, at.into());
-        // From above the horizon it hangs on the pointer as it is.
-        held.grip = Some((flick, hand.map_or(DVec2::ZERO, |h| at - h)));
-        true
+        if let Is::InHand(held) = &mut self.boulder.is {
+            let off = shown - px;
+            held.grip = Some(Grip { flick, point, off });
+        }
     }
 
     pub(super) fn has_grip(&self) -> bool {
         matches!(&self.boulder.is, Is::InHand(h) if h.grip.is_some())
     }
 
-    /// The pointer moved while it has the boulder.
-    pub(super) fn carry(&mut self, px: (f64, f64), size: (f32, f32), now: f64) {
+    /// The left button is down on the boulder.
+    pub(super) fn is_pressed(&self) -> bool {
+        self.has_grip() || self.boulder.press.is_some()
+    }
+
+    /// The pointer moved while the left button is down on the boulder.
+    pub(super) fn carry(&mut self, ctx: &GpuContext, px: (f64, f64), size: (f32, f32), now: f64) {
+        let px = DVec2::from(px);
+        if let Some(press) = &self.boulder.press {
+            if px.distance(press.px) < CLICK {
+                return;
+            }
+            // Out of the ring with it, from where it is by now.
+            let (point, time) = (press.point, self.time());
+            let Some(b) = self.boulder.place(time) else {
+                return;
+            };
+            let middle = DVec2::new(b.pos[0], b.pos[1]);
+            let near = self.copy_at(middle, px, size, |at, _, _| {
+                Some((self.pixel_of(at, size)?.distance(px), ()))
+            });
+            self.take_in_hand(ctx, near.map_or(middle, |n| n.0));
+            self.take_hold(px, size, point, now);
+        }
         let (vp, ..) = self.camera.matrices(size.0 / size.1);
         let far = 20.0 * f64::from(self.camera.now.distance) * f64::from(UNIT);
         let middle = self.looks_at();
         let Is::InHand(held) = &mut self.boulder.is else {
             return;
         };
-        let Some((flick, off)) = held.grip.as_mut() else {
+        let Some(grip) = held.grip.as_mut() else {
             return;
         };
-        let Some(p) = ring_plane(vp, px, size) else {
-            return;
-        };
-        let at = DVec2::from(p) * f64::from(UNIT) + *off;
+        let (from, dir) = sight(vp, (px + grip.off).into(), size);
+        let part = (grip.point.z - from.z) / dir.z;
+        let at = (from + dir * part - grip.point).truncate();
         // Towards the horizon a pixel is miles.
-        if at.distance(middle) < far {
+        if part > 0.0 && at.distance(middle) < far {
             held.at = at;
-            flick.add(now, at.into());
+            grip.flick.add(now, at.into());
         }
     }
 
@@ -638,14 +793,15 @@ impl PatchMode {
         let Is::InHand(held) = &self.boulder.is else {
             return None;
         };
-        let (flick, _) = held.grip.as_ref()?;
+        let grip = held.grip.as_ref()?;
         let still = STILL * f64::from(self.camera.now.distance) * f64::from(UNIT);
-        let hand = DVec2::from(flick.velocity(now));
+        let hand = DVec2::from(grip.flick.velocity(now));
         Some(throw(hand, still))
     }
 
-    /// The left button went up.
+    /// The left button went up. A click on the boulder in the ring does nothing.
     pub(super) fn open_hand(&mut self, ctx: &GpuContext, now: f64) {
+        self.boulder.press = None;
         if let Some(vel) = self.throw_now(now) {
             self.let_go(ctx, vel);
         }
@@ -653,6 +809,7 @@ impl PatchMode {
 
     /// The window lost the pointer: nothing is thrown.
     pub(super) fn drop_grip(&mut self) {
+        self.boulder.press = None;
         if let Is::InHand(held) = &mut self.boulder.is {
             held.grip = None;
         }
@@ -705,10 +862,11 @@ impl PatchMode {
                     radius: self.boulder_radius(),
                 };
                 if b.speed() == 0.0 {
-                    say(if held.grip.is_some() {
-                        HELD
-                    } else {
-                        WAITING_FOR_HAND
+                    say(match (held.grip.is_some(), held.was.is_some()) {
+                        (true, false) => HELD,
+                        (true, true) => HELD_AGAIN,
+                        (false, false) => WAITING_FOR_HAND,
+                        (false, true) => WAITING_AGAIN,
                     });
                     return;
                 }
@@ -748,7 +906,7 @@ impl PatchMode {
             if ui.button(text).clicked() {
                 self.boulder.bring = true;
             }
-            let again = self.boulder.again.is_some();
+            let again = self.boulder.can_repeat();
             let again = ui.add_enabled(again, egui::Button::new("Throw again"));
             if again.clicked() {
                 self.boulder.repeat = true;
@@ -782,13 +940,13 @@ impl PatchMode {
         }
     }
 
-    /// Time runs slower than asked for only because of the boulder: with one move
-    /// in each step the card would keep up.
+    /// Time runs slower than asked for only because of the boulder: with steps of
+    /// the usual length and one move in each, the card would keep up.
     pub(super) fn boulder_slows(&self) -> bool {
-        let sum = |costs: Vec<f64>| costs.iter().sum::<f64>();
-        let less = sum(self.patch.costs_with(1)) / sum(self.patch.costs());
-        let calm = self.pace.keeps_up(less * self.pace.step_ms());
-        matches!(self.boulder.is, Is::Loose(_)) && self.patch.moves().each > 1 && calm
+        let rate = self.choice.speed * self.slow_motion();
+        let calm = self.pace.keeps_up(rate * self.step_ms_with(1));
+        let divided = self.patch.moves() != Moves::default();
+        matches!(self.boulder.is, Is::Loose(_)) && divided && calm
     }
 }
 

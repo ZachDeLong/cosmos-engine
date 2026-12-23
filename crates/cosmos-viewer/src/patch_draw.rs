@@ -16,6 +16,10 @@ use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
 #[path = "../../../shaders/cosmos-patch/src/far.rs"]
 mod far;
 use far::Far;
+// What a pixel shows.
+#[allow(dead_code)]
+#[path = "../../../shaders/cosmos-patch/src/ids.rs"]
+mod ids;
 
 /// SPIR-V built from `shaders/cosmos-patch` (see README.md, GPU).
 pub const PATCH_SPV: &[u8] = include_bytes!("../shaders/cosmos_patch.spv");
@@ -32,7 +36,7 @@ const NEAR_MAP: u32 = 4096;
 const SUN_TEXEL: f32 = 2.4;
 const SUN_RADII: f32 = 0.6;
 /// Most images of the patch, and most spheres sent to the GPU, in one frame.
-const IMAGES: usize = 4096;
+const IMAGES: usize = ids::IMAGES as usize;
 const SPHERES: usize = 8_000_000;
 /// Groups of images that need about as many spheres, half as many every
 /// `OCTAVE` groups, and the bit above which an instance number holds its group.
@@ -158,6 +162,9 @@ pub struct PatchDraw {
     parts: bool,
     /// What it looked up last, kept until it has drawn that.
     draws: Option<cubecl::server::Handle>,
+    /// With the images in the opposite order.
+    #[cfg(test)]
+    backwards: bool,
     /// Images of the patch in the last frame, and spheres sent to the GPU at
     /// most.
     pub drawn: (usize, usize),
@@ -635,7 +642,7 @@ fn plan(
 ) -> Plan {
     let side = size as f32;
     // Every sphere in every image has a number of its own.
-    let most = IMAGES.min((u32::MAX / n) as usize);
+    let most = ids::most_images(n) as usize;
     // Larger and fewer spheres if there would be too many, and a nearer end if
     // there would be too many images: 75 of them in a row are about as many as
     // there may be, seen at a low angle. What the camera looks at does not thin
@@ -801,6 +808,8 @@ impl PatchDraw {
             targets: None,
             parts: (device.features()).contains(wgpu::Features::INDIRECT_FIRST_INSTANCE),
             draws: None,
+            #[cfg(test)]
+            backwards: false,
             drawn: (0, 0),
         }
     }
@@ -907,12 +916,18 @@ impl PatchDraw {
         let high = [scene.top, radius];
         let plan = plan(width, shift, n, view_proj, eye, middle, pixel, high);
         self.drawn = (plan.images.len(), plan.spheres);
+        #[cfg_attr(not(test), allow(unused_mut))]
         let Plan {
             look,
-            images,
-            groups,
+            mut images,
+            mut groups,
             ..
         } = plan;
+        #[cfg(test)]
+        if self.backwards {
+            images.reverse();
+            groups = group(&mut images, n);
+        }
         let words = |v: &[Vec4]| -> Vec<u8> {
             let all = v.iter().flat_map(|q| q.to_array());
             all.flat_map(f32::to_le_bytes).collect()
@@ -1347,12 +1362,13 @@ mod tests {
     /// the patches slide.
     #[test]
     fn a_frame_stays_within_its_limits() {
-        for n in [1_000u32, 60_000, 250_000, 1_000_000, 3_000_000] {
+        for n in [1_000u32, 60_000, 250_000, 1_000_000, 2_000_000, 3_000_000] {
             let size = (n as f64 * std::f64::consts::PI / 0.5).sqrt();
             for (pitch, distance) in [
                 (0.42, 2.0),
                 (0.15, 5.0),
                 (0.25, 14.0),
+                (0.25, 16.0),
                 (1.4, 20.0),
                 (0.25, 40.0),
             ] {
@@ -1373,7 +1389,9 @@ mod tests {
                     let plan = plan(size, shift, n, view_proj, eye, middle, pixel, [HEIGHT, 0.0]);
                     let images = plan.images.len();
                     assert!(images > 0 && images <= IMAGES, "{images} images of {n}");
-                    assert!(images as u64 * n as u64 <= u32::MAX as u64);
+                    let highest = images as u64 * u64::from(n);
+                    let free = highest < u64::from(ids::BOULDER);
+                    assert!(free, "{images} images of {n}: some look like the boulder");
                     assert!(plan.spheres <= SPHERES, "{} of {n}", plan.spheres);
                     assert!(n > 1_000_000 || plan.look.far.from * SMALLEST * pixel > 0.999);
                 }
@@ -1524,6 +1542,73 @@ mod tests {
             spread: (at.iter().map(|&k| off(k)).sum::<f32>() / n).sqrt(),
             gaps: at.iter().filter(|&&k| shot.ids[k] == 0).count() as f32 / n,
         }
+    }
+
+    /// The picture does not depend on which images have the highest numbers. With
+    /// 2 million particles seen from afar, some pixels show one beyond half of all
+    /// there are. With the images in the opposite order none does, and the picture
+    /// is the same: no sphere is taken for a boulder.
+    #[test]
+    fn far_images_are_no_boulders() {
+        use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut draw = PatchDraw::new(ctx, format);
+        let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
+        let n = 2_000_000;
+        let size = side(n, 0.5);
+        let (pos, vel) = scatter_start(n, size, 0.0, 3);
+        let setup = Setup {
+            size,
+            steps: 500,
+            restitution: 0.5,
+            measure: false,
+            hill: 0.0,
+            contacts: true,
+            push: 10.0,
+        };
+        let mut patch = Patch::new(&ctx.client, setup, &pos, &vel).expect("patch");
+        let mut camera = Camera::new();
+        camera.now = Pose {
+            target: Vec3::ZERO,
+            yaw: 0.52,
+            pitch: 0.25,
+            distance: 16.0,
+        };
+        let shown = patch.shown(&ctx.client, 0.0);
+        let scene = Scene {
+            shown: &shown,
+            particles: n,
+            size,
+            camera: &camera,
+            home: [0; 2],
+            distance: 1.64,
+            exposure: 1.0,
+            height: 2.0,
+            clumps: 0.0,
+            top: HEIGHT,
+            share: 1.0,
+        };
+        let mut look = |backwards| {
+            draw.backwards = backwards;
+            let shot = shoot(ctx, &mut draw, &mut backdrop, (1920, 1080), &scene);
+            (shot, draw.drawn.0)
+        };
+        let ((a, images), (b, _)) = (look(false), look(true));
+        assert!(images > 1100, "only {images} images");
+        let high = |s: &Shot| s.ids.iter().filter(|id| **id > 1 << 31).count();
+        let some = (high(&a), high(&b));
+        assert!(some.0 > 500 && some.1 == 0, "high numbers: {some:?} pixels");
+        let pairs = a.color.iter().zip(&b.color);
+        let other = pairs.filter(|(a, b)| a != b).count();
+        assert!(a.ids != b.ids && other == 0, "{other} pixels changed");
+        let black = |s: &Shot| {
+            let all = s.ids.iter().zip(&s.color);
+            all.filter(|(id, c)| **id > 0 && c.length() == 0.0).count()
+        };
+        assert_eq!((black(&a), black(&b)), (0, 0), "black spheres");
     }
 
     /// Leaving out what is not in view changes no pixel: seen from many sides,

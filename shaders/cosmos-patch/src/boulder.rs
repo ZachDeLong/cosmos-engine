@@ -8,10 +8,6 @@
 
 use super::*;
 
-/// The number of a pixel that shows the boulder, plus that of the image it is
-/// in. Particles have lower ones.
-pub const BOULDER: u32 = 1 << 31;
-
 /// Its middle seen from the eye, and its radius. Like the ring, it dwindles
 /// towards the horizon.
 fn seen(view: &View, boulder: &[Vec4], image: Vec4) -> Vec4 {
