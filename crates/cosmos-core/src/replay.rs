@@ -504,6 +504,8 @@ pub enum ReplayError {
     UnsupportedVersion(u32),
     /// A [`TracerMethod`] this version does not have, by number.
     UnsupportedMethod(u32),
+    /// A method for the moons themselves that this version does not have.
+    UnsupportedMoonMethod(u32),
     UnsupportedGenerator(u32),
     UnknownCode {
         field: &'static str,
@@ -608,6 +610,10 @@ impl fmt::Display for ReplayError {
             UnsupportedMethod(n) => write!(
                 f,
                 "another version of this program made this run: it steps the ring by method {n}, which this version does not have"
+            ),
+            UnsupportedMoonMethod(n) => write!(
+                f,
+                "another version of this program made this run: it moves the moons by method {n}, which this version does not have"
             ),
             UnsupportedGenerator(v) => write!(
                 f,

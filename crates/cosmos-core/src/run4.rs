@@ -510,8 +510,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         .into_iter()
         .find(|m| (m.format_version(), m.number()) == (version, number))
         .ok_or(ReplayError::UnsupportedMethod(number))?;
-    if r.u32()? != MOON_METHOD {
-        return Err(ReplayError::HeaderMismatch("method"));
+    let number = r.u32()?;
+    if number != MOON_METHOD {
+        return Err(ReplayError::UnsupportedMoonMethod(number));
     }
     let start = match r.u8()? {
         0 => Start::Ring,
@@ -844,21 +845,31 @@ mod tests {
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
     }
 
-    /// The number of the rule by which moons merge is under the checksum, and a
-    /// file with the first rule is refused even if its checksum is right.
+    /// The method of the moons is under the checksum. A file with another one,
+    /// the first rule for merging or one of a later version, is refused by
+    /// number even if its checksum is right, in both formats.
     #[test]
-    fn a_file_with_another_contact_rule_is_refused() {
+    fn a_file_with_another_moon_method_is_refused() {
         let (part, events) = sample();
         let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8 + 4;
-        let mut bytes = build(part, events).unwrap().encode();
-        assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
-        bytes[at] = 1;
-        assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
-        let end = bytes.len() - CHECK_BYTES as usize;
-        let sum = checksum(&bytes[..end]);
-        bytes[end..].copy_from_slice(&sum.to_le_bytes());
-        let other = Err(ReplayError::HeaderMismatch("method"));
-        assert_eq!(Replay::decode(&bytes), other);
+        let old = build(part, events).unwrap();
+        let new = old.clone().with_method(TracerMethod::AboutMoons).unwrap();
+        for (file, method) in [(&old, 1), (&old, 3), (&new, 1), (&new, 3)] {
+            let mut bytes = file.encode();
+            assert_eq!(bytes[at..at + 4], MOON_METHOD.to_le_bytes());
+            bytes[at] = method;
+            assert_eq!(Replay::decode(&bytes), Err(ReplayError::Damaged));
+            let end = bytes.len() - CHECK_BYTES as usize;
+            let sum = checksum(&bytes[..end]);
+            bytes[end..].copy_from_slice(&sum.to_le_bytes());
+            let other = ReplayError::UnsupportedMoonMethod(method as u32);
+            assert!(
+                other
+                    .to_string()
+                    .contains(&format!("moons by method {method},"))
+            );
+            assert_eq!(Replay::decode(&bytes), Err(other));
+        }
     }
 
     /// Every method has its own format, and a file with a method that its format
