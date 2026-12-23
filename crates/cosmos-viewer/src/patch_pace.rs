@@ -415,6 +415,10 @@ mod tests {
         /// After every so many steps the last passes are done once more or once
         /// less, as with a boulder that needs another number of moves.
         changes: u32,
+        /// How many times as long as the first time they take then.
+        more: f64,
+        /// The longer steps have no sum over all pairs: gravity is switched.
+        switched: bool,
         /// Milliseconds of work since the last frame.
         spent: f64,
     }
@@ -432,6 +436,8 @@ mod tests {
                 now: None,
                 steps: 0,
                 changes: u32::MAX,
+                more: 1.0,
+                switched: false,
                 spent: 0.0,
             }
         }
@@ -439,12 +445,15 @@ mod tests {
         fn stepped(&mut self) {
             self.steps += 1;
             if self.steps.is_multiple_of(self.changes) {
-                for all in [&mut self.costs, &mut self.real] {
-                    match all.len() {
-                        10 => all.extend_from_within(6..),
-                        _ => all.truncate(10),
-                    }
-                }
+                self.do_last_passes(if self.costs.len() > 10 { 1 } else { 2 });
+            }
+        }
+
+        fn do_last_passes(&mut self, times: usize) {
+            for (all, more) in [(&mut self.costs, 1.0), (&mut self.real, self.more)] {
+                all.truncate(10);
+                let last: Vec<f64> = all[6..].iter().map(|ms| ms * more).collect();
+                (1..times).for_each(|_| all.extend(&last));
             }
         }
     }
@@ -455,7 +464,7 @@ mod tests {
         }
 
         fn is_steady(&self) -> bool {
-            self.cut > 1.0
+            self.cut > 1.0 && !(self.switched && self.costs.len() > 10)
         }
 
         fn whole(&mut self) {
@@ -475,8 +484,9 @@ mod tests {
         }
 
         fn go_on(&mut self) -> bool {
+            let cut = if self.is_steady() { self.cut } else { 1.0 };
             let (pass, piece, of) = self.now.as_mut().expect("begun");
-            self.spent += self.cut * self.real[*pass] / f64::from(of[*pass]);
+            self.spent += cut * self.real[*pass] / f64::from(of[*pass]);
             *piece += 1;
             if *piece == of[*pass] {
                 (*pass, *piece) = (*pass + 1, 0);
@@ -593,6 +603,53 @@ mod tests {
                     (sums[0] / sums[1] - 1.0).abs() < 0.05,
                     "{sums:?} ms, {slower} {asked}"
                 );
+            }
+        }
+    }
+
+    /// The sum over all pairs with a boulder that comes and goes, as in the
+    /// default patch. A step fits whole without it, but not with it, because its
+    /// passes take longer than the costs say. Each kind is judged by itself.
+    #[test]
+    fn all_pairs_with_a_boulder_now_and_then() {
+        let mut fake = Fake::new(0.85);
+        (fake.cut, fake.changes, fake.more) = (1.35, 7, 2.0);
+        let short: f64 = fake.real.iter().sum();
+        let long = short + 2.0 * fake.real[6..].iter().sum::<f64>();
+        let room = Pace::room_beside(3.0);
+        assert!(short < room && long > room + LATE);
+        let mut pace = Pace::new(&fake, short, 3.0);
+        let (mut part, mut all, mut longest) = (0.0, 0.0, 0.0f64);
+        for k in 0..3000 {
+            fake.spent = 0.0;
+            let passed = pace.frame(&mut fake, &mut part, 1.0);
+            pace.took(Some(fake.spent), Some(3.0));
+            if k >= 600 {
+                all += passed;
+                longest = longest.max(3.0 + fake.spent);
+            }
+        }
+        let (speed, slow) = (all / 2400.0, room / (1.35 * long));
+        let can = 2.0 * slow / (1.0 + slow);
+        let what = format!("{speed} of {can}, longest {longest} ms");
+        assert!(longest < 3.0 + OVER * room + 0.5, "{what}");
+        assert!((speed / can - 1.0).abs() < 0.06, "{what}");
+    }
+
+    /// Steps with a number of moves that is new begin with what is known of the
+    /// card from the others.
+    #[test]
+    fn a_new_kind_of_step_begins_with_a_good_guess() {
+        let mut fake = Fake::new(2.0);
+        fake.cut = 1.35;
+        let mut pace = Pace::new(&fake, fake.real.iter().sum(), 3.0);
+        for times in [2, 4, 1, 3] {
+            fake.do_last_passes(times);
+            pace.follow(&fake);
+            let real: f64 = fake.real.iter().sum();
+            for guess in [pace.step_ms(), pace.needs * pace.plain] {
+                let what = format!("{times} times: {guess} ms, really {real}");
+                assert!((guess / real - 1.0).abs() < 0.05, "{what}");
             }
         }
     }
@@ -746,15 +803,30 @@ mod tests {
     }
 
     /// The sum over all pairs takes longer in pieces. A few slow frames may not
-    /// leave it in pieces for ever.
+    /// leave it in pieces for ever. Nor if gravity was off at first.
     #[test]
     fn all_pairs_go_back_to_whole_steps() {
+        for switched in [false, true] {
+            all_pairs_go_back(switched);
+        }
+    }
+
+    fn all_pairs_go_back(switched: bool) {
         let mut fake = Fake::new(1.3);
-        fake.cut = 2.0;
+        (fake.cut, fake.switched) = (2.0, switched);
+        if switched {
+            fake.do_last_passes(2);
+            fake.changes = 40;
+        }
         let real: f64 = fake.real.iter().sum();
         let mut pace = Pace::new(&fake, real, 2.0);
         let (mut part, mut late, mut passed) = (0.0, 0, 0.0);
         for k in 0..400 {
+            if fake.costs.len() == 10 {
+                fake.changes = u32::MAX;
+            }
+            // By then gravity is on.
+            assert!(k < 90 || fake.is_steady());
             fake.spent = 0.0;
             let now = pace.frame(&mut fake, &mut part, 1.0);
             // Something else is on for a while.
@@ -763,7 +835,7 @@ mod tests {
             late += (k >= 200 && (now - 1.0).abs() > 1e-9) as u32;
             passed += if (105..130).contains(&k) { now } else { 0.0 };
         }
-        assert_eq!(late, 0, "it stayed in pieces");
+        assert_eq!(late, 0, "it stayed in pieces, switched: {switched}");
         assert!(passed < 20.0, "{passed} steps while there was no time");
     }
 

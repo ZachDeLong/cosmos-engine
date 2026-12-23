@@ -64,7 +64,7 @@ So the mesh is off by 2% of all the pull there or less. All pairs are further of
 - **The lane is not hidden, only seen from too low.** At 14° above the ring nobody finds it among the clumps. At 49° it is plain for two or three seconds. So the view rises after a throw.
 
 - **Six faults in drawing and in the hand,** found by a session that did not write this. It found none in the physics. The worst showed without a boulder, too: with 2 million particles seen from far away, spheres near the horizon were black, because their numbers were taken for the boulder's. Grabbed anywhere but in its middle, the boulder ran ahead of the pointer, up to 3.6 times as far. A click on it in flight ended the throw. Each fault has a test now that fails with the old code.
-- **Tests that said more than they checked.** One compared where the particles are after a move, but not where the boulder is. A kernel that left out a part of its way passed.
+- **Tests that said more than they checked.** One compared where the particles are after a move, but not where the boulder is. A kernel that left out a part of its way passed. How steps are spread over frames was tested with a boulder, but never with the sum over all pairs, which the default patch has. Four wrong lines there passed. The code was right in both places.
 
 ## What this does not show
 
