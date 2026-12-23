@@ -6,7 +6,7 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 
 ![A throw in the game](images/boulder-game.jpg)
 
-*From the game: 20 particle radii large, thrown at 300, 60,000 particles that attract each other.*
+*From the game's window: 20 particle radii large, thrown at about 210, 60,000 particles that attract each other.*
 
 ## What you do
 
@@ -47,13 +47,14 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 
 ## What it costs
 
-| Milliseconds, of 16.7 a frame | 60,000, direct sum | 2 million, mesh |
+| Milliseconds | 60,000, direct sum | 2 million, mesh |
 |---|---:|---:|
-| Without a boulder: median, p95 | 11.7, 14.6 | 13.6, 14.3 |
-| In the 15 seconds after a throw at 300 | 11.7, 14.8 | 14.3, 16.1 |
-| Speed of time then, slow motion aside | 1 | 1, but 0.95 in the two seconds when the boulder is fastest |
+| A frame in the window, no boulder: median, p95, longest | 16.6, 16.6, 16.8 | 16.6, 16.6, 19.6 |
+| The same in the 15 seconds after a throw at 300 | 16.6, 16.6, 16.7 | 16.6, 16.6, 16.7 |
+| Work in such a frame: median, p95 | 11.7, 14.8 | 14.3, 16.1 |
+| Speed of time then, slow motion aside | 1 | 1, but 0.9 to 0.96 in the two or three seconds when the boulder is fastest |
 
-*RTX 5060 Ti, 1920 × 1080, steps and picture, other programs on half of the processor or more.*
+*RTX 5060 Ti, 1920 × 1080. 16.6 ms are 60 frames a second, the pace that the game holds.*
 
 - **Why a fast throw costs more:** the boulder may move only 1.26 radii at a time, or it slows down too fast. At 300 that takes three moves in each of today's steps, and each needs a new sort and new contacts. In slow motion one or two are enough.
 - **The frame rate stays.** If a throw is too much, time runs slower, and the panel says that the boulder is the reason.
