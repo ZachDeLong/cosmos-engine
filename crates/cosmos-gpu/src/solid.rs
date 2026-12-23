@@ -16,7 +16,8 @@
 //! **Between steps.** In slow motion a step lasts many frames, and a particle
 //! must not jump when it ends. So drawing works out the coming step with the
 //! same code and stops it on the way: a particle meets the moon, and leaves it,
-//! at the right moment. Nothing of that is written back.
+//! at the right moment. Nothing of that is written back. The pull of the moons
+//! comes evenly there, and the tint by and by ([`crate::between`]).
 //!
 //! Like [`crate::compact`], the kernels run without bounds checks, read packed
 //! orbits, and write a warning, a closest approach or a tilt only when it changes.
@@ -26,6 +27,7 @@
 // `x == x` is the kernels' NaN test (as in `wh`), and kernels clamp by hand.
 #![allow(clippy::eq_op, clippy::manual_clamp)]
 
+use crate::between::{comes_close, evenly};
 use crate::compact::{CAM, Chunk, Compact, Spot, UNITS, View, fill, groups, plan};
 use crate::context::Client;
 use crate::light::{FOUR, Pairs, SUMS, WAY, add_pairs, half};
@@ -69,7 +71,7 @@ const HALF_TURN: f32 = std::f32::consts::PI;
 /// if one is used everywhere, and runs must stay the same. `often`: leave the
 /// loop as soon as it settles, as `wh_moons` does.
 #[cube]
-fn drift(
+pub(crate) fn drift(
     dr: f32,
     u: f32,
     w: f32,
@@ -411,13 +413,13 @@ fn splash(
 }
 
 /// Where to draw a particle `tau` after step `k`, the radial and forward
-/// velocity it has there, and 1 if it has splashed by then: (x, y, z, u, w, 1).
-/// `x`, `y`, `z` are its place at step `k`, and `start` the angle of its clock.
+/// velocity it has there, 1 if it has splashed by then, and whether it is tinted:
+/// (x, y, z, u, w, 1, mark). `x`, `y`, `z` are its place at step `k`, and `start`
+/// the angle of its clock.
 ///
-/// `fine`: this is the coming step, stopped at `tau`, for every particle that is
-/// near a moon or was disturbed. Without it, and for the others, a particle just
+/// `fine`: this is the coming step, stopped at `tau`. Without it a particle just
 /// goes on round its orbit at the same distance, as in [`crate::compact`]. That
-/// is enough when a step does not last longer than a few frames, and cheaper.
+/// is enough when a step does not last longer than a frame or two, and cheaper.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn shown(
@@ -446,7 +448,8 @@ fn shown(
     nan: f32,
     #[comptime] nm: u32,
     #[comptime] fine: bool,
-) -> (f32, f32, f32, f32, f32, u32) {
+) -> (f32, f32, f32, f32, f32, u32, u32) {
+    let mut tint = mark;
     let mut px = x;
     let mut py = y;
     let mut pz = z;
@@ -459,10 +462,10 @@ fn shown(
     let mut exact = false;
     if comptime![fine] {
         let next = nm * 2u32;
+        exact = tau > 0.0f32;
         // A splashed or disturbed particle may be faster against a moon.
         let mut more = 0.0f32;
         if tilt > 0u32 || mark > 0u32 {
-            exact = tau > 0.0f32;
             more = DISTURBED * tau;
         }
         let mut near = false;
@@ -482,9 +485,6 @@ fn shown(
                 }
             }
         }
-        if near {
-            exact = true;
-        }
         if exact {
             // The half kick that opens the step.
             let (rx, ry, rz, tx, ty, tz) = frame(start + ph, cn, sn, ci, si);
@@ -494,11 +494,11 @@ fn shown(
             let w1 = w + (ax * tx + ay * ty + az * tz) * hk;
             let part = tau / dt;
             let mut hit = false;
+            // Where the step ends if nothing is in the way.
+            let (dre, _ue, _we, dze, corre, _ie, _oke) = drift(dr, u1, w1, h, false);
+            let (ex, ey, ez, _fx, _fy, _fz) = frame(start + h + ph + dze + corre, cn, sn, ci, si);
+            let far = r0 * (1.0f32 + dre);
             if near {
-                let (dre, _ue, _we, dze, corre, _ie, _oke) = drift(dr, u1, w1, h, false);
-                let (ex, ey, ez, _fx, _fy, _fz) =
-                    frame(start + h + ph + dze + corre, cn, sn, ci, si);
-                let far = r0 * (1.0f32 + dre);
                 let mut first = 2.0f32;
                 let mut which = 0u32;
                 #[unroll]
@@ -549,6 +549,7 @@ fn shown(
                     if hits {
                         hit = true;
                         wet = 1u32;
+                        tint = 1u32;
                         pu = us;
                         pw = ws;
                         let (cs, ss, cl, sl) = lie(tilts);
@@ -568,12 +569,38 @@ fn shown(
                 }
                 pu = up;
                 pw = wp;
-                let (sx, sy, sz, _tx, _ty, _tz) =
+                let (sx, sy, sz, lx, ly, lz) =
                     frame(start + part * h + ph + dzp + corrp, cn, sn, ci, si);
-                let far = r0 * (1.0f32 + dr2);
-                px = far * sx;
-                py = far * sy;
-                pz = far * sz;
+                let here = r0 * (1.0f32 + dr2);
+                let (bx, by, bz) = pull(coming, next, far * ex, far * ey, far * ez, nm);
+                let (p0, p1, v0, v1) = evenly(part, dt);
+                px = here * sx + ax * p0 + bx * p1;
+                py = here * sy + ay * p0 + by * p1;
+                pz = here * sz + az * p0 + bz * p1;
+                let (vx, vy, vz) = (ax * v0 + bx * v1, ay * v0 + by * v1, az * v0 + bz * v1);
+                pu += (vx * sx + vy * sy + vz * sz) / vc;
+                pw += (vx * lx + vy * ly + vz * lz) / vc;
+            }
+            if tint == 0u32 {
+                #[unroll]
+                for j in 0..nm {
+                    let one = coming[(j * 2u32) as usize];
+                    let then = coming[(j * 2u32 + next) as usize];
+                    let how = coming[(j * 2u32 + next + 1u32) as usize];
+                    let close = comes_close(
+                        one.extract(0usize) - x,
+                        one.extract(1usize) - y,
+                        0.0f32 - z,
+                        then.extract(0usize) - far * ex,
+                        then.extract(1usize) - far * ey,
+                        0.0f32 - far * ez,
+                        how.extract(1usize),
+                        part,
+                    );
+                    if close {
+                        tint = 1u32;
+                    }
+                }
             }
         }
     }
@@ -585,7 +612,7 @@ fn shown(
         py = rr * sy;
         pz = rr * sz;
     }
-    (px, py, pz, pu, pw, wet)
+    (px, py, pz, pu, pw, wet, tint)
 }
 
 /// Whether the segment from the eye to the point `d` away first meets the
@@ -607,7 +634,7 @@ fn hidden(dx: f32, dy: f32, dz: f32, ox: f32, oy: f32, oz: f32, r: f32) -> bool 
 /// [`crate::compact`]'s `spot` for a particle at any height, already moved to
 /// where it is drawn.
 #[cube]
-fn spot(cam: &[f32], x: f32, y: f32, z: f32) -> Spot {
+pub(crate) fn spot(cam: &[f32], x: f32, y: f32, z: f32) -> Spot {
     let mut seen = false;
     let mut at_x = 0u32;
     let mut at_y = 0u32;
@@ -694,7 +721,7 @@ fn add_four(cam: &[f32], image: &[Atomic<u32>], s: &Spot, mark: u32, wet: u32) {
 /// to where it is drawn.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn add_light(
+pub(crate) fn add_light(
     cam: &[f32],
     image: &[Atomic<u32>],
     x: f32,
@@ -1037,7 +1064,7 @@ fn wh_solid(
             tilts[i as usize] = tilt;
         }
         if comptime![draw] {
-            let (px, py, pz, pu, pw, wet) = shown(
+            let (px, py, pz, pu, pw, wet, tint) = shown(
                 coming,
                 dr,
                 u,
@@ -1064,14 +1091,14 @@ fn wh_solid(
                 nm,
                 fine,
             );
-            add_light(cam, image, px, py, pz, pu, pw, mark, wet);
+            add_light(cam, image, px, py, pz, pu, pw, tint, wet);
         }
     }
 }
 
 /// Where [`show_solid`] puts the particles.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-enum Onto {
+pub(crate) enum Onto {
     /// What a plain ring's sprites are drawn from (`out_pos`, `out_vel`, as
     /// `wh_polar` writes them; position w is how brightly it shines, velocity w =
     /// 1 marks, and a lost particle is parked far away).
@@ -1146,7 +1173,7 @@ fn show_solid(
         let (cn, sn, ci, si) = lie(tilt);
         let (rx, ry, rz, _tx, _ty, _tz) = frame(start + ph, cn, sn, ci, si);
         let rr = r0 * (1.0f32 + state[b]);
-        let (px, py, pz, pu, pw, wet) = shown(
+        let (px, py, pz, pu, pw, wet, tint) = shown(
             coming,
             state[b],
             state[b + 1],
@@ -1177,14 +1204,14 @@ fn show_solid(
             let s = spot(cam, px, py, pz);
             if s.seen {
                 if wet > 0u32 {
-                    add_four(cam, image, &s, mark, wet);
+                    add_four(cam, image, &s, tint, wet);
                 } else {
-                    add_pairs(pairs, s, cam[22] as u32, half, mark);
+                    add_pairs(pairs, s, cam[22] as u32, half, tint);
                     sum[0usize].fetch_add(UNITS);
                 }
             }
         } else if comptime![onto != Onto::Sprites] {
-            add_light(cam, image, px, py, pz, pu, pw, mark, wet);
+            add_light(cam, image, px, py, pz, pu, pw, tint, wet);
         } else {
             // Sprites are coloured by the share of the speed that is radial. It
             // is kept if the forward speed is written as if the orbit were flat.
@@ -1197,7 +1224,7 @@ fn show_solid(
             let mut vx = vc * (pu * c - (1.0f32 + pw) * s);
             let mut vy = vc * (pu * s + (1.0f32 + pw) * c);
             let mut hue = 0.0f32;
-            if mark > 0u32 {
+            if tint > 0u32 {
                 hue = 1.0f32;
             }
             let finite =
@@ -1253,16 +1280,16 @@ fn two_pay(moons: usize, fine: bool) -> bool {
 }
 
 /// What [`Solid::show`] writes into.
-struct To<'a> {
-    onto: Onto,
-    cam: &'a Handle,
+pub(crate) struct To<'a> {
+    pub onto: Onto,
+    pub cam: &'a Handle,
     /// The image and how many words it has.
-    image: (&'a Handle, usize),
-    two: Option<&'a Pairs>,
+    pub image: (&'a Handle, usize),
+    pub two: Option<&'a Pairs>,
     /// Words of a row of pairs.
-    half: u32,
+    pub half: u32,
     /// Positions and velocities, by chunk.
-    sprites: Option<&'a [(Handle, Handle)]>,
+    pub sprites: Option<&'a [(Handle, Handle)]>,
 }
 
 impl<'a> To<'a> {

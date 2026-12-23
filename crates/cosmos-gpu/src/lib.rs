@@ -8,6 +8,7 @@
 //! * [`ring_session`] — the ring as a recorded or replayed session backend.
 //! * [`loading`], [`rehearsal`] — large rings made and their kernels compiled
 //!   beside a running one (docs/LOADING.md).
+//! * `between` — where every particle is within a step, for slow motion.
 //! * [`moons`] — a ring with several moons (ADR-040, docs/SEVERAL-MOONS.md).
 //! * [`wh`] — Wisdom–Holman ring tracers in f32, Cartesian and polar-residual.
 //! * [`lab`], [`math64`] — precision lab: the polar step with per-component
@@ -16,6 +17,7 @@
 //!
 //! The CPU f64 reference in `cosmos-reference` stays the ground truth.
 
+mod between;
 pub mod compact;
 pub mod context;
 pub mod kernels;

@@ -81,6 +81,7 @@ mod sim;
 mod slow;
 #[cfg(test)]
 mod test_gpu;
+mod way;
 
 use camera::Camera;
 use cosmos_core::replay::{CloseRule, MoonMove};
@@ -635,6 +636,8 @@ struct Gfx {
     in_flight: Option<wgpu::SubmissionIndex>,
     frames: u64,
     pending_physics: Option<(PhysicsTiming, u64)>,
+    /// The same for placing the particles, in the exact way or the quick one.
+    pending_place: Option<(PhysicsTiming, bool)>,
     last_summary: Instant,
     speed_window: (Instant, f64),
     orbit_edits: usize,
@@ -875,6 +878,7 @@ impl App {
             in_flight: None,
             frames: 0,
             pending_physics: None,
+            pending_place: None,
             last_summary: Instant::now(),
             speed_window: (Instant::now(), 0.0),
             orbit_edits: usize::MAX,
@@ -1203,10 +1207,16 @@ impl Gfx {
             e.physics(&self.ctx, &mut ring.sim)
         } else {
             let budget = self.clock.plan(real_dt);
+            let loading = self.loader.is_loading();
+            self.clock.look_ahead(&self.ctx, budget, real_dt, loading);
             if self.record.is_none() || self.display.guide.is_some() {
                 self.follow_moon(budget);
             }
-            if self.clock.sim().is_compact() {
+            // Now and then the pass that steps the ring leaves drawing it to one of its
+            // own, which can be timed.
+            let exact = self.clock.sim().draws_finely();
+            let apart = self.clock.way.is_new(exact) || self.frames.is_multiple_of(64);
+            if self.clock.sim().is_compact() && !apart {
                 // The sub-step and camera of this frame are settled by now.
                 let tau = self.clock.tau_after(budget);
                 let size = (self.config.width, self.config.height);
@@ -1231,6 +1241,9 @@ impl Gfx {
                 self.clock.step(budget)
             }
         };
+        if self.enc.is_none() {
+            self.place_particles();
+        }
         self.clock.steps_last_frame = steps;
         self.clips.saw(real_dt, &self.clock, &self.camera);
         self.clock.sample_profiles(&self.ctx);
@@ -1430,6 +1443,7 @@ impl Gfx {
         self.renderer.after_submit();
         if let Some(ms) = self.renderer.gpu_render_ms {
             self.stats.render_ms = Some(ms);
+            self.clock.way.rest_took(ms);
             if self.qualify.as_ref().is_some_and(|q| q.measuring()) {
                 self.qualify_render.push(ms);
             }
@@ -1586,6 +1600,55 @@ impl Gfx {
         }
     }
 
+    /// Bring the particles to where this frame shows them, and time that. If the
+    /// exact way was too slow, see now and then whether it still is.
+    fn place_particles(&mut self) {
+        if let Some((fut, exact)) = self.pending_place.as_mut()
+            && let Poll::Ready(ms) = poll_once(fut)
+        {
+            if let Some(ms) = ms.filter(|ms| *ms > 0.0) {
+                self.clock.way.timed(*exact, ms);
+            }
+            self.pending_place = None;
+        }
+        let (tau, client) = (self.clock.tau(), &self.ctx.client);
+        let (sim, busy) = (self.clock.sim(), self.pending_place.is_some());
+        let way = &self.clock.way;
+        let tries = way.tries();
+        let exact = tries || sim.draws_finely();
+        // The quick way of a small ring is a matter of the sprites' shader.
+        let work = exact || sim.is_compact() || sim.splashes();
+        let stands = tau == 0.0 || self.clock.paused || self.clock.seeking();
+        let wanted = way.is_new(exact) || tries || self.frames.is_multiple_of(8);
+        if busy || stands || !work || !wanted {
+            return;
+        }
+        let view = self.light_view((self.config.width, self.config.height), tau);
+        let Ok(window) = client.profile_start() else {
+            return;
+        };
+        if tries {
+            sim.draw_finely(true);
+        }
+        let before = sim.pictures();
+        let _ = sim.image(client, view);
+        let _ = sim.sprites(client, tau);
+        if tries {
+            sim.draw_finely(false);
+        }
+        // The pass that stepped the ring may have drawn it, or it stands still.
+        if sim.pictures() == before {
+            return client.profile_abandon(window);
+        }
+        if let Ok(prof) = client.profile_end(window) {
+            let fut: PhysicsTiming = Box::pin(async move {
+                let took = prof.resolve().await;
+                took.map(|t| t.duration().as_secs_f64() * 1e3)
+            });
+            self.pending_place = Some((fut, exact));
+        }
+    }
+
     /// Draw the ring, the planet, the moons and what surrounds them as they are
     /// `tau` after the present step, on `size` pixels, of which `points` make a
     /// point of the screen. What it returns has to live until `enc` is submitted.
@@ -1599,7 +1662,6 @@ impl Gfx {
     ) -> Vec<SharedAllocation> {
         let moons = self.clock.sim().shown_moons(tau);
         let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
-        // With solid moons these are already where they are drawn.
         let sprites = self.clock.sim().sprites(&self.ctx.client, tau);
         let d = &self.display;
         let frame = FrameUniform {
@@ -1608,7 +1670,8 @@ impl Gfx {
             up,
             viewport: [size.0 as f32, size.1 as f32],
             sprite_px: d.sprite_px * points,
-            tau: if sprites.is_some() { 0.0 } else { tau as f32 },
+            // They may still have to go round as far as that.
+            tau: sprites.as_ref().map_or(tau, |s| s.tau) as f32,
             intensity: d.intensity,
             color_mode: d.color_mode as f32,
             color_gain: d.color_gain,
@@ -1642,7 +1705,7 @@ impl Gfx {
         let handles = match sim.image(&self.ctx.client, self.light_view(size, tau)) {
             Some(image) => vec![image],
             None => match sprites {
-                Some((pos, vel)) => vec![pos, vel],
+                Some(s) => vec![s.pos, s.vel],
                 None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
             },
         };
@@ -1859,6 +1922,7 @@ impl Gfx {
                 );
                 self.orbit_edits = usize::MAX;
                 self.pending_physics = None;
+                self.pending_place = None;
             }
             Err(e) => self.clock.error = Some(format!("seek refused: {e}")),
         }
@@ -1963,7 +2027,8 @@ impl Gfx {
                 self.clock.error
             );
             eprintln!(
-                "frame time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",
+                "between steps: {}\nframe time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",
+                self.clock.way.text(),
                 self.stats.frame_ms_mean,
                 self.stats.frame_ms_p95,
                 self.stats.frame_ms_p99,
@@ -2140,6 +2205,7 @@ impl Gfx {
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
+        self.pending_place = None;
         self.speed_window = (Instant::now(), 0.0);
         // A "replaying …" or "saved …" line would now describe the old run.
         self.display.file_status = None;
@@ -2163,6 +2229,7 @@ impl Gfx {
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
+        self.pending_place = None;
         self.speed_window = (Instant::now(), 0.0);
     }
 

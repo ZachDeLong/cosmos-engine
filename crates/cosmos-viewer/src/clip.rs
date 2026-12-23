@@ -20,6 +20,7 @@ use crate::sim::Clock;
 use crate::slow::Slow;
 use cosmos_core::replay::Event;
 use cosmos_core::session::Mode;
+use cosmos_gpu::GpuContext;
 use cosmos_reference::comparison::moon_period;
 use egui::{Color32, RichText};
 use std::collections::VecDeque;
@@ -62,8 +63,6 @@ struct Seen {
     tick: u64,
     /// Simulated time shown past that step.
     tau: f64,
-    /// See [`Clock::finely`].
-    finely: bool,
     pose: Pose,
     turn: f32,
 }
@@ -91,7 +90,6 @@ impl History {
             place,
             tick,
             tau: clock.tau(),
-            finely: clock.sim().draws_finely(),
             pose: camera.now,
             turn: camera.turn,
         });
@@ -107,7 +105,6 @@ struct Shot {
     place: usize,
     tick: u64,
     tau: f64,
-    finely: bool,
     /// Where the camera was, and how far it had turned with a moon. `None`: where
     /// it is now, turning with the moon if the view does.
     view: Option<(Pose, f32)>,
@@ -149,7 +146,6 @@ fn what_was_seen(seen: &VecDeque<Seen>, dt: f64, most: f64) -> Vec<Shot> {
             place: from.place,
             tick: from.tick,
             tau: tau.min(most * dt),
-            finely: from.finely,
             view: Some(view),
         }
     };
@@ -206,13 +202,8 @@ impl Coming {
             0 => 0.0,
             _ => (self.slow).speed(clock.sim(), clock.tau(), clock.speed, frame),
         };
-        let shot = self.next(
-            speed * frame * moon_period(),
-            clock.dt(),
-            clock.most_ahead(),
-        )?;
-        let finely = clock.finely(speed);
-        Some(Shot { finely, ..shot })
+        let later = speed * frame * moon_period();
+        self.next(later, clock.dt(), clock.most_ahead())
     }
 
     /// The picture a time `later` than the last one, at most `most` steps past a
@@ -229,7 +220,6 @@ impl Coming {
             place,
             tick,
             tau: (self.steps - (tick - first) as f64).clamp(0.0, most) * dt,
-            finely: true,
             view: None,
         })
     }
@@ -377,7 +367,56 @@ struct Was {
     owed: f64,
     limit_reached: Option<u64>,
     slow: Slow,
+    /// [`RingSim::draws_finely`] and [`RingSim::may_go_ahead`].
     finely: bool,
+    ahead: bool,
+}
+
+impl Was {
+    fn of(clock: &Clock) -> Self {
+        Self {
+            tick: clock.run.tick(),
+            paused: clock.paused,
+            owed: clock.owed,
+            limit_reached: clock.limit_reached,
+            slow: clock.slow.clone(),
+            finely: clock.sim().draws_finely(),
+            ahead: clock.sim().may_go_ahead(),
+        }
+    }
+
+    /// Draw as before.
+    fn draw_so(&self, clock: &Clock) {
+        clock.sim().draw_finely(self.finely);
+        clock.sim().go_ahead(self.ahead);
+    }
+}
+
+/// The pictures of a clip of what was `seen`, or where they come from. The clock
+/// draws for the clip from here on. Its room decides how far a picture may lie past
+/// a step, so that comes first.
+fn pictures(
+    clock: &mut Clock,
+    ctx: &GpuContext,
+    seen: &History,
+) -> Result<(Vec<Shot>, Option<Coming>), String> {
+    clock.draw_for_clip(ctx);
+    let (events, place, dt) = (clock.run.events(), clock.run.place(), clock.dt());
+    let mut shots = Vec::new();
+    let coming = (clock.paused && place < events.len())
+        .then(|| Coming::new(events, place, clock.run.tick(), clock.slow.clone()));
+    let seconds = match &coming {
+        // Slow motion only makes it longer.
+        Some(c) => c.all() * dt / (clock.speed * moon_period()),
+        None => {
+            shots = what_was_seen(&seen.0, dt, clock.most_ahead());
+            shots.len() as f64 / FPS as f64
+        }
+    };
+    match seconds < LEAST {
+        true => Err("There is nothing to see yet.".into()),
+        false => Ok((shots, coming)),
+    }
 }
 
 /// A clip being saved. Meanwhile the window shows nothing but this.
@@ -549,33 +588,17 @@ impl Gfx {
         if clock.seeking() || self.drag.is_some() {
             return Err("Wait until the run is where you want it.".into());
         }
-        let (events, place, dt) = (clock.run.events(), clock.run.place(), clock.dt());
-        let mut shots = Vec::new();
-        let coming = (clock.paused && place < events.len())
-            .then(|| Coming::new(events, place, clock.run.tick(), clock.slow.clone()));
-        let seconds = match &coming {
-            // Slow motion only makes it longer.
-            Some(c) => c.all() * dt / (clock.speed * moon_period()),
-            None => {
-                shots = what_was_seen(&self.clips.seen.0, dt, clock.most_ahead());
-                shots.len() as f64 / FPS as f64
-            }
-        };
-        if seconds < LEAST {
-            return Err("There is nothing to see yet.".into());
-        }
+        let was = Was::of(clock);
+        let chosen = pictures(clock, &self.ctx, &self.clips.seen);
+        let (shots, coming) = chosen.inspect_err(|_| was.draw_so(clock))?;
+        let (events, place) = (clock.run.events(), clock.run.place());
         let first = shots.first().map_or(place, |s| s.place);
         let from = step_before(events, first);
-        let was = Was {
-            tick: clock.run.tick(),
-            paused: clock.paused,
-            owed: clock.owed,
-            limit_reached: clock.limit_reached,
-            slow: clock.slow.clone(),
-            finely: clock.sim().draws_finely(),
-        };
-        if !clock.is_playback() {
-            clock.run.look_back().map_err(|e| e.to_string())?;
+        if !clock.is_playback()
+            && let Err(e) = clock.run.look_back()
+        {
+            was.draw_so(clock);
+            return Err(e.to_string());
         }
         clock.paused = true;
         // Unless the run is just where the first picture is.
@@ -583,6 +606,7 @@ impl Gfx {
             && let Err(e) = clock.request_seek(&self.ctx, from)
         {
             clock.paused = was.paused;
+            was.draw_so(clock);
             clock.back_at_the_end();
             return Err(e);
         }
@@ -712,7 +736,7 @@ impl Gfx {
                 let clock = &mut self.clock;
                 (clock.paused, clock.owed) = (s.was.paused, s.was.owed);
                 clock.slow = s.was.slow.clone();
-                clock.sim().draw_finely(s.was.finely);
+                s.was.draw_so(clock);
                 clock.limit_reached = s.was.limit_reached;
                 (clock.last_landing, clock.seek_report) = (None, None);
                 Ok(())
@@ -763,7 +787,6 @@ impl Gfx {
             });
         }
         s.next += 1;
-        self.clock.sim().draw_finely(shot.finely);
 
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
         std::mem::swap(&mut self.renderer, &mut s.renderer);
@@ -1030,6 +1053,7 @@ mod tests {
     use super::*;
     use crate::sim::MoonChange;
     use cosmos_core::replay::MassEdit;
+    use cosmos_gpu::ring_session::LARGE_RING;
 
     fn seen(time: f64, place: usize, tick: u64, tau: f64) -> Seen {
         Seen {
@@ -1037,7 +1061,6 @@ mod tests {
             place,
             tick,
             tau,
-            finely: true,
             pose: Pose {
                 yaw: time as f32,
                 ..Pose::HOME
@@ -1115,7 +1138,8 @@ mod tests {
         assert_eq!(all[42], (4, 23, 16));
         assert_eq!(all[43], (6, 53, 0));
         assert_eq!(from(0, 0, dt * 1e-3, 15.9).len(), 900);
-        // Solid moons are drawn within the coming step only.
+        // Without room for a copy that goes ahead, solid moons are drawn within the
+        // coming step only.
         assert!(from(0, 0, dt, 0.999).iter().all(|s| s.tau < dt));
     }
 
@@ -1154,8 +1178,7 @@ mod tests {
 
     /// A clip of a splash is the splash as it was on screen, and one of what comes
     /// next has the slow motion that playing on would have. At a high speed a
-    /// frame takes several steps, and no picture is then more than one past what
-    /// it is drawn from.
+    /// frame takes several steps, and time still runs evenly in the clip.
     #[test]
     fn a_clip_of_a_splash_is_what_the_window_shows() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -1196,7 +1219,7 @@ mod tests {
         let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
         for (k, (s, want)) in shots.iter().zip(&shown).enumerate() {
             let at = s.tick as f64 * c.dt() + s.tau;
-            assert!(s.finely && s.tau < c.dt());
+            assert!(s.tau < c.dt());
             assert!((at - want.0).abs() < 1e-3 * c.dt(), "picture {k}");
         }
 
@@ -1211,7 +1234,7 @@ mod tests {
         while let Some(s) = coming.after(&c) {
             c.run.replay_to(s.place).unwrap();
             c.owed = s.tau;
-            assert!(s.finely && s.tau < c.dt());
+            assert!(s.tau < c.dt());
             clip.push(s.tick as f64 * c.dt() + s.tau);
         }
         assert!(end - c.run.tick() <= 1, "to the end");
@@ -1237,20 +1260,59 @@ mod tests {
             c.step(budget);
             history.add(frame, &c, &camera);
         }
+        c.draw_for_clip(gpu);
         let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
         let at: Vec<_> = shots
             .iter()
             .map(|s| s.tick as f64 * c.dt() + s.tau)
             .collect();
-        assert!(shots.iter().all(|s| s.tau < c.dt()));
+        assert!(shots.iter().any(|s| s.tau > c.dt()));
         assert!(at.windows(2).all(|w| w[0] <= w[1]), "time never runs back");
         let last = history.0.back().unwrap();
         let first = &history.0[0];
         let each = (last.tick - first.tick) as f64 * c.dt() / (last.time - first.time);
         for (k, at) in at.iter().enumerate() {
             let want = first.tick as f64 * c.dt() + first.tau + each * k as f64 / 60.0;
-            // A frame has up to four steps, which the record keeps together.
-            assert!((at - want).abs() < 4.0 * c.dt(), "picture {k}: {at} {want}");
+            // Frames were not all as fast as they were long.
+            assert!((at - want).abs() < 1.5 * c.dt(), "picture {k}: {at} {want}");
+        }
+    }
+
+    /// Also the first clip of a large ring has pictures that lie several steps past a
+    /// recorded one, where frames took several: it asks for room before it chooses
+    /// them. A clip that comes to nothing leaves the ring drawn as it was.
+    #[test]
+    fn the_first_clip_of_a_large_ring_is_as_even_as_the_next() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, LARGE_RING + 1, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        (c.speed, c.slow.on) = (4.0, false);
+        let (id, pos, push) = (0, [0.95, 0.0], [-0.28, 0.0]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        let mut history = History::default();
+        for _ in 0..60 {
+            let budget = c.plan(1.0 / 40.0);
+            c.look_ahead(gpu, budget, 1.0 / 40.0, false);
+            c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            history.add(1.0 / 40.0, &c, &Camera::new());
+        }
+        let was = Was::of(&c);
+        assert!(!was.finely && !was.ahead);
+        assert!(pictures(&mut c, gpu, &History::default()).is_err());
+        was.draw_so(&c);
+        assert!(!c.sim().draws_finely() && !c.sim().may_go_ahead());
+        let (shots, coming) = pictures(&mut c, gpu, &history).unwrap();
+        assert!(c.sim().draws_finely() && coming.is_none());
+        let at: Vec<_> = shots
+            .iter()
+            .map(|s| s.tick as f64 + s.tau / c.dt())
+            .collect();
+        let each = 4.0 * moon_period() / FPS as f64 / c.dt();
+        for w in at.windows(2) {
+            assert!((w[1] - w[0] - each).abs() < 0.01, "{w:?}, not {each}");
         }
     }
 
