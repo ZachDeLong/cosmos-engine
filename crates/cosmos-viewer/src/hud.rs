@@ -1003,38 +1003,37 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
     ui.checkbox(&mut d.follow, "Turn the view with the selected moon");
     // Before the first throw this only tells the run what to do then.
-    let still = clock.run.can_use_method();
+    let still = clock.can_want_solid();
     let back = clock.looking_back();
-    let can = live && !back;
-    let mut solid = if can { d.solid } else { clock.run.is_solid() };
+    let can = live && (!back || still);
+    let mut solid = if can && !back {
+        d.solid
+    } else {
+        clock.run.is_solid()
+    };
     let hint = "On from the start. Particles that meet a moon's disc splash off it, up and sideways, \
                 by a simple made-up rule: exploratory. Without it they go through the moon. A ring \
                 whose moon nobody has moved is the same either way.";
     let text = "Solid moons: the ring splashes";
     let mut tick = ui.add_enabled(can, egui::Checkbox::new(&mut solid, text));
     if back {
-        tick = tick.on_disabled_hover_text("Not while you look back. Play on, or go to the end.");
+        let text = "Not here. Go back to before the first throw, or to the end.";
+        tick = tick.on_disabled_hover_text(text);
     }
-    if tick.on_hover_text(hint).changed() {
+    let changed = tick.on_hover_text(hint).changed();
+    if changed {
         (d.solid, d.wants_solid) = (solid, solid);
     }
     let differs = d.solid != clock.run.is_solid();
-    // Also in a run that went back to before its first throw and on from there.
-    act.solid |= still && differs;
+    // In a run that looks back this drops what came after, so only when asked.
+    act.solid |= still && differs && (changed || !back);
     if live && !still && differs {
         let how = if d.solid { "with" } else { "without" };
         let text = format!("Start a new run {how} solid moons");
         let text = RichText::new(text).color(Color32::BLACK).strong();
         let button = egui::Button::new(text).fill(WARN);
-        let hint = match back && !clock.sim().moon_moved() {
-            true => {
-                "Or press R. Or play on from here: this run can still change until a moon is moved."
-            }
-            false => {
-                "Or press R. This run goes on as it began, because a moon has been moved in it. \
-                 Save it first to keep it."
-            }
-        };
+        let hint = "Or press R. This run goes on as it began, because a moon has been moved in it. \
+                    Save it first to keep it.";
         if ui.add(button).on_hover_text(hint).clicked() {
             act.start = Some(clock.n);
         }
@@ -3061,9 +3060,9 @@ mod tests {
         assert!(!shown(&mut c, &mut d));
     }
 
-    /// While the player looks back the box cannot be changed, instead of being
-    /// changed for nothing. If the run then goes on from before its first throw, it
-    /// becomes what the box said last.
+    /// In a run that has gone back the box says what the run is. Before the first throw
+    /// a click changes that, and drops what came after. Later it cannot be changed,
+    /// instead of being changed for nothing.
     #[test]
     fn the_solid_moons_box_after_going_back() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -3118,25 +3117,26 @@ mod tests {
         // Too late for this run.
         click(&mut c, &mut d);
         assert!(d.solid && d.wants_solid && !c.run.is_solid());
-        c.request_seek(gpu, 0).unwrap();
-        while c.seeking() {
-            c.step(0);
-        }
-        assert!(c.looking_back() && !c.sim().moon_moved());
+        let go = |c: &mut Clock, tick| {
+            c.request_seek(gpu, tick).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            assert!(c.looking_back());
+        };
+        go(&mut c, 8);
+        assert!(c.sim().moon_moved());
         assert_eq!(click(&mut c, &mut d), (true, false));
         assert!(d.solid, "nothing was ticked");
-        c.paused = false;
-        c.plan(0.01);
-        assert!(!c.looking_back() && c.run.can_use_method());
-        // Not one more click: the box is free again.
-        let ctx = egui::Context::default();
-        style(&ctx);
-        let mut act = Actions::default();
-        frames(&ctx, SIZES[0], |e| {
-            act = ui(e, &mut c, &mut d, &Stats::default());
-        });
-        assert!(act.solid && act.start.is_none());
-        assert!(c.want_solid(gpu, d.solid) && c.run.is_solid());
+        go(&mut c, 4);
+        assert!(!c.sim().moon_moved());
+        assert_eq!(click(&mut c, &mut d), (false, true));
+        assert!(d.solid && c.looking_back(), "it is up to the window");
+        assert!(c.want_solid(gpu, d.solid) && c.run.is_solid() && !c.looking_back());
+        assert_eq!(c.timeline.as_ref().unwrap().final_tick, 4);
+        // And back again, now that the run records.
+        assert_eq!(click(&mut c, &mut d), (false, true));
+        assert!(!d.solid && c.want_solid(gpu, false) && !c.run.is_solid());
     }
 
     /// A large ring may start without solid moons for want of memory. The next one

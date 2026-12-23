@@ -21,7 +21,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - Drag a moon: put it on a new orbit. Let go while moving: throw it. **Esc** cancels.
 - Pull at a moon with the right mouse button: push it where it is. Time stands still, the push is added to the motion the moon has, and a line shows where that takes it, with the pull of the other moons. This also works outside the ring, as long as the new path comes within radius 1.1. (The ring's own moon starts at 1.0.) That is a limit of the game, to keep moons near the ring, and says nothing about physics. Let go to send it off. Let go on the moon, or press **Esc**, and nothing changes. With a touchpad, press **Aim a push** in the Controls panel, then point and click.
 - **Space** pauses. **[** and **]** halve and double the speed. **R** starts again.
-- Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** to play on, or throw the moon another way; what came after is then dropped. Until then you can go ahead again and nothing is lost. The marks on the bar are your changes: click one to go to just before it.
+- Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** and you see again what happened, throws and all, and at the end the run goes on. If you throw, push, add or change a moon instead, what came after is dropped, and its marks with it. Until then nothing is lost, and **Save** keeps all of it. The marks on the bar are your changes: click one to go to just before it.
 - **V**, or **Save clip** on the bar: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
 - **A** adds a moon, up to eight. Throw one at another for a flash and debris; until your first throw, a line on the screen says so. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
@@ -34,7 +34,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 
 1. Drag the moon through the ring and let go while the mouse is moving. The particles it hits splash off it, sideways and up. The run goes into slow motion by itself until the moon has passed, and less so when it comes round again. Press **T** to tint the particles that have passed close to it.
 2. Let it run for a minute. The moon slowly shapes the ring.
-3. Drag the bar at the bottom back to just before the throw, and throw the moon another way.
+3. Click the throw's mark on the bar at the bottom. Press **Space** to see it again, or throw the moon another way.
 4. Raise the moon mass, press **Apply**, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
 6. Press **A** a few times and throw the moons at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.

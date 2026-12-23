@@ -1,12 +1,12 @@
 //! Going back in a live run without saving it first (ADR-041): the player
-//! drags the timeline back, and the run plays on from there or a moon is thrown
-//! another way. Until then nothing is lost, and going forward again works.
+//! drags the timeline back, and playing shows again what happened, to the same
+//! bits, until the run goes on past its old end. Or a moon is thrown another way:
+//! only that, or another change of a moon, drops what came after.
 //!
 //! The run replays its own record for this, so it saves and replays as if what
 //! was dropped had never been ([`cosmos_core::session::Session::look_back`]).
 
 use crate::hud::{ACCENT, Actions, DIM, Display, WARN, marker_text};
-use crate::presets::PRESETS;
 use crate::sim::Clock;
 use cosmos_core::session::{Later, Mode};
 use cosmos_core::timeline::{Marker, Timeline};
@@ -26,6 +26,13 @@ pub fn candidates() -> SeekCandidates {
         keyframes: false,
         ..default_candidates()
     }
+}
+
+/// A run that looked back records again, and this undoes it: what came after, and
+/// the time it had shown past its last step.
+pub(crate) struct WentOn {
+    later: Later,
+    owed: f64,
 }
 
 impl Clock {
@@ -56,21 +63,19 @@ impl Clock {
         Some((from + steps).max(*next))
     }
 
-    /// If this live run looks back and the player plays or changes a moon, it
-    /// records again from here. [`Clock::went_on`] must follow.
-    pub(crate) fn go_on(&mut self) -> Option<Later> {
-        let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
-        if !self.looking_back() || self.seek.is_some() || (self.paused && !change) {
+    /// If this live run looks back and is about to change, it records again from
+    /// here. [`Clock::went_on`] or [`Clock::drop_later`] must follow.
+    pub(crate) fn go_on(&mut self) -> Option<WentOn> {
+        if !self.looking_back() || self.seek.is_some() {
             return None;
         }
-        let at = self.run.tick();
+        // Between two recorded steps it shows a moment that the new record has yet
+        // to get to.
+        let (owed, tau) = (self.owed, self.tau());
         match self.run.go_on() {
             Ok(later) => {
-                // What the preset does later is still to come, unless the
-                // player has changed something before.
-                let throw = PRESETS[self.preset].throw.filter(|t| t.tick >= at);
-                self.throw = throw.filter(|_| self.sim().edits.is_empty());
-                Some(later)
+                self.owed = tau;
+                Some(WentOn { later, owed })
             }
             Err(e) => {
                 self.error = Some(e.to_string());
@@ -79,13 +84,18 @@ impl Clock {
         }
     }
 
-    /// Drop what came after, or keep it if the change was refused and the run
-    /// is still paused.
-    pub(crate) fn went_on(&mut self, later: Option<Later>) {
-        let Some(later) = later else { return };
-        if self.paused && self.run.take_back(later) {
+    /// Drop what came after, or keep it if the change was refused.
+    pub(crate) fn went_on(&mut self, on: Option<WentOn>) {
+        let Some(WentOn { later, owed }) = on else {
             return;
+        };
+        match self.run.take_back(later) {
+            true => self.owed = owed,
+            false => self.drop_later(),
         }
+    }
+
+    pub(crate) fn drop_later(&mut self) {
         self.last_landing = None;
         self.timeline = self.run.replay().ok().map(|r| Timeline::new(&r));
     }
@@ -93,14 +103,20 @@ impl Clock {
     /// Back at the end of its record, a live run is as if it had never looked
     /// back.
     pub(crate) fn back_at_the_end(&mut self) {
-        if self.looking_back()
-            && self.run.is_finished()
-            && let Err(e) = self.run.go_on()
-        {
-            self.error = Some(e.to_string());
+        if !self.looking_back() || !self.run.is_finished() {
+            return;
+        }
+        // Steps that were due when the record was over.
+        let left = self.run.player().map_or(0, |p| p.credit());
+        match self.run.go_on() {
+            Ok(_) => self.owed += left as f64 * self.dt(),
+            Err(e) => self.error = Some(e.to_string()),
         }
     }
 }
+
+/// What ends looking back.
+const DROPS: &str = "Throw, push, add or change a moon, and what came after is dropped.";
 
 /// Ticks as moon periods.
 fn periods(clock: &Clock, tick: u64) -> String {
@@ -130,7 +146,7 @@ pub fn bar(
             if clock.seek.is_some() {
                 ui.horizontal(|ui| {
                     act.cancel_seek |= ui.button("Stop").clicked();
-                    let text = "Nothing is lost until you play on or change a moon.";
+                    let text = "Nothing is lost until you change a moon.";
                     ui.label(RichText::new(text).color(WARN));
                 });
             } else if clock.looking_back() {
@@ -138,8 +154,11 @@ pub fn bar(
                     if ui.button("Back to the end").clicked() {
                         act.seek = Some(tl.final_tick);
                     }
-                    let text = "You went back. Press Space to play on from here, or throw the moon \
-                                another way. What came after is then dropped.";
+                    let text = match clock.paused {
+                        true => "You went back. Press Space to see it again.",
+                        false => "You see again what happened.",
+                    };
+                    let text = format!("{text} {DROPS}");
                     ui.label(RichText::new(text).color(WARN));
                 });
             }
@@ -302,8 +321,8 @@ mod tests {
         assert_eq!(c.timeline.as_ref(), Some(&whole));
     }
 
-    /// The preset's own throw comes again when the run goes on from before it,
-    /// and the run ends as if it had never gone back.
+    /// A preset's own throw comes again after going back to before it, and the run
+    /// ends as if it had never gone back.
     #[test]
     fn going_back_leaves_no_trace_in_a_preset() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -329,11 +348,12 @@ mod tests {
         assert!(c.looking_back(), "it waits");
         go(gpu, &mut c, u64::MAX);
         assert_eq!((c.looking_back(), state(&c)), (false, end));
-        // Between two steps the end is not where a frame began, the start is.
         go(gpu, &mut c, 0);
         c.toggle_pause();
-        play(&mut c, 500);
-        assert_eq!((c.looking_back(), state(&c)), (false, end));
+        while c.looking_back() {
+            play(&mut c, 1);
+        }
+        assert_eq!(state(&c), end);
         assert_eq!(c.run.encode().unwrap(), plain.run.encode().unwrap());
         timeline_fits(&c);
     }
@@ -386,9 +406,204 @@ mod tests {
         assert!(again.is_playback());
     }
 
-    /// Going back takes the splash back too, tilts and all. Before its first
-    /// throw the run is still one with solid moons, and the same throw then
-    /// ends the same.
+    /// What a player does in a run, one thing after another: throw, add, throw one at
+    /// the other so that they merge, push, weigh, add and remove. What the ring was
+    /// like wherever it stood, by the number of events so far.
+    fn long_run(c: &mut Clock) -> std::collections::BTreeMap<usize, (u64, u64, usize)> {
+        let mut seen = std::collections::BTreeMap::new();
+        for k in 0..260 {
+            let first = c.sim().shown_moons(0.0)[0];
+            let (mass, pos, push) = (1e-5, [0.62, 0.0], [0.0, 0.05]);
+            let id = first.id;
+            let act = match k {
+                20 => Some(MoonChange::Throw { id, pos, push }),
+                50 => Some(MoonChange::Add {
+                    mass,
+                    pos: [0.0, 0.8],
+                    push,
+                }),
+                80 => {
+                    let to = c.sim().shown_moons(0.0)[1].r;
+                    let pos = [to.x + 0.05, to.y];
+                    let push = [-0.1, 0.0];
+                    Some(MoonChange::Throw { id, pos, push })
+                }
+                120 => {
+                    let v = first.v * 1.03;
+                    let (pos, vel) = ([first.r.x, first.r.y], [v.x, v.y]);
+                    Some(MoonChange::Steer { id, pos, vel })
+                }
+                150 => Some(MoonChange::Mass { id, mass: 4e-5 }),
+                180 => Some(MoonChange::Add { mass, pos, push }),
+                220 => Some(MoonChange::Remove { id }),
+                _ => None,
+            };
+            c.pending_moons.extend(act);
+            let budget = c.plan(1.0 / 60.0);
+            seen.insert(c.run.place(), state(c));
+            c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            seen.insert(c.run.place(), state(c));
+        }
+        assert!(c.run.events().len() > 100 && c.moon_count() == 1);
+        seen
+    }
+
+    /// After going back, playing shows again what happened, moons, throws and pushes
+    /// included: every step it stops at is to the last bit the one that was there. So
+    /// also after going back twice, at another speed, in a small ring and a large one,
+    /// with solid moons and without. Then the run goes on past its old end, and saves
+    /// and replays as one that never looked back.
+    #[test]
+    fn playing_shows_again_what_happened() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let large = cosmos_gpu::ring_session::LARGE_RING + 5;
+        for (n, solid) in [(4096, true), (4096, false), (large, true)] {
+            let mut c = Clock::new(gpu, n, 7, None, None, 0).unwrap();
+            (c.speed, c.slow.on) = (2.0, false);
+            assert!(c.want_solid(gpu, solid));
+            let seen = long_run(&mut c);
+            let (end, file) = (state(&c), c.run.encode().unwrap());
+            let marks = c.timeline.clone().unwrap();
+            // Play again from `tick` on, up to a step or to the old end.
+            let again = |c: &mut Clock, tick: u64, until: u64| {
+                go(gpu, c, tick);
+                c.toggle_pause();
+                let mut stops = 0;
+                while c.looking_back() && c.run.tick() < until {
+                    play(c, 1);
+                    let at = c.run.place();
+                    assert_eq!(seen.get(&at), Some(&state(c)), "{n}, event {at}");
+                    assert_eq!(c.timeline.as_ref(), Some(&marks), "the marks stay");
+                    stops += 1;
+                }
+                assert_eq!(c.run.encode().unwrap(), file, "nothing is lost");
+                stops
+            };
+            // To before the first throw, and from the middle of that back again.
+            let throw = marks.markers[0].tick;
+            assert!(again(&mut c, throw - 1, end.0 / 2) > 40 && c.looking_back());
+            c.speed = 0.7;
+            assert!(again(&mut c, throw - 1, u64::MAX) > 200);
+            assert_eq!((c.looking_back(), c.paused, state(&c)), (false, false, end));
+            // To the very start, faster than it was, and on past the old end.
+            c.speed = 30.0;
+            again(&mut c, 0, u64::MAX);
+            assert_eq!((c.looking_back(), state(&c)), (false, end));
+            c.speed = 2.0;
+            play(&mut c, 60);
+            assert!(c.run.tick() > end.0 && !c.looking_back());
+            timeline_fits(&c);
+
+            let name = format!("again-{}-{n}-{solid}.cosmosrp", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            c.save(&path).unwrap();
+            let mut copy = Clock::open(gpu, &path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            go_in_replay(gpu, &mut copy, u64::MAX);
+            assert_eq!(state(&copy), state(&c), "{n}, solid {solid}");
+        }
+    }
+
+    fn go_in_replay(gpu: &GpuContext, c: &mut Clock, tick: u64) {
+        c.request_seek(gpu, tick).unwrap();
+        while c.seeking() {
+            play(c, 1);
+        }
+    }
+
+    /// While it plays again, each thing that a player can do to a moon drops what came
+    /// after, and the marks on the line with it. What is refused, or changes nothing,
+    /// does not.
+    #[test]
+    fn only_a_new_act_drops_what_came_after() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let (id, pos, push, mass) = (0, [0.7, 0.1], [0.0, 0.1], 2e-5);
+        type Act<'a> = &'a dyn Fn(&mut Clock);
+        let acts: [(&str, Act); 6] = [
+            ("throw", &|c| {
+                c.pending_moons.push(MoonChange::Throw { id, pos, push })
+            }),
+            ("push", &|c| {
+                let m = c.sim().shown_moons(0.0)[0];
+                let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
+                c.pending_moons.push(MoonChange::Steer { id, pos, vel })
+            }),
+            ("add", &|c| c.add_moon(mass)),
+            ("mass", &|c| c.pending_gm = Some(mass)),
+            ("remove", &|c| {
+                c.pending_moons.push(MoonChange::Remove { id })
+            }),
+            ("solid", &|c| assert!(c.want_solid(gpu, true))),
+        ];
+        for (name, act) in acts {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            c.speed = 2.0;
+            play(&mut c, 30);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            play(&mut c, 60);
+            let (end, file) = (c.run.tick(), c.run.encode().unwrap());
+            go(gpu, &mut c, 5);
+            c.toggle_pause();
+            play(&mut c, 5);
+            let at = c.run.tick();
+            assert!(c.looking_back() && at > 5);
+
+            c.pending_gm = Some(c.moon_mass());
+            play(&mut c, 1);
+            c.pending_moons.push(MoonChange::Remove { id: 5 });
+            let budget = c.plan(1.0 / 60.0);
+            c.step(budget);
+            assert!(c.error.take().is_some() && c.looking_back(), "{name}");
+            assert_eq!(c.run.encode().unwrap(), file);
+            assert_eq!(c.timeline.as_ref().unwrap().final_tick, end);
+            assert!(!c.can_want_solid() || !c.sim().moon_moved());
+
+            act(&mut c);
+            play(&mut c, 2);
+            assert!(!c.looking_back() && c.run.tick() < end, "{name}");
+            timeline_fits(&c);
+            let marks = &c.timeline.as_ref().unwrap().markers;
+            assert_eq!(marks.len(), usize::from(name != "solid"), "{name}");
+        }
+    }
+
+    /// Slower than it was, it shows moments between two recorded steps. A moon that is
+    /// pushed in such a moment goes on from where it is seen.
+    #[test]
+    fn a_push_between_two_recorded_steps_does_not_jump() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        (0..20).for_each(|_| _ = c.step(12));
+        go(gpu, &mut c, 120);
+        c.toggle_pause();
+        c.speed = 1.0;
+        while c.tau() < 7.5 * c.dt() {
+            play(&mut c, 1);
+        }
+        assert_eq!(c.run.tick(), 120);
+        let (seen, tau) = (c.sim().shown_moons(c.tau())[0], c.tau());
+        let m = c.sim().shown_moons(0.0)[0];
+        let (id, pos, vel) = (0, [m.r.x, m.r.y], [m.v.x, m.v.y]);
+        c.pending_moons.push(MoonChange::Steer { id, pos, vel });
+        play(&mut c, 1);
+        assert_eq!((c.looking_back(), c.run.tick() >= 127), (false, true));
+        let time = (c.run.tick() - 120) as f64 * c.dt() + c.tau();
+        let frame = moon_period() / 60.0;
+        assert!((time - tau - frame).abs() < 1e-9, "{time} after {tau}");
+        let now = c.sim().shown_moons(c.tau())[0];
+        assert!((now.r - seen.r).norm() < 1.1 * frame, "it jumped");
+    }
+
+    /// Going back takes the splash back too, tilts and all, and playing brings it
+    /// again. Before its first throw the run is still one with solid moons, and a
+    /// throw there ends as in a run that never went on.
     #[test]
     fn a_splash_goes_back_and_comes_again() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -405,7 +620,6 @@ mod tests {
             assert_eq!(c.run.tick(), tick);
         };
         play_to(&mut c, 32);
-        let start = state(&c);
         let hit = |c: &Clock| {
             let ring = c.run.backend();
             let tilts = ring.sim.read_tilts(ring.client()).unwrap_or_default();
@@ -431,10 +645,22 @@ mod tests {
         // To just before the throw.
         go(gpu, &mut c, 31);
         assert!(c.looking_back() && c.run.is_solid(), "as it was ticked");
+        assert_eq!((state(&c).2, hit(&c)), (0, 0));
         c.paused = false;
-        play_to(&mut c, 32);
-        assert_eq!((state(&c), hit(&c)), (start, 0));
-        assert!(throw(&mut c) == end, "the same throw, the same splash");
+        play_to(&mut c, 160);
+        assert!((state(&c), hit(&c), c.run.encode().unwrap()) == end);
+        assert!(!c.looking_back());
+
+        go(gpu, &mut c, 31);
+        c.paused = false;
+        let mut new = Clock::new(gpu, 20_000, 7, None, None, 0).unwrap();
+        (new.speed, new.slow.on) = (1.0, false);
+        assert!(new.want_solid(gpu, true));
+        play_to(&mut new, 31);
+        assert!(
+            throw(&mut c) == throw(&mut new),
+            "the same throw, the same splash"
+        );
     }
 
     /// Back at a moment between the throw and the hit, or in the middle of the
@@ -472,7 +698,6 @@ mod tests {
         println!("live: {first:?}");
         let usual = first[3].2;
         assert!(first[0].2 > 3 * usual && first[1].2 > 3 * usual / 2);
-        // Going on drops what came after, so the last hit is first.
         for (k, &(from, to, frames)) in first.iter().enumerate().rev() {
             let middle = (from + to) / 2;
             let before = if k == 0 { 1 } else { from - 10 };

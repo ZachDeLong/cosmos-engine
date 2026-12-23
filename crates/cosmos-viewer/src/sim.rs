@@ -750,19 +750,33 @@ impl Clock {
         }
     }
 
+    /// Whether [`Clock::want_solid`] can change anything now: before a moon is first
+    /// moved, also in a run that went back to there.
+    pub fn can_want_solid(&self) -> bool {
+        match self.looking_back() {
+            true => self.seek.is_none() && (self.run.place() == 0 || !self.sim().moon_moved()),
+            false => self.run.can_use_method(),
+        }
+    }
+
     /// Make the moons solid or not, as far as this run still allows: once they
-    /// pull on each other it stays as it is. Returns whether it is as wanted.
+    /// pull on each other it stays as it is. In a run that looks back this drops
+    /// what came after. Returns whether it is as wanted.
     pub fn want_solid(&mut self, ctx: &GpuContext, on: bool) -> bool {
-        if self.run.is_solid() == on || !self.run.can_use_method() {
+        if self.run.is_solid() == on || !self.can_want_solid() {
             return self.run.is_solid() == on;
         }
         let room = match on {
             true => check_solid_memory(ctx, self.n as u64).map_err(|e| e.to_string()),
             false => Ok(()),
         };
+        let later = self.go_on();
         let done = room.and_then(|()| self.run.set_solid(on).map_err(|e| e.to_string()));
         if let Err(e) = &done {
             self.error = Some(e.clone());
+            self.went_on(later);
+        } else if later.is_some() {
+            self.drop_later();
         }
         done.is_ok()
     }
@@ -789,7 +803,9 @@ impl Clock {
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
         self.selected = self.heir();
-        let later = self.go_on();
+        // A run that looks back plays its record until the player changes a moon.
+        let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
+        let later = change.then(|| self.go_on()).flatten();
         if let Some(gm) = self.pending_gm.take() {
             if self.seek.is_some() {
                 self.error = Some("moon edit refused: a seek is in progress".into());
@@ -930,7 +946,7 @@ impl Clock {
     /// then pauses there with a message. A replay never passes it: records
     /// past the limit are refused when opened.
     fn clamp_to_limit(&mut self, steps: u64) -> u64 {
-        if self.is_playback() || steps == 0 {
+        if self.is_playback() || self.looking_back() || steps == 0 {
             return steps;
         }
         let limit = cosmos_core::replay::effective_last_tick();
@@ -1419,6 +1435,7 @@ impl Clock {
             return steps;
         }
         let result = self.run.frame(budget);
+        self.back_at_the_end();
         if result.is_ok()
             && let Some(c) = self.compare.as_mut()
         {
