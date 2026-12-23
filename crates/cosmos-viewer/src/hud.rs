@@ -32,7 +32,11 @@ pub struct Display {
     pub show_guides: bool,
     pub show_aliases: bool,
     pub show_hud: bool,
-    /// In place of the panels when the program was started without a choice.
+    /// With the panels closed, nothing but warnings is on the picture: for a
+    /// recording.
+    pub bare: bool,
+    /// Hints when the program was started without a choice, until the panels are
+    /// opened.
     pub guide: Option<Guide>,
     /// Every telemetry row, not just the few a player needs.
     pub details: bool,
@@ -127,6 +131,7 @@ impl Default for Display {
             show_guides: true,
             show_aliases: false,
             show_hud: true,
+            bare: false,
             guide: None,
             details: true,
             room: None,
@@ -1001,6 +1006,24 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
 }
 
+/// What is on screen with the panels closed: at the top left the name of the
+/// place and what `more` adds, at the top right the button that opens them.
+/// Whether that was clicked.
+pub fn closed(ctx: &egui::Context, name: String, more: impl FnOnce(&mut egui::Ui)) -> bool {
+    let area = |name: &str, side: egui::Align2, by: [f32; 2]| {
+        egui::Area::new(egui::Id::unique(name)).anchor(side, by)
+    };
+    area("name", egui::Align2::LEFT_TOP, [18.0, 16.0]).show(ctx, |ui| {
+        ui.label(RichText::new(name).color(ACCENT).size(15.0));
+        more(ui);
+    });
+    let button = area("panels", egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN]).show(ctx, |ui| {
+        let button = egui::Button::new(RichText::new("Controls").size(15.0));
+        ui.add(button).on_hover_text("Or press H.").clicked()
+    });
+    button.inner
+}
+
 /// Say how far a seek is, over everything else.
 pub fn loading_box(ctx: &egui::Context, text: &str) {
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("loading"));
@@ -1048,7 +1071,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let shown = at_limit.as_ref();
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
-    if !d.show_hud && d.guide.is_none() {
+    // With the panels closed a few things stay ([`crate::opening::show`]).
+    let quiet = !d.show_hud && (!d.bare || d.guide.is_some());
+    if !d.show_hud && !quiet {
         d.layout.timeline = None;
     }
     let above = d.layout.timeline.map_or(0.0, |r| r.height() + MARGIN);
@@ -1067,11 +1092,11 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
         }
-        if d.guide.is_none() && now - first < FIRST_MOVE_SECONDS {
+        if !quiet && now - first < FIRST_MOVE_SECONDS {
             text.0 = FIRST_MOVE.into();
         }
         text.0.push_str(&solid_text(clock.sim()));
-        if d.guide.is_some() {
+        if quiet {
             warning = Some(text);
             return None;
         }
@@ -1082,7 +1107,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         d.first_move = None;
     }
     if !d.show_hud {
-        if d.guide.is_some() {
+        if quiet {
             crate::opening::show(ctx, clock, d, &mut act, warning);
         }
         return act;
@@ -1303,10 +1328,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     })
     .map(|r| r.response.rect);
 
+    let mut open = true;
     d.layout.controls = egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
         .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
         .resizable(false)
         .collapsible(true)
+        .open(&mut open)
         .default_width(270.0)
         // As tall as the contents, up to the scroll area's limit.
         .default_height(2000.0)
@@ -1459,6 +1486,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         });
         })
         .map(|r| r.response.rect);
+    d.show_hud = open;
     d.layout.timeline = match clock.is_playback() {
         true => transport(ctx, clock, d, &mut act),
         false => crate::rewind::bar(ctx, clock, d, &mut act),
@@ -2277,6 +2305,106 @@ mod tests {
             .collect()
     }
 
+    /// Text shapes and where they are, also those that are cut off.
+    fn places(out: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
+        let text = |c: &egui::epaint::ClippedShape| match &c.shape {
+            egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+            _ => None,
+        };
+        out.shapes.iter().filter_map(text).collect()
+    }
+
+    /// The frame after a click on the text that begins with `name`.
+    fn click(
+        ctx: &egui::Context,
+        size: (f32, f32),
+        name: &str,
+        mut f: impl FnMut(&egui::Context),
+    ) -> egui::FullOutput {
+        let all = places(&frames(ctx, size, &mut f));
+        let at = all.iter().rev().find(|(t, _)| t.starts_with(name));
+        let pos = at.unwrap_or_else(|| panic!("{name} in {all:?}")).1.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(pos), button(true)],
+            vec![button(false)],
+        ] {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| f(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        frames(ctx, size, f)
+    }
+
+    /// Closing the panels brings back the few things that the program opens with:
+    /// the name, the note, the timeline and the button that opens them again. In a
+    /// live run and in a replay, at the size of a small laptop too.
+    #[test]
+    fn closing_the_panels_leaves_a_way_back() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut live = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        live.step(50);
+        let (id, pos, push) = (0, [0.7, 0.0], [0.0; 2]);
+        live.pending_moons.push(MoonChange::Throw { id, pos, push });
+        live.plan(0.0);
+        live.step(50);
+        let file = format!("quiet-{}.cosmosrp", std::process::id());
+        let file = std::env::temp_dir().join(file);
+        live.save(&file).unwrap();
+        let mut replay = Clock::open(gpu, &file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        replay.request_seek(gpu, 50).unwrap();
+        while replay.seeking() {
+            replay.step(0);
+        }
+        for (c, name) in [(&mut live, "Live: 256"), (&mut replay, "Replay: 256")] {
+            for size in [(1366.0, 768.0), (1024.0, 576.0)] {
+                let ctx = egui::Context::default();
+                style(&ctx);
+                let mut d = Display::default();
+                let mut show = |d: &mut Display, name: Option<&str>| {
+                    let mut f = |x: &egui::Context| _ = ui(x, c, d, &Stats::default());
+                    match name {
+                        Some(name) => click(&ctx, size, name, f),
+                        None => frames(&ctx, size, &mut f),
+                    }
+                };
+                show(&mut d, None);
+                d.show_hud = false;
+                let out = show(&mut d, None);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+                let all = readable(&out, screen.shrink(4.0));
+                assert_eq!(
+                    all.len(),
+                    out.shapes
+                        .iter()
+                        .filter(|s| matches!(s.shape, egui::Shape::Text(_)))
+                        .count()
+                );
+                for part in [name, "Exploratory", "Controls", "Back 5 s", "Save clip"] {
+                    let there = all.iter().any(|(t, _)| t.starts_with(part));
+                    assert!(there, "{part} at {size:?}: {all:?}");
+                }
+                assert!(d.layout.timeline.is_some());
+                show(&mut d, Some("Controls"));
+                assert!(d.show_hud, "the button opens them");
+                let all = places(&show(&mut d, None));
+                assert!(all.len() > 30 && !all.iter().any(|(t, _)| t == "Controls"));
+            }
+        }
+    }
+
     /// EXP-050 addendum 1 V3: on screen, bounded, wrapped and unclipped at
     /// both sizes and for both kinds of live run.
     #[test]
@@ -2334,9 +2462,8 @@ mod tests {
                     ui(c, &mut clock, &mut d, &st);
                 });
                 let rect = d.layout.notice.expect("at the limit");
-                let bar = d.layout.timeline;
-                assert_eq!(bar.is_some(), show_hud);
-                assert!(bar.is_none_or(|b| !b.intersects(rect)), "{bar:?} {rect:?}");
+                let bar = d.layout.timeline.expect("a timeline");
+                assert!(!bar.intersects(rect), "{bar:?} {rect:?}");
                 let title = readable(&out, rect)
                     .iter()
                     .any(|(t, _)| t == "Simulation limit reached");
@@ -2388,6 +2515,8 @@ mod tests {
                     let mut d = Display {
                         first_move: (!first).then_some(-FIRST_MOVE_SECONDS),
                         show_hud,
+                        // As in a recording: this line and nothing else.
+                        bare: true,
                         details,
                         color_mode,
                         // Asked for with T: the longest text.

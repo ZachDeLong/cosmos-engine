@@ -107,7 +107,8 @@ fn periods(clock: &Clock, tick: u64) -> String {
     format!("{:.1}", tick as f64 * clock.dt() / moon_period())
 }
 
-/// The timeline of a live run, along the bottom of the screen.
+/// The timeline of a live run, along the bottom of the screen. Of a replay too,
+/// while the panels are closed.
 pub fn bar(
     ctx: &egui::Context,
     clock: &mut Clock,
@@ -175,7 +176,7 @@ fn buttons_and_track(
     }
     crate::clip::button(ui, clock, act);
     let (tick, end) = (clock.run.tick(), tl.final_tick);
-    let text = match clock.looking_back() {
+    let text = match clock.looking_back() || clock.is_playback() {
         true => format!(
             "{} of {} periods",
             periods(clock, tick),

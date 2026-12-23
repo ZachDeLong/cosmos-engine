@@ -908,6 +908,7 @@ impl App {
                 #[cfg(feature = "validation")]
                 hide_limit_notice: self.args.hide_limit_notice,
                 show_hud: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
+                bare: self.args.record.as_ref().is_some_and(|r| !r.hud),
                 show_guides: self.args.record.as_ref().is_none_or(|r| r.hud) && opening.is_none(),
                 guide: opening.map(|o| opening::Guide::new(o, &clock)),
                 ..Default::default()

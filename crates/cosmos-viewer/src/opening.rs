@@ -8,7 +8,7 @@
 
 use crate::camera::{Camera, Pose};
 use crate::guides::project;
-use crate::hud::{ACCENT, Actions, Display, WARN, count_text};
+use crate::hud::{self, Actions, Display, WARN, count_text};
 use crate::sim::{Clock, MoonChange};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
@@ -275,8 +275,8 @@ impl Guide {
     }
 }
 
-/// What is on screen instead of the panels. `warning` is what they say about a
-/// run whose moon has been moved, and why.
+/// What is on screen while the panels are closed. `warning` is what they say about
+/// a run whose moon has been moved, and why.
 pub fn show(
     ctx: &egui::Context,
     clock: &mut Clock,
@@ -285,18 +285,13 @@ pub fn show(
     warning: Option<(String, String)>,
 ) {
     d.layout.timeline = crate::rewind::bar(ctx, clock, d, act);
-    let area = |name: &str, side: Align2, by: [f32; 2]| {
-        egui::Area::new(egui::Id::unique(name)).anchor(side, by)
+    let what = if clock.is_playback() {
+        "Replay"
+    } else {
+        "Live"
     };
-    area("panels", Align2::RIGHT_TOP, [-14.0, 14.0]).show(ctx, |ui| {
-        let button = egui::Button::new(RichText::new("Controls").size(15.0));
-        if ui.add(button).on_hover_text("Or press H.").clicked() {
-            d.show_hud = true;
-        }
-    });
-    area("live", Align2::LEFT_TOP, [18.0, 16.0]).show(ctx, |ui| {
-        let text = format!("Live: {} particles", count_text(clock.n));
-        ui.label(RichText::new(text).color(ACCENT).size(15.0));
+    let name = format!("{what}: {} particles", count_text(clock.n));
+    d.show_hud |= hud::closed(ctx, name, |ui| {
         if let Some((line, why)) = warning {
             let text = RichText::new("Exploratory: to look at, not to measure.");
             ui.label(text.color(WARN))
@@ -306,7 +301,8 @@ pub fn show(
     let back = d.guide.as_ref().is_some_and(|g| g.stage == Stage::Back);
     if back && let Some(bar) = d.layout.timeline {
         let up = -(ctx.content_rect().bottom() - bar.top() + 14.0);
-        area("again", Align2::CENTER_BOTTOM, [0.0, up])
+        egui::Area::new(egui::Id::unique("again"))
+            .anchor(Align2::CENTER_BOTTOM, [0.0, up])
             .interactable(false)
             .show(ctx, |ui| {
                 let text = "Drag this bar back and throw it another way";
@@ -324,7 +320,6 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud;
     use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN};
 
     #[test]

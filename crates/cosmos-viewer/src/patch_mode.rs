@@ -13,7 +13,7 @@
 
 use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
-use crate::hud::count_text;
+use crate::hud::{self, count_text};
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
 use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
@@ -279,6 +279,8 @@ pub struct PatchMode {
     changes: Vec<(f64, String, String)>,
     clock: f64,
     show_hud: bool,
+    /// Nothing in their place either, for a recording.
+    bare: bool,
     seed: u64,
     exposure: f32,
     error: Option<String>,
@@ -404,6 +406,7 @@ impl PatchMode {
             changes: plan.changes.clone(),
             clock: 0.0,
             show_hud: true,
+            bare: false,
             seed,
             exposure: 1.0,
             error: None,
@@ -752,6 +755,11 @@ impl PatchMode {
         let stop = coming.is_some_and(|c| loading::show(ctx, c, MARGIN));
         self.boulder_overlay(ctx);
         if !self.show_hud {
+            let name = format!(
+                "Ring patch: {} particles",
+                count_text(self.started.particles)
+            );
+            self.show_hud = !self.bare && hud::closed(ctx, name, |_| ());
             return [false, stop];
         }
         let km = saturn_km(self.choice.hill);
@@ -808,9 +816,11 @@ impl PatchMode {
                 }
                 back = ui.button("Back to the big ring").clicked();
             });
+        let mut open = true;
         egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
             .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
             .resizable(false)
+            .open(&mut open)
             .default_width(270.0)
             // As tall as the contents, up to the scroll area's limit.
             .default_height(2000.0)
@@ -819,6 +829,7 @@ impl PatchMode {
                     .max_height((screen.height() - 2.0 * MARGIN - 62.0).max(80.0))
                     .show(ui, |ui| self.controls(ui, km));
             });
+        self.show_hud = open;
         [back, stop]
     }
 
@@ -1077,7 +1088,8 @@ impl Gfx {
             };
             p.camera.now = p.camera.goal;
         }
-        p.show_hud &= args.record.as_ref().is_none_or(|r| r.hud);
+        p.bare = args.record.as_ref().is_some_and(|r| !r.hud);
+        p.show_hud &= !p.bare;
         if p.frames > SETTLE {
             p.times.push(real_dt * 1e3);
         }
@@ -1517,6 +1529,46 @@ mod tests {
             _ => None,
         };
         out.shapes.iter().filter_map(text).collect()
+    }
+
+    /// With the panels closed there is still a name, what is not claimed, and the
+    /// button that opens them. A recording has only the words at the bottom.
+    #[test]
+    fn closing_the_panels_leaves_a_way_back() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut plan = Plan::default();
+        plan.choice.particles = 5_000;
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut p = PatchMode::new(gpu, format, &plan).expect("a patch");
+        let ctx = egui::Context::default();
+        crate::hud::style(&ctx);
+        let show = |p: &mut PatchMode, events: Vec<egui::Event>| {
+            texts(&ctx, events, |ui| {
+                p.ui(ui.ctx(), 60.0, None);
+            })
+        };
+        p.key(&Key::Character("h".into()));
+        show(&mut p, vec![]);
+        let all = show(&mut p, vec![]);
+        for part in ["Ring patch: 5,000 particles", HONEST, "Controls"] {
+            assert!(all.iter().any(|t| t.0 == part), "{part} in {all:?}");
+        }
+        assert_eq!(all.len(), 4);
+        let pos = all.iter().find(|t| t.0 == "Controls").unwrap().1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        show(&mut p, vec![egui::Event::PointerMoved(pos), button(true)]);
+        show(&mut p, vec![button(false)]);
+        show(&mut p, vec![]);
+        assert!(p.show_hud && show(&mut p, vec![]).len() > 20);
+        (p.show_hud, p.bare) = (false, true);
+        assert_eq!(show(&mut p, vec![]).len(), 2);
     }
 
     /// The panels say which gravity is on, that nothing is claimed, and what

@@ -13,7 +13,7 @@ A planet, up to eight moons and a ring of a million particles. Move or throw a m
 1. Extract the whole zip into a folder of your own, such as Documents. Do not run it from inside the zip: saved runs would be lost.
 2. Open `cosmos-engine.exe`. Windows may say "Windows protected your PC", because the program is not signed. If you got it from the project's own GitHub page, choose **More info**, then **Run anyway**.
 
-It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. It begins in slow motion. A while after your throw, or as soon as you open the panels, time gets up to its usual speed. For an untouched ring, choose **One moon outside the ring** under **Start with**.
+It opens with two moons about to collide, and with one thing to do: grab the moon and throw it. Press **Controls**, or **H**, for everything else. Close the panels with the cross on them or **H**, and the picture has the screen again, with the bar and that button on it. It begins in slow motion. A while after your throw, or as soon as you open the panels, time gets up to its usual speed. For an untouched ring, choose **One moon outside the ring** under **Start with**.
 
 ## Controls
 
@@ -26,7 +26,7 @@ It opens with two moons about to collide, and with one thing to do: grab the moo
 - **A** adds a moon, up to eight. Click a moon, or its line in the Controls panel, to select it. **Apply** sets its mass and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
 - **E** switches the blue ring of a collision off and on. The flash and debris have a box of their own in the panel.
-- **M** changes the colours, **O** hides the moons' orbits and numbers, **H** hides the panels.
+- **M** changes the colours, **O** hides the moons' orbits and numbers, **H** closes and opens the panels.
 - The Controls panel also sets the number of particles and what a run starts with, and saves and replays runs. **More details** on the left panel shows timings and settings.
 
 ## Try first
@@ -51,7 +51,7 @@ Press **Ring patch** in the Controls panel. You see a small square of ring, repe
 5. Raise the density, or lower the bounciness.
 6. Pick more particles, up to 2 million, and zoom out with the wheel. From far above, the clumps form a pattern of long, slanted lanes. With 60,000 particles the same piece of it repeats over and over. With 2 million it fills the whole view.
 
-Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
+Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** closes and opens the panels.
 
 ### Throw a boulder into it
 
