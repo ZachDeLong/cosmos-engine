@@ -1,6 +1,6 @@
 # Ring patch: particles that collide and attract
 
-Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Built so far: [collisions](../research/notes/ring-patch-gpu.md), [gravity between all pairs](../research/notes/ring-patch-gravity.md), [gravity on a mesh](RING-PATCH-MESH.md) for more particles and for slower cards, and the mode in the viewer (section 7). [ADR-042](../decisions/ADR-042.json) and [ADR-047](../decisions/ADR-047.json) record the decisions. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
+Design · 21 December 2026 · Claude · **Approved by Zach on 21 December 2026, as a separate mode with gravity wakes first.** Built so far: [collisions](../research/notes/ring-patch-gpu.md), [gravity between all pairs](../research/notes/ring-patch-gravity.md), [gravity on a mesh](RING-PATCH-MESH.md) for more particles and for slower cards, the mode in the viewer (section 7), and [a boulder to throw into it](BOULDER.md). [ADR-042](../decisions/ADR-042.json), [ADR-047](../decisions/ADR-047.json) and [ADR-050](../decisions/ADR-050.json) record the decisions. Evidence: [note](../research/notes/ring-patch.md) (Tier 2).
 
 **Goal.** A second mode in the sandbox: a small square of ring, seen up close, where particles bounce off each other and clump under their own gravity. **No accuracy claim** until the checks below pass on the GPU.
 
@@ -130,7 +130,7 @@ This chip shares its memory with the processor. When other programs kept 95% of 
 
 All of these are in the [note](../research/notes/ring-patch-any-card.md), with the raw output.
 
-**Still to come:** a moonlet, a way in from the big ring, and saving and replaying.
+**Still to come:** a way in from the big ring, and saving and replaying.
 
 **Not in this version:** friction and spin, mixed sizes, sticking or breaking, effects back on the big ring, and claims about large waves in dense rings (overstability).
 

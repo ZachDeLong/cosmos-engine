@@ -633,6 +633,45 @@ pub struct Shown {
     pub turns: i64,
 }
 
+/// See [`Shown::columns`].
+#[cube(launch)]
+fn columns(start: &[u32], of: &[u32], draws: &mut [u32], m: u32, count: u32) {
+    let k = ABSOLUTE_POS as u32;
+    if k < count {
+        let first = start[(of[(3 * k) as usize] * m) as usize];
+        let end = start[(of[(3 * k + 1) as usize] * m) as usize];
+        draws[(4 * k) as usize] = 3u32;
+        draws[(4 * k + 1) as usize] = end - first;
+        draws[(4 * k + 2) as usize] = 0u32;
+        draws[(4 * k + 3) as usize] = of[(3 * k + 2) as usize] + first;
+    }
+}
+
+impl Shown {
+    /// How to draw only the particles in some columns of cells, which lie next to
+    /// each other in memory: for each of `of`, which is the first column, the one
+    /// after the last and a number, the arguments of an indirect draw. It has
+    /// three corners and one instance for each particle, counted from that number
+    /// plus the particle's place.
+    pub fn columns(&self, client: &Client, of: &[[u32; 3]]) -> Handle {
+        assert!(of.iter().all(|c| c[0] < c[1] && c[1] <= self.m));
+        let (m, count) = (self.m, of.len());
+        let draws = client.empty(16 * count);
+        let list = upload_u32(client, of.as_flattened());
+        columns::launch(
+            client,
+            Patch::cubes(count),
+            CubeDim::new_1d(CUBE),
+            arg(&self.start, (m * m + 1) as usize),
+            arg(&list, 3 * count),
+            arg(&draws, 4 * count),
+            m,
+            count as u32,
+        );
+        draws
+    }
+}
+
 /// Positions and velocities.
 pub type Start = (Vec<[f32; 3]>, Vec<[f32; 3]>);
 

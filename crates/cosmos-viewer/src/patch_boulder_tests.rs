@@ -467,10 +467,10 @@ fn pictures_of_the_hand() {
     studio.picture(&mut d, "still");
 }
 
-/// How long the card takes for the steps of each frame of a throw, with a guess
-/// of what drawing takes: `cargo test -p cosmos-viewer --release
-/// frames_of_a_throw -- --ignored --nocapture`, with `COSMOS_THROW` and
-/// `COSMOS_SET` as above.
+/// How long the frames of a throw take, steps and picture as in the window but
+/// without showing it: `cargo test -p cosmos-viewer --release frames_of_a_throw
+/// -- --ignored --nocapture`, with `COSMOS_THROW` and `COSMOS_SET` as above. The
+/// throw comes after 5 s, and those are left out.
 #[test]
 #[ignore = "a measurement"]
 fn frames_of_a_throw() {
@@ -478,32 +478,96 @@ fn frames_of_a_throw() {
         return;
     };
     let mut d = Desk::with(gpu, &plan());
+    let mut backdrop = Renderer::new(&gpu.device, &gpu.queue, Desk::FORMAT);
+    let px = (Desk::SIZE.0 as u32, Desk::SIZE.1 as u32);
+    let to = crate::patch_draw::make_texture(&gpu.device, "frame", px, 1, Desk::FORMAT);
+    let view = to.create_view(&Default::default());
     let throw = numbers("COSMOS_THROW");
-    let draw = 1.6 + 1.3e-6 * d.p.patch.len() as f64;
-    let mut times = Vec::new();
-    for k in 0..900 {
-        if k == 60 {
-            d.p.boulder.script = Some([throw[0], throw[1], throw[2]]);
+    let encoder = || gpu.device.create_command_encoder(&Default::default());
+    let (mut times, mut all) = (Vec::new(), Vec::new());
+    for k in 0..1200 {
+        let begun = Instant::now();
+        let p = &mut d.p;
+        if k == 300 {
+            p.boulder.script = Some([throw[0], throw[1], throw[2]]);
         }
-        let before = d.p.time();
-        let t = Instant::now();
-        d.frame();
-        let ms = t.elapsed().as_secs_f64() * 1e3;
-        d.p.pace.took(Some(ms), Some(draw));
-        let passed = (d.p.time() - before) / d.p.patch.dt();
-        let speed = match &d.p.boulder.is {
+        let parts = p.gpu.take();
+        p.learn(&parts);
+        let mark = |p: &mut PatchMode, name| {
+            let mut enc = encoder();
+            p.gpu.mark(&mut enc, name);
+            gpu.queue.submit([enc.finish()]);
+        };
+        p.camera.update(1.0 / 60.0);
+        mark(p, STEPS_TAKEN);
+        p.boulder_wishes(gpu);
+        let before = p.time();
+        p.advance(gpu, 1.0 / 60.0);
+        gpu.client.flush().expect("flush");
+        p.to_start = begun.elapsed().as_secs_f64() * 1e3;
+        mark(p, WAITING);
+        let passed = (p.time() - before) / p.patch.dt();
+        let ahead = p.part * p.patch.stride() * p.patch.dt();
+        p.patch.show_boulder(p.boulder_in_hand());
+        let shown = p.patch.shown(&gpu.client, ahead);
+        let mut enc = encoder();
+        let scene = p.scene(&shown, &p.camera);
+        (p.draw).encode(gpu, &mut backdrop, &mut enc, &view, px, &scene, &mut p.gpu);
+        p.look_at_boulder(gpu, &mut enc, &shown);
+        p.gpu.end(&mut enc);
+        gpu.queue.submit([enc.finish()]);
+        p.gpu.after_submit();
+        p.boulder_submitted();
+        let done = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        done.expect("poll");
+        let ms = begun.elapsed().as_secs_f64() * 1e3;
+        let speed = match &p.boulder.is {
             Is::Loose(l) => l.seen.speed(),
             _ => 0.0,
         };
-        times.push((ms, passed, d.p.patch.moves(), speed));
+        let on_card: f64 = parts.iter().map(|p| p.1).sum();
+        let what = format!(
+            "step {:.2}, draw {:.2}, to start {:.2}, share {:.2}, {:?}, passed {passed:.2}",
+            p.pace.step_ms(),
+            p.pace.draw_ms(),
+            p.to_start,
+            p.fineness.share(),
+            p.patch.next_piece()
+        );
+        all.push((parts, what));
+        times.push((ms, passed, p.patch.moves(), speed, on_card, p.reached));
+        // As the window does it with long steps.
+        hold_until(begun + Duration::from_secs_f64(1.0 / 60.0));
     }
-    for (k, c) in times.chunks(60).enumerate() {
+    let show = |name: &str, c: &[(f64, f64, Moves, f64, f64, f64)]| {
         let mut ms: Vec<f64> = c.iter().map(|t| t.0).collect();
         ms.sort_by(f64::total_cmp);
+        let mut card: Vec<f64> = c.iter().map(|t| t.4).collect();
+        card.sort_by(f64::total_cmp);
         let passed = c.iter().map(|t| t.1).sum::<f64>() / c.len() as f64;
+        let mid = &c[c.len() / 2];
+        let q = |f: f64| ms[((ms.len() - 1) as f64 * f) as usize];
         println!(
-            "second {k}: speed {:.0}, {:?}, median {:.2} ms, longest {:.2}, time runs at {passed:.2}",
-            c[30].3, c[30].2, ms[30], ms[59]
+            "{name}: speed {:.0}, {:?}, median {:.2} ms, p95 {:.2}, longest {:.2}, on the card {:.2}, time runs at {passed:.2}, says {:.2}",
+            mid.3,
+            mid.2,
+            q(0.5),
+            q(0.95),
+            q(1.0),
+            card[card.len() / 2],
+            mid.5
         );
+    };
+    println!("{:?}, {} particles", d.p.patch.gravity(), d.p.patch.len());
+    for (k, (parts, what)) in all.iter().enumerate().filter(|(k, _)| k % 30 == 15) {
+        let list: Vec<String> = (parts.iter())
+            .map(|(name, ms)| format!("{name} {ms:.2}"))
+            .collect();
+        println!("frame {k}: {what}: {}", list.join(", "));
+    }
+    show("before", &times[60..300]);
+    show("after the throw", &times[301..]);
+    for (k, c) in times[300..].chunks(60).enumerate() {
+        show(&format!("second {k}"), c);
     }
 }

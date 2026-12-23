@@ -234,7 +234,7 @@ impl Plan {
         match key {
             _ if rest == "close" => {}
             "throw" => _ = throw_script(value)?,
-            "boulder" => _ = ["here", "again", "out"].contains(&value).then_some(())?,
+            "boulder" => ["here", "again", "out"].contains(&value).then_some(())?,
             _ => Choice::default().set(key, value)?,
         }
         self.changes

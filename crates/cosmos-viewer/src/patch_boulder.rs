@@ -49,7 +49,7 @@ const SLOWLY: &str = "The first hit is shown in slow motion.";
 
 pub(super) enum Is {
     Away,
-    InHand(Held),
+    InHand(Box<Held>),
     Loose(Loose),
 }
 
@@ -313,12 +313,12 @@ impl PatchMode {
             self.patch.go_back(&ctx.client, &before);
         }
         self.patch.take_boulder();
-        self.boulder.is = Is::InHand(Held {
+        self.boulder.is = Is::InHand(Box::new(Held {
             at,
             grip: None,
             before,
             was_loose,
-        });
+        }));
     }
 
     fn throw_again(&mut self, ctx: &GpuContext) {
@@ -329,12 +329,12 @@ impl PatchMode {
         self.patch.go_back(&ctx.client, &again.before);
         self.patch.take_boulder();
         self.boulder.radius = again.radius;
-        self.boulder.is = Is::InHand(Held {
+        self.boulder.is = Is::InHand(Box::new(Held {
             at: again.at,
             grip: None,
             before: again.before,
             was_loose: false,
-        });
+        }));
         let unit = f64::from(UNIT);
         let to = (again.at / unit).as_vec2().extend(0.0);
         (self.camera.goal.target, self.camera.now.target) = (to, to);
