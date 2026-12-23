@@ -2172,13 +2172,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** All steps shorter: simpler, but the pull would be worked out three times as often, which 2 million particles cannot afford. Short moves only for particles near the boulder: needs a second grid and care at its edge, to win a tenth of the speed of time for about two seconds. A boulder made of many particles, or particles of different sizes: a different contact model, and the grid is made for one size. Throws from above: the kernels can do it, but they leave a hole and not a lane, and make a quarter as many particles fly. Letting the boulder vanish when it is slow: it would take away the gap that a large one clears. Colouring the lane: invented.
 
-**Limits** No accuracy claim. One boulder at a time, thrown flat. It never breaks, turns, rubs or sticks. Particles in its place are moved elsewhere when it enters, and every copy of the patch has one. The trial had 60,000 particles, and REBOUND checked it without gravity only. A patch with a boulder cannot be saved and replayed.
+**Limits** No accuracy claim. One boulder at a time, thrown flat. It never breaks, turns, rubs or sticks. Particles in its place are moved elsewhere when it enters, and every copy of the patch has one. The trial had 60,000 particles, and REBOUND checked it without gravity only. Ice thrown above the mesh's layers feels the ring's pull at their end, which is off by up to 2% of all the pull there. A patch with a boulder cannot be saved and replayed.
 
 **Revisit** If throws from above, several boulders or particles of different sizes are wanted, if time runs at less than 0.8 of the speed during a throw at 300 with 2 million particles on an RTX 5060 Ti, or if patches are to be saved and replayed: then the throws are part of the record.
 
 **Depends on** [ADR-042](#adr-042) · [ADR-047](#adr-047)
 
-**Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt)
+**Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt) · [boulder-game-results-2.txt](../research/notes/boulder-game-results-2.txt)
 
 ## Assumptions
 

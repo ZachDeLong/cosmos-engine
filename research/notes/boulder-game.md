@@ -36,6 +36,16 @@
 
 **The view from above costs more to draw,** with or without a boulder. At 2 million, with the view risen and near the edge of the patch, the card drew every particle of up to four copies, and a frame's picture took 6.4 ms instead of 5. Time then ran at 0.7 to 0.9 for as long as the view stayed. Now only the columns of cells that may be in view are drawn: 4.2 ms, and 4.2 instead of 5 in the usual view. 32 pictures are the same with and without this, pixel by pixel.
 
+**Ice high above the ring** is outside of the mesh, whose layers end 23 radii up here and 17 with 2 million particles. The mesh gives it the pull of that height. That does no harm, because a flat ring pulls about as much from any height. 60,000 particles, a quarter of an orbit after a throw, in G m / radius²:
+
+| Height, radii | Exact, mean | Mesh, mean | off, each particle | All pairs, mean | The planet |
+|---:|---:|---:|---:|---:|---:|
+| 20 to 40 | 0.97 | 0.99 | 0.08 | 0.89 | 4.6 |
+| 40 to 80 | 0.98 | 1.00 | 0.16 | 0.82 | 9.0 |
+| 80 to 160 | 0.99 | 0.98 | 0.17 | 0.69 | 17 |
+
+So the mesh is off by 2% of all the pull there or less. All pairs are further off, because they cut the ring off around each particle. Whole throws into clumps over 1.1 orbits come out the same with both: 13,341 and 13,347 particles above 20 radii, and 55% of the loop left ([numbers](boulder-game-results-2.txt)).
+
 ## Where I was wrong
 
 - **A further move costs 1.8 ms at 2 million,** not 1.6. And three moves cost as much as four at first, 13.1 ms: with the pull in the middle of the second one, the mesh needed one more sort. Now it pulls before that move. The pulls are still one step apart.

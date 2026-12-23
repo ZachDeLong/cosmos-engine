@@ -7,6 +7,11 @@
 //!   `boulder throw`. Also `made=STEPS` of the state,
 //!   `mesh=1`, and `more=K` moves than needed.
 //! * `time PARTICLES pairs|mesh|off [RADIUS]`: milliseconds a step, with clumps.
+//! * `cloud STATE FILE key=value ...`: a throw as in `judge`, and then where all
+//!   particles are, the highest first, as `ring-patch-mesh.rs` reads it.
+//! * `above FILE`: how far the mesh and the sum over all pairs are from the exact
+//!   pull of the endless patch on them, by height. Needs FILE.exact64, which
+//!   `ring-patch-mesh force FILE sample=N` writes for the first N.
 #![allow(clippy::print_stdout)]
 
 #[path = "../tests/boulder_cpu/mod.rs"]
@@ -29,8 +34,9 @@ fn number(args: &str, key: &str) -> Option<f64> {
     args.split_whitespace().find_map(of)
 }
 
-/// One throw, step by step as the game does it.
-fn throw(ctx: &GpuContext, file: &str, args: &str) -> Vec<(&'static str, f64)> {
+/// One throw, step by step as the game does it: what the trial measures, and
+/// the patch at the end.
+fn throw(ctx: &GpuContext, file: &str, args: &str) -> (Vec<(&'static str, f64)>, Patch) {
     let mut judge = cpu::Judge::new(file, args);
     let f = |v: &[[f64; 3]]| v.iter().map(|q| q.map(|a| a as f32)).collect::<Vec<_>>();
     let (pos, vel) = judge.particles();
@@ -82,12 +88,111 @@ fn throw(ctx: &GpuContext, file: &str, args: &str) -> Vec<(&'static str, f64)> {
             break;
         }
     }
-    judge.results()
+    (judge.results(), p)
+}
+
+/// Positions after a throw, the highest first.
+fn cloud(ctx: &GpuContext, state: &str, file: &str, args: &str) {
+    let (_, p) = throw(ctx, state, args);
+    let mut all = p.bodies(&ctx.client).pos;
+    all.sort_by(|a, b| b[2].abs().total_cmp(&a[2].abs()));
+    let mut text = format!("# {args}\n{} {}\n", p.setup().size, p.shift());
+    for q in all {
+        text += &format!("{} {} {}\n", q[0], q[1], q[2]);
+    }
+    std::fs::write(file, text).expect("write");
+}
+
+/// The mesh and the sum over all pairs against the exact pull, by height.
+fn above(ctx: &GpuContext, file: &str) {
+    let read = |name: &str| -> Vec<Vec<f64>> {
+        let text = std::fs::read_to_string(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let rows = text.lines().filter(|l| !l.starts_with('#'));
+        rows.map(|l| l.split(' ').map(|q| q.parse().expect("a number")).collect())
+            .collect()
+    };
+    let state = read(file);
+    let (size, shift) = (state[0][0], state[0][1]);
+    let pos: Vec<[f32; 3]> = state[1..]
+        .iter()
+        .map(|r| [r[0] as f32, r[1] as f32, r[2] as f32])
+        .collect();
+    let exact = read(&format!("{file}.exact64"));
+    let n = pos.len();
+    let setup = Setup {
+        size,
+        steps: STEPS,
+        restitution: 0.5,
+        measure: false,
+        hill: 0.81,
+        contacts: true,
+        push: 10.0,
+    };
+    let still = vec![[0.0; 3]; n];
+    let pull = |mesh: Option<Shape>| {
+        let mut p = Patch::new(&ctx.client, setup, &pos, &still).expect("a patch");
+        p.use_mesh(&ctx.client, mesh);
+        let got = p.pull(&ctx.client, shift);
+        let mut by_number = vec![[0.0f64; 3]; n];
+        for (q, f) in p.bodies(&ctx.client).pos.iter().zip(&got) {
+            by_number[q[3] as usize] = f.map(f64::from);
+        }
+        by_number
+    };
+    let shape = Shape::fit(size, n, 0.81);
+    let (mesh, pairs) = (pull(Some(shape)), pull(None));
+    let ends = [0.0, 10.0, 20.0, 40.0, 80.0, 160.0, f64::INFINITY];
+    println!(
+        "{n} particles, {shape:?}, the exact pull on the {} highest",
+        exact.len()
+    );
+    println!(
+        "mean pull towards the plane, and root mean square difference from the exact one in the plane and across it, in G m / radius^2"
+    );
+    for w in ends.windows(2) {
+        let within = |i: &usize| (w[0]..w[1]).contains(&f64::from(pos[*i][2]).abs());
+        let some: Vec<usize> = (0..exact.len()).filter(within).collect();
+        if some.is_empty() {
+            continue;
+        }
+        let count = some.len() as f64;
+        let down = |f: &dyn Fn(usize) -> f64| {
+            let each = some.iter().map(|&i| -f(i) * f64::from(pos[i][2]).signum());
+            each.sum::<f64>() / count
+        };
+        let off = |f: &[[f64; 3]], ks: std::ops::Range<usize>| {
+            let sq = |i: usize| {
+                ks.clone()
+                    .map(|k| (f[i][k] - exact[i][k]).powi(2))
+                    .sum::<f64>()
+            };
+            (some.iter().map(|&i| sq(i)).sum::<f64>() / count).sqrt()
+        };
+        let height = some
+            .iter()
+            .map(|&i| f64::from(pos[i][2]).abs())
+            .sum::<f64>()
+            / count;
+        println!(
+            "height {:.0} to {:.0}: {} particles at {height:.0} | exact {:.4} | mesh {:.4}, off {:.4} {:.4} | all pairs {:.4}, off {:.4} {:.4} | the planet's {:.2}",
+            w[0],
+            w[1],
+            some.len(),
+            down(&|i| exact[i][2]),
+            down(&|i| mesh[i][2]),
+            off(&mesh, 0..2),
+            off(&mesh, 2..3),
+            down(&|i| pairs[i][2]),
+            off(&pairs, 0..2),
+            off(&pairs, 2..3),
+            height / (12.0 * 0.81f64.powi(3)),
+        );
+    }
 }
 
 fn judge(ctx: &GpuContext, file: &str, places: u32, args: &str) {
     let all: Vec<_> = (1..=places)
-        .map(|k| throw(ctx, file, &format!("{args} seed={k}")))
+        .map(|k| throw(ctx, file, &format!("{args} seed={k}")).0)
         .collect();
     let mut line = args.to_string();
     for (k, (name, _)) in all[0].iter().enumerate() {
@@ -193,6 +298,8 @@ fn main() {
             let radius = args.get(3).map_or(20.0, |r| r.parse().expect("a radius"));
             time(&ctx, args[1].parse().expect("particles"), &args[2], radius);
         }
+        Some("cloud") => cloud(&ctx, &args[1], &args[2], &args[3..].join(" ")),
+        Some("above") => above(&ctx, &args[1]),
         _ => println!("judge STATE PLACES key=value ... | time PARTICLES pairs|mesh|off [RADIUS]"),
     }
 }
