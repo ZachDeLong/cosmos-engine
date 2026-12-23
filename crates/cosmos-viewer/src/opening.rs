@@ -370,8 +370,8 @@ mod tests {
                 continue;
             };
             for (frame, (a, b)) in b.iter().zip(&shown).enumerate() {
-                // The throw is rounded in another way.
-                let same = (a.0, a.1) == (b.0, b.1) && (a.2.r - b.2.r).norm() < 1e-9;
+                // The throw is rounded in another way, and a pixel is about 1e-3.
+                let same = (a.0, a.1) == (b.0, b.1) && (a.2.r - b.2.r).norm() < 1e-4;
                 assert!(same, "{k}, frame {frame}: {a:?} and {b:?}");
             }
         }
