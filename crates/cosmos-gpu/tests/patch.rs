@@ -438,7 +438,7 @@ fn a_step_in_pieces_is_the_same_step() {
             p.use_mesh(c, mesh);
             p
         };
-        let (mut whole, mut cut) = (new(), new());
+        let (mut whole, mut cut, mut seen) = (new(), new(), new());
         let read = |h: &cubecl::server::Handle| c.read_one(h.clone()).expect("read").to_vec();
         for k in 0..12u32 {
             whole.change(hill, if k < 7 { 0.5 } else { 0.2 }, 10.0);
@@ -449,8 +449,8 @@ fn a_step_in_pieces_is_the_same_step() {
                 (all, [s.shift, s.step_shift], s.turns, p.steps_done())
             };
             // Before the first step, showing it sorts it, and the sum over all
-            // pairs runs in that order.
-            let before = (k > 0).then(|| shown(&mut cut));
+            // pairs runs in that order. So another one is shown then.
+            let before = shown(if k == 0 { &mut seen } else { &mut cut });
             let pieces: Vec<u32> = (0..cut.costs().len() as u32)
                 .map(|j| 1 + j % 4 * k)
                 .collect();
@@ -462,8 +462,8 @@ fn a_step_in_pieces_is_the_same_step() {
                 if k == 6 && done == 1 {
                     cut.change(hill, 0.2, 10.0);
                 }
-                if before.is_some() && done % 5 == 0 {
-                    assert!(before == Some(shown(&mut cut)), "step {k}, piece {done}");
+                if done % 5 == 0 {
+                    assert!(before == shown(&mut cut), "step {k}, piece {done}");
                 }
                 done += 1;
                 if cut.go_on(c) {

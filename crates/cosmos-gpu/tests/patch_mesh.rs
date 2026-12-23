@@ -99,6 +99,86 @@ fn the_transform_is_a_fourier_transform() {
     }
 }
 
+/// The Fourier transform of `line`, whose length is a power of two, in f64.
+/// `waves` holds one turn in as many steps.
+fn fourier(line: &mut [[f64; 2]], waves: &[[f64; 2]]) {
+    let n = line.len();
+    for k in 0..n {
+        let back = k.reverse_bits() >> (usize::BITS - n.ilog2());
+        if k < back {
+            line.swap(k, back);
+        }
+    }
+    let mut half = 1;
+    while half < n {
+        for part in line.chunks_exact_mut(2 * half) {
+            let (even, odd) = part.split_at_mut(half);
+            for (k, (e, o)) in even.iter_mut().zip(odd).enumerate() {
+                let ([a, b], [c, s]) = (*o, waves[k * (n / (2 * half))]);
+                let [x, y] = [a * c - b * s, a * s + b * c];
+                *o = [e[0] - x, e[1] - y];
+                *e = [e[0] + x, e[1] + y];
+            }
+        }
+        half *= 2;
+    }
+}
+
+/// The sizes that large patches use, 128 to 1,024 nodes a side, against a
+/// transform on the CPU, and there and back.
+#[test]
+fn large_transforms_match_the_cpu() {
+    let Some(ctx) = context() else { return };
+    let c = &ctx.client;
+    for log2 in 7u32..=10 {
+        let n = 1usize << log2;
+        let t = Transform::new(c, log2, 2);
+        // Not a repeating pattern: those have only a few waves in them.
+        let mut state = 7u32 + log2;
+        let start: Vec<f32> = (0..t.len() * 2)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (state >> 8) as f32 / (1u32 << 24) as f32 - 0.5
+            })
+            .collect();
+        let mesh = c.create_from_slice(f32::as_bytes(&start));
+        let read = || -> Vec<f64> {
+            let b = c.read_one(mesh.clone()).expect("read");
+            f32::from_bytes(&b).iter().map(|q| *q as f64).collect()
+        };
+        t.rows(c, &mesh, 1.0, false);
+        t.columns(c, &mesh, false);
+        let there = read();
+        t.columns(c, &mesh, true);
+        t.rows(c, &mesh, 1.0 / (n * n) as f32, true);
+        let back = read();
+        let wave = |k: usize| {
+            let (s, c) = (-TAU * k as f64 / n as f64).sin_cos();
+            [c, s]
+        };
+        let waves: Vec<_> = (0..n).map(wave).collect();
+        let mut want = Vec::new();
+        for layer in start.as_chunks::<2>().0.chunks(n * n) {
+            let mut all: Vec<[f64; 2]> = layer.iter().map(|z| z.map(f64::from)).collect();
+            for row in all.chunks_mut(n) {
+                fourier(row, &waves);
+            }
+            for y in 0..n {
+                let mut column: Vec<_> = (0..n).map(|x| all[x * n + y]).collect();
+                fourier(&mut column, &waves);
+                (0..n).for_each(|x| all[x * n + y] = column[x]);
+            }
+            want.extend(all.into_iter().flatten());
+        }
+        let whole: Vec<f64> = start.iter().map(|q| *q as f64).collect();
+        for (what, got, want) in [("there", there, want), ("and back", back, whole)] {
+            let (size, off) = sizes(&got, &want);
+            println!("{n} {what}: off by {:.2e} of {size:.2e}", off / size);
+            assert!(off < 1e-6 * size, "{n} {what}: {off:e} of {size:e}");
+        }
+    }
+}
+
 /// The pull on every particle, at offsets of the sliding edge where the mesh
 /// leans by nothing, a little and the most. The second patch is so dense that
 /// it needs more layers than are written out in the kernel.

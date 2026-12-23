@@ -30,6 +30,8 @@
 //! `--script-seek FRAME:TICK` seeks a replay at that frame as the timeline
 //! would, `--script-count FRAME:N` picks another number of tracers, and
 //! `--script-cancel FRAME` stops a seek or a load as Escape does;
+//! `--script-aim FRAME:X,Y` pulls an arrow that far out of the selected moon, in
+//! the ring's units, and `--script-aim FRAME:go` sends it off;
 //! `--script-clip FRAME` saves a clip at that frame as its button would,
 //! into `--clip-folder PATH` if given; `--compare` (or `--compare-unedited`) opens the comparison view
 //! at startup; `--export-report PATH` writes the labelled report at exit; `--paused` starts paused; `--expect-tick T` makes a `--frames` run
@@ -54,6 +56,7 @@
 // The packaged download opens without a console window behind it.
 #![cfg_attr(feature = "package", windows_subsystem = "windows")]
 
+mod aim;
 mod bench;
 mod camera;
 mod clip;
@@ -121,6 +124,9 @@ pub fn process_ms() -> f64 {
 }
 /// How close to the moon marker a press must be to grab it, in points.
 const GRAB_POINTS: f64 = 18.0;
+/// A press that moves less than this, in points, is a click and leaves the moon
+/// alone. A drag gives it a round orbit, whatever it had before.
+const CLICK_POINTS: f64 = 8.0;
 /// Radii of the discs that stand for the planet and the ring's own moon,
 /// and where they touch.
 const PLANET_DISC: f32 = moons::PLANET_DISC as f32;
@@ -232,6 +238,8 @@ pub struct Args {
     pub script_pauses: Vec<u64>,
     /// Save a clip at these frames, as its key does, and where to.
     pub script_clips: Vec<u64>,
+    /// Pull the arrow this far out of the selected moon, or let go.
+    pub script_aim: Vec<(u64, Option<[f64; 2]>)>,
     pub clip_folder: Option<PathBuf>,
     pub paused: bool,
     pub expect_tick: Option<u64>,
@@ -290,6 +298,7 @@ fn parse_args() -> Args {
         script_counts: Vec::new(),
         script_pauses: Vec::new(),
         script_clips: Vec::new(),
+        script_aim: Vec::new(),
         clip_folder: None,
         paused: false,
         expect_tick: None,
@@ -464,6 +473,20 @@ fn parse_args() -> Args {
             "--script-clip" => {
                 let f = next(i).parse().expect("--script-clip FRAME");
                 a.script_clips.push(f);
+                i += 1;
+            }
+            "--script-aim" => {
+                let v = next(i);
+                let parse = || {
+                    let (f, pull) = v.split_once(':')?;
+                    let pull = match pull.split_once(',') {
+                        Some((x, y)) => Some([x.parse().ok()?, y.parse().ok()?]),
+                        None => (pull != "go").then_some([0.0; 2]),
+                    };
+                    Some((f.parse().ok()?, pull))
+                };
+                a.script_aim
+                    .push(parse().expect("--script-aim FRAME:X,Y or FRAME:go"));
                 i += 1;
             }
             "--clip-folder" => {
@@ -646,6 +669,8 @@ struct Gfx {
     prepared_solid: [(usize, usize); 2],
     mouse: (f64, f64),
     buttons: (bool, bool),
+    /// A moon that waits for a push.
+    aim: Option<aim::Aim>,
     drag: Option<Drag>,
     /// The ring patch, while it is open.
     patch: Option<patch_mode::PatchMode>,
@@ -883,6 +908,7 @@ impl App {
             prepared_solid: [(0, 0); 2],
             mouse: (0.0, 0.0),
             buttons: (false, false),
+            aim: None,
             drag: None,
             patch: None,
             patch_loader: Default::default(),
@@ -900,7 +926,7 @@ impl App {
             finished: false,
         });
         if let (Some(g), Some(plan)) = (self.gfx.as_mut(), &self.args.patch) {
-            g.open_patch(plan);
+            g.open_patch(plan).unwrap_or_else(|e| fatal::exit(&e));
         }
     }
 }
@@ -1118,6 +1144,11 @@ impl Gfx {
                 self.seek(k);
             }
         }
+        for &(f, pull) in &args.script_aim {
+            if f == self.frames {
+                self.script_aim(pull);
+            }
+        }
         if args.script_cancels.contains(&self.frames) {
             self.stop();
         }
@@ -1302,6 +1333,9 @@ impl Gfx {
         // HUD.
         let raw = self.egui_state.take_egui_input(&self.window);
         let mut actions = hud::Actions::default();
+        self.follow_aim();
+        self.display.aim = self.aim.is_some();
+        let sight = self.sight();
         let (dt, moon_mass) = (self.clock.dt(), self.clock.moon_mass());
         let edits = self.clock.sim().edits.len();
         let moved = self.clock.moved_orbit();
@@ -1336,7 +1370,8 @@ impl Gfx {
                 (format!("{}", m.id + 1), at, size, Some(m.id) == selected)
             })
             .collect();
-        let grabbable = self.drag.is_none() && self.drag_from_pointer().is_some();
+        let free = self.drag.is_none() && self.aim.is_none();
+        let grabbable = free && self.drag_from_pointer().is_some();
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             let px = (size.0 as f32, size.1 as f32);
             let screen = ui.ctx().content_rect();
@@ -1344,10 +1379,13 @@ impl Gfx {
                 self.display.layout.timeline.map(|t| {
                     egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, t.top()))
                 });
-            if self.display.show_guides {
+            if self.display.show_guides && self.aim.is_none() {
                 let aliases = self.display.show_aliases;
                 self.guides
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
+            }
+            if let Some(a) = &self.aim {
+                a.paint(ui.ctx(), &sight, clip);
             }
             guides::paint_names(ui.ctx(), &names, vp, px, clip);
             if let Some(g) = &self.display.guide {
@@ -1515,11 +1553,17 @@ impl Gfx {
             el.exit();
             return;
         }
+        if self.display.aim != self.aim.is_some() {
+            self.toggle_aim();
+        }
         if actions.cancel_loading || actions.open_patch {
+            self.display.start_error = None;
             self.stop_loading();
         }
-        if actions.open_patch {
-            self.open_patch(&patch_mode::Plan::default());
+        if actions.open_patch
+            && let Err(e) = self.open_patch(&patch_mode::Plan::default())
+        {
+            self.display.start_error = Some(format!("The ring patch did not open. {e}"));
         }
         if actions.start.is_some() || actions.preset.is_some() {
             let n = actions.start.unwrap_or(self.clock.n);
@@ -2132,6 +2176,7 @@ impl Gfx {
         self.display.follow =
             presets::PRESETS[self.clock.preset].follow || self.display.guide.is_some();
         self.display.ratio_of = None;
+        self.aim = None;
         self.camera.turn = 0.0;
         self.followed = None;
         self.drag = None;
@@ -2145,6 +2190,7 @@ impl Gfx {
     /// Swap in a new run, keeping the user's speed and pause state and the
     /// comparison (rebuilt for the new record).
     fn replace_clock(&mut self, mut c: Clock) {
+        self.end_aim(false);
         c.speed = self.clock.speed;
         c.paused = self.clock.paused;
         c.slow.on = self.clock.slow.on;
@@ -2207,7 +2253,7 @@ impl Gfx {
         let (vp, size) = self.view();
         let Some(d) = self.drag.as_mut() else { return };
         let (dx, dy) = (self.mouse.0 - d.from.0, self.mouse.1 - d.from.1);
-        d.started |= dx.hypot(dy) > 3.0 * self.window.scale_factor();
+        d.started |= dx.hypot(dy) > CLICK_POINTS * self.window.scale_factor();
         // Off the plane (above the horizon) the moon stays where it was.
         if let Some(p) = camera::ring_plane(vp, self.mouse, size) {
             // The flick follows the pointer, also past the allowed range.
@@ -2242,6 +2288,9 @@ impl Gfx {
             )
         {
             g.leave_camera();
+        }
+        if self.aim_input(event, over_ui) {
+            return;
         }
         match event {
             WindowEvent::MouseInput { state, button, .. } => {
