@@ -41,7 +41,9 @@
 | 60,000 | 16.60, 16.60, 16.70, 16.82 | 16.60, 16.60, 16.61, 16.72 |
 | 2 million | 16.60, 16.64, 16.82, 19.61 | 16.60, 16.60, 16.63, 16.71 |
 
-16.6 ms is the pace of 60 frames a second that the game holds. Before, the first throw of a new build stopped the picture for 0.25 s, while the card's driver made the programs for it. They are now made when the ring patch opens. A play of 25 s, with B, two throws, T and Esc sent to the window as mouse and keyboard would, had no frame longer than 16.8 ms.
+16.6 ms is the pace of 60 frames a second that the game holds. Before, the first throw of a new build stopped the picture for 0.25 s, while the card's driver made the programs for it. They are now made when the ring patch opens. A play of 25 s, with B, two throws, T and Esc sent to the window as mouse and keyboard would, had no frame longer than 16.8 ms. [One more run](boulder-game-results-4.txt) with B, two throws and T had 16.61 at most with 60,000 particles, and one frame of 20.7 with 2 million.
+
+**A fault from before the boulder:** while time stood still, the pacing took the last frame's steps for free, again and again. So with a boulder in hand, or after **Space**, it soon thought that a step costs nothing. By a test with stand-in cards, a slow card then had frames of 19 to 32 ms after a pause instead of 17. Now each frame's work counts once.
 
 **The view from above costs more to draw,** with or without a boulder. At 2 million, with the view risen and near the edge of the patch, the card drew every particle of up to four copies, and a frame's picture took 6.4 ms instead of 5. Time then ran at 0.7 to 0.9 for as long as the view stayed. Now only the columns of cells that may be in view are drawn: 4.2 ms, and 4.2 instead of 5 in the usual view. 32 pictures are the same with and without this, pixel by pixel.
 
