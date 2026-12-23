@@ -4,9 +4,9 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 
 **In short.** Press **B**, grab the boulder and fling it, as you do a moon. It ploughs through the ring, leaves a lane as wide as itself and throws ice high above and below. After one orbit, 8 seconds, it has stirred up everything around it. Then it slows down and stays, as a small moon that clears a gap of its own. It is a plough more than an explosion: the ring is only a few particles thick, so most of them are pushed aside.
 
-![Six moments of a throw](images/boulder.jpg)
+![A throw in the game](images/boulder-game.jpg)
 
-*From the trial, drawn by a script and not by the game. Boulder of 20 particle radii, thrown at 250, 60,000 particles.*
+*From the game: 20 particle radii large, thrown at 300, 60,000 particles that attract each other.*
 
 ## What you do
 
@@ -18,6 +18,10 @@ Design and what was built · 22 December 2026 · Claude · **approved by Zach on
 **Size:** 5 to 30 particle radii, 20 at first. It is the same ice, so 20 radii weigh as much as 8,000 particles. One boulder at a time.
 
 ## What it does
+
+![Six moments of a throw in the trial](images/boulder.jpg)
+
+*From the trial, drawn by a script and not by the game. Thrown at 250.*
 
 | Boulder, radii | 10 | **20** | 30 |
 |---|---:|---:|---:|
