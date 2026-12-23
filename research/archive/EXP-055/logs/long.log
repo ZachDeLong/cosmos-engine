@@ -1,0 +1,13 @@
+Tue Dec 22 12:17:45 PST 2026
+18afa77d8af6e8c67700df9870854a896a8c0b26
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1000000: a frame of 256 steps 0.016 s; 2,000 steps of a seek 0.13 s in 8 dispatches, at most 0.016 s a submission
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+50000000: a frame of 12 steps 0.051 s; 2,000 steps of a seek 6.25 s in 350 dispatches, at most 0.018 s a submission
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+100000000: a frame of 6 steps 0.064 s; 2,000 steps of a seek 12.83 s in 728 dispatches, at most 0.018 s a submission
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+1000000: a frame of 256 steps 0.474 s; 2,000 steps of a seek 3.71 s in 8 dispatches, at most 0.464 s a submission
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+5000000: a frame of 80 steps 0.674 s; 2,000 steps of a seek 17.15 s in 32 dispatches, at most 0.536 s a submission
+Tue Dec 22 12:19:24 PST 2026

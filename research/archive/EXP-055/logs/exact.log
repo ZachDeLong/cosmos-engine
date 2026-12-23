@@ -1,0 +1,113 @@
+Tue Dec 22 12:23:08 PST 2026
+18afa77d8af6e8c67700df9870854a896a8c0b26
+final state digest 0x22fac186c13c94c2 at tick 1071 (raw tracer state bits and moons)
+after the first 300 frames: median 2.74 ms, p95 3.28, p99 6.12, longest 6.12 over 100 frames, 14.73 periods/s
+saved 398 events to tick 1071 in target/exp055/runs/old-untouched-10000.cosmosrp
+final state digest 0x22fac186c13c94c2 at tick 1071 (raw tracer state bits and moons)
+SAME v0.2.0 file, untouched, 10000
+final state digest 0x603ad77c66ecc3a0 at tick 605 (raw tracer state bits and moons)
+after the first 300 frames: median 2.78 ms, p95 3.17, p99 3.42, longest 3.42 over 100 frames, 11.87 periods/s
+saved 397 events to tick 605 in target/exp055/runs/old-mass-10000.cosmosrp
+final state digest 0x603ad77c66ecc3a0 at tick 605 (raw tracer state bits and moons)
+SAME v0.2.0 file, mass, 10000
+final state digest 0xd719674172089507 at tick 629 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5551 of 10000 tracers, 201 of them lost
+after the first 300 frames: median 2.80 ms, p95 3.21, p99 3.46, longest 3.46 over 100 frames, 12.01 periods/s
+saved 397 events to tick 629 in target/exp055/runs/old-thrown-10000.cosmosrp
+final state digest 0xd719674172089507 at tick 629 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 5551 of 10000 tracers, 201 of them lost
+SAME v0.2.0 file, thrown, 10000
+final state digest 0x48c3be601ae1aea9 at tick 688 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 5165 of 10000 tracers, 333 of them lost
+after the first 300 frames: median 2.76 ms, p95 3.20, p99 3.28, longest 3.28 over 100 frames, 11.91 periods/s
+saved 401 events to tick 688 in target/exp055/runs/old-several-10000.cosmosrp
+final state digest 0x48c3be601ae1aea9 at tick 688 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 5165 of 10000 tracers, 333 of them lost
+SAME v0.2.0 file, several, 10000
+final state digest 0x22b878b5fa247c5b at tick 967 (raw tracer state bits and moons)
+after the first 300 frames: median 2.76 ms, p95 3.15, p99 3.56, longest 3.56 over 100 frames, 12.10 periods/s
+saved 395 events to tick 967 in target/exp055/runs/new-untouched-10000.cosmosrp
+final state digest 0x22b878b5fa247c5b at tick 967 (raw tracer state bits and moons)
+SAME new file in v0.2.0, untouched, 10000
+final state digest 0x93ae13be796e0173 at tick 876 (raw tracer state bits and moons)
+after the first 300 frames: median 2.76 ms, p95 3.37, p99 3.92, longest 3.92 over 100 frames, 11.88 periods/s
+saved 398 events to tick 876 in target/exp055/runs/new-mass-10000.cosmosrp
+final state digest 0x93ae13be796e0173 at tick 876 (raw tracer state bits and moons)
+SAME new file in v0.2.0, mass, 10000
+final state digest 0x35cc8953456e12e9 at tick 797 (raw tracer state bits and moons)
+after the first 300 frames: median 2.79 ms, p95 3.25, p99 3.44, longest 3.44 over 100 frames, 11.84 periods/s
+saved 392 events to tick 797 in target/exp055/runs/old-untouched-1000000.cosmosrp
+final state digest 0x35cc8953456e12e9 at tick 797 (raw tracer state bits and moons)
+SAME v0.2.0 file, untouched, 1000000
+final state digest 0x77bd71beb22040b2 at tick 744 (raw tracer state bits and moons)
+after the first 300 frames: median 2.71 ms, p95 18.92, p99 73.35, longest 73.35 over 100 frames, 11.84 periods/s
+saved 392 events to tick 744 in target/exp055/runs/old-mass-1000000.cosmosrp
+final state digest 0x77bd71beb22040b2 at tick 744 (raw tracer state bits and moons)
+SAME v0.2.0 file, mass, 1000000
+final state digest 0xf3f01263d38f13bb at tick 683 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 526199 of 1000000 tracers, 21102 of them lost
+after the first 300 frames: median 2.79 ms, p95 3.11, p99 4.38, longest 4.38 over 100 frames, 11.93 periods/s
+saved 399 events to tick 683 in target/exp055/runs/old-thrown-1000000.cosmosrp
+final state digest 0xf3f01263d38f13bb at tick 683 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 526199 of 1000000 tracers, 21102 of them lost
+SAME v0.2.0 file, thrown, 1000000
+final state digest 0xad6c91b6a8d59d69 at tick 1070 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 530890 of 1000000 tracers, 34174 of them lost
+after the first 300 frames: median 2.59 ms, p95 6.16, p99 17.26, longest 17.26 over 100 frames, 11.96 periods/s
+saved 378 events to tick 1070 in target/exp055/runs/old-several-1000000.cosmosrp
+final state digest 0xad6c91b6a8d59d69 at tick 1070 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 530890 of 1000000 tracers, 34174 of them lost
+SAME v0.2.0 file, several, 1000000
+final state digest 0x44664a8ad6425624 at tick 3408 (raw tracer state bits and moons)
+after the first 300 frames: median 3.86 ms, p95 35.30, p99 203.72, longest 203.72 over 100 frames, 11.84 periods/s
+saved 395 events to tick 3408 in target/exp055/runs/new-untouched-1000000.cosmosrp
+final state digest 0x44664a8ad6425624 at tick 3408 (raw tracer state bits and moons)
+after the first 300 frames: median 2.60 ms, p95 16.99, p99 28.62, longest 35.94 over 148 frames, 41.27 periods/s
+SAME new file in v0.2.0, untouched, 1000000
+final state digest 0x58254cf90e75e4bb at tick 5290 (raw tracer state bits and moons)
+after the first 300 frames: median 18.20 ms, p95 47.53, p99 55.33, longest 55.33 over 100 frames, 12.19 periods/s
+saved 393 events to tick 5290 in target/exp055/runs/new-mass-1000000.cosmosrp
+final state digest 0x58254cf90e75e4bb at tick 5290 (raw tracer state bits and moons)
+SAME new file in v0.2.0, mass, 1000000
+final state digest 0x304f4ba988f8917b at tick 3390 (raw tracer state bits and moons)
+after the first 300 frames: median 11.11 ms, p95 35.27, p99 37.52, longest 37.52 over 100 frames, 12.45 periods/s
+saved 400 events to tick 3390 in target/exp055/runs/old-untouched-2500000.cosmosrp
+final state digest 0x304f4ba988f8917b at tick 3390 (raw tracer state bits and moons)
+SAME v0.2.0 file, untouched, 2500000
+final state digest 0x881e2ef9f873c981 at tick 9463 (raw tracer state bits and moons)
+after the first 300 frames: median 17.49 ms, p95 35.67, p99 472.59, longest 472.59 over 100 frames, 9.74 periods/s
+saved 401 events to tick 9463 in target/exp055/runs/old-mass-2500000.cosmosrp
+final state digest 0x881e2ef9f873c981 at tick 9463 (raw tracer state bits and moons)
+after the first 300 frames: median 4.28 ms, p95 25.79, p99 41.17, longest 61.45 over 446 frames, 39.91 periods/s
+SAME v0.2.0 file, mass, 2500000
+final state digest 0xd6a55cd58564454e at tick 1117 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 1575659 of 2500000 tracers, 63136 of them lost
+after the first 300 frames: median 2.67 ms, p95 9.30, p99 19.94, longest 19.94 over 100 frames, 12.02 periods/s
+saved 384 events to tick 1117 in target/exp055/runs/old-thrown-2500000.cosmosrp
+final state digest 0xd6a55cd58564454e at tick 1117 (raw tracer state bits and moons)
+[exploratory] passed close to a moon: 1575659 of 2500000 tracers, 63136 of them lost
+SAME v0.2.0 file, thrown, 2500000
+final state digest 0xd22c63a76ca5da98 at tick 1289 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 1314196 of 2500000 tracers, 90409 of them lost
+after the first 300 frames: median 2.69 ms, p95 14.82, p99 41.45, longest 41.45 over 100 frames, 11.52 periods/s
+saved 387 events to tick 1289 in target/exp055/runs/old-several-2500000.cosmosrp
+final state digest 0xd22c63a76ca5da98 at tick 1289 (raw tracer state bits and moons)
+moons (number, mass): [(0, 0.0001)]; last to end: None
+[exploratory] passed close to a moon: 1314196 of 2500000 tracers, 90409 of them lost
+SAME v0.2.0 file, several, 2500000
+final state digest 0x97d92be101c730da at tick 2143 (raw tracer state bits and moons)
+after the first 300 frames: median 2.57 ms, p95 11.11, p99 18.82, longest 18.82 over 100 frames, 12.49 periods/s
+saved 388 events to tick 2143 in target/exp055/runs/new-untouched-2500000.cosmosrp
+final state digest 0x97d92be101c730da at tick 2143 (raw tracer state bits and moons)
+SAME new file in v0.2.0, untouched, 2500000
+final state digest 0xa6c74dca5ab63369 at tick 1831 (raw tracer state bits and moons)
+after the first 300 frames: median 2.69 ms, p95 22.27, p99 25.27, longest 25.27 over 100 frames, 14.75 periods/s
+saved 382 events to tick 1831 in target/exp055/runs/new-mass-2500000.cosmosrp
+final state digest 0xa6c74dca5ab63369 at tick 1831 (raw tracer state bits and moons)
+SAME new file in v0.2.0, mass, 2500000
+Tue Dec 22 13:21:05 PST 2026

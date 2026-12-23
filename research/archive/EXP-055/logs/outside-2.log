@@ -1,0 +1,12 @@
+Tue Dec 22 19:22:37 PST 2026
+8858b09d2f617378062ae89a3c49e463fffc6a96
+REBOUND 5.2.5
+crossing-two.start is done
+five-light.start is done
+parked-0.62-2e-4.start 100000 tracers, 1045 s
+  tracers 26840 to 26859 one by one
+  tracers 88660 to 88679 one by one
+steep-0.61-3e-4.start 100000 tracers, 1150 s
+  tracers 37640 to 37659 one by one
+throw-0.75-1e-5.start 100000 tracers, 345 s
+Tue Dec 22 20:04:58 PST 2026
