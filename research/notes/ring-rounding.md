@@ -8,9 +8,7 @@
 
 ## Answer
 
-<!--answer-->
 **No, not on this card and driver.** In 1,097,414 rounds of 86 kernels not one result was another. While 53 of them ran, the driver was seen to try other versions, so for these the answer is a real one: solid moons and steps about the moons in the large ring with 1 to 8 moons, in the plain ring with 1 to 3, and the untouched ring. For the others I can only say that they repeated. Whole runs at 1 and 50 million replay to the same bits, in the same process and in a new one.
-<!--/answer-->
 
 **It is an observation and no guarantee.** Nothing in the code forbids a driver to round the ring otherwise, and with a new driver it may. For the README:
 
@@ -53,7 +51,6 @@ cargo run --release -p cosmos-gpu --example ring_rounding -- replay FILE
 
 ## What I saw
 
-<!--table-->
 **Kernels.** One round is 9 steps of 1 million particles. "Trials seen": the driver ran other versions meanwhile, in an undisturbed run.
 
 | Kernels | How many | Rounds each | Seconds each | Trials seen | Slowest trial | Differ |
@@ -83,7 +80,6 @@ Not run at all: 14 of the kernels for old files (kicks-5 to 8 and 0 moons).
 The live run draws while it steps, a seek does not and fuses its steps, so these also compare different kernels for the same step, over minutes.
 
 **As a window calls them,** 60 times a second: trials after 8.6 s (one solid moon, drawn finely) and 12.0 s (steps about one moon, drawn), 1,600 rounds each, 0 differ.
-<!--/table-->
 
 Raw output: [ring-rounding-results.txt](ring-rounding-results.txt).
 
@@ -99,4 +95,10 @@ Raw output: [ring-rounding-results.txt](ring-rounding-results.txt).
 - **A busy PC hides the trials.** While other programs were compiling (98 to 100% load), calls took up to twice as long, and some kernels showed no trial in 60 s and 10,000 rounds. Perhaps the driver prepares its versions on threads that then starve; I did not test that. The program says when calls were disturbed.
 - **Disturbances.** The 50 million process was stopped three times between 02:18:53 and 02:21:36, for a recording. Its live part had ended by then; only the second replay in that process ran meanwhile.
 
-**Next.** Run it for each release and after each new driver, on a PC that does nothing else: `kernels 60` takes about 50 minutes, and the part a player meets first, `kernels 60 solid-1 solid-2 solid-3 about-1 untouched`, about 10.
+**Next.** First what is left, about 25 minutes on a PC that does nothing else:
+
+```sh
+cargo run --release -p cosmos-gpu --example ring_rounding -- kernels 60 '-4 plain' '-5 plain' '-6 plain' '-7 plain' '-8 plain' '-0 ' moved-old kicks
+```
+
+Then run it for each release and after each new driver, on a PC that does nothing else: `kernels 60` takes about 50 minutes, and the part a player meets first, `kernels 60 solid-1 solid-2 solid-3 about-1 untouched`, about 10.
