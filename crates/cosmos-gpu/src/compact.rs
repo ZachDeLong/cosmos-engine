@@ -938,6 +938,11 @@ impl Compact {
         self.image().wanted.take()
     }
 
+    /// Whether the image shows `v` at step `step` after `edits` edits.
+    pub fn shows(&self, v: &View, step: u64, edits: usize) -> bool {
+        self.image().drawn == Some((*v, step, edits))
+    }
+
     /// The image shows `v` at step `step` after `edits` edits.
     pub fn now_shows(&self, v: View, step: u64, edits: usize) {
         self.image().drawn = Some((v, step, edits));
@@ -982,14 +987,33 @@ impl Compact {
         self.image().wanted = Some(v);
     }
 
+    fn tracers(&self) -> usize {
+        self.chunks.iter().map(|c| c.n).sum()
+    }
+
+    /// Whether the ring is large enough for two writes per tracer to be faster.
+    pub fn two_pay(&self) -> bool {
+        self.tracers() >= TWO_WRITES_FROM.load(Relaxed)
+    }
+
+    /// Whether to draw `v` with two writes per tracer: if that is worth it and
+    /// possible. Two writes leave out the colours of velocities, and the light
+    /// must add up in 32 bits.
+    fn in_two(&self, v: &View) -> bool {
+        let fit = self.tracers() < (u32::MAX / UNITS) as usize;
+        !v.radial && self.two_pay() && fit
+    }
+
+    /// What drawing `v` with two writes per tracer needs, if it is drawn so.
+    pub fn pairs(&self, client: &Client, v: &View) -> Option<Pairs> {
+        let two = self.in_two(v);
+        two.then(|| Pairs::sized(&mut self.image().pairs, client, v.size))
+    }
+
     /// The image of `v` at the present step, drawn now unless a stepping pass
     /// already did.
     pub fn draw(&self, client: &Client, p: &Pass, v: View) -> Handle {
-        // Two writes leave out the colours of velocities, and the light must
-        // add up in 32 bits.
-        let all: usize = self.chunks.iter().map(|c| c.n).sum();
-        let fit = all >= TWO_WRITES_FROM.load(Relaxed) && all < (u32::MAX / UNITS) as usize;
-        self.draw_with(client, p, v, !v.radial && fit)
+        self.draw_with(client, p, v, self.in_two(&v))
     }
 
     /// [`Compact::draw`], with `two` writes per tracer or four.
@@ -998,12 +1022,10 @@ impl Compact {
         self.image().wanted = None;
         if self.image().drawn != key {
             let (cam, image, words) = self.canvas(client, &v, &p.shown(p.start, v.tau));
-            let mut im = self.image();
-            let pairs = two.then(|| {
-                let pairs = Pairs::sized(&mut im.pairs, client, v.size);
-                pairs.draw(client, &self.chunks, &cam, &image, p.start as u32);
-                pairs
-            });
+            let pairs = two.then(|| Pairs::sized(&mut self.image().pairs, client, v.size));
+            if let Some(two) = &pairs {
+                two.draw(client, &self.chunks, &cam, &image, p.start as u32);
+            }
             for c in &self.chunks {
                 let (params, clock) = c.orbits();
                 // SAFETY: as in [`Compact::run`].
@@ -1019,18 +1041,17 @@ impl Compact {
                         arg(&c.flags, c.n),
                         arg(&cam, CAM),
                         arg(&image, words),
-                        match pairs {
+                        match &pairs {
                             Some(p) => arg(&p.way, WAY),
                             None => arg(&self.no_image, 1),
                         },
                         c.n as u32,
                         p.start as u32,
                         c.packed,
-                        two,
+                        pairs.is_some(),
                     );
                 }
             }
-            drop(im);
             self.image().drawn = key;
         }
         let im = self.image();

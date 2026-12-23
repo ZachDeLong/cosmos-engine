@@ -504,6 +504,8 @@ pub enum ReplayError {
     UnsupportedVersion(u32),
     /// A [`TracerMethod`] this version does not have, by number.
     UnsupportedMethod(u32),
+    /// A run with solid moons from a preview ([`run4::PREVIEW_METHOD`]).
+    Preview,
     /// A method for the moons themselves that this version does not have.
     UnsupportedMoonMethod(u32),
     UnsupportedGenerator(u32),
@@ -610,6 +612,10 @@ impl fmt::Display for ReplayError {
             UnsupportedMethod(n) => write!(
                 f,
                 "another version of this program made this run: it steps the ring by method {n}, which this version does not have"
+            ),
+            Preview => write!(
+                f,
+                "a preview of this program made this run: its ring splashes off the moons in an earlier way, which this version does not have. The preview can still play it"
             ),
             UnsupportedMoonMethod(n) => write!(
                 f,
@@ -851,9 +857,14 @@ impl Replay {
 
     /// This record for a run whose tracers are stepped by `method` after the
     /// first move or the hand-over. Refused for a run that has neither, which
-    /// is stepped the same way by all, and for one that removes tracers.
+    /// is stepped the same way by all, and for one that removes tracers. Solid
+    /// moons always pull on each other once one has been thrown.
     pub fn with_method(mut self, method: TracerMethod) -> Result<Self, ReplayError> {
         let marks = |m: MoonMove| m.close == CloseRule::Mark;
+        let thrown_alone = self.several.is_none() || self.moves().next().is_some();
+        if method == TracerMethod::Solid && thrown_alone {
+            return Err(ReplayError::HeaderMismatch("list of moons"));
+        }
         if method != TracerMethod::Kicks {
             if self.several.is_none() && !self.moves().next().is_some_and(marks) {
                 return Err(ReplayError::HeaderMismatch("format version"));
@@ -1374,7 +1385,7 @@ impl Recorder {
     }
 
     /// Say how the simulation steps tracers once a moon is moved or others
-    /// join. It has to be so from the start of the run.
+    /// join. Not once that has happened ([`Recorder::uses_method`]).
     pub fn set_method(&mut self, method: TracerMethod) {
         self.method = method;
     }
@@ -1387,6 +1398,18 @@ impl Recorder {
     /// [`MoonEvent`].
     pub fn has_several(&self) -> bool {
         self.moons.several
+    }
+
+    /// Whether tracers splash off the moons once they pull on each other.
+    pub fn is_solid(&self) -> bool {
+        self.method == TracerMethod::Solid
+    }
+
+    /// Whether a moon has been moved or others have joined it. Until then every
+    /// method steps tracers the same way.
+    pub fn uses_method(&self) -> bool {
+        let moved = |e: &Event| matches!(e, Event::Move(_));
+        self.moons.several || self.events.iter().any(moved)
     }
 
     /// How many moons there are.
@@ -1592,16 +1615,13 @@ impl Recorder {
     /// The record so far. The recorder can keep going. With several moons
     /// their final state is not known here: `Session::replay` adds it.
     pub fn replay(&self) -> Replay {
-        // Before the first move or the hand-over every method is the same.
-        let moved = |e: &Event| matches!(e, Event::Move(_));
-        let used = self.moons.several || self.events.iter().any(moved);
         Replay {
             header: self.header,
             receipt: self.receipt.clone(),
             events: self.events.clone(),
             final_tick: self.tick,
             several: self.several(),
-            method: if used {
+            method: if self.uses_method() {
                 self.method
             } else {
                 TracerMethod::Kicks

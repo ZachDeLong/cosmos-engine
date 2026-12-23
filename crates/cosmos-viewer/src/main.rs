@@ -78,11 +78,14 @@ mod record;
 mod render;
 mod rewind;
 mod sim;
+mod slow;
 #[cfg(test)]
 mod test_gpu;
+mod way;
 
 use camera::Camera;
 use cosmos_core::replay::{CloseRule, MoonMove};
+use cosmos_core::run4::MAX_MOONS;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
 use cosmos_gpu::render::SharedAllocation;
@@ -199,6 +202,11 @@ pub struct Args {
     pub opening: Option<usize>,
     /// Turn the view with the first moon, also without a preset that does.
     pub follow: bool,
+    /// Particles splash off the moons (ADR-043), as they do when the program is
+    /// started without a choice.
+    pub solid: bool,
+    /// No slow motion for that.
+    pub no_slow: bool,
     /// Candidate stepping kernel (EXP-032), e.g. `X-I+X-D`.
     pub kernel: Option<cosmos_gpu::wh_x::XCfg>,
     /// Run file to replay at startup.
@@ -268,6 +276,8 @@ fn parse_args() -> Args {
         preset: 0,
         opening: None,
         follow: false,
+        solid: false,
+        no_slow: false,
         kernel: None,
         replay: None,
         run_file: None,
@@ -314,6 +324,9 @@ fn parse_args() -> Args {
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     a.opening = opening::unasked(&v);
+    // Who starts the program without a choice gets moons that the ring splashes
+    // off. Anything from the command line stays as it always was.
+    a.solid = a.opening.is_some();
     let mut i = 0;
     while i < v.len() {
         let next = |i: usize| v.get(i + 1).cloned().expect("missing value");
@@ -373,6 +386,8 @@ fn parse_args() -> Args {
                 i += 1;
             }
             "--follow-moon" => a.follow = true,
+            "--solid" => a.solid = true,
+            "--no-slow" => a.no_slow = true,
             "--patch" => drop(a.patch.get_or_insert_default()),
             "--patch-unpaced" => a.patch_unpaced = true,
             "--patch-set" | "--patch-at" => {
@@ -621,6 +636,8 @@ struct Gfx {
     in_flight: Option<wgpu::SubmissionIndex>,
     frames: u64,
     pending_physics: Option<(PhysicsTiming, u64)>,
+    /// The same for placing the particles, in the exact way or the quick one.
+    pending_place: Option<(PhysicsTiming, bool)>,
     last_summary: Instant,
     speed_window: (Instant, f64),
     orbit_edits: usize,
@@ -628,6 +645,8 @@ struct Gfx {
     followed: Option<(u32, f64)>,
     /// How many moons the kernels are ready for: plain rings, large rings.
     prepared: [usize; 2],
+    /// The same with solid moons, and how many kernels for the next number.
+    prepared_solid: [(usize, usize); 2],
     mouse: (f64, f64),
     buttons: (bool, bool),
     drag: Option<Drag>,
@@ -773,6 +792,10 @@ impl App {
         let clock_preset = clock.preset;
         let opening = self.args.opening.map(|k| &opening::OPENINGS[k]);
         let opening = opening.filter(|_| self.args.replay.is_none());
+        // Before an opening moves its moons: after that it is too late.
+        if self.args.solid && !clock.is_playback() {
+            clock.want_solid(&ctx, true);
+        }
         if let Some(o) = opening {
             o.begin(&ctx, &mut clock);
         }
@@ -781,6 +804,7 @@ impl App {
             clock.speed = v;
         }
         clock.paused = self.args.paused;
+        clock.slow.on = !self.args.no_slow;
         if let Some(u) = self.args.compare
             && let Err(e) = clock.open_compare(&ctx, u)
         {
@@ -828,6 +852,7 @@ impl App {
                 follow: self.args.follow
                     || presets::PRESETS[clock_preset].follow
                     || opening.is_some(),
+                solid: self.args.solid,
                 run_path: self
                     .args
                     .run_file
@@ -853,11 +878,13 @@ impl App {
             in_flight: None,
             frames: 0,
             pending_physics: None,
+            pending_place: None,
             last_summary: Instant::now(),
             speed_window: (Instant::now(), 0.0),
             orbit_edits: usize::MAX,
             followed: None,
             prepared: [0; 2],
+            prepared_solid: [(0, 0); 2],
             mouse: (0.0, 0.0),
             buttons: (false, false),
             drag: None,
@@ -926,11 +953,34 @@ impl Gfx {
     /// that adding a moon later does not stall one. Writes nothing.
     fn prepare_moons(&mut self) {
         let sim = self.clock.sim();
-        let done = &mut self.prepared[sim.is_compact() as usize];
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
         // A small ring may only stand in for one that is loading.
-        let not_now = self.loader.is_loading() || sim.is_compact() && self.loader.rehearses();
-        if *done <= cosmos_core::run4::MAX_MOONS && !measured && !not_now {
+        if measured || self.loader.is_loading() {
+            return;
+        }
+        let rehearsed = sim.is_compact() && self.loader.rehearses();
+        if sim.is_solid() {
+            // One kernel a frame for one moon, before the first throw. Then as
+            // far as one moon more than there are, now and then, but not in slow
+            // motion. After a rehearsal another moon costs only two slower frames
+            // when it is added, and this would cost more of them.
+            let (done, form) = &mut self.prepared_solid[sim.is_compact() as usize];
+            let most = match rehearsed {
+                true => 1,
+                false => (self.clock.moon_count() + 1).min(MAX_MOONS + 1),
+            };
+            let calm = self.clock.slow.active().is_none() && self.frames.is_multiple_of(20);
+            if *done == 0 || *done < most && calm {
+                let moons = (*done + 1) % (MAX_MOONS + 1);
+                match sim.prepare_solid(&self.ctx.client, moons, *form) {
+                    true => *form += 1,
+                    false => (*done, *form) = (*done + 1, 0),
+                }
+            }
+            return;
+        }
+        let done = &mut self.prepared[sim.is_compact() as usize];
+        if *done <= MAX_MOONS && !rehearsed {
             sim.prepare_moons(&self.ctx.client, *done);
             *done += 1;
         }
@@ -1157,10 +1207,16 @@ impl Gfx {
             e.physics(&self.ctx, &mut ring.sim)
         } else {
             let budget = self.clock.plan(real_dt);
+            let loading = self.loader.is_loading();
+            self.clock.look_ahead(&self.ctx, budget, real_dt, loading);
             if self.record.is_none() || self.display.guide.is_some() {
                 self.follow_moon(budget);
             }
-            if self.clock.sim().is_compact() {
+            // Now and then the pass that steps the ring leaves drawing it to one of its
+            // own, which can be timed.
+            let exact = self.clock.sim().draws_finely();
+            let apart = self.clock.way.is_new(exact) || self.frames.is_multiple_of(64);
+            if self.clock.sim().is_compact() && !apart {
                 // The sub-step and camera of this frame are settled by now.
                 let tau = self.clock.tau_after(budget);
                 let size = (self.config.width, self.config.height);
@@ -1185,6 +1241,9 @@ impl Gfx {
                 self.clock.step(budget)
             }
         };
+        if self.enc.is_none() {
+            self.place_particles();
+        }
         self.clock.steps_last_frame = steps;
         self.clips.saw(real_dt, &self.clock, &self.camera);
         self.clock.sample_profiles(&self.ctx);
@@ -1384,6 +1443,7 @@ impl Gfx {
         self.renderer.after_submit();
         if let Some(ms) = self.renderer.gpu_render_ms {
             self.stats.render_ms = Some(ms);
+            self.clock.way.rest_took(ms);
             if self.qualify.as_ref().is_some_and(|q| q.measuring()) {
                 self.qualify_render.push(ms);
             }
@@ -1484,6 +1544,12 @@ impl Gfx {
             self.opening = self.opening.filter(|_| actions.preset.is_none());
             self.queue(Job::Start(n, preset));
         }
+        if actions.solid && !self.clock.want_solid(&self.ctx, self.display.solid) {
+            // Refused, unless it only has to wait for the next run.
+            if self.clock.run.can_use_method() {
+                self.display.solid = self.clock.run.is_solid();
+            }
+        }
         // A ring on its way takes part of it, and asks for itself.
         if actions.find_room && !self.loader.is_loading() {
             let most = *hud::COUNTS.last().expect("counts");
@@ -1534,6 +1600,55 @@ impl Gfx {
         }
     }
 
+    /// Bring the particles to where this frame shows them, and time that. If the
+    /// exact way was too slow, see now and then whether it still is.
+    fn place_particles(&mut self) {
+        if let Some((fut, exact)) = self.pending_place.as_mut()
+            && let Poll::Ready(ms) = poll_once(fut)
+        {
+            if let Some(ms) = ms.filter(|ms| *ms > 0.0) {
+                self.clock.way.timed(*exact, ms);
+            }
+            self.pending_place = None;
+        }
+        let (tau, client) = (self.clock.tau(), &self.ctx.client);
+        let (sim, busy) = (self.clock.sim(), self.pending_place.is_some());
+        let way = &self.clock.way;
+        let tries = way.tries();
+        let exact = tries || sim.draws_finely();
+        // The quick way of a small ring is a matter of the sprites' shader.
+        let work = exact || sim.is_compact() || sim.splashes();
+        let stands = tau == 0.0 || self.clock.paused || self.clock.seeking();
+        let wanted = way.is_new(exact) || tries || self.frames.is_multiple_of(8);
+        if busy || stands || !work || !wanted {
+            return;
+        }
+        let view = self.light_view((self.config.width, self.config.height), tau);
+        let Ok(window) = client.profile_start() else {
+            return;
+        };
+        if tries {
+            sim.draw_finely(true);
+        }
+        let before = sim.pictures();
+        let _ = sim.image(client, view);
+        let _ = sim.sprites(client, tau);
+        if tries {
+            sim.draw_finely(false);
+        }
+        // The pass that stepped the ring may have drawn it, or it stands still.
+        if sim.pictures() == before {
+            return client.profile_abandon(window);
+        }
+        if let Ok(prof) = client.profile_end(window) {
+            let fut: PhysicsTiming = Box::pin(async move {
+                let took = prof.resolve().await;
+                took.map(|t| t.duration().as_secs_f64() * 1e3)
+            });
+            self.pending_place = Some((fut, exact));
+        }
+    }
+
     /// Draw the ring, the planet, the moons and what surrounds them as they are
     /// `tau` after the present step, on `size` pixels, of which `points` make a
     /// point of the screen. What it returns has to live until `enc` is submitted.
@@ -1547,6 +1662,7 @@ impl Gfx {
     ) -> Vec<SharedAllocation> {
         let moons = self.clock.sim().shown_moons(tau);
         let (vp, right, up) = self.camera.matrices(size.0 as f32 / size.1 as f32);
+        let sprites = self.clock.sim().sprites(&self.ctx.client, tau);
         let d = &self.display;
         let frame = FrameUniform {
             view_proj: vp,
@@ -1554,7 +1670,8 @@ impl Gfx {
             up,
             viewport: [size.0 as f32, size.1 as f32],
             sprite_px: d.sprite_px * points,
-            tau: tau as f32,
+            // They may still have to go round as far as that.
+            tau: sprites.as_ref().map_or(tau, |s| s.tau) as f32,
             intensity: d.intensity,
             color_mode: d.color_mode as f32,
             color_gain: d.color_gain,
@@ -1587,7 +1704,10 @@ impl Gfx {
         let bytes = sim.n as u64 * 16;
         let handles = match sim.image(&self.ctx.client, self.light_view(size, tau)) {
             Some(image) => vec![image],
-            None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+            None => match sprites {
+                Some(s) => vec![s.pos, s.vel],
+                None => vec![sim.out_pos.clone(), sim.out_vel.clone()],
+            },
         };
         let shared: Vec<_> = handles
             .iter()
@@ -1802,6 +1922,7 @@ impl Gfx {
                 );
                 self.orbit_edits = usize::MAX;
                 self.pending_physics = None;
+                self.pending_place = None;
             }
             Err(e) => self.clock.error = Some(format!("seek refused: {e}")),
         }
@@ -1906,7 +2027,8 @@ impl Gfx {
                 self.clock.error
             );
             eprintln!(
-                "frame time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",
+                "between steps: {}\nframe time mean {:.2} ms, p95 {:.2}, p99 {:.2} over the last {} frames",
+                self.clock.way.text(),
                 self.stats.frame_ms_mean,
                 self.stats.frame_ms_p95,
                 self.stats.frame_ms_p99,
@@ -1999,7 +2121,10 @@ impl Gfx {
                     None => {}
                 }
             }
-            job => return self.loader.start(&self.ctx, &self.clock, job),
+            job => {
+                let solid = self.display.solid;
+                return self.loader.start(&self.ctx, &self.clock, job, solid);
+            }
         }
         // The wait is not a slow frame.
         self.last_frame = Instant::now();
@@ -2013,7 +2138,11 @@ impl Gfx {
         let done = matches!(news, News::Done(_));
         match (news, job) {
             (News::StandIn(run), _) | (News::Done(Ok(run)), Job::Start(..)) => {
+                let slow = self.clock.slow.on;
                 self.clock = *run;
+                self.clock.slow.on = slow;
+                // Another size may draw in another way.
+                self.prepared_solid[1] = (0, 0);
                 self.show_new_run();
             }
             (News::Done(Ok(run)), job) => {
@@ -2047,13 +2176,22 @@ impl Gfx {
     /// A new live run of the same fixture (a new record) with `n` tracers.
     fn start_run(&mut self, n: usize, preset: usize) {
         let unrecorded = self.enc.is_some().then_some(UNRECORDED_ENCOUNTER_BENCH);
+        let slow = self.clock.slow.on;
         self.display.start_error = self.clock.restart(&self.ctx, n, preset, unrecorded).err();
+        self.clock.slow.on = slow;
         self.show_new_run();
     }
 
     /// Set the window up for a run that has just started.
     fn show_new_run(&mut self) {
         self.clips.forget();
+        // Before an opening moves its moons: after that it is too late.
+        if !self.clock.want_solid(&self.ctx, self.display.solid) {
+            self.display.solid = self.clock.run.is_solid();
+            // The new run itself is fine.
+            let why = self.clock.error.take().unwrap_or_default();
+            self.display.start_error = Some(format!("Started without solid moons: {why}"));
+        }
         if let Some(o) = self.opening {
             o.begin(&self.ctx, &mut self.clock);
             let guide = self.display.guide.take();
@@ -2067,6 +2205,7 @@ impl Gfx {
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
+        self.pending_place = None;
         self.speed_window = (Instant::now(), 0.0);
         // A "replaying …" or "saved …" line would now describe the old run.
         self.display.file_status = None;
@@ -2077,6 +2216,7 @@ impl Gfx {
     fn replace_clock(&mut self, mut c: Clock) {
         c.speed = self.clock.speed;
         c.paused = self.clock.paused;
+        c.slow.on = self.clock.slow.on;
         if let Some(old) = &self.clock.compare
             && c.is_playback()
             && let Err(e) = c.open_compare(&self.ctx, old.unedited.is_some())
@@ -2089,6 +2229,7 @@ impl Gfx {
         self.drag = None;
         self.orbit_edits = usize::MAX;
         self.pending_physics = None;
+        self.pending_place = None;
         self.speed_window = (Instant::now(), 0.0);
     }
 

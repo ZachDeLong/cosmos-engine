@@ -28,7 +28,11 @@
 //!                               wh_moons
 //!                           format 5: 3 = wh_polar until the first move or the
 //!                               hand-over, then wh_near
-//!                           2 is taken: splashes off solid moons (ADR-043)
+//!                           4 = wh_polar until the hand-over, then wh_solid:
+//!                               tracers splash off the moons by the rule in
+//!                               cosmos_reference::splash (ADR-043)
+//!                           2 stays unused. Previews wrote it in format 4 for
+//!                               splashes, and those files are refused
 //! moon method      u32      2 = cosmos_reference::moons: moons merge when the
 //!                               discs that are drawn touch. 1, never
 //!                               released, let them merge at a quarter of that
@@ -79,6 +83,9 @@ use crate::state::ForceModel;
 pub const FORMAT_VERSION_MOONS: u32 = 4;
 /// The format of runs with a [`TracerMethod`] that format 4 does not have.
 pub const FORMAT_VERSION_METHOD: u32 = 5;
+/// Solid moons in the previews of 22 December 2026, in format 4. Never released
+/// and never used again.
+pub const PREVIEW_METHOD: u32 = 2;
 /// Most moons at one time.
 pub const MAX_MOONS: usize = 8;
 const STANDARD_RING: u32 = 1;
@@ -104,14 +111,20 @@ pub enum TracerMethod {
     /// A step that would bring a tracer close to a moon follows an exact orbit
     /// about that moon (format 5, ADR-046).
     AboutMoons,
+    /// Tracers splash off the moons' discs (format 5, ADR-043). They need no
+    /// steps about the moons: a disc covers the place where those are taken.
+    Solid,
 }
 
 impl TracerMethod {
-    /// Its number in a file. 2 is taken by solid moons (ADR-043).
+    pub const ALL: [Self; 3] = [Self::Kicks, Self::AboutMoons, Self::Solid];
+
+    /// Its number in a file. 2 is [`PREVIEW_METHOD`].
     pub fn number(self) -> u32 {
         match self {
             Self::Kicks => 1,
             Self::AboutMoons => 3,
+            Self::Solid => 4,
         }
     }
 
@@ -119,7 +132,7 @@ impl TracerMethod {
     pub fn format_version(self) -> u32 {
         match self {
             Self::Kicks => FORMAT_VERSION_MOONS,
-            Self::AboutMoons => FORMAT_VERSION_METHOD,
+            Self::AboutMoons | Self::Solid => FORMAT_VERSION_METHOD,
         }
     }
 }
@@ -506,7 +519,10 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         initial_hash: r.u64()?,
     };
     let number = r.u32()?;
-    let method = [TracerMethod::Kicks, TracerMethod::AboutMoons]
+    if (version, number) == (FORMAT_VERSION_MOONS, PREVIEW_METHOD) {
+        return Err(ReplayError::Preview);
+    }
+    let method = TracerMethod::ALL
         .into_iter()
         .find(|m| (m.format_version(), m.number()) == (version, number))
         .ok_or(ReplayError::UnsupportedMethod(number))?;
@@ -841,7 +857,8 @@ mod tests {
         bad.push(0);
         assert_eq!(Replay::decode(&bad), Err(ReplayError::Damaged));
         let start = Start::Moons(vec![put(0, 1e-5, [0.7, 0.0]), put(1, 1e-6, [0.0, 0.8])]);
-        let run = build(Several { start, ..part }, vec![Event::Advance(3)]).unwrap();
+        let part = Several { start, ..part };
+        let run = build(part, vec![Event::Advance(3)]).unwrap();
         assert_eq!(Replay::decode(&run.encode()).unwrap(), run);
     }
 
@@ -887,14 +904,23 @@ mod tests {
         let at = 8 + 4 + 4 + 4 + (4 + part.preset.len()) + 4 + 8 + 8 + 3 * 8 + 8;
         let differ: Vec<usize> = (0..a.len() - 8).filter(|&i| a[i] != b[i]).collect();
         assert_eq!(differ, [8, at], "the format and the method");
-        for (file, method) in [(&a, 2u8), (&a, 3), (&b, 1), (&b, 2), (&b, 4)] {
+        // A solid one has the same bytes but for its number.
+        let solid = old.clone().with_method(TracerMethod::Solid).unwrap();
+        let c = solid.encode();
+        assert_eq!(Replay::decode(&c).unwrap(), solid);
+        let differ: Vec<usize> = (0..b.len() - 8).filter(|&i| b[i] != c[i]).collect();
+        assert_eq!((differ, c[at]), (vec![at], 4));
+        for (file, method) in [(&a, 2u8), (&a, 3), (&a, 4), (&b, 1), (&b, 2), (&b, 5)] {
             let mut bad = file.clone();
             bad[at] = method;
             let end = bad.len() - CHECK_BYTES as usize;
             let sum = checksum(&bad[..end]);
             bad[end..].copy_from_slice(&sum.to_le_bytes());
-            let no = Err(ReplayError::UnsupportedMethod(method as u32));
-            assert_eq!(Replay::decode(&bad), no);
+            let no = match (bad[8], method) {
+                (4, 2) => ReplayError::Preview,
+                _ => ReplayError::UnsupportedMethod(method as u32),
+            };
+            assert_eq!(Replay::decode(&bad), Err(no));
         }
     }
 

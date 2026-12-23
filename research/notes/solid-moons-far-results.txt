@@ -1,0 +1,194 @@
+# solid_fault, 22 December 2026, f64, 40,000 particles unless noted, at commit bea7623 with the example as committed after it.
+
+## solid_fault out 40000
+
+from 1.0, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+today's step, 100 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+steps 16 times shorter, 20 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+steps 16 times shorter, 100 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+
+from 1.0, 1e-5: disc 0.0220, one step's pull at its surface at most 0.0028 of the ring's speed there
+today's step, 20 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+today's step, 100 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+steps 16 times shorter, 20 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+steps 16 times shorter, 100 periods: touched 0 (0.0000%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%)
+
+from 0.8, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 8369 (20.9225%), of them lost 0 (0.0000%), far 6842 (17.1050%) | not touched: lost 1 (0.0025%), far 137 (0.3425%) | inside 1965 (4.9125%)
+today's step, 100 periods: touched 13857 (34.6425%), of them lost 0 (0.0000%), far 10938 (27.3450%) | not touched: lost 1 (0.0025%), far 48 (0.1200%) | inside 6777 (16.9425%)
+steps 16 times shorter, 20 periods: touched 8390 (20.9750%), of them lost 0 (0.0000%), far 6680 (16.7000%) | not touched: lost 0 (0.0000%), far 136 (0.3400%) | inside 2191 (5.4775%)
+steps 16 times shorter, 100 periods: touched 13855 (34.6375%), of them lost 0 (0.0000%), far 10794 (26.9850%) | not touched: lost 0 (0.0000%), far 45 (0.1125%) | inside 7237 (18.0925%)
+
+from 0.8, 1e-5: disc 0.0220, one step's pull at its surface at most 0.0028 of the ring's speed there
+today's step, 20 periods: touched 3610 (9.0250%), of them lost 0 (0.0000%), far 3581 (8.9525%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 10 (0.0250%)
+today's step, 100 periods: touched 7284 (18.2100%), of them lost 0 (0.0000%), far 7250 (18.1250%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 110 (0.2750%)
+steps 16 times shorter, 20 periods: touched 3601 (9.0025%), of them lost 0 (0.0000%), far 3570 (8.9250%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 34 (0.0850%)
+steps 16 times shorter, 100 periods: touched 7280 (18.2000%), of them lost 0 (0.0000%), far 7234 (18.0850%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 430 (1.0750%)
+
+from 0.6, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 25568 (63.9200%), of them lost 0 (0.0000%), far 13351 (33.3775%) | not touched: lost 2 (0.0050%), far 24 (0.0600%) | inside 20 (0.0500%)
+today's step, 100 periods: touched 33513 (83.7825%), of them lost 0 (0.0000%), far 18247 (45.6175%) | not touched: lost 2 (0.0050%), far 3 (0.0075%) | inside 20 (0.0500%)
+steps 16 times shorter, 20 periods: touched 25561 (63.9025%), of them lost 0 (0.0000%), far 13399 (33.4975%) | not touched: lost 0 (0.0000%), far 26 (0.0650%) | inside 31 (0.0775%)
+steps 16 times shorter, 100 periods: touched 33485 (83.7125%), of them lost 0 (0.0000%), far 18338 (45.8450%) | not touched: lost 0 (0.0000%), far 4 (0.0100%) | inside 31 (0.0775%)
+
+one of 3e-4 through the ring and one from 1.0: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 14968 (37.4200%), of them lost 0 (0.0000%), far 9325 (23.3125%) | not touched: lost 0 (0.0000%), far 176 (0.4400%) | inside 2505 (6.2625%)
+today's step, 100 periods: touched 16075 (40.1875%), of them lost 0 (0.0000%), far 8681 (21.7025%) | not touched: lost 0 (0.0000%), far 210 (0.5250%) | inside 7993 (19.9825%)
+steps 16 times shorter, 20 periods: touched 14983 (37.4575%), of them lost 0 (0.0000%), far 9206 (23.0150%) | not touched: lost 0 (0.0000%), far 166 (0.4150%) | inside 3071 (7.6775%)
+steps 16 times shorter, 100 periods: touched 16097 (40.2425%), of them lost 69 (0.1725%), far 9858 (24.6450%) | not touched: lost 0 (0.0000%), far 182 (0.4550%) | inside 8441 (21.1025%)
+
+## solid_fault in 40000
+
+thrown, 1e-5: disc 0.0220, one step's pull at its surface at most 0.0028 of the ring's speed there
+today's step, 20 periods: touched 6167 (15.4175%), of them lost 0 (0.0000%), far 5712 (14.2800%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%) | held 31 (0.0775%), hits each 0.18
+today's step, 100 periods: touched 12070 (30.1750%), of them lost 0 (0.0000%), far 11578 (28.9450%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%) | held 40 (0.1000%), hits each 0.95
+steps 16 times shorter, 20 periods: touched 6172 (15.4300%), of them lost 0 (0.0000%), far 5704 (14.2600%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%) | held 30 (0.0750%), hits each 1.54
+steps 16 times shorter, 100 periods: touched 12051 (30.1275%), of them lost 0 (0.0000%), far 11540 (28.8500%) | not touched: lost 0 (0.0000%), far 0 (0.0000%) | inside 0 (0.0000%) | held 77 (0.1925%), hits each 42.05
+
+thrown, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 11940 (29.8500%), of them lost 0 (0.0000%), far 6810 (17.0250%) | not touched: lost 0 (0.0000%), far 102 (0.2550%) | inside 1781 (4.4525%) | held 174 (0.4350%), hits each 1.23
+today's step, 100 periods: touched 17801 (44.5025%), of them lost 0 (0.0000%), far 8307 (20.7675%) | not touched: lost 0 (0.0000%), far 12 (0.0300%) | inside 6853 (17.1325%) | held 87 (0.2175%), hits each 4.81
+steps 16 times shorter, 20 periods: touched 11951 (29.8775%), of them lost 0 (0.0000%), far 6644 (16.6100%) | not touched: lost 0 (0.0000%), far 112 (0.2800%) | inside 2057 (5.1425%) | held 270 (0.6750%), hits each 20.73
+steps 16 times shorter, 100 periods: touched 17779 (44.4475%), of them lost 0 (0.0000%), far 7754 (19.3850%) | not touched: lost 0 (0.0000%), far 20 (0.0500%) | inside 7731 (19.3275%) | held 126 (0.3150%), hits each 119.87
+
+parked, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 15976 (39.9400%), of them lost 0 (0.0000%), far 838 (2.0950%) | not touched: lost 3 (0.0075%), far 290 (0.7250%) | inside 11 (0.0275%) | held 144 (0.3600%), hits each 1.04
+today's step, 100 periods: touched 19922 (49.8050%), of them lost 0 (0.0000%), far 2080 (5.2000%) | not touched: lost 3 (0.0075%), far 148 (0.3700%) | inside 11 (0.0275%) | held 108 (0.2700%), hits each 3.34
+steps 16 times shorter, 20 periods: touched 16031 (40.0775%), of them lost 0 (0.0000%), far 811 (2.0275%) | not touched: lost 0 (0.0000%), far 270 (0.6750%) | inside 35 (0.0875%) | held 121 (0.3025%), hits each 2.78
+steps 16 times shorter, 100 periods: touched 19922 (49.8050%), of them lost 0 (0.0000%), far 2176 (5.4400%) | not touched: lost 0 (0.0000%), far 152 (0.3800%) | inside 35 (0.0875%) | held 106 (0.2650%), hits each 7.70
+
+## solid_fault where 40000
+
+thrown, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 11940 (29.8500%), of them lost 0 (0.0000%), far 6810 (17.0250%) | not touched: lost 0 (0.0000%), far 102 (0.2550%) | inside 1781 (4.4525%) | held 174 (0.4350%), hits each 1.23
+today's step, 100 periods: touched 17801 (44.5025%), of them lost 0 (0.0000%), far 8307 (20.7675%) | not touched: lost 0 (0.0000%), far 12 (0.0300%) | inside 6853 (17.1325%) | held 87 (0.2175%), hits each 4.81
+16 times shorter far out, 20 periods: touched 11923 (29.8075%), of them lost 0 (0.0000%), far 6866 (17.1650%) | not touched: lost 0 (0.0000%), far 107 (0.2675%) | inside 1495 (3.7375%) | held 186 (0.4650%), hits each 5.37
+16 times shorter far out, 100 periods: touched 17806 (44.5150%), of them lost 0 (0.0000%), far 8345 (20.8625%) | not touched: lost 0 (0.0000%), far 18 (0.0450%) | inside 6094 (15.2350%) | held 103 (0.2575%), hits each 24.58
+16 times shorter near, 20 periods: touched 11933 (29.8325%), of them lost 0 (0.0000%), far 6617 (16.5425%) | not touched: lost 0 (0.0000%), far 110 (0.2750%) | inside 1660 (4.1500%) | held 245 (0.6125%), hits each 8.44
+16 times shorter near, 100 periods: touched 17769 (44.4225%), of them lost 0 (0.0000%), far 7757 (19.3925%) | not touched: lost 0 (0.0000%), far 16 (0.0400%) | inside 6617 (16.5425%) | held 106 (0.2650%), hits each 36.28
+steps 16 times shorter, 20 periods: touched 11951 (29.8775%), of them lost 0 (0.0000%), far 6644 (16.6100%) | not touched: lost 0 (0.0000%), far 112 (0.2800%) | inside 2057 (5.1425%) | held 270 (0.6750%), hits each 20.73
+steps 16 times shorter, 100 periods: touched 17779 (44.4475%), of them lost 0 (0.0000%), far 7754 (19.3850%) | not touched: lost 0 (0.0000%), far 20 (0.0500%) | inside 7731 (19.3275%) | held 126 (0.3150%), hits each 119.87
+
+one of 3e-4 through the ring and one from 1.0: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+moons: [(0, Some((1.0489300364185088, 0.2820621746929813)), 0.8594090508096235), (1, Some((1.388158877401656, 0.2756449733891759)), 1.6807240715838478)]
+moons: [(0, Some((1.182490295780112, 0.2098561436622907)), 1.4016943362558127)]
+today's step, 20 periods: touched 14968 (37.4200%), of them lost 0 (0.0000%), far 9325 (23.3125%) | not touched: lost 0 (0.0000%), far 176 (0.4400%) | inside 2505 (6.2625%) | held 160 (0.4000%), hits each 1.62
+today's step, 100 periods: touched 16075 (40.1875%), of them lost 0 (0.0000%), far 8681 (21.7025%) | not touched: lost 0 (0.0000%), far 210 (0.5250%) | inside 7993 (19.9825%) | held 2057 (5.1425%), hits each 111.12
+moons: [(0, Some((1.0489300364185088, 0.2820621746929813)), 0.8594090508096235), (1, Some((1.388158877401656, 0.2756449733891759)), 1.6807240715838478)]
+moons: [(0, Some((1.182490295780112, 0.2098561436622907)), 1.4016943362558127)]
+16 times shorter far out, 20 periods: touched 14934 (37.3350%), of them lost 0 (0.0000%), far 9156 (22.8900%) | not touched: lost 0 (0.0000%), far 170 (0.4250%) | inside 2279 (5.6975%) | held 228 (0.5700%), hits each 20.49
+16 times shorter far out, 100 periods: touched 16031 (40.0775%), of them lost 0 (0.0000%), far 9203 (23.0075%) | not touched: lost 0 (0.0000%), far 225 (0.5625%) | inside 7606 (19.0150%) | held 3216 (8.0400%), hits each 2252.80
+moons: [(0, Some((1.0489300364185088, 0.2820621746929813)), 0.8594090508096235), (1, Some((1.388158877401656, 0.2756449733891759)), 1.6807240715838478)]
+moons: [(0, Some((1.182490295780112, 0.2098561436622907)), 1.4016943362558127)]
+16 times shorter near, 20 periods: touched 14943 (37.3575%), of them lost 0 (0.0000%), far 9427 (23.5675%) | not touched: lost 0 (0.0000%), far 166 (0.4150%) | inside 2542 (6.3550%) | held 215 (0.5375%), hits each 3.31
+16 times shorter near, 100 periods: touched 16051 (40.1275%), of them lost 72 (0.1800%), far 8889 (22.2225%) | not touched: lost 0 (0.0000%), far 186 (0.4650%) | inside 7942 (19.8550%) | held 2685 (6.7125%), hits each 185.84
+moons: [(0, Some((1.048941314059916, 0.28206789488679646)), 0.8805742730014771), (1, Some((1.388091350666698, 0.27567652653265917)), 1.6704807997802913)]
+moons: [(0, Some((1.181543122784019, 0.20969168991385262)), 1.326391902942638)]
+steps 16 times shorter, 20 periods: touched 14983 (37.4575%), of them lost 0 (0.0000%), far 9206 (23.0150%) | not touched: lost 0 (0.0000%), far 166 (0.4150%) | inside 3071 (7.6775%) | held 276 (0.6900%), hits each 29.41
+steps 16 times shorter, 100 periods: touched 16097 (40.2425%), of them lost 69 (0.1725%), far 9858 (24.6450%) | not touched: lost 0 (0.0000%), far 182 (0.4550%) | inside 8441 (21.1025%) | held 4324 (10.8100%), hits each 3043.25
+
+## solid_fault two 20000
+
+one of 3e-4 through the ring and one from 1.0: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+moons: [(0, Some((1.0489300364185088, 0.2820621746929813)), 0.8594090508096235), (1, Some((1.388158877401656, 0.2756449733891759)), 1.6807240715838478)]
+moons: [(0, Some((1.1824902957803434, 0.20985614366230362)), 1.296722106986774)]
+moons: [(0, Some((1.182490295780112, 0.2098561436622907)), 1.4016943362558127)]
+today's step, 20 periods: touched 7417 (37.0850%), of them lost 0 (0.0000%), far 4666 (23.3300%) | not touched: lost 0 (0.0000%), far 93 (0.4650%) | inside 1166 (5.8300%) | held 79 (0.3950%), hits each 1.52
+today's step, 50 periods: touched 7928 (39.6400%), of them lost 0 (0.0000%), far 4759 (23.7950%) | not touched: lost 0 (0.0000%), far 84 (0.4200%) | inside 2950 (14.7500%) | held 770 (3.8500%), hits each 23.89
+today's step, 100 periods: touched 7978 (39.8900%), of them lost 0 (0.0000%), far 4368 (21.8400%) | not touched: lost 0 (0.0000%), far 95 (0.4750%) | inside 3895 (19.4750%) | held 1038 (5.1900%), hits each 108.58
+moons: [(0, Some((1.0489413140599284, 0.2820678948867182)), 0.8805742730038691), (1, Some((1.3880913506666708, 0.27567652653252467)), 1.6704807997789297)]
+moons: [(0, Some((1.181543122784132, 0.20969168991388348)), 1.2536421488383402)]
+moons: [(0, Some((1.181543122784244, 0.20969168991388354)), 1.3277838065143421)]
+steps 4 times shorter, 20 periods: touched 7443 (37.2150%), of them lost 0 (0.0000%), far 4616 (23.0800%) | not touched: lost 0 (0.0000%), far 90 (0.4500%) | inside 1574 (7.8700%) | held 128 (0.6400%), hits each 6.11
+steps 4 times shorter, 50 periods: touched 7944 (39.7200%), of them lost 27 (0.1350%), far 4855 (24.2750%) | not touched: lost 0 (0.0000%), far 108 (0.5400%) | inside 3435 (17.1750%) | held 1176 (5.8800%), hits each 134.98
+steps 4 times shorter, 100 periods: touched 8002 (40.0100%), of them lost 29 (0.1450%), far 4921 (24.6050%) | not touched: lost 0 (0.0000%), far 103 (0.5150%) | inside 4277 (21.3850%) | held 2208 (11.0400%), hits each 760.59
+moons: [(0, Some((1.048941314059916, 0.28206789488679646)), 0.8805742730014771), (1, Some((1.388091350666698, 0.27567652653265917)), 1.6704807997802913)]
+moons: [(0, Some((1.1815431227842026, 0.20969168991389373)), 1.2536421488410157)]
+moons: [(0, Some((1.181543122784019, 0.20969168991385262)), 1.326391902942638)]
+steps 16 times shorter, 20 periods: touched 7438 (37.1900%), of them lost 0 (0.0000%), far 4560 (22.8000%) | not touched: lost 0 (0.0000%), far 93 (0.4650%) | inside 1511 (7.5550%) | held 136 (0.6800%), hits each 31.18
+steps 16 times shorter, 50 periods: touched 7933 (39.6650%), of them lost 32 (0.1600%), far 4777 (23.8850%) | not touched: lost 0 (0.0000%), far 113 (0.5650%) | inside 3308 (16.5400%) | held 1128 (5.6400%), hits each 556.48
+steps 16 times shorter, 100 periods: touched 7989 (39.9450%), of them lost 32 (0.1600%), far 4859 (24.2950%) | not touched: lost 0 (0.0000%), far 100 (0.5000%) | inside 4193 (20.9650%) | held 2151 (10.7550%), hits each 3013.27
+moons: [(0, Some((1.048941666687018, 0.28206807113547955)), 0.8812499404583911), (1, Some((1.388089327360266, 0.275677405612816)), 1.6701520947298136)]
+steps 64 times shorter, 20 periods: touched 7438 (37.1900%), of them lost 0 (0.0000%), far 4604 (23.0200%) | not touched: lost 0 (0.0000%), far 95 (0.4750%) | inside 1602 (8.0100%) | held 153 (0.7650%), hits each 140.99
+
+## solid_fault ball 40000
+
+parked, 1e-5: disc 0.0220, one step's pull at its surface at most 0.0028 of the ring's speed there
+today's step, 20 periods: touched 4260 (10.6500%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%)
+today's step, 100 periods: touched 5838 (14.5950%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%)
+like a ball, 20 periods: touched 4253 (10.6325%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%)
+like a ball, 100 periods: touched 5839 (14.5975%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%)
+steps 16 times shorter, 20 periods: touched 4272 (10.6800%), of them lost 0 (0.0000%), far 0 (0.0000%) | not touched: lost 0 (0.0000%), far 0 (0.0000%)
+
+parked, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 15976 (39.9400%), of them lost 0 (0.0000%), far 838 (2.0950%) | not touched: lost 3 (0.0075%), far 290 (0.7250%)
+today's step, 100 periods: touched 19922 (49.8050%), of them lost 0 (0.0000%), far 2080 (5.2000%) | not touched: lost 3 (0.0075%), far 148 (0.3700%)
+like a ball, 20 periods: touched 15959 (39.8975%), of them lost 0 (0.0000%), far 817 (2.0425%) | not touched: lost 0 (0.0000%), far 289 (0.7225%)
+like a ball, 100 periods: touched 19924 (49.8100%), of them lost 0 (0.0000%), far 2076 (5.1900%) | not touched: lost 0 (0.0000%), far 148 (0.3700%)
+steps 16 times shorter, 20 periods: touched 16031 (40.0775%), of them lost 0 (0.0000%), far 811 (2.0275%) | not touched: lost 0 (0.0000%), far 270 (0.6750%)
+
+thrown, 3e-4: disc 0.0550, one step's pull at its surface at most 0.0132 of the ring's speed there
+today's step, 20 periods: touched 11940 (29.8500%), of them lost 0 (0.0000%), far 6810 (17.0250%) | not touched: lost 0 (0.0000%), far 102 (0.2550%)
+today's step, 100 periods: touched 17801 (44.5025%), of them lost 0 (0.0000%), far 8307 (20.7675%) | not touched: lost 0 (0.0000%), far 12 (0.0300%)
+like a ball, 20 periods: touched 11940 (29.8500%), of them lost 0 (0.0000%), far 6802 (17.0050%) | not touched: lost 0 (0.0000%), far 102 (0.2550%)
+like a ball, 100 periods: touched 17801 (44.5025%), of them lost 0 (0.0000%), far 8305 (20.7625%) | not touched: lost 0 (0.0000%), far 12 (0.0300%)
+steps 16 times shorter, 20 periods: touched 11951 (29.8775%), of them lost 0 (0.0000%), far 6644 (16.6100%) | not touched: lost 0 (0.0000%), far 112 (0.2800%)
+
+parked, 6e-4: disc 0.0550, one step's pull at its surface at most 0.0265 of the ring's speed there
+today's step, 20 periods: touched 20713 (51.7825%), of them lost 0 (0.0000%), far 4748 (11.8700%) | not touched: lost 3 (0.0075%), far 1574 (3.9350%)
+today's step, 100 periods: touched 26089 (65.2225%), of them lost 0 (0.0000%), far 8644 (21.6100%) | not touched: lost 3 (0.0075%), far 407 (1.0175%)
+like a ball, 20 periods: touched 20715 (51.7875%), of them lost 0 (0.0000%), far 4734 (11.8350%) | not touched: lost 0 (0.0000%), far 1571 (3.9275%)
+like a ball, 100 periods: touched 26093 (65.2325%), of them lost 0 (0.0000%), far 8633 (21.5825%) | not touched: lost 0 (0.0000%), far 408 (1.0200%)
+steps 16 times shorter, 20 periods: touched 20672 (51.6800%), of them lost 0 (0.0000%), far 4593 (11.4825%) | not touched: lost 0 (0.0000%), far 1590 (3.9750%)
+
+thrown, 6e-4: disc 0.0550, one step's pull at its surface at most 0.0265 of the ring's speed there
+today's step, 20 periods: touched 13052 (32.6300%), of them lost 0 (0.0000%), far 5908 (14.7700%) | not touched: lost 0 (0.0000%), far 390 (0.9750%)
+today's step, 100 periods: touched 19581 (48.9525%), of them lost 0 (0.0000%), far 8190 (20.4750%) | not touched: lost 0 (0.0000%), far 41 (0.1025%)
+like a ball, 20 periods: touched 13052 (32.6300%), of them lost 0 (0.0000%), far 5896 (14.7400%) | not touched: lost 0 (0.0000%), far 390 (0.9750%)
+like a ball, 100 periods: touched 19581 (48.9525%), of them lost 0 (0.0000%), far 8099 (20.2475%) | not touched: lost 0 (0.0000%), far 41 (0.1025%)
+steps 16 times shorter, 20 periods: touched 13026 (32.5650%), of them lost 0 (0.0000%), far 6357 (15.8925%) | not touched: lost 0 (0.0000%), far 402 (1.0050%)
+
+parked, 2.4e-3: disc 0.0550, one step's pull at its surface at most 0.1059 of the ring's speed there
+today's step, 20 periods: touched 26898 (67.2450%), of them lost 2 (0.0050%), far 20473 (51.1825%) | not touched: lost 14 (0.0350%), far 2354 (5.8850%)
+today's step, 100 periods: touched 33228 (83.0700%), of them lost 2 (0.0050%), far 28597 (71.4925%) | not touched: lost 17 (0.0425%), far 808 (2.0200%)
+like a ball, 20 periods: touched 26912 (67.2800%), of them lost 0 (0.0000%), far 20420 (51.0500%) | not touched: lost 0 (0.0000%), far 2354 (5.8850%)
+like a ball, 100 periods: touched 33242 (83.1050%), of them lost 0 (0.0000%), far 28680 (71.7000%) | not touched: lost 3 (0.0075%), far 808 (2.0200%)
+steps 16 times shorter, 20 periods: touched 26939 (67.3475%), of them lost 0 (0.0000%), far 1287 (3.2175%) | not touched: lost 0 (0.0000%), far 2391 (5.9775%)
+
+thrown, 2.4e-3: disc 0.0550, one step's pull at its surface at most 0.1059 of the ring's speed there
+today's step, 20 periods: touched 16337 (40.8425%), of them lost 0 (0.0000%), far 10148 (25.3700%) | not touched: lost 2 (0.0050%), far 1991 (4.9775%)
+today's step, 100 periods: touched 25270 (63.1750%), of them lost 30 (0.0750%), far 12394 (30.9850%) | not touched: lost 25 (0.0625%), far 660 (1.6500%)
+like a ball, 20 periods: touched 16337 (40.8425%), of them lost 0 (0.0000%), far 10149 (25.3725%) | not touched: lost 2 (0.0050%), far 1991 (4.9775%)
+like a ball, 100 periods: touched 25270 (63.1750%), of them lost 31 (0.0775%), far 12496 (31.2400%) | not touched: lost 25 (0.0625%), far 660 (1.6500%)
+steps 16 times shorter, 20 periods: touched 16324 (40.8100%), of them lost 0 (0.0000%), far 13984 (34.9600%) | not touched: lost 3 (0.0075%), far 2025 (5.0625%)
+
+## solid_fault giants 40000
+
+parked, 9e-4: disc 0.0550, one step's pull at its surface at most 0.0397 of the ring's speed there
+today's step, 20 periods: touched 20861 (52.1525%), of them lost 1 (0.0025%), far 8654 (21.6350%) | not touched: lost 3 (0.0075%), far 1501 (3.7525%) | inside 19 (0.0475%)
+today's step, 100 periods: touched 26133 (65.3325%), of them lost 1 (0.0025%), far 14277 (35.6925%) | not touched: lost 3 (0.0075%), far 464 (1.1600%) | inside 19 (0.0475%)
+like a ball, 20 periods: touched 20864 (52.1600%), of them lost 0 (0.0000%), far 8613 (21.5325%) | not touched: lost 0 (0.0000%), far 1501 (3.7525%) | inside 82 (0.2050%)
+like a ball, 100 periods: touched 26136 (65.3400%), of them lost 0 (0.0000%), far 14290 (35.7250%) | not touched: lost 0 (0.0000%), far 464 (1.1600%) | inside 82 (0.2050%)
+steps 16 times shorter, 20 periods: touched 20877 (52.1925%), of them lost 0 (0.0000%), far 6799 (16.9975%) | not touched: lost 0 (0.0000%), far 1512 (3.7800%) | inside 86 (0.2150%)
+
+thrown, 9e-4: disc 0.0550, one step's pull at its surface at most 0.0397 of the ring's speed there
+today's step, 20 periods: touched 14149 (35.3725%), of them lost 0 (0.0000%), far 6080 (15.2000%) | not touched: lost 0 (0.0000%), far 751 (1.8775%) | inside 8935 (22.3375%)
+today's step, 100 periods: touched 20646 (51.6150%), of them lost 0 (0.0000%), far 8195 (20.4875%) | not touched: lost 0 (0.0000%), far 113 (0.2825%) | inside 16614 (41.5350%)
+like a ball, 20 periods: touched 14149 (35.3725%), of them lost 0 (0.0000%), far 6072 (15.1800%) | not touched: lost 0 (0.0000%), far 751 (1.8775%) | inside 8940 (22.3500%)
+like a ball, 100 periods: touched 20646 (51.6150%), of them lost 0 (0.0000%), far 8233 (20.5825%) | not touched: lost 0 (0.0000%), far 113 (0.2825%) | inside 16622 (41.5550%)
+steps 16 times shorter, 20 periods: touched 14149 (35.3725%), of them lost 0 (0.0000%), far 9113 (22.7825%) | not touched: lost 0 (0.0000%), far 720 (1.8000%) | inside 10065 (25.1625%)
+
+parked, 1.2e-3: disc 0.0550, one step's pull at its surface at most 0.0530 of the ring's speed there
+today's step, 20 periods: touched 25431 (63.5775%), of them lost 1 (0.0025%), far 14015 (35.0375%) | not touched: lost 4 (0.0100%), far 1713 (4.2825%) | inside 23 (0.0575%)
+today's step, 100 periods: touched 30449 (76.1225%), of them lost 1 (0.0025%), far 20353 (50.8825%) | not touched: lost 4 (0.0100%), far 507 (1.2675%) | inside 23 (0.0575%)
+like a ball, 20 periods: touched 25435 (63.5875%), of them lost 0 (0.0000%), far 13997 (34.9925%) | not touched: lost 0 (0.0000%), far 1713 (4.2825%) | inside 81 (0.2025%)
+like a ball, 100 periods: touched 30453 (76.1325%), of them lost 0 (0.0000%), far 20401 (51.0025%) | not touched: lost 0 (0.0000%), far 507 (1.2675%) | inside 81 (0.2025%)
+steps 16 times shorter, 20 periods: touched 25503 (63.7575%), of them lost 0 (0.0000%), far 5276 (13.1900%) | not touched: lost 0 (0.0000%), far 1697 (4.2425%) | inside 100 (0.2500%)
+
+thrown, 1.2e-3: disc 0.0550, one step's pull at its surface at most 0.0530 of the ring's speed there
+today's step, 20 periods: touched 15459 (38.6475%), of them lost 0 (0.0000%), far 6765 (16.9125%) | not touched: lost 0 (0.0000%), far 1114 (2.7850%) | inside 12608 (31.5200%)
+today's step, 100 periods: touched 21927 (54.8175%), of them lost 0 (0.0000%), far 6886 (17.2150%) | not touched: lost 0 (0.0000%), far 186 (0.4650%) | inside 19797 (49.4925%)
+like a ball, 20 periods: touched 15459 (38.6475%), of them lost 0 (0.0000%), far 6757 (16.8925%) | not touched: lost 0 (0.0000%), far 1114 (2.7850%) | inside 12607 (31.5175%)
+like a ball, 100 periods: touched 21927 (54.8175%), of them lost 0 (0.0000%), far 6890 (17.2250%) | not touched: lost 0 (0.0000%), far 186 (0.4650%) | inside 19797 (49.4925%)
+steps 16 times shorter, 20 periods: touched 15427 (38.5675%), of them lost 0 (0.0000%), far 11059 (27.6475%) | not touched: lost 0 (0.0000%), far 1103 (2.7575%) | inside 15009 (37.5225%)

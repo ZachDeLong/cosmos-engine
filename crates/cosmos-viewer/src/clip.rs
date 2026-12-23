@@ -4,7 +4,8 @@
 //! the timeline does (ADR-041), and what was on screen is drawn again, at an
 //! even 60 pictures a second and in the video's own size, whatever the window
 //! is doing. Then the run returns to where it was, with the same bits. A player
-//! who has gone back on the timeline gets the seconds from there on instead.
+//! who has gone back on the timeline gets the seconds from there on instead, as
+//! they would play, slow motion included.
 //!
 //! The pictures go to Windows' encoder on another thread ([`crate::mp4`]). The
 //! file is written when it is whole, so nothing is left behind if the player
@@ -15,9 +16,11 @@ use crate::camera::{Camera, Pose};
 use crate::hud::{self, ACCENT, WARN};
 use crate::mp4::{self, FPS, Mp4};
 use crate::render::Renderer;
-use crate::sim::{Clock, MOST_AHEAD};
+use crate::sim::Clock;
+use crate::slow::Slow;
 use cosmos_core::replay::Event;
 use cosmos_core::session::Mode;
+use cosmos_gpu::GpuContext;
 use cosmos_reference::comparison::moon_period;
 use egui::{Color32, RichText};
 use std::collections::VecDeque;
@@ -108,8 +111,9 @@ struct Shot {
 }
 
 /// The last [`SECONDS`] of `seen`, evenly spaced in time. Between two frames it
-/// shows the earlier one's state as much later as it would have been.
-fn what_was_seen(seen: &VecDeque<Seen>, dt: f64) -> Vec<Shot> {
+/// shows the state of the last step as much later as it would have been, up to
+/// `most` steps.
+fn what_was_seen(seen: &VecDeque<Seen>, dt: f64, most: f64) -> Vec<Shot> {
     use std::f32::consts::{PI, TAU};
     let (Some(first), Some(last)) = (seen.front(), seen.back()) else {
         return Vec::new();
@@ -125,7 +129,13 @@ fn what_was_seen(seen: &VecDeque<Seen>, dt: f64) -> Vec<Shot> {
         let a = seen[k];
         let b = *seen.get(k + 1).unwrap_or(&a);
         let part = ((time - a.time) / (b.time - a.time).max(1e-9)).clamp(0.0, 1.0);
-        let ahead = (b.tick - a.tick) as f64 * dt + b.tau - a.tau;
+        let steps = (b.tick - a.tick) as f64 * dt;
+        let tau = a.tau + (steps + b.tau - a.tau).max(0.0) * part;
+        // The later frame's step may be over already.
+        let (from, tau) = match b.tick > a.tick && tau >= steps {
+            true => (b, tau - steps),
+            false => (a, tau),
+        };
         // The short way round.
         let turn = (b.turn - a.turn + PI).rem_euclid(TAU) - PI;
         let view = (
@@ -133,42 +143,86 @@ fn what_was_seen(seen: &VecDeque<Seen>, dt: f64) -> Vec<Shot> {
             a.turn + turn * part as f32,
         );
         Shot {
-            place: a.place,
-            tick: a.tick,
-            tau: (a.tau + ahead.max(0.0) * part).min(MOST_AHEAD * dt),
+            place: from.place,
+            tick: from.tick,
+            tau: tau.min(most * dt),
             view: Some(view),
         }
     };
     (0..pictures).map(shot).collect()
 }
 
-/// Up to [`SECONDS`] from step `tick` on, where `place` of `events` have
-/// happened, at `speed` moon periods a second.
-fn what_comes(events: &[Event], place: usize, tick: u64, speed: f64, dt: f64) -> Vec<Shot> {
-    // Every step the run stopped at, after what was changed there.
-    let mut stops = vec![(tick, place)];
-    for (k, e) in events.iter().enumerate().skip(place) {
-        match e {
-            Event::Advance(n) => stops.push((stops[stops.len() - 1].0 + n, k + 1)),
-            _ => stops.last_mut().expect("a stop").1 = k + 1,
+/// The seconds from a step on, up to [`SECONDS`], as the record has them. How
+/// fast they play may depend on where the moons are then, so each picture is
+/// found when the one before it has been drawn.
+struct Coming {
+    /// Every step the run stops at, and how many events have then happened.
+    stops: Vec<(u64, usize)>,
+    slow: Slow,
+    /// Steps from the first picture to the next one, and pictures so far.
+    steps: f64,
+    drawn: usize,
+}
+
+impl Coming {
+    /// From step `tick` on, where `place` of `events` have happened.
+    fn new(events: &[Event], place: usize, tick: u64, slow: Slow) -> Self {
+        let mut stops = vec![(tick, place)];
+        for (k, e) in events.iter().enumerate().skip(place) {
+            match e {
+                Event::Advance(n) => stops.push((stops[stops.len() - 1].0 + n, k + 1)),
+                // The stop comes after what is changed there.
+                _ => stops.last_mut().expect("a stop").1 = k + 1,
+            }
+        }
+        Self {
+            stops,
+            slow,
+            steps: 0.0,
+            drawn: 0,
         }
     }
-    let end = (stops[stops.len() - 1].0 - tick) as f64;
-    let shot = |i: usize| {
-        let steps = i as f64 / FPS as f64 * speed * moon_period() / dt;
-        // Rounding must not put a stop off by a picture.
-        let past = stops.partition_point(|s| (s.0 - tick) as f64 <= steps + 1e-6);
-        let (at, place) = stops[past - 1];
-        let shot = Shot {
-            place,
-            tick: at,
-            tau: (steps - (at - tick) as f64).clamp(0.0, MOST_AHEAD) * dt,
-            view: None,
+
+    /// Steps to the end of the record.
+    fn all(&self) -> f64 {
+        (self.stops[self.stops.len() - 1].0 - self.stops[0].0) as f64
+    }
+
+    /// How much of it is drawn.
+    fn share(&self) -> f64 {
+        let pictures = self.drawn as f64 / (SECONDS * FPS as f64);
+        pictures.max(self.steps / self.all().max(1.0))
+    }
+
+    /// The next picture, if there is one, for a run that shows the last one. It
+    /// is a frame later at the speed that `clock` would play at.
+    fn after(&mut self, clock: &Clock) -> Option<Shot> {
+        let frame = 1.0 / FPS as f64;
+        let speed = match self.drawn {
+            0 => 0.0,
+            _ => (self.slow).speed(clock.sim(), clock.tau(), clock.speed, frame),
         };
-        (steps <= end + 1e-6).then_some(shot)
-    };
-    let most = (SECONDS * FPS as f64) as usize;
-    (0..most).map_while(shot).collect()
+        let later = speed * frame * moon_period();
+        self.next(later, clock.dt(), clock.most_ahead())
+    }
+
+    /// The picture a time `later` than the last one, at most `most` steps past a
+    /// step the run stops at.
+    fn next(&mut self, later: f64, dt: f64, most: f64) -> Option<Shot> {
+        self.steps += later / dt;
+        let first = self.stops[0].0;
+        // Rounding must not put a stop off by a picture.
+        let past = |s: &(u64, usize)| (s.0 - first) as f64 <= self.steps + 1e-6;
+        let (tick, place) = self.stops[self.stops.partition_point(past) - 1];
+        let there = self.drawn < (SECONDS * FPS as f64) as usize && self.steps <= self.all() + 1e-6;
+        self.drawn += there as usize;
+        there.then(|| Shot {
+            place,
+            tick,
+            tau: (self.steps - (tick - first) as f64).clamp(0.0, most) * dt,
+            view: None,
+        })
+    }
 }
 
 /// The last step to seek to from where the run can still get to when exactly
@@ -312,6 +366,57 @@ struct Was {
     paused: bool,
     owed: f64,
     limit_reached: Option<u64>,
+    slow: Slow,
+    /// [`RingSim::draws_finely`] and [`RingSim::may_go_ahead`].
+    finely: bool,
+    ahead: bool,
+}
+
+impl Was {
+    fn of(clock: &Clock) -> Self {
+        Self {
+            tick: clock.run.tick(),
+            paused: clock.paused,
+            owed: clock.owed,
+            limit_reached: clock.limit_reached,
+            slow: clock.slow.clone(),
+            finely: clock.sim().draws_finely(),
+            ahead: clock.sim().may_go_ahead(),
+        }
+    }
+
+    /// Draw as before.
+    fn draw_so(&self, clock: &Clock) {
+        clock.sim().draw_finely(self.finely);
+        clock.sim().go_ahead(self.ahead);
+    }
+}
+
+/// The pictures of a clip of what was `seen`, or where they come from. The clock
+/// draws for the clip from here on. Its room decides how far a picture may lie past
+/// a step, so that comes first.
+fn pictures(
+    clock: &mut Clock,
+    ctx: &GpuContext,
+    seen: &History,
+) -> Result<(Vec<Shot>, Option<Coming>), String> {
+    clock.draw_for_clip(ctx);
+    let (events, place, dt) = (clock.run.events(), clock.run.place(), clock.dt());
+    let mut shots = Vec::new();
+    let coming = (clock.paused && place < events.len())
+        .then(|| Coming::new(events, place, clock.run.tick(), clock.slow.clone()));
+    let seconds = match &coming {
+        // Slow motion only makes it longer.
+        Some(c) => c.all() * dt / (clock.speed * moon_period()),
+        None => {
+            shots = what_was_seen(&seen.0, dt, clock.most_ahead());
+            shots.len() as f64 / FPS as f64
+        }
+    };
+    match seconds < LEAST {
+        true => Err("There is nothing to see yet.".into()),
+        false => Ok((shots, coming)),
+    }
 }
 
 /// A clip being saved. Meanwhile the window shows nothing but this.
@@ -319,6 +424,8 @@ struct Saving {
     stage: Stage,
     shots: Vec<Shot>,
     next: usize,
+    /// Where further shots come from.
+    coming: Option<Coming>,
     /// Pixels of the clip to a point of the screen, so that everything looks as
     /// large and as bright as in the window.
     points: f32,
@@ -449,7 +556,7 @@ impl Gfx {
         }
         match self.start_clip() {
             Ok(s) => {
-                eprintln!("clip: drawing {} pictures", s.shots.len());
+                eprintln!("clip: drawing");
                 self.clips.note = None;
                 self.clips.saving = Some(Box::new(s));
                 // Nobody sees them let go meanwhile.
@@ -481,31 +588,25 @@ impl Gfx {
         if clock.seeking() || self.drag.is_some() {
             return Err("Wait until the run is where you want it.".into());
         }
-        let (events, place, dt) = (clock.run.events(), clock.run.place(), clock.dt());
-        let shots = if clock.paused && place < events.len() {
-            what_comes(events, place, clock.run.tick(), clock.speed, dt)
-        } else {
-            what_was_seen(&self.clips.seen.0, dt)
-        };
-        if shots.len() < (LEAST * FPS as f64) as usize {
-            return Err("There is nothing to see yet.".into());
-        }
-        let from = step_before(events, shots[0].place);
-        let was = Was {
-            tick: clock.run.tick(),
-            paused: clock.paused,
-            owed: clock.owed,
-            limit_reached: clock.limit_reached,
-        };
-        if !clock.is_playback() {
-            clock.run.look_back().map_err(|e| e.to_string())?;
+        let was = Was::of(clock);
+        let chosen = pictures(clock, &self.ctx, &self.clips.seen);
+        let (shots, coming) = chosen.inspect_err(|_| was.draw_so(clock))?;
+        let (events, place) = (clock.run.events(), clock.run.place());
+        let first = shots.first().map_or(place, |s| s.place);
+        let from = step_before(events, first);
+        if !clock.is_playback()
+            && let Err(e) = clock.run.look_back()
+        {
+            was.draw_so(clock);
+            return Err(e.to_string());
         }
         clock.paused = true;
         // Unless the run is just where the first picture is.
-        if place != shots[0].place
+        if place != first
             && let Err(e) = clock.request_seek(&self.ctx, from)
         {
             clock.paused = was.paused;
+            was.draw_so(clock);
             clock.back_at_the_end();
             return Err(e);
         }
@@ -544,6 +645,7 @@ impl Gfx {
             stage: Stage::Back,
             shots,
             next: 0,
+            coming,
             points: points / self.config.height as f32,
             renderer: Renderer::new(device, &self.ctx.queue, FORMAT),
             view: picture.create_view(&Default::default()),
@@ -611,6 +713,14 @@ impl Gfx {
                     return self.leave_clip(s);
                 }
                 s.pass_on(&self.ctx.device)?;
+                if s.next == s.shots.len()
+                    && let Some(c) = &mut s.coming
+                {
+                    match c.after(&self.clock) {
+                        Some(shot) => s.shots.push(shot),
+                        None => s.coming = None,
+                    }
+                }
                 if s.next == s.shots.len() && s.waiting.is_empty() {
                     return self.leave_clip(s);
                 }
@@ -625,6 +735,8 @@ impl Gfx {
                 s.stage = Stage::Finish;
                 let clock = &mut self.clock;
                 (clock.paused, clock.owed) = (s.was.paused, s.was.owed);
+                clock.slow = s.was.slow.clone();
+                s.was.draw_so(clock);
                 clock.limit_reached = s.was.limit_reached;
                 (clock.last_landing, clock.seek_report) = (None, None);
                 Ok(())
@@ -669,8 +781,9 @@ impl Gfx {
             let sim = self.clock.sim();
             s.warning = sim.close_rule().map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
-                let (several, about) = (sim.moons().is_some(), sim.steps_about_moons());
-                hud::moved_text(&sum, rule, sim.n, several, about).0
+                let method = sim.method_now().unwrap_or_default();
+                let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), method);
+                line + &hud::solid_text(sim)
             });
         }
         s.next += 1;
@@ -853,7 +966,10 @@ impl Saving {
             }
             (Stage::Return, Some(_)) => format!("Back to the run: {}", percent(seek)),
             (Stage::Back | Stage::Draw, _) => {
-                let done = self.next as f64 / self.shots.len() as f64;
+                let done = match &self.coming {
+                    Some(c) => c.share(),
+                    None => self.next as f64 / self.shots.len() as f64,
+                };
                 format!("Saving the clip: {}. Esc stops.", percent(done))
             }
             _ => "Saving the clip…".into(),
@@ -937,6 +1053,7 @@ mod tests {
     use super::*;
     use crate::sim::MoonChange;
     use cosmos_core::replay::MassEdit;
+    use cosmos_gpu::ring_session::LARGE_RING;
 
     fn seen(time: f64, place: usize, tick: u64, tau: f64) -> Seen {
         Seen {
@@ -964,7 +1081,7 @@ mod tests {
             frames.push_back(seen(time, tick as usize, tick, (steps - tick as f64) * dt));
             time += if k % 3 == 0 { 0.025 } else { 0.016 };
         }
-        let shots = what_was_seen(&frames, dt);
+        let shots = what_was_seen(&frames, dt, 0.999);
         assert_eq!(shots.len(), 900);
         let last = frames.back().unwrap().time;
         for (k, s) in shots.iter().enumerate() {
@@ -977,9 +1094,9 @@ mod tests {
             assert!(away.min(std::f64::consts::TAU - away) < 1e-3);
             assert_eq!(s.place as u64, s.tick);
         }
-        assert!(what_was_seen(&VecDeque::new(), dt).is_empty());
+        assert!(what_was_seen(&VecDeque::new(), dt, 0.999).is_empty());
         frames.truncate(10);
-        assert_eq!(what_was_seen(&frames, dt).len(), 10);
+        assert_eq!(what_was_seen(&frames, dt, 0.999).len(), 10);
     }
 
     fn record() -> Vec<Event> {
@@ -1005,8 +1122,12 @@ mod tests {
     fn what_comes_is_the_record_at_the_present_speed() {
         let dt = 0.16;
         // One step a picture.
-        let speed = 60.0 * dt / moon_period();
-        let shots = what_comes(&record(), 1, 10, speed, dt);
+        let from = |place, tick, each: f64, most: f64| {
+            let mut c = Coming::new(&record(), place, tick, Slow::default());
+            let next = |k| c.next(if k == 0 { 0.0 } else { each }, dt, most);
+            (0..).map_while(next).collect::<Vec<_>>()
+        };
+        let shots = from(1, 10, dt, 15.9);
         let ends = |s: &Shot| (s.place, s.tick, (s.tau / dt).round() as u64);
         let all: Vec<_> = shots.iter().map(ends).collect();
         assert_eq!(all.len(), 44, "to the end and no further");
@@ -1016,7 +1137,10 @@ mod tests {
         // Never farther past a step than a replay shows.
         assert_eq!(all[42], (4, 23, 16));
         assert_eq!(all[43], (6, 53, 0));
-        assert_eq!(what_comes(&record(), 0, 0, speed * 1e-3, dt).len(), 900);
+        assert_eq!(from(0, 0, dt * 1e-3, 15.9).len(), 900);
+        // Without room for a copy that goes ahead, solid moons are drawn within the
+        // coming step only.
+        assert!(from(0, 0, dt, 0.999).iter().all(|s| s.tau < dt));
     }
 
     #[test]
@@ -1050,6 +1174,146 @@ mod tests {
         let blocked = store(&first, b"no").unwrap_err();
         assert!(not_stored(&first, &blocked).starts_with("Cannot write to "));
         std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
+    }
+
+    /// A clip of a splash is the splash as it was on screen, and one of what comes
+    /// next has the slow motion that playing on would have. At a high speed a
+    /// frame takes several steps, and time still runs evenly in the clip.
+    #[test]
+    fn a_clip_of_a_splash_is_what_the_window_shows() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let camera = Camera::new();
+        let throw = MoonChange::Throw {
+            id: 0,
+            pos: [0.95, 0.0],
+            push: [-0.28, 0.0],
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        c.speed = 0.5;
+        for _ in 0..4 {
+            let budget = c.plan(1.0 / 60.0);
+            c.step(budget);
+        }
+        let start = c.run.tick();
+        c.pending_moons.push(throw);
+        // What the window shows: step, time past it, and whether slowly.
+        let play = |c: &mut Clock| {
+            let budget = c.plan(1.0 / 60.0);
+            c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            let at = c.run.tick() as f64 * c.dt() + c.tau();
+            (at, c.slow.active().is_some())
+        };
+        let mut history = History::default();
+        let mut shown = Vec::new();
+        for _ in 0..600 {
+            shown.push(play(&mut c));
+            history.add(1.0 / 60.0, &c, &camera);
+        }
+        let slow = shown.iter().filter(|s| s.1).count();
+        assert!(slow > 150, "{slow} frames in slow motion");
+        let end = c.run.tick();
+        let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
+        for (k, (s, want)) in shots.iter().zip(&shown).enumerate() {
+            let at = s.tick as f64 * c.dt() + s.tau;
+            assert!(s.tau < c.dt());
+            assert!((at - want.0).abs() < 1e-3 * c.dt(), "picture {k}");
+        }
+
+        // From just before the throw on, as the window plays a file.
+        c.request_seek(gpu, start).unwrap();
+        while c.seeking() {
+            c.step(0);
+        }
+        let place = c.run.place();
+        let mut coming = Coming::new(c.run.events(), place, c.run.tick(), c.slow.clone());
+        let mut clip = Vec::new();
+        while let Some(s) = coming.after(&c) {
+            c.run.replay_to(s.place).unwrap();
+            c.owed = s.tau;
+            assert!(s.tau < c.dt());
+            clip.push(s.tick as f64 * c.dt() + s.tau);
+        }
+        assert!(end - c.run.tick() <= 1, "to the end");
+        println!("{} pictures, {} frames", clip.len(), shown.len());
+        let through = clip.len().abs_diff(shown.len());
+        assert!(
+            through < 40,
+            "{} pictures, {} frames",
+            clip.len(),
+            shown.len()
+        );
+
+        // Two steps and more in a frame.
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        (c.speed, c.slow.on) = (4.0, false);
+        c.pending_moons.push(throw);
+        let mut history = History::default();
+        for k in 0..90 {
+            // Frames and pictures out of step.
+            let frame = if k % 2 == 0 { 0.012 } else { 0.021 };
+            let budget = c.plan(frame);
+            c.step(budget);
+            history.add(frame, &c, &camera);
+        }
+        c.draw_for_clip(gpu);
+        let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
+        let at: Vec<_> = shots
+            .iter()
+            .map(|s| s.tick as f64 * c.dt() + s.tau)
+            .collect();
+        assert!(shots.iter().any(|s| s.tau > c.dt()));
+        assert!(at.windows(2).all(|w| w[0] <= w[1]), "time never runs back");
+        let last = history.0.back().unwrap();
+        let first = &history.0[0];
+        let each = (last.tick - first.tick) as f64 * c.dt() / (last.time - first.time);
+        for (k, at) in at.iter().enumerate() {
+            let want = first.tick as f64 * c.dt() + first.tau + each * k as f64 / 60.0;
+            // Frames were not all as fast as they were long.
+            assert!((at - want).abs() < 1.5 * c.dt(), "picture {k}: {at} {want}");
+        }
+    }
+
+    /// Also the first clip of a large ring has pictures that lie several steps past a
+    /// recorded one, where frames took several: it asks for room before it chooses
+    /// them. A clip that comes to nothing leaves the ring drawn as it was.
+    #[test]
+    fn the_first_clip_of_a_large_ring_is_as_even_as_the_next() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, LARGE_RING + 1, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        (c.speed, c.slow.on) = (4.0, false);
+        let (id, pos, push) = (0, [0.95, 0.0], [-0.28, 0.0]);
+        c.pending_moons.push(MoonChange::Throw { id, pos, push });
+        let mut history = History::default();
+        for _ in 0..60 {
+            let budget = c.plan(1.0 / 40.0);
+            c.look_ahead(gpu, budget, 1.0 / 40.0, false);
+            c.step(budget);
+            assert!(c.error.is_none(), "{:?}", c.error);
+            history.add(1.0 / 40.0, &c, &Camera::new());
+        }
+        let was = Was::of(&c);
+        assert!(!was.finely && !was.ahead);
+        assert!(pictures(&mut c, gpu, &History::default()).is_err());
+        was.draw_so(&c);
+        assert!(!c.sim().draws_finely() && !c.sim().may_go_ahead());
+        let (shots, coming) = pictures(&mut c, gpu, &history).unwrap();
+        assert!(c.sim().draws_finely() && coming.is_none());
+        let at: Vec<_> = shots
+            .iter()
+            .map(|s| s.tick as f64 + s.tau / c.dt())
+            .collect();
+        let each = 4.0 * moon_period() / FPS as f64 / c.dt();
+        for w in at.windows(2) {
+            assert!((w[1] - w[0] - each).abs() < 0.01, "{w:?}, not {each}");
+        }
     }
 
     /// Everything a clip does to a run, without drawing: the pictures are the
@@ -1086,7 +1350,7 @@ mod tests {
         assert_eq!(c.moon_count(), 1, "they met");
         let (end, file, owed) = (state(&c), c.run.encode().unwrap(), c.owed);
 
-        let shots = what_was_seen(&history.0, c.dt());
+        let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
         assert_eq!(shots.len(), 599);
         let from = step_before(c.run.events(), shots[0].place);
         c.run.look_back().unwrap();

@@ -1,0 +1,28 @@
+Solid rings of 50 million drawn with two writes per particle instead of four, 22 December 2026.
+RTX 5060 Ti, 1920x1080, viewer with --solid --no-slow, 600 frames after the first 300,
+builds in turn. "before" is b65e3f8. Both print the mean as well, which the repository's build does not.
+
+1 one thrown at 0.1 before | mean 6.20, median 6.14 ms, p95 6.47, p99 8.00, longest 8.26 over 600 frames, 0.10 periods/s
+1 one thrown at 0.1 after  | mean 5.72, median 5.65 ms, p95 6.32, p99 7.82, longest 8.06 over 600 frames, 0.10 periods/s
+1 one thrown at 1 before | mean 7.47, median 6.93 ms, p95 9.12, p99 9.26, longest 9.48 over 600 frames, 0.99 periods/s
+1 one thrown at 1 after  | mean 6.91, median 6.26 ms, p95 9.08, p99 9.19, longest 10.61 over 600 frames, 0.99 periods/s
+1 eight at 0.1 before | mean 8.39, median 8.13 ms, p95 10.19, p99 13.80, longest 14.27 over 600 frames, 0.10 periods/s
+1 eight at 0.1 after  | mean 8.44, median 8.20 ms, p95 10.29, p99 13.80, longest 14.01 over 600 frames, 0.10 periods/s
+1 eight at 1 before | mean 8.01, median 6.75 ms, p95 11.11, p99 11.30, longest 13.41 over 600 frames, 0.99 periods/s
+1 eight at 1 after  | mean 7.40, median 6.08 ms, p95 11.04, p99 11.20, longest 13.33 over 600 frames, 1.00 periods/s
+2 one thrown at 0.1 before | mean 6.22, median 6.18 ms, p95 6.47, p99 8.03, longest 8.28 over 600 frames, 0.10 periods/s
+2 one thrown at 0.1 after  | mean 5.70, median 5.61 ms, p95 6.27, p99 7.93, longest 8.18 over 600 frames, 0.10 periods/s
+2 one thrown at 1 before | mean 7.47, median 6.98 ms, p95 9.10, p99 9.27, longest 10.39 over 600 frames, 0.99 periods/s
+2 one thrown at 1 after  | mean 6.91, median 6.26 ms, p95 9.08, p99 9.34, longest 10.49 over 600 frames, 0.99 periods/s
+2 eight at 0.1 before | mean 8.29, median 8.01 ms, p95 9.94, p99 13.87, longest 14.04 over 600 frames, 0.10 periods/s
+2 eight at 0.1 after  | mean 8.46, median 8.23 ms, p95 10.27, p99 13.85, longest 14.21 over 600 frames, 0.10 periods/s
+2 eight at 1 before | mean 7.99, median 6.72 ms, p95 11.12, p99 11.34, longest 12.65 over 600 frames, 1.01 periods/s
+2 eight at 1 after  | mean 7.41, median 6.11 ms, p95 10.98, p99 11.14, longest 12.48 over 600 frames, 0.99 periods/s
+3 one thrown at 0.1 before | mean 6.20, median 6.15 ms, p95 6.45, p99 8.11, longest 8.47 over 600 frames, 0.10 periods/s
+3 one thrown at 0.1 after  | mean 5.82, median 5.73 ms, p95 6.39, p99 8.10, longest 8.97 over 600 frames, 0.10 periods/s
+3 one thrown at 1 before | mean 7.53, median 7.01 ms, p95 9.35, p99 9.57, longest 11.09 over 600 frames, 1.01 periods/s
+3 one thrown at 1 after  | mean 6.89, median 6.21 ms, p95 9.06, p99 9.29, longest 10.62 over 600 frames, 0.99 periods/s
+3 eight at 0.1 before | mean 8.38, median 8.16 ms, p95 10.21, p99 13.83, longest 14.38 over 600 frames, 0.10 periods/s
+3 eight at 0.1 after  | mean 8.45, median 8.24 ms, p95 10.26, p99 13.74, longest 14.10 over 600 frames, 0.10 periods/s
+3 eight at 1 before | mean 7.99, median 6.71 ms, p95 11.11, p99 11.32, longest 13.29 over 600 frames, 1.01 periods/s
+3 eight at 1 after  | mean 7.43, median 6.11 ms, p95 11.07, p99 11.16, longest 12.84 over 600 frames, 0.99 periods/s

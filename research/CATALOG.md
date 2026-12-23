@@ -54,7 +54,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 
-### [Architecture decisions](#architecture-decisions), 45 records
+### [Architecture decisions](#architecture-decisions), 46 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -97,6 +97,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-040](#adr-040) · **accepted** · Up to eight moons that pull on each other and merge on contact
 - [ADR-041](#adr-041) · **accepted** · Go back in a live run by replaying its own record
 - [ADR-042](#adr-042) · **accepted** · A separate ring patch where particles collide and attract
+- [ADR-043](#adr-043) · **provisional** · Solid moons: ring particles splash off a moon by a simple rule
 - [ADR-044](#adr-044) · **accepted** · Pack large rings' orbits and hand long work to the GPU in short submissions
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-046](#adr-046) · **accepted** · Step about a moon when a tracer comes close to it
@@ -2063,7 +2064,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-035](#adr-035) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038)
 
-**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-045](#adr-045)
+**Used by** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-045](#adr-045)
 
 **Evidence** [scale-ceiling.md](../research/notes/scale-ceiling.md) · [scale_ceiling.rs](../crates/cosmos-viewer/examples/scale_ceiling.rs)
 
@@ -2083,7 +2084,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
+**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [EXP-055](#exp-055)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2124,6 +2125,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Used by** [ADR-047](#adr-047)
 
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
+
+### ADR-043
+
+**Solid moons: ring particles splash off a moon by a simple rule** · 2026-12-22 · provisional · [record](../decisions/ADR-043.json)
+
+**Decision** A ring particle whose way through a step meets a moon's drawn disc leaves from that point with 20 to 60% of the speed it came with, scattered around the surface's normal. The chance comes from the particle's number and the step, so a run repeats. A copy of the several-moons kernel (crates/cosmos-gpu/src/solid.rs) does this in the big ring, 1 million to 50 million particles, with one more word per particle for the tilt of its new orbit, so that a splash rises out of the ring's plane. Drawing works out the coming step and stops it on the way, so that slow motion shows each particle meet the moon and leave it. Splashed particles are drawn ten times brighter. The run goes into slow motion by itself the first two times a thrown moon crosses the ring, also after going back to before that. It is method 4 of run-file format 5, one of the ways a run can step its particles once a moon has been thrown, next to steps about the moon (ADR-046), and can be chosen until then. Runs without it, wh_polar and the default solver are unchanged. Zach tried it on 22 December 2026 and wants it on by default: it is on for whoever starts the program without options, and a switch turns it off. Until a moon is moved or added it changes nothing, not even a bit. Programs started with options, benchmarks and tests begin without it. Files from the previews of 22 December 2026, method 2 in format 4, are refused by name.
+
+**Why** Zach asked for rings that explode when a moon goes into them. In reality a moon thrown through a ring sweeps a lane clean, because the ice hits it at kilometres per second. The kernel already finds how near each particle comes to each moon within a step, so contact costs little. A step is short enough: with steps of a quarter the length as many particles are hit. On the GPU the hits and the momentum they give agree with an f64 version within 0.4%. At 1 million particles the frame time does not change. At 50 million one thrown solid moon adds about 0.5 ms, on packed orbits (1 ms before). The brightness is there because the splash was otherwise too faint to see.
+
+**Alternatives** A bounce like a billiard ball: keeps too much speed and leaves in one direction. Removing what is hit: a lane without an explosion. Full 3D positions for every particle: twice the memory for the one percent that is hit. Contacts between particles across the big ring: about 40 ms a step at 50 million particles. The splash as decoration only: the particles would then go on through the moon.
+
+**Limits** No accuracy claim. The splash rule is invented and decides what the explosion looks like. Every particle stays one particle; real ice breaks and turns to vapour. Splashed particles fly through the ring and each other, where in a dense ring they would soon hit something. Solid moons take no steps about the moon (ADR-046): what comes so near that it would need one has hit the disc first, and what a moon is set down on feels the pull of a ball and not of a point (research/notes/solid-and-near-moon.md). That holds where the disc is wider than the moon's Hill radius. It is so across the ring for every mass a player can set; for one moon thrown farther out no error was measured. Three or more of the heaviest moons merged outgrow their disc and spray far too much or too little, and the screen says so (research/notes/solid-moons-far.md). The moon is not slowed down, moons are drawn and touched at about four times their natural size, and throws stay in the ring's plane. A moon's pull out of the plane of a splashed particle's orbit is left out. The brightness is chosen by eye.
+
+**Revisit** If the splash should look different: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, throws leave the plane, or discs get smaller than the Hill radius: then solid moons need steps about the moon too. If ADR-046 is dropped, this goes back to a method of its own in format 4.
+
+**Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+
+**Evidence** [solid-moons.md](../research/notes/solid-moons.md) · [solid-moons-packed.md](../research/notes/solid-moons-packed.md) · [solid-moons-fault.md](../research/notes/solid-moons-fault.md) · [solid-moons-draw.md](../research/notes/solid-moons-draw.md) · [solid-moons-far.md](../research/notes/solid-moons-far.md) · [solid-and-near-moon.md](../research/notes/solid-and-near-moon.md)
 
 ### ADR-044
 
@@ -2181,7 +2200,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-044](#adr-044)
 
-**Used by** [EXP-055](#exp-055)
+**Used by** [ADR-043](#adr-043) · [EXP-055](#exp-055)
 
 **Evidence** [near-moon.md](../research/notes/near-moon.md) · [near-moon.py](../research/notes/near-moon.py) · [near-moon-protocol.md](../docs/validation/near-moon-protocol.md) · [near-moon-results.md](../docs/validation/near-moon-results.md)
 

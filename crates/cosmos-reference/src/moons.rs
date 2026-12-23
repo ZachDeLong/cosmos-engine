@@ -25,10 +25,11 @@
 use crate::comparison::closest_approach;
 use crate::kepler::{KeplerError, kepler_drift};
 use crate::near::{self, Rows};
+use crate::splash::leave;
 use crate::wh::TwoBody;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, MOVE_R_MAX};
 use cosmos_core::run4::{End, MoonEvent, MoonState};
-use cosmos_core::scenario::RING_MOON_MASS;
+use cosmos_core::scenario::{RING_MOON_MASS, RING_R_MAX};
 use cosmos_core::state::Tracers;
 use cosmos_core::{Vec3, detmath};
 
@@ -66,6 +67,14 @@ pub fn disc_scale(gm: f64) -> f64 {
 /// The radius a moon is drawn with and touches other things at.
 pub fn disc_radius(gm: f64) -> f64 {
     MOON_DISC * disc_scale(gm)
+}
+
+/// Whether a moon's Hill radius is wider than its disc somewhere in the ring.
+/// What comes that near a solid one has then not always hit it, and the kick it
+/// gets is wrong. The disc stops growing with the mass, so this is so for three
+/// or more of the heaviest moons merged (research/notes/solid-moons-far.md).
+pub fn outgrows_its_disc(gm: f64) -> bool {
+    detmath::cbrt(gm / 3.0) * RING_R_MAX > disc_radius(gm)
 }
 
 /// One moon, relative to the planet.
@@ -711,6 +720,14 @@ pub struct MoonTracers {
     pub near: Vec<f64>,
     /// A failed solve sets the tracer to NaN, as in the shipped kernels.
     pub failures: u64,
+    /// Tracers splash off the moons ([`crate::splash`]).
+    pub solid: bool,
+    /// The step they are at, which decides how they splash.
+    pub step: u32,
+    /// How often each tracer has hit a moon, and the velocity all hits together
+    /// gave them.
+    pub hits: Vec<u32>,
+    pub push: Vec3,
     /// Take steps about the moons ([`near::control`]). Off unless set.
     pub about: bool,
 }
@@ -725,8 +742,13 @@ impl MoonTracers {
             v,
             near,
             failures: 0,
+            solid: false,
+            step: 0,
+            hits: Vec::new(),
+            push: Vec3::ZERO,
             about: false,
         };
+        s.hits = vec![0; s.r.len()];
         s.measure_now();
         s
     }
@@ -753,12 +775,66 @@ impl MoonTracers {
         for m in &self.moons.list {
             let d2 = m.r.norm2();
             let indirect = m.r * (m.gm / (d2 * d2.sqrt()));
+            // Inside its disc a solid moon pulls as a ball of even density does,
+            // less and less towards the middle. Only tracers that it was set down
+            // on are there. A point would throw them out of the ring.
+            let least = match self.solid {
+                true => disc_radius(m.gm).powi(2),
+                false => 0.0,
+            };
             for (r, v) in self.r.iter().zip(&mut self.v) {
                 let d = m.r - *r;
-                let d2 = d.norm2();
+                let d2 = d.norm2().max(least);
                 *v += (d * (m.gm / (d2 * d2.sqrt())) - indirect) * h;
             }
         }
+    }
+
+    /// If tracer `i` met a moon's disc on its way from `from` in this step, let
+    /// it splash off there and fly on for the rest of the step. The moons were
+    /// at `old`. One that ended in this step is not there to be hit.
+    fn splash(&mut self, i: usize, from: (Vec3, Vec3), old: &[Moon]) {
+        let (dt, gm) = (self.moons.dt, self.moons.gm_central);
+        if !self.r[i].is_finite() {
+            return;
+        }
+        let mut first: Option<(f64, &Moon, &Moon)> = None;
+        for new in &self.moons.list {
+            let was = old.iter().find(|o| o.id == new.id).expect("same moons");
+            let ends = [
+                (from.0 - was.r, from.1 - was.v),
+                (self.r[i] - new.r, self.v[i] - new.v),
+            ];
+            let at = contact(ends, dt, disc_radius(was.gm), 0.0);
+            if let Some(at) = at
+                && first.is_none_or(|f| at < f.0)
+            {
+                first = Some((at, was, new));
+            }
+        }
+        let Some((at, was, new)) = first else { return };
+        let Ok((r, v, _)) = kepler_drift(gm, from.0, from.1, at * dt) else {
+            return;
+        };
+        let moon = on_path(was, new, dt, at);
+        let normal = (r - moon.r) / (r - moon.r).norm();
+        let come = v - moon.v;
+        // It may start inside, where a moon was just placed or has grown. Then
+        // it goes to the surface, unless it is on its way out.
+        if come.dot(normal) >= 0.0 {
+            return;
+        }
+        let r = moon.r + normal * disc_radius(was.gm);
+        let out = moon.v + leave(normal, come, i as u32, self.step);
+        self.hits[i] += 1;
+        self.push += out - v;
+        (self.r[i], self.v[i]) = match kepler_drift(gm, r, out, (1.0 - at) * dt) {
+            Ok((r, v, _)) => (r, v),
+            Err(_) => {
+                self.failures += 1;
+                (Vec3::new(f64::NAN, f64::NAN, f64::NAN), out * f64::NAN)
+            }
+        };
     }
 
     pub fn step(&mut self) -> Vec<Ended> {
@@ -775,7 +851,7 @@ impl MoonTracers {
             return ended;
         }
         self.kick(0.5 * dt);
-        let before = self.r.clone();
+        let (before, speeds) = (self.r.clone(), self.v.clone());
         for (r, v) in self.r.iter_mut().zip(&mut self.v) {
             match kepler_drift(self.moons.gm_central, *r, *v, dt) {
                 Ok((r1, v1, _)) => (*r, *v) = (r1, v1),
@@ -788,6 +864,12 @@ impl MoonTracers {
         }
         let old = self.moons.list.clone();
         let ended = self.moons.step();
+        if self.solid {
+            for i in 0..self.r.len() {
+                self.splash(i, (before[i], speeds[i]), &old);
+            }
+        }
+        self.step = self.step.wrapping_add(1);
         // A moon that ended is not measured in its last step.
         for m in self.moons.list.iter().filter(|m| m.gm > 0.0) {
             let from = old.iter().find(|o| o.id == m.id).expect("same moons").r;
@@ -944,6 +1026,20 @@ mod tests {
         assert!(m.list.is_empty() && m.step().is_empty());
     }
 
+    /// Across the ring a disc covers the moon's Hill radius for every mass that a
+    /// player can set, and for two of the heaviest merged. With a smaller
+    /// disc a kick that is far too large could reach particles that do not touch
+    /// the moon (research/notes/heavy-moon.md).
+    #[test]
+    fn a_disc_is_wider_than_the_hill_radius_across_the_ring() {
+        let heaviest = 3e-4;
+        for k in 0..=1000 {
+            let gm = 1e-7 * (2.0 * heaviest / 1e-7f64).powf(k as f64 / 1000.0);
+            assert!(!outgrows_its_disc(gm), "{gm:e}");
+        }
+        assert!(outgrows_its_disc(3.0 * heaviest));
+    }
+
     /// Two moons on course for each other, `aside` radii off centre.
     fn crash(aside: f64) -> Moons {
         let a = at(0, 1e-5, 0.7, 0.0);
@@ -1095,6 +1191,72 @@ mod tests {
         }
         assert_eq!(a, b);
         assert_eq!(a.list.len(), 8);
+    }
+
+    /// A solid moon that is set down in the ring loses none of the tracers it
+    /// covers, however heavy it is. As a point it threw out some of them in the
+    /// first step.
+    #[test]
+    fn a_solid_moon_keeps_what_it_is_set_down_on() {
+        let (h, sc) = Header::ring_scenario(3, 200_000).unwrap();
+        for gm in [1e-5, 3e-4] {
+            let m = &sc.state.massive;
+            let moon = at(0, gm, 0.7, 0.0);
+            let all = MoonTracers::from_tracers(
+                Moons::new(1.0, h.dt, vec![moon]),
+                &sc.state.tracers,
+                (m.pos[0], m.vel[0]),
+            );
+            let near = |r: &Vec3| (*r - moon.r).norm() < 1.5 * disc_radius(gm);
+            let some = all.r.iter().zip(&all.v).filter(|(r, _)| near(r));
+            let (r, v): (Vec<_>, Vec<_>) = some.map(|(r, v)| (*r, *v)).unzip();
+            let lost = |solid| {
+                let mut t = MoonTracers::new(all.moons.clone(), r.clone(), v.clone());
+                t.solid = solid;
+                (0..40).for_each(|_| assert!(t.step().is_empty()));
+                let gone =
+                    |(r, v): (&Vec3, &Vec3)| !r.is_finite() || 0.5 * v.norm2() > 1.0 / r.norm();
+                t.r.iter().zip(&t.v).filter(|&x| gone(x)).count()
+            };
+            println!("{gm:e}: {} there, a point loses {}", r.len(), lost(false));
+            assert_eq!(lost(true), 0);
+            assert!(r.len() > 300 && lost(false) > 0);
+        }
+    }
+
+    /// A ring with a moon thrown through it. No tracer goes through the moon,
+    /// no hit gives energy seen from it, and steps of a quarter the length hit
+    /// as many tracers and push them as hard.
+    #[test]
+    fn a_thrown_solid_moon_sweeps_a_lane() {
+        let run = |finer: u32| {
+            let (h, sc) = Header::ring_scenario(12, 20_000).unwrap();
+            let mut moon = at(0, 1e-5, 0.95, 0.0);
+            moon.v += moon.r * -0.3;
+            let moons = Moons::new(1.0, h.dt / finer as f64, vec![moon]);
+            let m = &sc.state.massive;
+            let planet = (m.pos[0], m.vel[0]);
+            let mut t = MoonTracers::from_tracers(moons, &sc.state.tracers, planet);
+            t.solid = true;
+            for _ in 0..12 * finer {
+                let hits = t.hits.clone();
+                assert!(t.step().is_empty());
+                let m = t.moons.list[0];
+                for (i, r) in t.r.iter().enumerate() {
+                    let d = (*r - m.r).norm();
+                    // A step ends just outside or, pulled back, very near it.
+                    assert!(d > 0.9 * MOON_DISC || t.hits[i] > hits[i], "{i} at {d}");
+                }
+            }
+            let some = t.hits.iter().filter(|&&n| n > 0).count();
+            let up = t.r.iter().map(|r| r.z.abs()).fold(0.0, f64::max);
+            (some as f64, t.push, up)
+        };
+        let ((a, push, up), (b, finer, _)) = (run(1), run(4));
+        println!("{a} and {b} tracers hit, pushes {push:?} and {finer:?}, highest {up}");
+        assert!(a > 150.0 && (a / b - 1.0).abs() < 0.03, "{a} {b}");
+        assert!((push - finer).norm() < 0.05 * push.norm());
+        assert!((0.02..0.3).contains(&up), "{up}");
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub mod moons;
 pub mod near;
 pub mod profile;
 pub mod replay;
+pub mod splash;
 pub mod wh;
 
 pub use diagnostics::{Diagnostics, diagnostics};

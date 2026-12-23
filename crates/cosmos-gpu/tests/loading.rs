@@ -116,7 +116,8 @@ fn a_rehearsal_leaves_a_running_ring_alone() {
             beside.advance(2).unwrap();
             steps += 1;
         }
-        rehearsal.wait_for_first();
+        rehearsal.wait(false);
+        rehearsal.wait(true);
         drop(rehearsal);
         let mut alone = ring();
         for _ in 0..steps {

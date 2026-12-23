@@ -20,6 +20,7 @@ use crate::near;
 use crate::packing::{Orbit, orbit_at};
 use crate::ring::Snapshot;
 use crate::ring_session::{GpuRing, GpuRingError};
+use crate::solid::Solid;
 use crate::wh::{CUBE, DIAG_U, MAX_NEWTON, arg, closest2, turn_angle, upload_f32, upload_u32};
 use cosmos_core::Vec3;
 use cosmos_core::replay::ENCOUNTER_HILL_FACTOR;
@@ -384,6 +385,8 @@ pub(crate) struct Several {
     pub plain: Option<Arc<Compact>>,
     /// Moons that ended and were not reported yet.
     pub ended: Vec<MoonEvent>,
+    /// Particles splash off the moons ([`crate::solid`]).
+    pub solid: Option<Arc<Solid>>,
 }
 
 /// Where a pass starts.
@@ -437,6 +440,7 @@ impl Several {
             marking,
             plain,
             ended: Vec::new(),
+            solid: None,
         }
     }
 
@@ -447,8 +451,12 @@ impl Several {
         }
     }
 
-    /// Bytes uploaded to step `batches`, with [`crate::near`]'s kernel if `near`.
+    /// Bytes uploaded to step `batches`, with [`crate::near`]'s kernel if `near`,
+    /// or with that for solid moons if they are.
     pub fn upload_bytes(&self, batches: &[u64], near: bool) -> u64 {
+        if self.solid.is_some() {
+            return crate::solid::expected_upload_bytes(self.count(), batches);
+        }
         if near {
             let parts = near::parts(&self.mover);
             return near::expected_upload_bytes(self.count(), parts, batches);
@@ -516,6 +524,10 @@ impl Several {
         batches: &[u64],
         may_draw: bool,
     ) -> (u64, u64, u64) {
+        if let (Some(solid), Mover::Moons(moons)) = (&self.solid, &mut self.mover) {
+            let ended = &mut self.ended;
+            return solid.run(client, store, moons, ended, from, batches, may_draw);
+        }
         if from.near {
             let Self { mover, ended, .. } = self;
             let marking = self.marking;

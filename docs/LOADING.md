@@ -46,7 +46,7 @@ Tests compare every word on the graphics card and the run file's header with the
 
 ## Room for both rings
 
-The driver says how much graphics memory this program may still take. A large ring needs 58 bytes per particle, its saved start included, and 0.7 GB to spare.
+The driver says how much graphics memory this program may still take. A large ring needs 58 bytes per particle, its saved start included, and 0.7 GB to spare. With solid moons it is 66 bytes. The list of sizes counts them if the box is ticked.
 
 - If the new ring fits beside the old one, the old one stays until the new one is ready.
 - If it fits only without the old one, the old one goes first. A ring of 1 million stands in for it, and the box says so.
@@ -63,6 +63,8 @@ Picking another size while one is loading stops the first. At most one ring is o
 A kernel takes up to 0.15 s to compile the first time it runs on a computer, and large rings have about 30. The window waits for whatever its device compiles, so the new ring used to begin with some two seconds of jerks. Now a second device on the same card compiles them while the ring loads, or as soon as the list of sizes opens. The driver remembers them, and on the window's device each takes 5 to 30 ms when it is first used.
 
 Making that second device costs one frame of about 40 ms, once.
+
+Solid moons have kernels of their own. When the new ring comes, the driver knows those for one moon, and the window compiles them one a frame. So the ring's first nine frames took 15 to 120 ms on a busy computer, and the first throw does not stall: it cost one frame of 15 to 17 ms in four runs at 50 million, where a usual one took 6. Adding a second solid moon there takes three or four frames of up to 120 ms.
 
 ## What stays as it was
 
