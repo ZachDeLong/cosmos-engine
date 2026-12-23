@@ -132,7 +132,8 @@ impl Pace {
         step_ms <= FRAME - SPARE - self.draw
     }
 
-    /// Gravity may have been switched. A step takes other passes then.
+    /// Gravity may have been switched, or a boulder needs more moves. A step takes
+    /// other passes then.
     fn follow(&mut self, steps: &impl Steps) {
         let plain = steps.costs();
         if plain.len() == self.costs.len() || steps.next().is_some() {
@@ -182,7 +183,9 @@ impl Pace {
             let mut spent = 0.0;
             loop {
                 let Some((pass, piece, of)) = steps.next() else {
-                    if want <= 0.0 || fits {
+                    // A step of another kind starts with the next frame.
+                    let same = steps.costs().len() == self.costs.len();
+                    if want <= 0.0 || fits || !same {
                         break;
                     }
                     let pieces: Vec<u32> = (self.costs.iter())

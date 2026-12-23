@@ -29,9 +29,10 @@
 use super::*;
 use crate::compact;
 
-/// The farthest the boulder may go in one move, in particle radii. With twice
-/// as much it loses 12 to 24% too much speed (research/notes/boulder.md).
-pub const REACH: f64 = 1.25;
+/// The farthest the boulder may go in one move, in particle radii: a usual step
+/// at a speed of 100. With twice as much it loses 12 to 24% too much speed
+/// (research/notes/boulder.md).
+pub const REACH: f64 = 1.26;
 /// Radii of a boulder.
 pub const RADII: std::ops::RangeInclusive<f64> = 3.0..=40.0;
 /// Parts of a usual step that time is counted in.

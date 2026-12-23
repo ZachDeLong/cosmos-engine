@@ -31,11 +31,18 @@ const SLOW: f64 = 60.0;
 const SLOW_FOR: f64 = 3.0;
 /// And then time takes so many seconds to run as fast as before.
 const EASE: f64 = 1.0;
+/// From low down nobody can tell the boulder's lane from the gaps between the
+/// clumps. So between these moments, in seconds after a throw, the view rises to
+/// this height, in radians, and moves back to so many of the boulder's radii.
+const RISE: [f64; 2] = [1.0, 4.0];
+const HIGH: f32 = 0.85;
+const BACK: f32 = 18.0;
 /// A hand slower than this share of the view's distance a second holds still.
 const STILL: f64 = 0.1;
 
 const GOLD: Color32 = Color32::from_rgb(255, 214, 120);
-const HELD: &str = "Let go while moving to throw it. Hold still, and it starts here as a small moon.";
+const HELD: &str =
+    "Let go while moving to throw it. Hold still, and it starts here as a small moon.";
 const WAITING_FOR_HAND: &str = "Grab the boulder and fling it. Esc puts it away.";
 const SLOWLY: &str = "The first hit is shown in slow motion.";
 
@@ -82,6 +89,10 @@ pub(super) struct Player {
     again: Option<Again>,
     /// The view goes along.
     follows: bool,
+    /// The view's height and distance at the throw, until the player changes one.
+    from: Option<[f32; 2]>,
+    /// The graphics card has all programs that a throw needs.
+    rehearsed: bool,
     /// Bring it, put it away, take it out of the ring, or throw it again, before
     /// the next frame.
     pub bring: bool,
@@ -194,6 +205,8 @@ impl Player {
             radius: 20.0,
             again: None,
             follows: false,
+            from: None,
+            rehearsed: false,
             bring: false,
             cancel: false,
             take: false,
@@ -215,6 +228,7 @@ impl Player {
         self.is = Is::Away;
         self.again = None;
         self.follows = false;
+        self.from = None;
         self.spray = None;
     }
 
@@ -289,6 +303,17 @@ impl PatchMode {
         // Two copies of a large patch may not fit.
         self.boulder.again = None;
         let before = self.patch.keep(&ctx.client);
+        if !std::mem::replace(&mut self.boulder.rehearsed, true) {
+            // Nothing moves now, so nobody sees the picture wait for this.
+            let b = Boulder {
+                pos: [0.0; 3],
+                vel: [0.0; 3],
+                radius: self.boulder_radius(),
+            };
+            self.patch.put_boulder(&ctx.client, &b, 0);
+            self.patch.step(&ctx.client);
+            self.patch.go_back(&ctx.client, &before);
+        }
         self.patch.take_boulder();
         self.boulder.is = Is::InHand(Held {
             at,
@@ -315,6 +340,9 @@ impl PatchMode {
         let unit = f64::from(UNIT);
         let to = (again.at / unit).as_vec2().extend(0.0);
         (self.camera.goal.target, self.camera.now.target) = (to, to);
+        if let Some([pitch, distance]) = self.boulder.from.take() {
+            (self.camera.goal.pitch, self.camera.goal.distance) = (pitch, distance);
+        }
         self.boulder.follows = false;
     }
 
@@ -365,7 +393,9 @@ impl PatchMode {
             since: 0.0,
             slowed: 1.0,
         });
+        let goal = &self.camera.goal;
         self.boulder.follows = b.speed() > 0.0;
+        self.boulder.from = (b.speed() > 0.0).then_some([goal.pitch, goal.distance]);
         self.boulder.spray = Some((b.reach(), self.time()));
         self.paused = false;
         self.part = 0.0;
@@ -391,6 +421,7 @@ impl PatchMode {
         l.since += real_dt;
         l.slowed = slowed(l.since, now.speed(), chosen);
         let share = l.slowed;
+        self.raise_view();
         self.divide_steps(chosen * share);
         share
     }
@@ -418,10 +449,8 @@ impl PatchMode {
         if !self.boulder.follows {
             return false;
         }
-        let (Some(was), Some(now)) = (
-            self.boulder.place(before),
-            self.boulder.place(self.time()),
-        ) else {
+        let (Some(was), Some(now)) = (self.boulder.place(before), self.boulder.place(self.time()))
+        else {
             return false;
         };
         let (size, shift) = (self.patch.setup().size, self.slide_now());
@@ -432,6 +461,29 @@ impl PatchMode {
         self.camera.now.target += step;
         self.camera.goal.target = (to / unit).as_vec2().extend(0.0);
         true
+    }
+
+    /// The view rises after a throw, unless it is high already.
+    fn raise_view(&mut self) {
+        let (Some([pitch, distance]), Is::Loose(l)) = (self.boulder.from, &self.boulder.is) else {
+            return;
+        };
+        // Once it is there, the player has it.
+        if l.since > RISE[1] + 0.1 {
+            return;
+        }
+        let t = ((l.since - RISE[0]) / (RISE[1] - RISE[0])).clamp(0.0, 1.0) as f32;
+        let part = t * t * (3.0 - 2.0 * t);
+        let high = pitch.abs().max(HIGH).copysign(pitch);
+        let back = distance.max(BACK * l.seen.radius as f32 / UNIT);
+        let goal = &mut self.camera.goal;
+        goal.pitch = pitch + (high - pitch) * part;
+        goal.distance = distance * (back / distance).powf(part);
+    }
+
+    /// The player turned the view or changed its distance.
+    pub(super) fn keep_view(&mut self) {
+        self.boulder.from = None;
     }
 
     /// How far from the plane there may be ice to draw.
@@ -487,9 +539,15 @@ impl PatchMode {
         }
     }
 
-    /// The left button went down at surface pixel `px`: grab the boulder if it
-    /// is there. `now` is in seconds.
-    pub(super) fn grab(&mut self, ctx: &GpuContext, px: (f64, f64), size: (f32, f32)) -> bool {
+    /// The left button went down at surface pixel `px` of a window of this size:
+    /// grab the boulder if it is there. `now` is in seconds.
+    pub(super) fn grab(
+        &mut self,
+        ctx: &GpuContext,
+        px: (f64, f64),
+        size: (f32, f32),
+        now: f64,
+    ) -> bool {
         let (vp, ..) = self.camera.matrices(size.0 / size.1);
         let middle = match &self.boulder.is {
             Is::Away => return false,
@@ -530,7 +588,7 @@ impl PatchMode {
         held.at = at;
         let hand = ring_plane(vp, px, size).map(|p| DVec2::from(p) * unit);
         let mut flick = Flick::default();
-        flick.add(crate::flick_time(), at.into());
+        flick.add(now, at.into());
         // From above the horizon it hangs on the pointer as it is.
         held.grip = Some((flick, hand.map_or(DVec2::ZERO, |h| at - h)));
         true
@@ -541,7 +599,7 @@ impl PatchMode {
     }
 
     /// The pointer moved while it has the boulder.
-    pub(super) fn carry(&mut self, px: (f64, f64), size: (f32, f32)) {
+    pub(super) fn carry(&mut self, px: (f64, f64), size: (f32, f32), now: f64) {
         let (vp, ..) = self.camera.matrices(size.0 / size.1);
         let far = 20.0 * f64::from(self.camera.now.distance) * f64::from(UNIT);
         let middle = self.looks_at();
@@ -558,24 +616,24 @@ impl PatchMode {
         // Towards the horizon a pixel is miles.
         if at.distance(middle) < far {
             held.at = at;
-            flick.add(crate::flick_time(), at.into());
+            flick.add(now, at.into());
         }
     }
 
     /// The throw that letting go now would be.
-    fn throw_now(&self) -> Option<[f64; 3]> {
+    fn throw_now(&self, now: f64) -> Option<[f64; 3]> {
         let Is::InHand(held) = &self.boulder.is else {
             return None;
         };
         let (flick, _) = held.grip.as_ref()?;
         let still = STILL * f64::from(self.camera.now.distance) * f64::from(UNIT);
-        let hand = DVec2::from(flick.velocity(crate::flick_time()));
+        let hand = DVec2::from(flick.velocity(now));
         Some(throw(hand, still))
     }
 
     /// The left button went up.
-    pub(super) fn open_hand(&mut self, ctx: &GpuContext) {
-        if let Some(vel) = self.throw_now() {
+    pub(super) fn open_hand(&mut self, ctx: &GpuContext, now: f64) {
+        if let Some(vel) = self.throw_now(now) {
             self.let_go(ctx, vel);
         }
     }
@@ -590,6 +648,7 @@ impl PatchMode {
     /// The view was moved by hand.
     pub(super) fn leave_boulder(&mut self) {
         self.boulder.follows = false;
+        self.keep_view();
     }
 
     /// Lines and words over the picture.
@@ -623,7 +682,7 @@ impl PatchMode {
                 }
             }
             Is::InHand(held) => {
-                let vel = self.throw_now().unwrap_or([0.0; 3]);
+                let vel = self.throw_now(crate::flick_time()).unwrap_or([0.0; 3]);
                 let b = Boulder {
                     pos: [held.at.x, held.at.y, 0.0],
                     vel,
@@ -761,7 +820,13 @@ mod tests {
                 }
             }
         }
-        assert_eq!(divided(0.265, dt, 300.0, true), Moves { shorter: 2, each: 2 });
+        assert_eq!(
+            divided(0.265, dt, 300.0, true),
+            Moves {
+                shorter: 2,
+                each: 2
+            }
+        );
         assert_eq!(divided(1.0, dt, 100.0, false).each, 1);
     }
 
@@ -774,5 +839,263 @@ mod tests {
         assert_eq!(out, DVec2::new(140.0, -75.0));
         let up = image_near(p, DVec2::new(20.0, 190.0), 100.0, 30.0);
         assert_eq!(up, DVec2::new(40.0, 155.0));
+    }
+
+    /// A patch in the mode as the window has it, and its frames without one.
+    struct Desk {
+        p: PatchMode,
+        gpu: &'static GpuContext,
+    }
+
+    impl Desk {
+        const SIZE: (f32, f32) = (1600.0, 900.0);
+
+        fn new(gpu: &'static GpuContext, particles: usize) -> Self {
+            let mut plan = Plan::default();
+            plan.choice.particles = particles;
+            let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+            let mut p = PatchMode::new(gpu, format, &plan);
+            // The view starts a little off the middle.
+            p.camera.goal.target = glam::Vec3::new(0.3, -0.2, 0.0);
+            p.camera.now = p.camera.goal;
+            let mut desk = Self { p, gpu };
+            desk.frames(5);
+            desk
+        }
+
+        fn frame(&mut self) {
+            let (p, gpu) = (&mut self.p, self.gpu);
+            p.camera.update(1.0 / 60.0);
+            p.boulder_wishes(gpu);
+            p.advance(gpu, 1.0 / 60.0);
+            let ahead = p.part * p.patch.stride() * p.patch.dt();
+            p.patch.show_boulder(p.boulder_in_hand());
+            let shown = p.patch.shown(&gpu.client, ahead);
+            let mut enc = gpu.device.create_command_encoder(&Default::default());
+            p.look_at_boulder(gpu, &mut enc, &shown);
+            gpu.queue.submit([enc.finish()]);
+            p.boulder_submitted();
+            let done = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            done.expect("poll");
+        }
+
+        fn frames(&mut self, n: usize) {
+            (0..n).for_each(|_| self.frame());
+        }
+
+        /// The pixel that shows a place in the plane.
+        fn pixel(&self, at: DVec2) -> (f64, f64) {
+            let (vp, ..) = self.p.camera.matrices(Self::SIZE.0 / Self::SIZE.1);
+            let p = (at / f64::from(UNIT)).as_vec2();
+            let px = project(vp, p.x, p.y, Self::SIZE, 1.0).expect("in view");
+            (f64::from(px.x), f64::from(px.y))
+        }
+
+        /// Grab the boulder at `from`, and let go of it at `to` after a tenth of
+        /// a second.
+        fn fling(&mut self, from: DVec2, to: DVec2, wait: f64) {
+            let (gpu, size) = (self.gpu, Self::SIZE);
+            assert!(self.p.grab(gpu, self.pixel(from), size, 1.0), "missed");
+            for k in 1..=10 {
+                let part = f64::from(k) / 10.0;
+                let px = self.pixel(from.lerp(to, part));
+                self.p.carry(px, size, 1.0 + 0.1 * part);
+            }
+            self.p.open_hand(gpu, 1.1 + wait);
+        }
+
+        fn loose(&self) -> &Loose {
+            match &self.p.boulder.is {
+                Is::Loose(l) => l,
+                _ => panic!("not in the ring"),
+            }
+        }
+
+        fn bits(&self) -> Vec<u32> {
+            let all = self.p.patch.bodies(&self.gpu.client);
+            let each = all.pos.iter().chain(&all.vel).flatten();
+            each.map(|q| q.to_bits()).collect()
+        }
+    }
+
+    /// From B to the throw: time stands still, the boulder flies as the hand
+    /// went, slowly at first, and the view goes along. Then the same throw again
+    /// gives the same.
+    #[test]
+    fn put_grabbed_flung_and_thrown_again() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut d = Desk::new(gpu, 6_000);
+        let middle = d.p.looks_at();
+        d.p.key(&Key::Character("b".into()));
+        d.frame();
+        assert!(d.p.boulder.holds_time());
+        let (time, still) = (d.p.time(), d.bits());
+        d.frames(5);
+        assert!(d.p.time() == time && d.bits() == still, "time went on");
+        let b = d.p.boulder_in_hand().expect("in hand");
+        assert!(
+            DVec2::new(b.pos[0], b.pos[1]).distance(middle) < 1.0,
+            "{b:?}"
+        );
+
+        // Beside it there is nothing to grab.
+        let beside = d.pixel(middle + DVec2::new(0.0, 60.0));
+        assert!(!d.p.grab(gpu, beside, Desk::SIZE, 0.0));
+        // 15 radii in a tenth of a second: 150 a second, a speed of 199.
+        d.fling(middle, middle + DVec2::new(15.0, 0.0), 0.0);
+        let l = d.loose();
+        assert!((l.seen.vel[0] - 150.0 / SHOWN).abs() < 3.0, "{:?}", l.seen);
+        assert!(l.seen.vel[1].abs() < 2.0 && !d.p.paused);
+
+        // For a second it crosses 60 radii a second, and the view goes along.
+        d.frames(60);
+        let slow = (d.p.time() - time) * RATE / 60.0;
+        let l = d.loose();
+        assert!((l.slowed - SLOW / (l.seen.speed() * SHOWN)).abs() < 0.02);
+        assert!(l.since > 0.95 && slow < 0.5, "{slow}");
+        let now = d.p.boulder.place(d.p.time()).expect("loose");
+        let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
+        let ahead = d.p.part * d.p.patch.stride() * d.p.patch.dt();
+        let real = real.after(ahead);
+        let off = |a: &Boulder, b: &Boulder| (a.pos[0] - b.pos[0]).hypot(a.pos[1] - b.pos[1]);
+        assert!(off(&now, &real) < 0.05, "{now:?} is really {real:?}");
+        let from = middle + DVec2::new(15.0, 0.0);
+        let (size, shift) = (d.p.patch.setup().size, d.p.slide_now());
+        let flat = DVec2::new(now.pos[0], now.pos[1]);
+        let gone = image_near(flat, from + DVec2::X * 60.0, size, shift).x - from.x;
+        assert!((40.0..65.0).contains(&gone), "{gone}");
+        let at = d.p.looks_at();
+        assert!(image_near(at, flat, size, shift).distance(flat) < 0.01);
+        // Then time runs as before, and the view has risen.
+        d.frames(200);
+        assert_eq!(d.loose().slowed, 1.0);
+        let goal = d.p.camera.goal;
+        assert!((goal.pitch - HIGH).abs() < 1e-4 && (goal.distance - 3.6).abs() < 1e-3);
+
+        let first = d.bits();
+        d.p.boulder.repeat = true;
+        d.frame();
+        assert!(d.p.boulder.holds_time() && d.p.time() == time);
+        assert!(d.bits() == still, "not as before the throw");
+        let goal = d.p.camera.goal;
+        assert_eq!((goal.pitch, goal.distance), (HOME.pitch, HOME.distance));
+        let b = d.p.boulder_in_hand().expect("in hand");
+        assert!(DVec2::new(b.pos[0], b.pos[1]).distance(from) < 0.5);
+        d.fling(from, from + DVec2::new(15.0, 0.0), 0.0);
+        d.frames(100);
+        assert!(d.bits() != first && d.p.camera.goal.pitch > HOME.pitch + 0.05);
+        // The player's own turn of the view stays.
+        d.p.keep_view();
+        d.p.camera.goal.pitch = 0.3;
+        d.frames(200);
+        assert_eq!(d.p.camera.goal.pitch, 0.3);
+
+        // Out of the ring, and the ring goes on.
+        d.p.boulder.take = true;
+        d.frames(3);
+        assert!(!d.p.patch.has_boulder() && matches!(d.p.boulder.is, Is::Away));
+        assert!(d.p.patch.moves() == Moves::default());
+    }
+
+    /// A hand that has stopped puts it down. Taken up again and put away with
+    /// Escape, it is where it was.
+    #[test]
+    fn put_down_and_taken_up_again() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut d = Desk::new(gpu, 6_000);
+        d.p.boulder.radius = 12.0;
+        d.p.boulder.bring = true;
+        d.frame();
+        // Esc before it was in the ring: it is gone.
+        d.p.key(&Key::Named(NamedKey::Escape));
+        d.frame();
+        assert!(matches!(d.p.boulder.is, Is::Away) && !d.p.stop);
+        d.p.boulder.bring = true;
+        d.frame();
+        let middle = d.p.looks_at();
+        d.fling(middle, middle + DVec2::new(-8.0, 5.0), 0.2);
+        assert_eq!(d.loose().seen.vel, [0.0; 3]);
+        assert!(!d.p.boulder.follows);
+        d.frames(30);
+        // Without a boulder as fast as that, time runs as chosen.
+        assert_eq!(d.loose().slowed, 1.0);
+
+        let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
+        assert_eq!(real.radius, 12.0);
+        let at = DVec2::new(real.pos[0], real.pos[1]);
+        assert!(d.p.grab(gpu, d.pixel(at), Desk::SIZE, 5.0));
+        assert!(d.p.boulder.holds_time() && !d.p.patch.has_boulder());
+        let before = d.bits();
+        d.p.carry(d.pixel(at + DVec2::new(20.0, 0.0)), Desk::SIZE, 5.1);
+        d.p.boulder.cancel = true;
+        d.frame();
+        let back = d.p.patch.boulder(&gpu.client).expect("back in the ring");
+        let off = (back.pos[0] - real.pos[0]).hypot(back.pos[1] - real.pos[1]);
+        assert!(off < 1.0 && d.p.patch.has_boulder(), "{real:?}, {back:?}");
+        assert!(before.len() == d.bits().len());
+
+        // Another patch has none.
+        let mut loader = Loader::default();
+        d.p.restart = true;
+        for _ in 0..2000 {
+            d.p.follow_choice(gpu, &mut loader);
+            d.p.get_next_ready(gpu);
+            d.frame();
+            if matches!(d.p.boulder.is, Is::Away) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(matches!(d.p.boulder.is, Is::Away) && !d.p.patch.has_boulder());
+        assert!(d.p.boulder.again.is_none());
+    }
+
+    /// How long the card takes for each frame of a throw: `cargo test -p
+    /// cosmos-viewer --release frames_of_a_throw -- --ignored --nocapture`, with
+    /// `COSMOS_THROW=PARTICLES,RADIUS,SPEED`. The picture is not drawn.
+    #[test]
+    #[ignore = "a measurement"]
+    fn frames_of_a_throw() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let what = std::env::var("COSMOS_THROW").expect("COSMOS_THROW");
+        let v: Vec<f64> = what
+            .split(',')
+            .map(|x| x.parse().expect("a number"))
+            .collect();
+        let mut d = Desk::new(gpu, v[0] as usize);
+        let draw = if v[0] > 1e6 { 4.2 } else { 1.7 };
+        for _ in 0..600 {
+            d.p.patch.finish_step(&gpu.client);
+            d.p.patch.step(&gpu.client);
+            cubecl::future::block_on(gpu.client.sync()).expect("sync");
+        }
+        let mut times = Vec::new();
+        for k in 0..900 {
+            if k == 60 {
+                d.p.boulder.script = Some([v[1], v[2], 165.0]);
+            }
+            let before = d.p.time();
+            let t = Instant::now();
+            d.frame();
+            let ms = t.elapsed().as_secs_f64() * 1e3;
+            d.p.pace.took(Some(ms), Some(draw));
+            let passed = (d.p.time() - before) / (d.p.patch.dt());
+            times.push((ms, passed, d.p.patch.moves()));
+        }
+        for (k, c) in times.chunks(60).enumerate() {
+            let mut ms: Vec<f64> = c.iter().map(|t| t.0).collect();
+            ms.sort_by(f64::total_cmp);
+            let passed = c.iter().map(|t| t.1).sum::<f64>() / c.len() as f64;
+            println!(
+                "second {k}: median {:.2} ms, longest {:.2}, time runs at {passed:.2}, {:?}",
+                ms[30], ms[59], c[30].2
+            );
+        }
     }
 }

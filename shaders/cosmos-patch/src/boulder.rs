@@ -168,14 +168,22 @@ pub fn shade(
     // Its surface in the middle patch, where the particles are.
     let p = view.eye.truncate() + dir * t;
     let q = p - image.truncate();
-    let open = open_at(view, shown, start, cell_of(view, q), q - round, 1 << 30, round);
+    let open = open_at(
+        view,
+        shown,
+        start,
+        cell_of(view, q),
+        q - round,
+        1 << 30,
+        round,
+    );
     let mut lit = 0.0;
     if round.dot(view.sun.truncate()) > -0.1 {
         lit = sunlight(view, sun_map, near_map, p, round);
     }
     let left = far(view).left(to.length());
     let lit = 1.0 - (1.0 - lit) * left;
-    light(view, base, round, normal, -dir, lit, open).extend(t)
+    light(view, base, round, normal, -dir, lit, open, 0.2).extend(t)
 }
 
 /// The share of the light from all around that the boulder leaves to a particle

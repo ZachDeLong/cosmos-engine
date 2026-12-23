@@ -882,13 +882,14 @@ impl Gfx {
         let over_ui = egui.egui_wants_pointer_input() || egui.is_pointer_over_egui();
         let typing = egui.egui_wants_keyboard_input();
         let size = (self.config.width as f32, self.config.height as f32);
+        let now = crate::flick_time();
         let Some(p) = self.patch.as_mut() else { return };
         match event {
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = *state == ElementState::Pressed && !over_ui;
                 match button {
-                    MouseButton::Left if p.has_grip() => p.open_hand(&self.ctx),
-                    MouseButton::Left if down && p.grab(&self.ctx, self.mouse, size) => {}
+                    MouseButton::Left if p.has_grip() => p.open_hand(&self.ctx, now),
+                    MouseButton::Left if down && p.grab(&self.ctx, self.mouse, size, now) => {}
                     MouseButton::Left => self.buttons.0 = down,
                     MouseButton::Right | MouseButton::Middle => self.buttons.1 = down,
                     _ => {}
@@ -898,8 +899,9 @@ impl Gfx {
                 let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
                 self.mouse = (position.x, position.y);
                 if p.has_grip() {
-                    p.carry(self.mouse, size);
+                    p.carry(self.mouse, size, now);
                 } else if self.buttons.0 {
+                    p.keep_view();
                     p.camera.orbit(dx as f32, dy as f32);
                 } else if self.buttons.1 {
                     p.leave_boulder();
@@ -910,10 +912,13 @@ impl Gfx {
                 self.buttons = (false, false);
                 p.drop_grip();
             }
-            WindowEvent::MouseWheel { delta, .. } if !over_ui => p.camera.zoom(match delta {
-                MouseScrollDelta::LineDelta(_, y) => *y,
-                MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
-            }),
+            WindowEvent::MouseWheel { delta, .. } if !over_ui => {
+                p.keep_view();
+                p.camera.zoom(match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
+                });
+            }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {

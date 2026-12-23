@@ -697,8 +697,22 @@ impl PatchDraw {
         let id_format = wgpu::TextureFormat::R32Uint;
         let ball_pipe = build("ball_vs", "ball_fs", &[d], id_format, None, true);
         let boulder_pipes = [
-            build("boulder_sun_vs", "boulder_sun_fs", &[d], height, highest, false),
-            build("boulder_near_vs", "boulder_sun_fs", &[d], height, highest, false),
+            build(
+                "boulder_sun_vs",
+                "boulder_sun_fs",
+                &[d],
+                height,
+                highest,
+                false,
+            ),
+            build(
+                "boulder_near_vs",
+                "boulder_sun_fs",
+                &[d],
+                height,
+                highest,
+                false,
+            ),
             build("boulder_vs", "ball_fs", &[d], id_format, None, true),
         ];
         let no_boulder = make("no boulder", 32, wgpu::BufferUsages::STORAGE);

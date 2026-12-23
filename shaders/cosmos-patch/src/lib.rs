@@ -30,9 +30,9 @@
 #![no_std]
 
 use spirv_std::glam::{vec2, vec3, vec4, IVec2, Mat4, UVec4, Vec2, Vec3, Vec4};
+use spirv_std::image::{sample_with::lod, ImageWithMethods};
 use spirv_std::num_traits::Float;
 use spirv_std::spirv;
-use spirv_std::image::{sample_with::lod, ImageWithMethods};
 use spirv_std::{Image, Sampler};
 
 pub mod boulder;
@@ -339,7 +339,12 @@ fn sunlight(view: &View, sun_map: &Flat, near_map: &Flat, p: Vec3, n: Vec3) -> f
     let ray = sun_ray(view, p + n * (1.2 * coarse + 0.004));
     let c = fract(to_map(view, vec2(ray.x, ray.y)));
     let at = vec2(c.x, 1.0 - c.y) * texels;
-    sunlit(sun_map, at, ray.z + 1.2 * coarse / view.sun.z, texels as i32)
+    sunlit(
+        sun_map,
+        at,
+        ray.z + 1.2 * coarse / view.sun.z,
+        texels as i32,
+    )
 }
 
 /// Icy colour of particle `number`: mostly pale, a few warmer or darker.
@@ -354,7 +359,9 @@ fn ice(number: u32) -> Vec3 {
 
 /// Light from a surface of colour `base` towards `to_eye`. `lit` is the share
 /// of sunlight that arrives, `open` the share of the sky that is not blocked.
-/// `round` is the sphere's own normal, `n` that of its uneven surface.
+/// `round` is the sphere's own normal, `n` that of its uneven surface. `icy` is
+/// how much it shines and lets light through its edge, 1 for a particle.
+#[allow(clippy::too_many_arguments)]
 fn light(
     view: &View,
     base: Vec3,
@@ -363,6 +370,7 @@ fn light(
     to_eye: Vec3,
     lit: f32,
     open: f32,
+    icy: f32,
 ) -> Vec3 {
     let sun = view.sun.truncate();
     // Bumps catch no light past the edge of night, which is soft: ice lets a
@@ -373,7 +381,7 @@ fn light(
     let edge = 1.0 - facing;
     let edge = edge * edge * edge;
     let glint = clamp01(n.dot(half));
-    let glint = 0.16 * glint.powf(18.0) + 0.9 * glint.powf(160.0);
+    let glint = icy * (0.16 * glint.powf(18.0) + 0.9 * glint.powf(160.0));
     // The planet is a wide, warm lamp. The rest of the sky is almost black, but
     // the sunlit ring all around gives a little light, more from above.
     let from_planet = clamp01(0.35 + 0.65 * n.dot(view.planet.truncate()));
@@ -382,7 +390,7 @@ fn light(
     let sky = vec3(0.012, 0.018, 0.030) * (0.55 + 0.55 * n.z);
     // Light seen through thin edges, against the sun and the planet.
     let against = clamp01(-to_eye.dot(sun));
-    let through = 0.55 * edge * against * against * lit;
+    let through = icy * (0.55 * edge * against * against * lit);
     let behind = clamp01(-to_eye.dot(view.planet.truncate()));
     let direct = vec3(1.0, 0.955, 0.88) * (2.5 * day * (0.35 + 0.65 * open));
     base * (direct + (glow + sky) * (open * open))
@@ -534,8 +542,8 @@ fn from_afar(view: &View, cover: &[f32], dir: Vec3, away: f32) -> Vec4 {
             (0.6, -0.6, 0.529)
         };
         let n = a * x + b * y + to_eye * z;
-        let day = light(view, MEAN_ICE, n, n, to_eye, 1.0, 0.8);
-        let night = light(view, MEAN_ICE, n, n, to_eye, 0.0, 0.8);
+        let day = light(view, MEAN_ICE, n, n, to_eye, 1.0, 0.8, 1.0);
+        let night = light(view, MEAN_ICE, n, n, to_eye, 0.0, 0.8, 1.0);
         color += day * lit + night * (1.0 - lit);
         let exposed = |c: Vec3| curve(bright(c) * view.sun.w);
         shown += exposed(day) * lit + exposed(night) * (1.0 - lit);
@@ -665,14 +673,7 @@ pub fn ball_fs(
 
 /// Share of the light from all around that the particles near particle `i` let
 /// through to a point `out` (unit vector) on its surface.
-fn open_sky(
-    view: &View,
-    shown: &[Vec4],
-    cells: &[u32],
-    start: &[u32],
-    i: u32,
-    out: Vec3,
-) -> f32 {
+fn open_sky(view: &View, shown: &[Vec4], cells: &[u32], start: &[u32], i: u32, out: Vec3) -> f32 {
     let me = shown[i as usize].truncate();
     open_at(view, shown, start, cells[i as usize], me, i, out)
 }
@@ -763,10 +764,7 @@ pub fn shade_fs(
     out: &mut Vec4,
 ) {
     let pixel = vec2(at.x, at.y);
-    let id: UVec4 = ids.fetch_with(
-        IVec2::new(at.x as i32, at.y as i32),
-        lod(0u32),
-    );
+    let id: UVec4 = ids.fetch_with(IVec2::new(at.x as i32, at.y as i32), lod(0u32));
     // The planet and the stars are dimmed, so that the ice stands out.
     let behind = 1.0 - BACKDROP;
     let dir = ray(view, pixel).normalize();
@@ -783,7 +781,9 @@ pub fn shade_fs(
         let slanted = 1.0 - smoothstep(0.6, 0.9, dir.z.abs());
         share = view.cover.w * far_away(away) * (1.0 - large * slanted);
         let seen = from_afar(view, cover, dir, away);
-        all = seen.truncate().extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
+        all = seen
+            .truncate()
+            .extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
     }
     if id.x == 0 {
         *out = all * share + Vec3::ZERO.extend(behind) * (1.0 - share);
@@ -791,9 +791,7 @@ pub fn shade_fs(
     }
     if id.x >= BOULDER {
         let image = images[(id.x - BOULDER) as usize];
-        let one = boulder::shade(
-            view, shown, start, boulder, image, sun_map, near_map, dir,
-        );
+        let one = boulder::shade(view, shown, start, boulder, image, sun_map, near_map, dir);
         // What is above the plane is in front of the ring's light.
         let mut share = share * far_away(one.w);
         if one.w < away {
@@ -858,7 +856,7 @@ pub fn shade_fs(
     let left = far(view).left(to.length());
     lit = 1.0 - (1.0 - lit) * left;
     open = 1.0 - (1.0 - open) * left;
-    let one = light(view, base, round, normal, -dir, lit, open).extend(1.0);
+    let one = light(view, base, round, normal, -dir, lit, open, 1.0).extend(1.0);
     // A sphere close by may be in front of all that.
     let share = share * far_away(to.length());
     *out = all * share + one * (1.0 - share);
@@ -931,8 +929,7 @@ pub fn final_fs(
     let (x, y) = (at.x as i32, at.y as i32);
     let id_at = |x: i32, y: i32| {
         let q = IVec2::new(x.max(0).min(w - 1), y.max(0).min(h - 1));
-        let v: UVec4 =
-            ids.fetch_with(q, lod(0u32));
+        let v: UVec4 = ids.fetch_with(q, lod(0u32));
         v.x
     };
     let color = |x: i32, y: i32| {
