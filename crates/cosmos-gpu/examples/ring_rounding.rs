@@ -42,7 +42,8 @@
 //! later, from which the driver tries others: three for 0.2 s each, the first again
 //! for 0.8 s, three more, and then it stays with one. SECONDS is how long to wait
 //! for that; 60 is good.
-//! `RAW=FILE` writes down every call: its number, result, microseconds, seconds.
+//! `RAW=FILE` writes down every call: its number, result, microseconds, seconds. `pace
+//! FILE...` tells what such files say.
 //! `FPS=60` makes only so many calls a second, as a window does.
 //!
 //! **`run`.** A run as in the window: a step or a few in each frame, each drawn. Six
@@ -432,11 +433,24 @@ impl Pace {
         self.calls.push((now, us));
     }
 
-    /// The usual time of a call from `a` to `b`.
+    /// The time of a call from `a` to `b`: what the fastest tenth stays below. Other
+    /// work on the card makes calls slower and never faster.
     fn usual(&self, a: f64, b: f64) -> Option<f64> {
         let [i, j] = [a, b].map(|t| self.calls.partition_point(|c| c.0 < t));
         let mut all: Vec<f64> = self.calls[i..j].iter().map(|c| c.1).collect();
-        (all.len() > 2).then(|| middle(&mut all))
+        all.sort_by(f64::total_cmp);
+        (all.len() > 3).then(|| all[all.len() / 10])
+    }
+
+    /// The share of the time in which even the fastest calls were much slower than
+    /// usual. The trials alone make up a twentieth at most.
+    fn disturbed(&self) -> f64 {
+        let end = self.calls.last().map_or(0.0, |c| c.0);
+        let parts = (0..(end * 5.0) as u64).map(|k| k as f64 * 0.2);
+        let mut all: Vec<f64> = parts.filter_map(|t| self.usual(t, t + 0.2)).collect();
+        let usual = middle(&mut all);
+        let slow = all.iter().filter(|us| **us > 1.1 * usual).count();
+        slow as f64 / all.len().max(1) as f64
     }
 
     fn at(&self, t: f64) -> Option<Trials> {
@@ -450,9 +464,9 @@ impl Pace {
             at: t,
             usual,
             first,
-            second: [slower(1.42, 1.58)?, slower(1.65, 2.15)?],
+            second: [slower(1.42, 1.58)?, slower(1.84, 2.14)?],
             then,
-            clear: first[0] - (before / between - 1.0).abs(),
+            clear: first[0] - 2.0 * (before / between - 1.0).abs(),
         })
     }
 
@@ -462,9 +476,11 @@ impl Pace {
         self.looked = self.looked.max(0.6);
         while self.looked < end {
             let new = self.at(self.looked);
-            let more = |t: &Trials| t.clear + t.second[1].max(0.0);
-            if new.is_some_and(|n| n.clear > 0.02 && self.best.is_none_or(|b| more(&n) > more(&b)))
-            {
+            let more = |t: &Trials| t.clear.min(1.2) + 1.2 * t.second[1].clamp(0.0, 1.0);
+            // Two versions never have one pace. Something else on the card does.
+            let two = |t: &Trials| (t.first[0] - t.first[1]).abs() > 0.012;
+            let real = |t: &Trials| t.clear > 0.02 && two(t);
+            if new.is_some_and(|n| real(&n) && self.best.is_none_or(|b| more(&n) > more(&b))) {
                 self.best = new;
             }
             self.looked += 0.02;
@@ -473,8 +489,16 @@ impl Pace {
     }
 
     fn tell(&mut self) -> String {
+        let much = self.disturbed();
+        let other = match much > 0.08 {
+            true => format!(
+                "\n    something else used the card for {:.0}% of the time: run it again to be sure",
+                100.0 * much
+            ),
+            false => String::new(),
+        };
         let Some(t) = self.trials() else {
-            return "no trial of another version seen".into();
+            return format!("no trial of another version seen{other}");
         };
         let share = |x: f64| format!("{:+.1}%", 100.0 * x);
         let second = match t.second_too() {
@@ -483,7 +507,7 @@ impl Pace {
         };
         format!(
             "other versions tried from {:.1} s on, {} and {} slower than the usual {:.0} us{second}; \
-             in the end {}",
+             in the end {}{other}",
             t.at,
             share(t.first[0]),
             share(t.first[1]),
@@ -545,7 +569,8 @@ fn kernels(ctx: &GpuContext, seconds: f64, words_of: &[String]) {
                 let long = if t.second_too() { 7.0 } else { 15.0 };
                 t0.elapsed().as_secs_f64() > f64::max(25.0, t.at + long)
             };
-            let enough = round % 200 == 0 && pace.trials().is_some_and(over);
+            let enough =
+                round % 200 == 0 && pace.trials().is_some_and(over) && pace.disturbed() < 0.08;
             if t0.elapsed().as_secs_f64() > seconds || enough {
                 break;
             }
@@ -767,6 +792,18 @@ fn main() {
     match &what[..] {
         ["kernels", seconds, ..] => {
             kernels(&new(), seconds.parse().expect("seconds"), &args[2..]);
+        }
+        ["pace", files @ ..] => {
+            for file in files {
+                let mut pace = Pace::default();
+                let text = std::fs::read_to_string(file).expect("a file that RAW wrote");
+                for line in text.lines() {
+                    let mut back = line.rsplit(',').map(|x| x.parse().expect("a number"));
+                    let (now, us) = (back.next(), back.next());
+                    pace.push(now.expect("seconds"), us.expect("microseconds"));
+                }
+                println!("{file}: {}", pace.tell());
+            }
         }
         ["list", ..] => wanted(&args[1..])
             .iter()
