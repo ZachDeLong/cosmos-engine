@@ -892,6 +892,7 @@ impl App {
                     || presets::PRESETS[clock_preset].follow
                     || opening.is_some(),
                 solid: self.args.solid,
+                wants_solid: self.args.solid,
                 run_path: self
                     .args
                     .run_file
@@ -2177,7 +2178,7 @@ impl Gfx {
                 }
             }
             job => {
-                let solid = self.display.solid;
+                let solid = self.display.wants_solid;
                 return self.loader.start(&self.ctx, &self.clock, job, solid);
             }
         }
@@ -2241,12 +2242,9 @@ impl Gfx {
     fn show_new_run(&mut self) {
         self.clips.forget();
         // Before an opening moves its moons: after that it is too late.
-        if !self.clock.want_solid(&self.ctx, self.display.solid) {
-            self.display.solid = self.clock.run.is_solid();
-            // The new run itself is fine.
-            let why = self.clock.error.take().unwrap_or_default();
-            self.display.start_error = Some(format!("Started without solid moons: {why}"));
-        }
+        let ctx = &self.ctx;
+        self.display
+            .begin_run(&mut self.clock, |c, on| c.want_solid(ctx, on));
         if let Some(o) = self.opening {
             let guided = self.display.guide.is_some();
             self.display.guide = o.begin_again(&self.ctx, &mut self.clock, guided);

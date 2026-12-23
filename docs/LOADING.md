@@ -46,7 +46,7 @@ Tests compare every word on the graphics card and the run file's header with the
 
 ## Room for both rings
 
-The driver says how much graphics memory this program may still take. A large ring needs 58 bytes per particle, its saved start included, and 0.7 GB to spare. With solid moons it is 66 bytes. The list of sizes counts them if the box is ticked.
+The driver says how much graphics memory this program may still take. A large ring needs 58 bytes per particle, its saved start included, and 0.7 GB to spare. With solid moons it is 66 bytes. The list of sizes offers a ring as soon as the 58 bytes fit. If the others do not, the ring starts without solid moons, and a message under the list says so. The next ring tries again.
 
 - If the new ring fits beside the old one, the old one stays until the new one is ready.
 - If it fits only without the old one, the old one goes first. A ring of 1 million stands in for it, and the box says so.
