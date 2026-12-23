@@ -92,7 +92,7 @@ The mode is in the viewer: **Ring patch** in the Controls panel, or `--patch`. I
 | The camera moves along with the particles it looks at | Otherwise, away from the middle, they would race past |
 | Up to 60,000 particles the pull is added up between all pairs, if the card can do that in the time of a frame. Otherwise, and for up to 2 million, it goes over a mesh | [ADR-047](../decisions/ADR-047.json). The program times it when it makes a patch (`patch_fit.rs`), and keeps the choice while that runs. The screen says which one is on |
 | With long steps, frames are held to 60 a second | Even motion. Otherwise frames with and without a step take turns |
-| A step that does not fit into a frame beside the drawing is spread over several. Time then runs slower, the screen says so, and a button offers a number of particles that runs at full speed | The picture stays smooth on any card, also in dense patches. `patch_pace.rs` learns from the card's own clock what each pass takes. The result has the same bits as whole steps |
+| A step that does not fit into a frame beside the drawing is spread over several. Time then runs slower, the screen says so, and a button offers a number of particles that runs at full speed | The picture stays smooth on any card, also in dense patches. `patch_pace.rs` learns from the card's own clock what each pass takes. A wrong time, from another program or from a bad moment while loading, is made up for within a second. The result has the same bits as whole steps |
 | A card that takes more than 10 ms for the pixels draws fewer of them, down to 40% a side, and enlarges the picture | On graphics built into a processor, light and outlines take nearly all of a frame. An RTX 5060 Ti needs 1 to 2 ms, so there nothing changes |
 | A new number of particles or density gets a new patch, made beside the running one (`patch_load.rs`) | The window does not stop |
 
@@ -100,17 +100,17 @@ Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0
 
 **From far above** a sphere stands for ten particles or more, and chance decides which ones are drawn. Clumps drowned in that noise. Now a map of the patch counts all particles, about three radii to a square, and each pixel far away shows how densely they lie where it looks: how much of it they cover, how many are in the sun, and what light such spheres give on average. The formulas are the usual ones for a layer of particles. Three numbers in them are fitted to views in which every particle is drawn, at five settings and four angles. Against such a view, squares of six pixels from above went from a correlation of 0.70 to 0.95, with 5% more contrast and 7% more light. It is less exact at low angles (0.81, and 11% more light) and from below (0.74, 5% less). A fifth of the picture stays spheres, for the grain. Clumps more than 50 pixels apart are left to the spheres unless seen from above, because there their height matters, and the map does not have it.
 
-**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, after 5 orbits, first 300 frames left out. Another study kept 95% of the processor busy.
+**Speed**, 1920 × 1080 on an RTX 5060 Ti, 22 December 2026, after 5 orbits, first 300 frames left out. Other programs kept two thirds of the processor busy.
 
 | Particles | Default density | | Density 2, Hill ratio 0.9 | |
 |---|---:|---:|---:|---:|
 | | Median frame, p95 | Speed of time | Median frame, p95 | Speed of time |
-| 60,000, all pairs | 16.60, 16.75 ms | 1 | 16.60, 16.87 ms | 1 |
-| 100,000 | 4.7, 5.9 | 1 | | |
-| 250,000 | 5.1, 7.0 | 1 | 7.7, 9.3 | 1 |
-| 500,000 | 5.6, 7.2 | 1 | 16.60, 16.64 | 1 |
-| 1 million | 16.60, 16.60 | 1 | 16.60, 17.13 | 0.70 |
-| 2 million | 16.60, 16.87 | 1 | 16.60, 17.21 | 0.23 |
+| 60,000, all pairs | 16.60, 16.62 ms | 1 | 16.60, 16.60 ms | 1 |
+| 100,000 | 3.6, 4.8 | 1 | | |
+| 250,000 | 4.3, 5.8 | 1 | 5.4, 7.5 | 1 |
+| 500,000 | 4.5, 5.9 | 1 | 16.60, 16.60 | 1 |
+| 1 million | 16.60, 16.60 | 1 | 16.60, 16.60 | 0.69 |
+| 2 million | 16.60, 16.60 | 1 | 16.60, 16.61 | 0.25 |
 
 16.60 ms is the pace of 60 frames a second that it holds with steps over 3 ms. Drawing takes 1.7 ms with 60,000 particles, 4.2 with 2 million, and 9 in the most crowded patch.
 
@@ -118,13 +118,13 @@ Density goes from 0.1 to 2, bounciness from 0.1 to 0.6 and the Hill ratio from 0
 
 | Particles | Median frame, p95 | Speed of time |
 |---|---:|---:|
-| 5,000, all pairs | 16.6, 19.2 ms | 1 |
-| 15,000 | 13.2, 17.4 | 1 |
-| 30,000 | 16.6, 18.0 | 0.92 |
-| 60,000 | 16.6, 18.9 | 0.38 |
-| 100,000 | 16.6, 17.9 | 0.20 |
+| 5,000, all pairs | 12.0, 14.0 ms | 1 |
+| 15,000 | 11.2, 11.9 | 1 |
+| 30,000 | 16.6, 16.6 | 1 |
+| 60,000 | 16.6, 16.6 | 0.64 |
+| 100,000 | 16.6, 16.6 | 0.26 |
 
-The same 60,000 took 337 ms a frame before, and time ran at 0.05. A step between all pairs takes 284 ms there, and 5 to 8 on the mesh. Drawing took 48 ms even with 5,000 particles: 28 for the light on each pixel, 9 for smooth outlines and 7 for the planet and the sky. That is arithmetic for every pixel, so fewer pixels are the cure. With 40% of them a side, drawing takes 10 ms. In a window of 1920 × 1080, 60,000 particles run at 54 frames a second.
+This chip shares its memory with the processor. When other programs kept 95% of that busy, 60,000 ran at 0.38. Before, the same 60,000 took 337 ms a frame, and time ran at 0.05. A step between all pairs takes 284 ms there, and 5 to 8 on the mesh. Drawing took 48 ms even with 5,000 particles: 28 for the light on each pixel, 9 for smooth outlines and 7 for the planet and the sky. That is arithmetic for every pixel, so fewer pixels are the cure. With 40% of them a side, drawing takes 10 ms. In a window of 1920 × 1080, 60,000 particles run at 54 to 59 frames a second.
 
 **Another number of particles** takes 0.3 s until 60,000 are there, 0.3 to 1.1 for 250,000 and 1.9 to 3.8 for 2 million. The longest frame meanwhile was 25 to 67 ms.
 

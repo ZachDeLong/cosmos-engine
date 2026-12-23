@@ -2151,13 +2151,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** The mesh for every number: simpler, 30 times faster at 60,000 and closer to the exact pull. It would change every run made so far, and all pairs are the simple sum that the mesh was checked against. Choosing by the card's name: a list that is never complete. Letting the frame rate drop, or refusing large numbers in dense patches: the first is what players notice most, and the second takes away what a patient player may want to see. Steps with fewer particles far away or a longer time step: another model, which would have to be tested again. A lower resolution for every card that is slow for any reason: it does not help when the steps are what takes long.
 
-**Limits** No accuracy claim. Two cards, one computer. Wakes were compared at optical depths of 0.5 and 0.6 only. In the most crowded setting time runs at 0.7 times the speed asked for with 1 million particles and 0.2 times with 2 million. On the built-in graphics the picture is drawn with 40% of the pixels a side, and time still runs slower with more than about 15,000 particles. If another program keeps the card busy when the first patch is made, a card that is quick enough can get the mesh. The choice between two shapes that are equally fast can differ from one start to the next, and so can the last bits of a run with a mesh.
+**Limits** No accuracy claim. Two cards, one computer. Wakes were compared at optical depths of 0.5 and 0.6 only. In the most crowded setting time runs at 0.7 times the speed asked for with 1 million particles and 0.2 times with 2 million. On the built-in graphics the picture is drawn with 40% of the pixels a side, and time still runs slower with more than about 30,000 particles, or 15,000 while other programs keep the processor busy. If another program keeps the card busy when the first patch is made, a card that is quick enough can get the mesh. The choice between two shapes that are equally fast can differ from one start to the next, and so can the last bits of a run with a mesh.
 
 **Revisit** If wakes on the mesh differ from all pairs by more than 5% in dispersion or 2.5 degrees at any depth, if a card picks a slow shape, if the patch gets a moonlet or particles of different sizes, or if patches are to be saved and replayed: then the choice has to be part of the record.
 
 **Depends on** [ADR-042](#adr-042) · [ADR-045](#adr-045)
 
-**Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt)
+**Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
 ## Assumptions
 
