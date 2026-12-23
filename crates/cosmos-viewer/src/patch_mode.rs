@@ -692,7 +692,8 @@ impl PatchMode {
                 ui.label(format!("{orbits:.1} orbits since the start"));
                 let slowed = self.is_slowed();
                 let speed = self.choice.speed * if slowed { self.reached } else { 1.0 };
-                let here = STEPS as f64 / RATE / speed.max(1e-3);
+                let shown = speed * self.slow_motion();
+                let here = STEPS as f64 / RATE / shown.max(1e-3);
                 let hours = orbit_hours(km);
                 let faster = two_digits(3600.0 * hours / here);
                 let text = format!(
@@ -1374,7 +1375,7 @@ mod tests {
     }
 
     /// One frame of `show` without a window: the texts in it and where they are.
-    fn texts(
+    pub(super) fn texts(
         ctx: &egui::Context,
         events: Vec<egui::Event>,
         mut show: impl FnMut(&mut egui::Ui),

@@ -23,15 +23,14 @@ fn a_throw_is_as_fast_as_the_hand() {
 /// Slow for three seconds, then faster without a jump.
 #[test]
 fn the_first_hit_is_slow() {
-    let at = |t: f64| slowed(t, 300.0, 1.0);
-    assert!((at(0.0) - SLOW / (300.0 * SHOWN)).abs() < 1e-12);
+    let at = |t: f64| slowed(t, 60.0, 240.0);
+    assert_eq!(at(0.0), 0.25);
     assert_eq!((at(2.9), at(4.0), at(100.0)), (at(0.0), 1.0, 1.0));
     let all: Vec<f64> = (0..=60).map(|k| at(3.0 + f64::from(k) / 60.0)).collect();
     assert!(all.windows(2).all(|w| w[1] > w[0] && w[1] < 1.03 * w[0]));
     // A slow boulder, or time that is slow already, needs nothing.
-    assert_eq!(slowed(0.0, 50.0, 1.0), 1.0);
-    assert_eq!(slowed(0.0, 300.0, 0.1), 1.0);
-    assert_eq!(slowed(0.0, 0.0, 1.0), 1.0);
+    assert_eq!(slowed(0.0, 60.0, 40.0), 1.0);
+    assert_eq!(slowed(0.0, 60.0, 0.0), 1.0);
 }
 
 /// At most one step a frame, and no move longer than allowed.
@@ -184,7 +183,8 @@ fn put_grabbed_flung_and_thrown_again() {
     d.frames(60);
     let slow = (d.p.time() - time) * RATE / 60.0;
     let l = d.loose();
-    assert!((l.slowed - SLOW / (l.seen.speed() * SHOWN)).abs() < 0.02);
+    assert!((l.slow - 60.0).abs() < 1e-3);
+    assert!((l.slowed - 60.0 / (l.seen.speed() * SHOWN)).abs() < 0.02);
     assert!(l.since > 0.95 && slow < 0.5, "{slow}");
     let now = d.p.boulder.place(d.p.time()).expect("loose");
     let real = d.p.patch.boulder(&gpu.client).expect("in the ring");
@@ -283,6 +283,44 @@ fn put_down_and_taken_up_again() {
     }
     assert!(matches!(d.p.boulder.is, Is::Away) && !d.p.patch.has_boulder());
     assert!(d.p.boulder.again.is_none());
+}
+
+/// When time runs slower than chosen, the panel says whether that is because of
+/// the boulder. Where it would be slower anyway, it says that.
+#[test]
+fn the_panel_says_what_slows_time() {
+    let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+        return;
+    };
+    let mut d = Desk::new(gpu, 30_000);
+    d.p.boulder.script = Some([20.0, 300.0, 180.0]);
+    d.frame();
+    d.p.patch.divide(Moves {
+        shorter: 1,
+        each: 3,
+    });
+    let ctx = egui::Context::default();
+    crate::hud::style(&ctx);
+    let says = |d: &mut Desk, step_ms: f64, what: &str| {
+        d.p.pace = Pace::new(&OnCard(&mut d.p.patch, &gpu.client), step_ms, 4.0);
+        d.p.reached = 0.8;
+        let mut show = || {
+            super::super::tests::texts(&ctx, vec![], |ui| {
+                d.p.ui(ui.ctx(), 60.0, None);
+            })
+        };
+        show();
+        show().iter().any(|t| t.0.starts_with(what))
+    };
+    // Between what one move and three moves a step may take.
+    let sum = |c: Vec<f64>| c.iter().sum::<f64>();
+    let more = sum(d.p.patch.costs_with(3)) / sum(d.p.patch.costs_with(1));
+    let room = (1..200).map(|k| 0.1 * f64::from(k));
+    let room = room.take_while(|ms| d.p.pace.keeps_up(ms + 4.0 - d.p.pace.draw_ms()));
+    let step = room.last().expect("some") * 0.5 * (1.0 + more);
+    let (its, all) = ("A boulder this fast", "This is too much");
+    assert!(says(&mut d, step, its) && !says(&mut d, step, all));
+    assert!(says(&mut d, 2.0 * step, all) && !says(&mut d, 2.0 * step, its));
 }
 
 /// Draws what the window would show.

@@ -50,6 +50,20 @@ Press **Ring patch** in the Controls panel. You see a small square of ring, repe
 
 Drag turns the view and right drag moves it. **Space** pauses, **R** starts again, **C** resets the view and **H** hides the panels.
 
+### Throw a boulder into it
+
+1. Press **B**. Time stops, and a boulder sits in the ring where you look.
+2. Grab it and let go while the mouse is moving. A line shows its way. If you hold still when you let go, it starts there as a small moon.
+3. The first three seconds are slow motion. The view goes along and rises, so that you see the lane that the boulder leaves. Drag or use the wheel, and the view does what you want. Right drag or **C** leaves the boulder.
+4. **T** goes back to just before the throw. Try another way, or another size.
+5. **Take it out** removes the boulder. While it is in your hand, **Esc** puts it back.
+
+Large and fast ones do the most. The lane is easiest to see with gravity off, because the gaps between clumps are as wide. A fast throw among 2 million particles can make time run slower for a few seconds.
+
+What is invented: the boulder is a smooth ball of the same ice that never breaks, turns or sticks. Particles in the place where it starts are moved elsewhere. Every copy of the patch has a boulder of its own, so you may see several. Its looks are decoration.
+
+### Good to know
+
 Another number of particles or density needs a new patch. The one you see goes on until that is ready, which takes up to 4 seconds. **Cancel** or **Esc** stops it.
 
 If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.

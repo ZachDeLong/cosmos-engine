@@ -1376,8 +1376,13 @@ impl Patch {
 
     /// What a step does with the present settings.
     fn passes(&self) -> Vec<Pass> {
+        self.passes_with(self.moves.each)
+    }
+
+    /// And if a boulder moved so often in it.
+    fn passes_with(&self, each: u32) -> Vec<Pass> {
         match self.boulder {
-            Some(_) => Pass::with_boulder(self.gravity(), self.moves.each),
+            Some(_) => Pass::with_boulder(self.gravity(), each),
             None => Pass::all(self.gravity(), self.setup.contacts),
         }
     }
@@ -1395,8 +1400,13 @@ impl Patch {
     /// with the present settings. What they take on another card is in
     /// proportion, more or less.
     pub fn costs(&self) -> Vec<f64> {
+        self.costs_with(self.moves.each)
+    }
+
+    /// And if a boulder moved so often in it.
+    pub fn costs_with(&self, each: u32) -> Vec<f64> {
         let cost = |p: Pass| p.cost(self.n, self.setup.size, self.gravity());
-        self.passes().into_iter().map(cost).collect()
+        self.passes_with(each).into_iter().map(cost).collect()
     }
 
     fn dispatch(&self, client: &Client, pass: Pass, piece: Piece) {

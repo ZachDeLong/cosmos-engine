@@ -1,0 +1,20 @@
+{
+  "id": "ADR-050",
+  "title": "A boulder to throw into the ring patch",
+  "date": "2026-12-22",
+  "status": "accepted",
+  "summary": "The player can put one boulder into the ring patch, grab it and fling it. It is a smooth ball of the same ice, 5 to 30 particle radii large. It ploughs through the ring, is slowed by what it hits, and stays as a small moon. Zach approved this on 22 December 2026, after a trial on the processor and a design page (docs/BOULDER.md), with flat throws only at first. A step is divided into as many moves as it takes for the boulder to go at most 1.26 particle radii in each. In every move the particles' whole paths are tested against the boulder, and contacts are resolved. What a particle gains, the boulder loses, added up so that the same throw gives the same bits. The particles' pull on each other is still worked out once a step. Without a boulder the patch does what it did before, to the last bit. For the first three seconds after a throw time runs slowly, and the view goes along and rises. The picture keeps 60 frames a second. Where a throw is too much for the card, time runs slower and the screen says that the boulder is the reason.",
+  "rationale": "In the trial, moves of 1.25 radii gave the boulder's slowing and the spray within 5% of much shorter ones, and moves of 2.5 slowed it 12 to 24% too fast. The contacts between particles set that limit, so testing only the boulder more often would not help. The pull between particles hardly changes within a step, and is what costs most. The boulder's own pull is added particle by particle, because its mass would overflow the mesh's 16-bit counters. From low down nobody can tell the lane from the gaps between clumps. From above it is plain for two or three seconds, and a view that rises invents nothing.",
+  "alternatives": "All steps shorter: simpler, but the pull would be worked out three times as often, which 2 million particles cannot afford. Short moves only for particles near the boulder: needs a second grid and care at its edge, to win a tenth of the speed of time for about two seconds. A boulder made of many particles, or particles of different sizes: a different contact model, and the grid is made for one size. Throws from above: the kernels can do it, but they leave a hole and not a lane, and make a quarter as many particles fly. Letting the boulder vanish when it is slow: it would take away the gap that a large one clears. Colouring the lane: invented.",
+  "limits": "No accuracy claim. One boulder at a time, thrown flat. It never breaks, turns, rubs or sticks. Particles in its place are moved elsewhere when it enters, and every copy of the patch has one. The trial had 60,000 particles, and REBOUND checked it without gravity only. A patch with a boulder cannot be saved and replayed.",
+  "revisit": "If throws from above, several boulders or particles of different sizes are wanted, if time runs at less than 0.8 of the speed during a throw at 300 with 2 million particles on an RTX 5060 Ti, or if patches are to be saved and replayed: then the throws are part of the record.",
+  "depends_on": [
+    "ADR-042",
+    "ADR-047"
+  ],
+  "evidence": [
+    "research/notes/boulder-results.txt",
+    "research/notes/boulder-game-results.txt"
+  ],
+  "commits": []
+}

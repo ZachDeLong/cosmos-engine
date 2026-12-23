@@ -24,9 +24,11 @@ pub(super) const SIZES: Range = 5.0..=30.0;
 pub(super) const LOOP: f64 = 300.0;
 /// Radii a second on screen at normal speed, for a speed of 1.
 const SHOWN: f64 = RATE * std::f64::consts::TAU / STEPS as f64;
-/// The first seconds after a throw the boulder crosses at most this many radii
-/// a second, about a quarter of the usual view.
-const SLOW: f64 = 60.0;
+/// The first seconds after a throw the boulder crosses at most about a quarter
+/// of the view a second: this share of the view's distance, and at least so many
+/// radii.
+const SLOW: f64 = 0.3;
+const LEAST: f64 = 40.0;
 const SLOW_FOR: f64 = 3.0;
 /// And then time takes so many seconds to run as fast as before.
 const EASE: f64 = 1.0;
@@ -68,8 +70,10 @@ pub(super) struct Loose {
     /// Where it was when it was last seen, and the time then, in radians.
     seen: Boulder,
     at: f64,
-    /// Seconds since it was let go.
+    /// Seconds since it was let go, and how many radii it may cross in one of
+    /// the first.
     since: f64,
+    slow: f64,
     /// Share of the usual speed of time in the last frame.
     slowed: f64,
 }
@@ -155,10 +159,10 @@ pub(super) fn throw(hand: DVec2, still: f64) -> [f64; 3] {
     [v.x, v.y, 0.0]
 }
 
-/// How much slower time runs so long after a throw, for a boulder this fast and
-/// the speed of time that the player chose.
-fn slowed(since: f64, speed: f64, chosen: f64) -> f64 {
-    let least = (SLOW / (speed * SHOWN * chosen).max(1e-9)).min(1.0);
+/// How much slower time runs so long after a throw, if at first the boulder may
+/// cross `slow` radii a second and now goes `speed` radii.
+fn slowed(since: f64, slow: f64, speed: f64) -> f64 {
+    let least = (slow / speed.max(1e-9)).min(1.0);
     least.powf(((SLOW_FOR + EASE - since) / EASE).clamp(0.0, 1.0))
 }
 
@@ -355,6 +359,7 @@ impl PatchMode {
                 seen: seen.expect("it was there"),
                 at: self.time(),
                 since: SLOW_FOR + EASE,
+                slow: LEAST,
                 slowed: 1.0,
             });
         }
@@ -385,6 +390,7 @@ impl PatchMode {
             seen: b,
             at: self.time(),
             since: 0.0,
+            slow: (SLOW * f64::from(self.camera.goal.distance * UNIT)).max(LEAST),
             slowed: 1.0,
         });
         let goal = &self.camera.goal;
@@ -413,7 +419,7 @@ impl PatchMode {
             return 1.0;
         };
         l.since += real_dt;
-        l.slowed = slowed(l.since, now.speed(), chosen);
+        l.slowed = slowed(l.since, l.slow, now.speed() * SHOWN * chosen);
         let share = l.slowed;
         self.raise_view();
         self.divide_steps(chosen * share);
@@ -754,9 +760,21 @@ impl PatchMode {
         );
     }
 
-    /// Why time runs slower than asked for, if it is the boulder.
+    /// The share of the chosen speed at which time runs just after a throw.
+    pub(super) fn slow_motion(&self) -> f64 {
+        match &self.boulder.is {
+            Is::Loose(l) => l.slowed,
+            _ => 1.0,
+        }
+    }
+
+    /// Time runs slower than asked for only because of the boulder: with one move
+    /// in each step the card would keep up.
     pub(super) fn boulder_slows(&self) -> bool {
-        matches!(self.boulder.is, Is::Loose(_)) && self.patch.moves().each > 1
+        let sum = |costs: Vec<f64>| costs.iter().sum::<f64>();
+        let less = sum(self.patch.costs_with(1)) / sum(self.patch.costs());
+        let calm = self.pace.keeps_up(less * self.pace.step_ms());
+        matches!(self.boulder.is, Is::Loose(_)) && self.patch.moves().each > 1 && calm
     }
 }
 
