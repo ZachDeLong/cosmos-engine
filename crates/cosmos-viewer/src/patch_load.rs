@@ -76,14 +76,14 @@ pub fn make(
         let setup = cosmos_gpu::patch::Setup { hill, ..setup };
         Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
     };
-    let fit = {
-        let mut trial = with(beside, choice.hill)?;
+    let fit = with(beside, choice.hill).and_then(|mut trial| {
         let fit = fit(&beside.client, &mut trial, MOST_HILL, &stages.tried);
-        fit.map_err(|e| e.to_string())?
-    };
+        fit.map_err(|e| e.to_string())
+    });
     if ctx.cube_device != beside.cube_device {
         let _ = beside.client.memory_cleanup();
     }
+    let fit = fit?;
     let mut patch = with(ctx, setup.hill)?;
     patch.use_mesh(&ctx.client, fit.mesh);
     patch.cut_pairs(fit.most_pieces);

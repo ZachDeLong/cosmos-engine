@@ -577,6 +577,99 @@ mod tests {
         assert!(speed > 0.1 && longest < 40.0 + 2.0 * LEAST, "{speed}");
     }
 
+    /// An ordinary screen shows 60 pictures a second, and whatever is left of a
+    /// frame goes to waiting for it, in one part of the frame or another. That
+    /// is not drawing: the default patch and 1 and 2 million particles run at
+    /// full speed, with times as on an RTX 5060 Ti.
+    #[test]
+    fn waiting_for_the_screen_is_no_work() {
+        use crate::patch_mode::{GETTING_READY, SCREEN, SHOWING, STEPS_TAKEN, WAITING, work};
+        use cosmos_gpu::mesh::Shape;
+        use cosmos_gpu::patch::{side, step_ms};
+        let mesh = |n: usize| {
+            let size = side(n, 0.5);
+            step_ms(n, size, Gravity::Mesh(Shape::fit(size, n, 0.9)))
+        };
+        let (million, two) = (mesh(1_000_000), mesh(2_000_000));
+        let mut slow = Vec::new();
+        for (what, step, cut, draw) in [
+            ("60,000", 13.1, 1.35, 1.7),
+            ("1 million", million, 1.0, 3.0),
+            ("2 million", two, 1.0, 4.2),
+        ] {
+            for waits in [WAITING, SCREEN, SHOWING, "after the frame"] {
+                let mut fake = Fake::new(1.0);
+                let all: f64 = fake.real.iter().sum();
+                fake.real.iter_mut().for_each(|ms| *ms *= step / all);
+                fake.cut = cut;
+                let mut pace = Pace::new(&fake, step, 3.0);
+                let (mut part, mut passed, mut time) = (0.0, 0.0, 0.0);
+                let mut screens = 1.0;
+                for k in 0..900 {
+                    fake.spent = 0.0;
+                    let now = pace.frame(&mut fake, &mut part, screens);
+                    let busy = fake.spent + draw;
+                    if k >= 120 {
+                        passed += now;
+                        time += screens;
+                    }
+                    screens = (busy / FRAME).ceil();
+                    let wait = screens * FRAME - busy;
+                    let parts = [
+                        (STEPS_TAKEN, fake.spent),
+                        (GETTING_READY, 0.0),
+                        (WAITING, 0.0),
+                        (SHOWING, 0.1 * draw),
+                        (SCREEN, 0.0),
+                        ("light", 0.9 * draw),
+                    ];
+                    let parts = parts.map(|(name, ms)| match name == waits {
+                        true => (name, ms + wait),
+                        false => (name, ms),
+                    });
+                    // A driver that waits while it is handed work holds up the
+                    // processor for as long.
+                    let late = if waits == SHOWING { wait } else { 0.0 };
+                    let (steps, drawing) = work(&parts, [0.1, 0.1 + late]);
+                    pace.took(steps, Some(drawing));
+                }
+                let speed = passed / time;
+                if speed < 0.99 {
+                    let draw = pace.draw_ms();
+                    slow.push(format!(
+                        "{what}, {step:.1} ms, waiting in \"{waits}\": speed {speed:.2}, \
+                         drawing {draw:.1} ms"
+                    ));
+                }
+            }
+        }
+        assert!(slow.is_empty(), "{slow:#?}");
+    }
+
+    /// Cards slower than an RTX 5060 Ti that still get the sum over all pairs
+    /// run at full speed with it. Only between 1.36 and 1.39 times slower they do
+    /// not: see `LONGEST`.
+    #[test]
+    fn whoever_gets_all_pairs_keeps_up() {
+        use cosmos_gpu::patch_fit::LONGEST;
+        // What the pull, a whole step and drawing take on that card, measured.
+        let (pull, step, draw) = (9.5, 10.1, 1.65);
+        let all = (100..200).step_by(5).map(|s| f64::from(s) / 100.0);
+        let with_pairs: Vec<f64> = all.filter(|s| s * pull < LONGEST).collect();
+        assert!(with_pairs.len() > 5);
+        for slower in with_pairs {
+            let mut fake = Fake::new(1.0);
+            let all: f64 = fake.real.iter().sum();
+            fake.real
+                .iter_mut()
+                .for_each(|ms| *ms *= slower * step / all);
+            fake.cut = 1.35;
+            let (speed, longest, _) = run(&mut fake, slower * draw, 1.0, 900);
+            assert!(speed > 0.99, "{speed:.2}, {slower} times slower");
+            assert!(longest < FRAME, "{longest:.2} ms");
+        }
+    }
+
     /// In slow motion a long step has many frames, and none is long.
     #[test]
     fn slow_motion_spreads_the_work_evenly() {
