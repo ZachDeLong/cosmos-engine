@@ -102,6 +102,10 @@ pub const FORMAT_VERSION_MARK: u32 = 3;
 /// spans 0.55 to 0.85 and the fixture moon orbits at 1.
 pub const MOVE_R_MIN: f64 = 0.45;
 pub const MOVE_R_MAX: f64 = 1.0;
+/// How close to the planet the orbit of a moon that is pushed farther out than
+/// that has to come (ADR-053). It keeps moons near the ring: a limit of the game,
+/// and no word on how right a run is.
+pub const PUSH_NEAR_MAX: f64 = 1.1;
 /// Largest eccentricity of a thrown moon's orbit (ADR-038).
 pub const THROW_E_MAX: f64 = 0.3;
 /// Rounding allowed in a recorded move's radius, velocity and orbit.
@@ -371,7 +375,7 @@ impl CloseRule {
 /// it is circular; under [`CloseRule::Mark`] it may have an eccentricity up
 /// to [`THROW_E_MAX`] and come no closer to the planet than [`MOVE_R_MIN`].
 /// It starts within [`MOVE_R_MAX`], or in format 5 farther out if the orbit
-/// comes within that (ADR-053).
+/// comes within [`PUSH_NEAR_MAX`] (ADR-053).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoonMove {
     /// Completed steps before the move.
@@ -482,8 +486,8 @@ impl MoonMove {
                 if a * (1.0 - e) < MOVE_R_MIN * lo {
                     return bad("the orbit comes closer to the planet than 0.45");
                 }
-                if is_far(self.pos) && a * (1.0 - e) > MOVE_R_MAX * hi {
-                    return bad("the orbit does not come within 1.0 of the planet");
+                if is_far(self.pos) && a * (1.0 - e) > PUSH_NEAR_MAX * hi {
+                    return bad("the orbit does not come within 1.1 of the planet");
                 }
             }
         }

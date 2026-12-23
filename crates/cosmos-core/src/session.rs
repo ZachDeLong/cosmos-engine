@@ -538,8 +538,10 @@ impl<B: RingBackend> Session<B> {
         }
     }
 
-    /// [`Session::place_moon`] on the circular orbit through `pos`.
+    /// [`Session::place_moon`] on the circular orbit through `pos`, which is not
+    /// farther out than 1.
     pub fn move_moon(&mut self, pos: [f64; 2]) -> Result<MoonMove, SessionError<B::Error>> {
+        check_reach(self.tick(), pos, TracerMethod::Kicks)?;
         self.place_moon(pos, MoonMove::circular(0, pos, self.moon_mass()).vel)
     }
 
@@ -669,7 +671,7 @@ impl<B: RingBackend> Session<B> {
     }
 
     /// Put moon `id` at `pos` with exactly the velocity `vel`. Unlike a throw this
-    /// may start farther out than 1, if the orbit comes within that (ADR-053).
+    /// may start farther out than 1, if the orbit comes within 1.1 (ADR-053).
     /// The ring's one moon is 0.
     pub fn steer_moon(
         &mut self,
@@ -1795,6 +1797,8 @@ mod tests {
     #[test]
     fn only_a_push_begins_far_out() {
         let (far, vel, back) = ([1.3, 0.0], [0.0, 0.8], [0.0, -0.1]);
+        // From here even a round orbit would be close enough for a push.
+        let edge = [1.05, 0.0];
         for method in [
             TracerMethod::Kicks,
             TracerMethod::AboutMoons,
@@ -1811,7 +1815,10 @@ mod tests {
                 let (before, calls) = (s.encode().unwrap(), s.backend().calls.clone());
                 assert!(s.throw_moon_of(0, far, back).is_err());
                 assert!(s.throw_moon_of(0, far, [0.0; 2]).is_err());
+                assert!(s.throw_moon_of(0, edge, [0.0; 2]).is_err());
+                assert!(s.move_moon(edge).is_err());
                 assert!(s.add_moon(1e-6, far, back).is_err());
+                assert!(s.add_moon(1e-6, edge, [0.0; 2]).is_err());
                 if method == TracerMethod::Kicks {
                     assert!(s.steer_moon(0, far, vel).is_err());
                 }

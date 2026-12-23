@@ -547,7 +547,7 @@ pub const SOLID_LIMITS: &[&str] = &[
 
 /// What a run in which a moon was pushed from outside 1 says in place of how
 /// right tests found the ring to be.
-pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-053). How right the ring as a whole is after that was not tested.";
+pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-053). How right the ring as a whole is after that was not tested. That its path has to come within radius 1.1 is a limit of the game and says nothing about that.";
 
 /// The limits of such a run.
 pub fn from_outside(mut limits: Vec<&'static str>) -> Vec<&'static str> {

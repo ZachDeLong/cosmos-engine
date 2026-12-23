@@ -13,7 +13,7 @@ use crate::guides::{self, HALO, TEXT, backed_text};
 use crate::sim::MoonChange;
 use crate::{CLICK_POINTS, Gfx};
 use cosmos_core::Vec3;
-use cosmos_core::replay::{CloseRule, MOVE_R_MAX, MOVE_R_MIN, MoonMove};
+use cosmos_core::replay::{CloseRule, MOVE_R_MIN, MoonMove, PUSH_NEAR_MAX};
 use cosmos_gpu::ring::RingSim;
 use cosmos_reference::kepler::kepler_drift;
 use cosmos_reference::moons::{Moon, Moons, PLANET_DISC, disc_radius};
@@ -47,8 +47,9 @@ const GREY: Color32 = Color32::from_rgb(140, 142, 148);
 const PULL: &str = "Pull to push it. Let go here and nothing changes.";
 const POINT: &str = "Point where to push it and click. Esc leaves it alone.";
 const TOO_CLOSE: &str = "Too close to the planet to push it. Wait until it is farther out.";
-/// Farther out than 1, and the path stays there (ADR-053).
-const TOO_FAR: &str = "Its path has to come within radius 1.0. Pull another way.";
+/// Farther out than 1, and the path stays too far out (ADR-053).
+const TOO_FAR: &str =
+    "Its path has to come within radius 1.1, a limit of this game. Pull another way.";
 /// A push lies in the ring's plane, and so does what the record takes.
 const TILTED: &str = "Only a moon in the ring's plane can be pushed.";
 /// Only if its path is at the limit already. A drag to the planet does that.
@@ -133,7 +134,7 @@ impl Push {
         let Some(k) = parts.find(|k| fits(part(*k))) else {
             let orbit = start(1.0).and_then(|m| m.orbit(all.gm_central));
             return Err(match orbit.map(|(a, e)| a * (1.0 - e)) {
-                Some(near) if near > MOVE_R_MAX => TOO_FAR,
+                Some(near) if near > PUSH_NEAR_MAX => TOO_FAR,
                 Some(near) if near < MOVE_R_MIN => TOO_NEAR,
                 _ => TOO_WILD,
             });
@@ -760,7 +761,7 @@ mod tests {
     }
 
     /// Farther out than 1 a moon can be pushed as well, as long as its path comes
-    /// back within that. Never onto one that leaves the planet or falls onto it.
+    /// within 1.1. Never onto one that leaves the planet or falls onto it.
     #[test]
     fn a_moon_far_out_can_be_pushed_back() {
         let mut far = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.9, 0.0], [0.0, 0.14])]);
@@ -775,10 +776,10 @@ mod tests {
         }
         // Forwards the path would stay outside or leave for good, backwards it
         // would come too close or fall. Each stops at the limit.
-        for (k, near) in [(0.3, 1.0), (5.0, 1.0), (-0.5, 0.0), (-1.0, 0.0)] {
+        for (k, near) in [(0.3, 1.1), (5.0, 1.1), (-0.5, 0.0), (-1.0, 0.0)] {
             let p = push(k).unwrap();
             assert!(p.given < 1.0 && is_allowed(&p.start), "{k}");
-            assert!(p.path.near >= 0.45 - 1e-3 && p.path.near <= 1.0 + 1e-3);
+            assert!(p.path.near >= 0.45 - 1e-3 && p.path.near <= 1.1 + 1e-3);
             if near > 0.0 {
                 assert!((p.path.near - near).abs() < 1e-3, "{k}: {}", p.path.near);
             }
@@ -792,15 +793,24 @@ mod tests {
         assert_eq!(push(0.1).unwrap_err(), TOO_FAR);
         let p = push(-0.1).unwrap();
         assert!(p.given == 1.0 && p.path.near < 1.0);
-        // The ring's own moon, pushed ahead from where it starts, only just comes
-        // within 1. What would lift that point is refused, and not given as a push
-        // of nothing. Outwards it dips below.
-        let mut own = Moons::new(1.0, DT, vec![moon(0, 1e-5, [1.0, 0.0], [0.0, 0.1])]);
-        (0..6).for_each(|_| drop(own.step()));
-        let out = own.list[0].r / own.list[0].r.norm();
-        let push_own = |k: f64| Push::new(&own, 0.4 * DT, 0, out * k);
-        assert_eq!(push_own(-0.1).unwrap_err(), TOO_FAR);
-        assert_eq!(push_own(0.02).unwrap().given, 1.0);
+        // The ring's own moon, pushed ahead from where it starts, has room to be
+        // pushed back. One that only just comes within 1.1 has not: what would lift
+        // that point is refused, and not given as a push of nothing. Outwards it
+        // dips below.
+        let ahead = |r: f64| {
+            let mut m = Moon::circular(0, 1e-5, Vec3::new(r, 0.0, 0.0), 1.0);
+            m.v = m.v * 1.1;
+            let mut all = Moons::new(1.0, DT, vec![m]);
+            (0..6).for_each(|_| drop(all.step()));
+            all
+        };
+        let outwards = |all: &Moons, k: f64| {
+            let r = all.list[0].r;
+            Push::new(all, 0.4 * DT, 0, r * (k / r.norm()))
+        };
+        assert_eq!(outwards(&ahead(1.0), -0.1).unwrap().given, 1.0);
+        assert_eq!(outwards(&ahead(1.1), -0.1).unwrap_err(), TOO_FAR);
+        assert_eq!(outwards(&ahead(1.1), 0.02).unwrap().given, 1.0);
         // However far the arrow is pulled, the part of it that fits is found.
         for k in [-0.9, -9.0] {
             let p = push(k).unwrap();
@@ -1096,40 +1106,60 @@ mod tests {
     /// A push from farther out than 1 (ADR-053), with solid moons and without:
     /// the moon keeps its place and follows the line. Going back past the push
     /// and ahead again ends in the same bits, and so does the file, which is in
-    /// format 5.
+    /// format 5. Or it goes through the ring in slow motion first and is pushed
+    /// ahead with all that fits, onto a path that only just comes within 1.1.
     #[test]
     fn a_push_from_far_out_is_kept_like_any_other() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
         };
-        for solid in [false, true] {
+        for (solid, ahead) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
-            (c.speed, c.slow.on) = (1.0, false);
+            (c.speed, c.slow.on) = (1.0, ahead);
             assert!(c.want_solid(gpu, solid));
-            let (id, pos, push) = (0, [0.95, 0.0], [0.0, 0.14]);
+            let (id, pos) = (0, [0.95, 0.0]);
+            let push = if ahead { [-0.28, 0.0] } else { [0.0, 0.14] };
             c.pending_moons.push(MoonChange::Throw { id, pos, push });
             play(&mut c, 1);
             let place = |c: &Clock| c.sim().shown_moons(c.tau())[0];
-            for _ in 0..600 {
-                if place(&c).r.norm() > 1.3 {
+            let far = if ahead { 1.2 } else { 1.3 };
+            let mut slowed = false;
+            for _ in 0..900 {
+                if place(&c).r.norm() > far {
                     break;
                 }
                 play(&mut c, 1);
+                slowed |= c.slow.active().is_some();
             }
+            assert_eq!(slowed, solid && ahead);
             let (before, tau, pushed) = (place(&c), c.tau(), c.run.tick());
-            assert!(before.r.norm() > 1.3, "{}", before.r.norm());
+            assert!(before.r.norm() > far, "{}", before.r.norm());
             let s = sight(6.0);
             let mut a = Aim::new(0, MouseButton::Right, (0.0, 0.0));
             let at = s.see([before.r.x, before.r.y]).unwrap();
-            let p = ((at.x - 40.0) as f64, (at.y + 15.0) as f64);
+            let tip = before.r + before.v * (0.8 / before.v.norm());
+            let p = match ahead {
+                true => s.see([tip.x, tip.y]).unwrap(),
+                false => at + vec2(-40.0, 15.0),
+            };
+            let p = (p.x.into(), p.y.into());
             assert!(a.follow((&moons_of(c.sim()), 1), tau, &s, Some(p)));
             let push = a.push.clone().unwrap().unwrap();
-            assert!(push.part > 0.01 && push.path.near < 1.001);
+            let near = push.path.near;
+            assert!(
+                push.part > 0.01
+                    && if ahead {
+                        (near - 1.1).abs() < 2e-3
+                    } else {
+                        near < 1.0
+                    }
+            );
             c.pending_moons.push(a.change(&s, p).unwrap());
             c.paused = true;
             play(&mut c, 1);
             assert_eq!((c.tau(), c.run.tick()), (tau, pushed));
             assert!((place(&c).r - before.r).norm() < 1e-6, "it jumped");
+            assert_eq!(c.moon_out_of_range(), ahead);
             c.paused = false;
             let (mut turned, mut last) = (0.0, before.r);
             while turned < 0.98 * TAU {
@@ -1140,6 +1170,7 @@ mod tests {
                 let beside = off(&push.path, r);
                 assert!(beside < 3e-4, "{beside} beside the line, solid {solid}");
             }
+            assert_eq!(c.slow.active(), None, "it does not come near the ring");
             let end = state(&c);
             seek(gpu, &mut c, pushed - 1);
             assert!(c.looking_back() && c.sim().edits.len() < end.3);

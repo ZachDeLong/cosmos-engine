@@ -45,6 +45,11 @@ fn moon(id: u32, gm: f64, a: f64, e: f64, turn: f64) -> Moon {
     m
 }
 
+/// A moon as far out as a player can push one (ADR-053), from 1.1 to 2.04.
+fn far_out(id: u32, gm: f64, turn: f64) -> Moon {
+    moon(id, gm, 1.1 / 0.7, 0.3, turn)
+}
+
 fn bits(ring: &GpuRing) -> Vec<[u32; 4]> {
     let one = |x: f32| if x.is_nan() { u32::MAX } else { x.to_bits() };
     let state = ring.sim.read_state(ring.client());
@@ -170,6 +175,12 @@ fn agree(ctx: &GpuContext, seed: u64, n: usize, periods: f64, level: f64) {
         (
             "merging",
             vec![moon(0, 1e-5, 0.7, 0.0, 0.0), moon(1, 1e-5, 0.735, 0.0, 0.1)],
+        ),
+        ("heaviest, far out", vec![far_out(0, 3e-4, 0.0)]),
+        // It meets what the other one scatters.
+        (
+            "two of the heaviest, one far out",
+            vec![moon(0, 3e-4, 0.45 / 0.7, 0.3, 0.0), far_out(1, 3e-4, 0.5)],
         ),
     ];
     for (name, list) in systems {

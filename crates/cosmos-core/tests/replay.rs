@@ -1383,7 +1383,7 @@ fn a_move_from_far_out_is_for_format_5() {
 }
 
 /// From far out, a move has the limits of a throw, and its orbit has to come
-/// within 1. None leaves the planet or falls onto it.
+/// within 1.1. None leaves the planet or falls onto it.
 #[test]
 fn a_move_from_far_out_has_limits() {
     let mut r = recorder(12);
@@ -1393,7 +1393,7 @@ fn a_move_from_far_out_has_limits() {
     let round = speed_at_far(1.3, 1.3);
     for (what, v) in [
         ("round", round),
-        ("never within 1", speed_at_far(1.3, 1.001)),
+        ("never within 1.1", speed_at_far(1.3, 1.101)),
         ("eccentricity 0.31", speed_at_far(1.3, 1.3 * 0.69 / 1.31)),
         ("onto the planet", speed_at_far(1.3, 0.2)),
         ("falling", 0.0),
@@ -1407,19 +1407,20 @@ fn a_move_from_far_out_has_limits() {
         );
         assert_eq!(r.replay(), before, "{what}");
     }
-    // As far out as such an orbit reaches: from 1 with an eccentricity of 0.3.
-    let most = 1.3 / 0.7;
-    for (far, near) in [(1.3, 1.0), (1.3, 0.75), (most, 1.0), (1.0 + 1e-6, 0.9)] {
+    // As far out as such an orbit reaches: from 1.1 with an eccentricity of 0.3.
+    let most = 1.1 * 1.3 / 0.7;
+    for (far, near) in [(1.3, 1.1), (1.3, 0.75), (most, 1.1), (1.0 + 1e-6, 0.9)] {
         r.place_moon([far, 0.0], [0.0, speed_at_far(far, near)])
             .unwrap();
     }
-    let e = r.place_moon([most + 1e-3, 0.0], [0.0, speed_at_far(most + 1e-3, 1.0)]);
+    let e = r.place_moon([most + 1e-3, 0.0], [0.0, speed_at_far(most + 1e-3, 1.1)]);
     assert!(e.is_err(), "an eccentricity over 0.3");
-    // A round orbit fits only as far out as it did before.
+    // A round orbit fits as far out as that.
     for (far, fits) in [
-        (1.0 + 5e-10, true),
-        (1.0 + 2e-9, false),
-        (1.0 + 1e-6, false),
+        (1.0 + 1e-6, true),
+        (1.1 * (1.0 + 5e-10), true),
+        (1.1 * (1.0 + 2e-9), false),
+        (1.1 + 1e-6, false),
     ] {
         let e = r.place_moon([far, 0.0], [0.0, speed_at_far(far, far)]);
         assert_eq!(e.is_ok(), fits, "round at {far}");

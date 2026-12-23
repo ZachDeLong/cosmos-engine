@@ -5,7 +5,7 @@
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::Vec3;
-use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header, MoonMove};
+use cosmos_core::replay::{CloseRule, ENCOUNTER_HILL_FACTOR, Header, MoonMove};
 use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
 use cosmos_core::scenario::Scenario;
 use cosmos_core::session::RingBackend;
@@ -47,13 +47,18 @@ fn thrown(id: u32, gm: f64, turn: f64) -> Moon {
     m
 }
 
-/// Untouched, one moon, a heavy one, two at once.
-fn cases() -> [(&'static str, Vec<Moon>); 4] {
+/// Untouched, one moon, a heavy one, two at once, and one as far out as a player
+/// can push it (ADR-053), from 1.1 to 2.04.
+fn cases() -> [(&'static str, Vec<Moon>); 5] {
+    let far = Vec3::new(1.1 * 1.3 / 0.7, 0.0, 0.0);
+    let mut far_out = Moon::circular(0, 3e-4, far, 1.0);
+    far_out.v = far_out.v * f64::sqrt(0.7);
     [
         ("untouched", vec![]),
         ("one", vec![thrown(0, 1e-5, 0.0)]),
         ("heavy", vec![thrown(0, 3e-4, 0.0)]),
         ("two", vec![thrown(0, 1e-5, 0.0), thrown(1, 3e-5, 0.03)]),
+        ("far out", vec![far_out]),
     ]
 }
 
@@ -83,8 +88,14 @@ fn started(
         // One moon that is moved stays on an orbit of its own.
         ([m], TracerMethod::AboutMoons) => {
             ring.set_moon_mass(m.gm).unwrap();
-            let push = [-0.28, 0.0];
-            let moved = MoonMove::thrown(0, [m.r.x, m.r.y], push, m.gm);
+            let (pos, vel) = ([m.r.x, m.r.y], [m.v.x, m.v.y]);
+            let (tick, close) = (0, CloseRule::Mark);
+            let moved = MoonMove {
+                tick,
+                pos,
+                vel,
+                close,
+            };
             ring.move_moon(&moved).unwrap();
         }
         _ => {
@@ -186,7 +197,8 @@ fn nothing_jumps_when_a_step_ends() {
                     "{name}, {method:?}, {chunk:?}: {:.1e}, pull {turn:.0}, {early}, {hits} hit {:.1e}",
                     far[0], far[1]
                 );
-                let solid = method == TracerMethod::Solid && !moons.is_empty();
+                let near = moons.iter().any(|m| m.r.norm() < 1.0);
+                let solid = method == TracerMethod::Solid && near;
                 assert_eq!(hits > 100, solid, "{hits} hit");
                 // A pixel in the starting view is 2.6e-3.
                 assert!(far[0] < 2e-4, "{name}, {method:?}: a jump of {}", far[0]);
