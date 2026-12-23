@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["shaders"]
+exclude = ["shaders", "third_party"]
 members = [
     "crates/cosmos-core",
     "crates/cosmos-reference",
@@ -28,3 +28,9 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 float_cmp = "allow"
+
+# wgpu-hal 30.0.2 with one mend of wgpu's own that no release has yet: on Windows a
+# picture that came more than a second late lost the device, and the viewer with it.
+# See third_party/README.md. It goes when wgpu here is a version that has the mend.
+[patch.crates-io]
+wgpu-hal = { path = "third_party/wgpu-hal" }
