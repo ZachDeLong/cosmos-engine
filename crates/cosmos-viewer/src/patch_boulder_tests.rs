@@ -93,6 +93,9 @@ impl Desk {
 
     fn with(gpu: &'static GpuContext, plan: &Plan) -> Self {
         let mut p = PatchMode::new(gpu, Self::FORMAT, plan).expect("a patch");
+        // As on a quick card, however busy this one is at the moment. In the
+        // middle of a step `Patch::boulder` is not where the picture has it.
+        p.pace = Pace::new(&OnCard(&mut p.patch, &gpu.client), 3.0, 3.0);
         // The view starts a little off the middle.
         p.camera.goal.target = glam::Vec3::new(0.3, -0.2, 0.0);
         p.camera.now = p.camera.goal;
@@ -787,6 +790,12 @@ fn time_goes_on_evenly_while_steps_change() {
         } else {
             assert!(pieces > 800 && least > 0.5 && waits < 30, "{what}");
         }
+        // And the boulder is shown where it is.
+        d.p.land(gpu);
+        let shown = d.p.boulder.place(d.p.time()).expect("loose").pos;
+        let real = d.p.patch.boulder(&gpu.client).expect("in the ring").pos;
+        let off = (shown[0] - real[0]).hypot(shown[1] - real[1]);
+        assert!(off < 0.1, "{off}: {what}");
     }
 }
 
