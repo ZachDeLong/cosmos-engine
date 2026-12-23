@@ -542,12 +542,13 @@ pub const SPLASH_LIMITS: &[&str] = &[
 pub const SOLID_LIMITS: &[&str] = &[
     "Solid moons (exploratory, ADR-043): a tracer that meets a moon's disc splashes off it by a simple rule, with 20 to 60% of the speed it came with, scattered around the surface's normal. The rule is invented. Real ice would break and partly turn to vapour.",
     "Splashed tracers fly through the ring and through each other. In a dense ring they would soon hit another particle. The moon is not slowed down.",
-    "Compared with steps 16 times shorter (exploratory, research/notes/solid-moons-far.md), the share of the ring that sprays onto far orbits is right within 1.5 percentage points for one moon of up to 3e-4 of the planet, for up to 100 periods. Off a moon that three or more of the heaviest have merged into, far too much or too little sprays. This checks the steps, not the rule.",
+    "Compared with steps 16 times shorter (exploratory, research/notes/solid-moons-far.md), the share of the ring that sprays onto far orbits is right within 1.5 percentage points for one moon of up to 3e-4 of the planet, for up to 100 periods. This checks the steps, not the rule.",
+    "Known to be wrong: off a moon that three or more of the heaviest have merged into, far too much or too little sprays.",
 ];
 
 /// What a run in which a moon was pushed from outside 1 says in place of how
 /// right tests found the ring to be.
-pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-053). How right the ring as a whole is after that was not tested. That its path has to come within radius 1.1 is a limit of the game and says nothing about that.";
+pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-053). How right the ring as a whole is after that was only tried for one mass (research/notes/pushed-moon.md). That its path has to come within radius 1.1 is a limit of the game and says nothing about that.";
 
 /// The limits of such a run.
 pub fn from_outside(mut limits: Vec<&'static str>) -> Vec<&'static str> {
@@ -767,7 +768,8 @@ mod tests {
         // With solid moons there is another test that did not have it.
         let solid = from_outside(SOLID_LIMITS.to_vec());
         assert_eq!(solid[..2], SOLID_LIMITS[..2]);
-        assert_eq!(solid[2..], [OUTSIDE_LIMIT]);
+        assert!(solid[2].starts_with("Known to be wrong"));
+        assert_eq!(solid[3..], [OUTSIDE_LIMIT]);
 
         let old = MoonMove {
             close: CloseRule::Remove,

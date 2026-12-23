@@ -13,11 +13,11 @@ use crate::guides::{self, HALO, TEXT, backed_text};
 use crate::sim::MoonChange;
 use crate::{CLICK_POINTS, Gfx};
 use cosmos_core::Vec3;
-use cosmos_core::replay::{CloseRule, MOVE_R_MIN, MoonMove, PUSH_NEAR_MAX};
+use cosmos_core::replay::{CloseRule, MOVE_R_MIN, MoonMove, PUSH_NEAR_MAX, THROW_E_MAX};
 use cosmos_gpu::ring::RingSim;
 use cosmos_reference::kepler::kepler_drift;
 use cosmos_reference::moons::{Moon, Moons, PLANET_DISC, disc_radius};
-use egui::{Align2, Color32, FontId, Pos2, Rect, Shape, Stroke, vec2};
+use egui::{Align2, Color32, FontId, Id, LayerId, Order, Pos2, Rect, Shape, Stroke, vec2};
 use glam::{Mat4, Vec4};
 use std::f64::consts::TAU;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -52,8 +52,10 @@ const TOO_FAR: &str =
     "Its path has to come within radius 1.1, a limit of this game. Pull another way.";
 /// A push lies in the ring's plane, and so does what the record takes.
 const TILTED: &str = "Only a moon in the ring's plane can be pushed.";
-/// Only if its path is at the limit already. A drag to the planet does that.
+/// Its path is at a limit already. A drag to the planet does the one, a throw as
+/// hard as can be the other.
 const TOO_NEAR: &str = "Its path is as close to the planet as it may be. Pull it straight ahead.";
+const TOO_LONG: &str = "Its path is as stretched as it may be. Pull another way.";
 const TOO_WILD: &str = "No moon may have such an orbit. Pull another way.";
 const MERGED: &str = "It has just hit another moon. Let it run on for a moment first.";
 const AWAY: &str = "The moon is out of view. Zoom out, or press Esc.";
@@ -132,10 +134,13 @@ impl Push {
         let least = LEAST * v.norm() / push.norm();
         let mut parts = (0..160).take_while(|k| *k == 0 || part(*k) > least);
         let Some(k) = parts.find(|k| fits(part(*k))) else {
-            let orbit = start(1.0).and_then(|m| m.orbit(all.gm_central));
-            return Err(match orbit.map(|(a, e)| a * (1.0 - e)) {
-                Some(near) if near > PUSH_NEAR_MAX => TOO_FAR,
-                Some(near) if near < MOVE_R_MIN => TOO_NEAR,
+            // Why not even a little of it. One that is leaving the planet has no
+            // orbit until it gets more.
+            let orbit = |given: f64| start(given).and_then(|m| m.orbit(all.gm_central));
+            return Err(match orbit(least.min(1.0)).or_else(|| orbit(1.0)) {
+                Some((a, e)) if a * (1.0 - e) > PUSH_NEAR_MAX => TOO_FAR,
+                Some((a, e)) if a * (1.0 - e) < MOVE_R_MIN => TOO_NEAR,
+                Some((_, e)) if e > THROW_E_MAX => TOO_LONG,
                 _ => TOO_WILD,
             });
         };
@@ -295,16 +300,13 @@ impl Sight {
     }
 }
 
-/// `text`, moved as little as it takes to be in `area` and not under `panel`,
-/// which is on the right. A moon far out is often near the edge or behind that.
-fn in_view(text: Rect, area: Rect, panel: Option<Rect>) -> Rect {
+/// `text`, moved as little as it takes to be in `area`. A moon far out is often
+/// near the edge.
+fn in_view(text: Rect, area: Rect) -> Rect {
     let x = text.left().min(area.right() - text.width());
     let y = text.top().min(area.bottom() - text.height());
     let at = Pos2::new(x.max(area.left()), y.max(area.top()));
-    let text = Rect::from_min_size(at, text.size());
-    let over = panel.filter(|p| p.intersects(text));
-    let over = over.map_or(0.0, |p| text.right() - p.left());
-    text.translate(vec2(-over, 0.0))
+    Rect::from_min_size(at, text.size())
 }
 
 /// A moon that is being aimed.
@@ -435,15 +437,8 @@ impl Aim {
         Some(push.change())
     }
 
-    /// The Controls panel is at `panel`.
-    pub fn paint(
-        &self,
-        ctx: &egui::Context,
-        sight: &Sight,
-        clip: Option<Rect>,
-        panel: Option<Rect>,
-    ) {
-        let mut painter = ctx.layer_painter(egui::LayerId::background());
+    pub fn paint(&self, ctx: &egui::Context, sight: &Sight, clip: Option<Rect>) {
+        let mut painter = ctx.layer_painter(LayerId::background());
         if let Some(c) = clip {
             painter = painter.with_clip_rect(c);
         }
@@ -504,8 +499,10 @@ impl Aim {
         };
         let laid = painter.layout_no_wrap(text.clone(), font.clone(), TEXT);
         let at = align.anchor_size(moon + vec2(0.0, off), laid.size());
-        let area = painter.clip_rect().intersect(screen).shrink(8.0);
-        let at = in_view(at, area, panel.map(|p| p.expand(8.0)));
+        let at = in_view(at, painter.clip_rect().intersect(screen).shrink(8.0));
+        // Above the panels: a moon may be behind one.
+        let above = LayerId::new(Order::Tooltip, Id::unique("aim"));
+        let painter = ctx.layer_painter(above);
         backed_text(&painter, at.min, Align2::LEFT_TOP, &text, font, TEXT);
     }
 }
@@ -811,6 +808,17 @@ mod tests {
         assert_eq!(outwards(&ahead(1.0), -0.1).unwrap().given, 1.0);
         assert_eq!(outwards(&ahead(1.1), -0.1).unwrap_err(), TOO_FAR);
         assert_eq!(outwards(&ahead(1.1), 0.02).unwrap().given, 1.0);
+        // One thrown as hard as can be has the most stretched path there is, far
+        // from the planet. Past the middle of it no pull against its motion fits,
+        // and that is the reason, also if all of the pull would let it fall.
+        let mut hard = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.7, 0.0], [0.0, 1.0])]);
+        (0..16).for_each(|_| drop(hard.step()));
+        let (a, e) = hard.list[0].orbit(1.0).unwrap();
+        assert!(e > 0.2999 && hard.list[0].r.norm() > a);
+        for k in [-0.02, -0.5] {
+            let push = Push::new(&hard, 0.4 * DT, 0, hard.list[0].v * k);
+            assert_eq!(push.unwrap_err(), TOO_LONG);
+        }
         // However far the arrow is pulled, the part of it that fits is found.
         for k in [-0.9, -9.0] {
             let p = push(k).unwrap();
@@ -947,25 +955,22 @@ mod tests {
         assert!((apart - disc_radius(1e-5)).abs() < 1e-4, "{apart}");
     }
 
-    /// The text about a moon at the edge of the screen or behind the Controls
-    /// panel can be read, and that about any other stays where it is.
+    /// The text about a moon at the edge of the screen can be read, and that about
+    /// any other stays where it is.
     #[test]
     fn the_text_stays_in_view() {
         let rect = |x: [f32; 2], y: [f32; 2]| Rect::from_x_y_ranges(x[0]..=x[1], y[0]..=y[1]);
         let area = rect([8.0, 1592.0], [8.0, 870.0]);
-        let panel = rect([1200.0, 1590.0], [10.0, 300.0]);
         let at = |x: f32, y: f32| {
             let text = Rect::from_center_size(Pos2::new(x, y), vec2(300.0, 16.0));
-            let shown = in_view(text, area, Some(panel));
+            let shown = in_view(text, area);
             assert!(shown.size() == text.size() && area.contains_rect(shown));
-            assert!(!panel.shrink(0.1).intersects(shown));
             let moved = shown.center() - text.center();
             (moved.x, moved.y)
         };
         assert_eq!(at(800.0, 400.0), (0.0, 0.0));
         assert_eq!(at(20.0, 400.0), (138.0, 0.0));
         assert_eq!(at(1500.0, 400.0), (-58.0, 0.0));
-        assert_eq!(at(1500.0, 200.0), (-450.0, 0.0));
         assert_eq!(at(800.0, 2.0), (0.0, 14.0));
         assert_eq!(at(800.0, 900.0), (0.0, -38.0));
     }
@@ -1005,8 +1010,7 @@ mod tests {
     }
 
     /// In the run itself: where the pointer pulls, the moon goes, along the line
-    /// that was drawn. It keeps its place, and so does the ring. On the moon the
-    /// pointer does nothing.
+    /// that was drawn, and keeps its place. On the moon the pointer does nothing.
     #[test]
     fn what_is_drawn_is_what_happens() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {

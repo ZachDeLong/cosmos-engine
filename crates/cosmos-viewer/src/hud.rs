@@ -401,8 +401,8 @@ pub fn moved_text(
             };
             let how_far = match outside {
                 true => {
-                    "A moon was pushed from outside radius 1, and how right the ring as a whole is \
-                     after that was not tested."
+                    "A moon was pushed from outside radius 1. How right the ring as a whole is \
+                     after that was only tried for one mass."
                 }
                 false => tested,
             };
@@ -423,6 +423,9 @@ pub fn moved_text(
         }
     }
 }
+
+/// Added to [`moved_text`], in the window and in clips.
+pub const OUT_OF_RANGE: &str = " A moon has left the tested range of orbits.";
 
 /// Shown in place of [`moved_text`] for a moment after the first move.
 const FIRST_MOVE: &str = "From here on this run is exploratory: throws and moved or added moons go \
@@ -1018,8 +1021,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         let how = (method, clock.sim().pushed_from_outside());
         let mut text = moved_text(&clock.summary, rule, n, several, how);
         if clock.moon_out_of_range() {
-            text.0
-                .push_str(" A moon has left the tested range of orbits.");
+            text.0.push_str(OUT_OF_RANGE);
         }
         if d.color_mode != 0 && d.tint && clock.summary.marked_tracers > 0 {
             text.0.push_str(TINT_HIDDEN);
@@ -1818,7 +1820,8 @@ fn comparison(
                     }
                     _ if clock.sim().steps_about_moons() && clock.sim().pushed_from_outside() => {
                         "a moon was pushed from outside radius 1: how right the densities are \
-                         after that was not tested; lost tracers are counted below as non-finite"
+                         after that was only tried for one mass; lost tracers are counted below \
+                         as non-finite"
                     }
                     _ if clock.sim().steps_about_moons() => {
                         "the moon was moved: a finer method gave densities up to about 10% \
@@ -2775,7 +2778,7 @@ mod tests {
         // What was tested is not said of a run that goes beyond it.
         let how = (TracerMethod::AboutMoons, true);
         let (same, hover) = moved_text(&sum, CloseRule::Mark, 1_000_000, false, how);
-        assert!(same == line && hover.contains("was not tested"));
+        assert!(same == line && hover.contains("only tried for one mass"));
         assert!(!hover.contains("within 10%") && hover.contains(&grouped(1_234)));
         let (line, _) = moved_text(&sum, CloseRule::Remove, 1_000_000, false, OLD);
         assert!(line.contains("removed near the moon (20.5%)"), "{line}");

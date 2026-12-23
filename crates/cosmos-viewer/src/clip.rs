@@ -785,7 +785,8 @@ impl Gfx {
                 let method = sim.method_now().unwrap_or_default();
                 let how = (method, sim.pushed_from_outside());
                 let (line, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
-                line + &hud::solid_text(sim)
+                let out = self.clock.moon_out_of_range();
+                line + if out { hud::OUT_OF_RANGE } else { "" } + &hud::solid_text(sim)
             });
         }
         s.next += 1;

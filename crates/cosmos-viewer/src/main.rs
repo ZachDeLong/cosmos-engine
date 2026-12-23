@@ -1399,9 +1399,7 @@ impl Gfx {
                     .paint(ui.ctx(), dt, moon_mass, edits, moved, aliases, vp, px, clip);
             }
             if let Some(a) = &self.aim {
-                let panel = self.display.layout.controls;
-                let panel = panel.filter(|_| self.display.show_hud);
-                a.paint(ui.ctx(), &sight, clip, panel);
+                a.paint(ui.ctx(), &sight, clip);
             }
             guides::paint_names(ui.ctx(), &names, vp, px, clip);
             if let Some(g) = &self.display.guide {
