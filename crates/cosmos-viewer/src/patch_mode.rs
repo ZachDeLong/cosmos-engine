@@ -364,6 +364,7 @@ impl PatchMode {
             time_pairs(ctx);
         }
         let Made { mut patch, fit, .. } = make(ctx, ctx, &plan.choice, seed, &Stages::default())?;
+        boulder::rehearse(ctx)?;
         for k in 0..plan.warm {
             patch.step(&ctx.client);
             if k % 20 == 0 {

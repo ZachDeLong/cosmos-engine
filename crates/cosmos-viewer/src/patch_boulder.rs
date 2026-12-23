@@ -15,6 +15,7 @@ use crate::flick::Flick;
 use crate::guides::project;
 use crate::patch_draw::HEIGHT;
 use cosmos_gpu::patch::boulder::{Boulder, Kept, Moves, PARTS_OF_STEP};
+use cosmos_gpu::patch::scatter_start;
 use cosmos_gpu::render::SharedAllocation;
 use glam::{DVec2, DVec3, Mat4};
 
@@ -94,8 +95,6 @@ pub(super) struct Player {
     follows: bool,
     /// The view's height and distance at the throw, until the player changes one.
     from: Option<[f32; 2]>,
-    /// The graphics card has all programs that a throw needs.
-    rehearsed: bool,
     /// Bring it, put it away, take it out of the ring, or throw it again, before
     /// the next frame.
     pub bring: bool,
@@ -196,6 +195,33 @@ fn image_near(p: DVec2, to: DVec2, size: f64, shift: f64) -> DVec2 {
     DVec2::new(p.x + kx * size, y + ((to.y - y) / size).round() * size)
 }
 
+/// Throw one in a small patch that nobody sees, and drop both. After that the
+/// graphics card has all the programs that a throw needs. Making them can take a
+/// quarter of a second, which would stop the picture when the first one is thrown.
+pub(super) fn rehearse(ctx: &GpuContext) -> Result<(), String> {
+    const FEW: usize = 1000;
+    let client = &ctx.client;
+    let choice = Choice {
+        particles: FEW,
+        ..Choice::default()
+    };
+    let setup = choice.setup();
+    let (pos, vel) = scatter_start(FEW, setup.size, setup.hill, 1);
+    let patch = Patch::new(client, setup, &pos, &vel);
+    let mut patch = patch.map_err(|e| e.to_string())?;
+    let boulder = Boulder {
+        pos: [0.0; 3],
+        vel: [100.0, 0.0, 0.0],
+        radius: 10.0,
+    };
+    let kept = patch.keep(client);
+    patch.put_boulder(client, &boulder, 0);
+    patch.step(client);
+    patch.shown(client, 0.5 * patch.dt());
+    patch.go_back(client, &kept);
+    Ok(())
+}
+
 impl Player {
     pub fn new(device: &wgpu::Device) -> Self {
         Self {
@@ -204,7 +230,6 @@ impl Player {
             again: None,
             follows: false,
             from: None,
-            rehearsed: false,
             bring: false,
             cancel: false,
             take: false,
@@ -301,17 +326,6 @@ impl PatchMode {
         // Two copies of a large patch may not fit.
         self.boulder.again = None;
         let before = self.patch.keep(&ctx.client);
-        if !std::mem::replace(&mut self.boulder.rehearsed, true) {
-            // Nothing moves now, so nobody sees the picture wait for this.
-            let b = Boulder {
-                pos: [0.0; 3],
-                vel: [0.0; 3],
-                radius: self.boulder_radius(),
-            };
-            self.patch.put_boulder(&ctx.client, &b, 0);
-            self.patch.step(&ctx.client);
-            self.patch.go_back(&ctx.client, &before);
-        }
         self.patch.take_boulder();
         self.boulder.is = Is::InHand(Box::new(Held {
             at,
