@@ -2235,11 +2235,13 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Alternatives** Leave it: the player waits, on most strong throws for more than half of the time. Store the push and give it once the moon is back within 1.0: what is drawn would not be what happens. A new format number for it alone: not needed as long as no released version writes format 5. A limit of 1.0, as first built: tight for the ring's own moon. 1.07 would keep every moon within 2.0, from where on an unbound particle counts as lost; that can concern only the few that pass such a moon out there, so the rounder number was taken. No limit on the near point: with one push after another a moon could wander off for good.
 
-**Limits** Exploratory like every throw. None of the cases of EXP-055 has a moon that was pushed beyond 1.0, so the program does not quote its levels for such a run and says that this was not tested. A push is recorded at the last step boundary. A moon that was at 1.0 when it was pushed can be up to 0.05 farther out there, so for this only a push from beyond 1.05 counts. While a moon's orbit stays outside 1.02, the line at the top of the screen says that it has left the tested range of orbits. A moon on a round orbit at exactly 0.45, the closest a drag can put it, can only be pushed straight forwards: any other way its path would dip below that. The screen says why. The distance within which a tracer is marked is still that of a moon at 1.0 at most. The ring ends at 0.85, so this changes nothing there.
+**Limits** Exploratory like every throw. None of the cases of EXP-055 has a moon that was pushed beyond 1.0, so the program does not quote its levels for such a run and says that this was not tested. A push is recorded at the last step boundary. A moon that was at 1.0 when it was pushed can be up to 0.05 farther out there, so for this only a push from beyond 1.05 counts. While a moon's orbit stays outside 1.02, the line at the top of the screen says that it has left the tested range of orbits. A moon on a round orbit at exactly 0.45, the closest a drag can put it, can only be pushed straight forwards: any other way its path would dip below that. The screen says why. A moon from 1.1 to 2.04 added no error that could be measured, with steps about the moons and with solid moons (research/notes/pushed-moon.md). The distance within which a tracer is marked is still that of a moon at 1.0 at most. The ring ends at 0.85, so this changes nothing there.
 
 **Revisit** Once a released version writes format 5: any wider rule then needs a new format number. Also if moons leave the ring's plane (ADR-049), or if players miss drags and throws beyond 1.0.
 
 **Depends on** [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+
+**Evidence** [pushed-moon.md](../research/notes/pushed-moon.md)
 
 ## Assumptions
 
