@@ -105,7 +105,7 @@ pub struct Layout {
 
 const MARGIN: f32 = 14.0;
 /// Title bar and frame padding of a window, for height caps.
-const CHROME: f32 = 62.0;
+const CHROME: f32 = 72.0;
 
 impl Layout {
     /// Top of the space reserved at the bottom of the screen.
@@ -492,10 +492,10 @@ const TINT_HIDDEN: &str = " Their tint shows only in the Density colours.";
 pub fn note(ui: &mut egui::Ui, line: &str, means: &[String]) {
     let text = RichText::new(line).color(WARN);
     if means.is_empty() {
-        ui.add(egui::Label::new(text).wrap());
+        ui.label(text);
         return;
     }
-    let label = egui::Label::new(text.underline()).wrap().selectable(false);
+    let label = egui::Label::new(text.underline()).selectable(false);
     let label = ui.add(label.sense(egui::Sense::click()));
     let label = label.on_hover_cursor(egui::CursorIcon::PointingHand);
     let label = label.on_hover_text("Click to see what this means.");
@@ -659,9 +659,11 @@ fn run_line(clock: &Clock) -> (String, Color32) {
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
-pub const DIM: Color32 = Color32::from_rgb(120, 126, 138);
+pub const DIM: Color32 = Color32::from_rgb(170, 176, 188);
 pub const WARN: Color32 = Color32::from_rgb(230, 170, 90);
-const BAD: Color32 = Color32::from_rgb(235, 100, 90);
+pub const BAD: Color32 = Color32::from_rgb(235, 100, 90);
+/// The smallest type on screen, in points.
+pub const SMALLEST: f32 = 12.0;
 
 pub fn style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
@@ -679,6 +681,8 @@ pub fn style(ctx: &egui::Context) {
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 5.0);
         s.spacing.window_margin = egui::Margin::same(12);
+        let small = egui::FontId::proportional(SMALLEST);
+        s.text_styles.insert(egui::TextStyle::Small, small);
     });
 }
 
@@ -1046,6 +1050,7 @@ pub fn closed(ctx: &egui::Context, name: String, more: impl FnOnce(&mut egui::Ui
         egui::Area::new(egui::Id::unique(name)).anchor(side, by)
     };
     area("name", egui::Align2::LEFT_TOP, [18.0, 16.0]).show(ctx, |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.label(RichText::new(name).color(ACCENT).size(15.0));
         more(ui);
     });
@@ -1819,7 +1824,7 @@ fn comparison(
             }
             line(&prim.bins, ACCENT);
             line(&ctrl.bins, CONTROL);
-            let font = egui::FontId::monospace(10.0);
+            let font = egui::FontId::monospace(SMALLEST);
             p.text(plot.left_top(), egui::Align2::LEFT_TOP, format!("{}", ymax as u64), font.clone(), DIM);
             p.text(
                 plot.right_top(),
@@ -2059,7 +2064,7 @@ fn transport(
 
             // Track.
             let (rect, resp) =
-                ui.allocate_exact_size(egui::vec2(ui.available_width(), 46.0), egui::Sense::click_and_drag());
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 50.0), egui::Sense::click_and_drag());
             let track = rect.shrink2(egui::vec2(8.0, 0.0));
             let p = ui.painter_at(rect);
             let mid = track.top() + 30.0;
@@ -2084,7 +2089,7 @@ fn transport(
                 egui::Stroke::new(2.0, ACCENT),
             );
             // Edit markers with epoch numbers.
-            let font = egui::FontId::monospace(10.0);
+            let font = egui::FontId::monospace(SMALLEST);
             for m in &tl.markers {
                 let x = tick_x(track, m.tick, end);
                 let tri = vec![
@@ -2285,6 +2290,10 @@ fn transport(
 }
 
 #[cfg(test)]
+#[path = "hud_pictures.rs"]
+mod pictures;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2425,6 +2434,7 @@ mod tests {
                     let there = all.iter().any(|(t, _)| t.starts_with(part));
                     assert!(there, "{part} at {size:?}: {all:?}");
                 }
+                assert!(all.iter().all(|(_, rows)| *rows == 1), "{size:?}: {all:?}");
                 assert!(d.layout.timeline.is_some());
                 // The note opens and closes.
                 for open in [true, false] {
@@ -2436,6 +2446,100 @@ mod tests {
                 assert!(d.show_hud, "the button opens them");
                 let all = places(&show(&mut d, None));
                 assert!(all.len() > 30 && !all.iter().any(|(t, _)| t == "Controls"));
+            }
+        }
+    }
+
+    /// On a small laptop, and on a large screen at 150%: nothing is smaller than
+    /// 12 points, no word is cut off at its side, the panels keep off each other, and
+    /// what does not scroll shows whole. With the panels open and closed, in a live
+    /// run, one that looks back and a replay.
+    #[test]
+    fn everything_can_be_read_on_a_small_screen() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let light = |c: Color32| {
+            let c = egui::Rgba::from(c);
+            0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b() + 0.05
+        };
+        assert!(light(DIM) / light(Color32::from_rgb(10, 12, 16)) > 8.5);
+
+        let mut live = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        live.step(50);
+        let (id, pos, push) = (0, [0.7, 0.0], [0.0; 2]);
+        live.pending_moons.push(MoonChange::Throw { id, pos, push });
+        live.plan(0.0);
+        live.step(50);
+        let file = format!("small-{}.cosmosrp", std::process::id());
+        let file = std::env::temp_dir().join(file);
+        live.save(&file).unwrap();
+        let mut replay = Clock::open(gpu, &file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        replay.open_compare(gpu, true).unwrap();
+        for back in [false, true] {
+            for c in [&mut live, &mut replay] {
+                if back {
+                    c.request_seek(gpu, 50).unwrap();
+                    while c.seeking() {
+                        c.step(0);
+                    }
+                }
+                c.landed = true;
+                c.sample_profiles(gpu);
+            }
+            let sizes = [(1366.0, 768.0), (1366.0, 690.0), (1280.0, 720.0)];
+            for (size, k) in sizes.into_iter().flat_map(|s| (0..6).map(move |k| (s, k))) {
+                let c = if k % 2 == 0 { &mut live } else { &mut replay };
+                let ctx = egui::Context::default();
+                style(&ctx);
+                let mut d = Display {
+                    show_hud: k < 4,
+                    details: k < 2,
+                    ..Default::default()
+                };
+                let out = frames(&ctx, size, |x| {
+                    ui(x, c, &mut d, &Stats::default());
+                });
+                let what = format!("{size:?}, {k}, back: {back}");
+                let l = d.layout;
+                let panels = [
+                    l.timeline,
+                    l.comparison,
+                    l.inspection,
+                    l.telemetry,
+                    l.controls,
+                ];
+                let panels: Vec<_> = panels.into_iter().chain([l.moved]).flatten().collect();
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+                for (i, a) in panels.iter().enumerate() {
+                    assert!(screen.contains_rect(*a), "{what}: {a:?}");
+                    // Every detail beside a comparison takes 1366 points.
+                    let wide = k == 1 && size.0 < 1366.0;
+                    for b in panels[..i].iter().filter(|_| !wide) {
+                        assert!(!a.intersects(*b), "{what}: {a:?} and {b:?}");
+                    }
+                }
+                let fixed = [l.timeline, l.moved, l.telemetry.filter(|_| k >= 2)];
+                for s in &out.shapes {
+                    let egui::Shape::Text(t) = &s.shape else {
+                        continue;
+                    };
+                    let (text, at) = (t.galley.text(), t.visual_bounding_rect());
+                    for part in &t.galley.job.sections {
+                        assert!(part.format.font_id.size >= SMALLEST, "{what}: {text}");
+                    }
+                    let (x, clip) = (at.x_range(), s.clip_rect);
+                    let cut = x.min < clip.left() - 0.5 || x.max > clip.right() + 0.5;
+                    assert!(!cut, "{what}: {text} at {at:?} in {clip:?}");
+                    let whole = clip.intersect(screen).expand(0.5).contains_rect(at);
+                    let mut fixed = fixed.iter().flatten();
+                    let fixed = fixed.any(|f| f.expand(2.0).contains_rect(clip));
+                    assert!(
+                        whole || k < 4 && !fixed,
+                        "{what}: {text} at {at:?} in {clip:?}"
+                    );
+                }
             }
         }
     }

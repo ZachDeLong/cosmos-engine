@@ -13,7 +13,7 @@
 
 use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
-use crate::hud::{self, count_text};
+use crate::hud::{self, ACCENT, BAD, DIM, WARN, count_text};
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
 use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
@@ -55,10 +55,6 @@ const HILL: Range = 0.5..=MOST_HILL;
 pub const MOST_HILL: f64 = 0.9;
 const SPEED: Range = 0.005..=4.0;
 
-const ACCENT: Color32 = Color32::from_rgb(150, 178, 214);
-const DIM: Color32 = Color32::from_rgb(120, 126, 138);
-const WARN: Color32 = Color32::from_rgb(230, 170, 90);
-const BAD: Color32 = Color32::from_rgb(235, 100, 90);
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
 /// What that means, and in the panel.
