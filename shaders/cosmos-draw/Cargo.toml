@@ -13,3 +13,9 @@ spirv-std = "=0.11.0"
 
 [lints.rust]
 unexpected_cfgs = { level = "allow", check-cfg = ['cfg(target_arch, values("spirv"))'] }
+
+[package.metadata.rust-gpu.build]
+capabilities = ["ImageQuery"]
+
+# So that it also builds inside a git worktree of the repository.
+[workspace]

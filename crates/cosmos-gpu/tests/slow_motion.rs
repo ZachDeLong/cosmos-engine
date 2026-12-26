@@ -62,10 +62,12 @@ fn cases() -> [(&'static str, Vec<Moon>); 5] {
     ]
 }
 
-const METHODS: [TracerMethod; 3] = [
-    TracerMethod::Solid,
-    TracerMethod::AboutMoons,
-    TracerMethod::Kicks,
+/// How particles are stepped, and the ring's density for what splashes.
+const METHODS: [(TracerMethod, f64); 4] = [
+    (TracerMethod::Solid, 0.0),
+    (TracerMethod::Solid, 0.3),
+    (TracerMethod::AboutMoons, 0.0),
+    (TracerMethod::Kicks, 0.0),
 ];
 
 /// A ring in chunks of `chunk`, or a plain one, whose moons go into it.
@@ -75,7 +77,7 @@ fn started(
     dt: f64,
     chunk: Option<usize>,
     moons: &[Moon],
-    method: TracerMethod,
+    (method, density): (TracerMethod, f64),
 ) -> GpuRing {
     let factor = ENCOUNTER_HILL_FACTOR;
     let mut ring = match chunk {
@@ -103,12 +105,16 @@ fn started(
             ring.start_moons(&states).unwrap();
         }
     }
+    if density > 0.0 && !moons.is_empty() {
+        ring.sim.set_density(density).unwrap();
+    }
     ring
 }
 
 /// Places, and whether they are tinted, `parts` of a step on.
 fn shown(r: &GpuRing, parts: f64) -> (Vec<Vec3>, Vec<bool>) {
     let tau = parts * r.sim.dt;
+    r.sim.fly_to(r.client(), tau);
     let (p, v) = r.sim.read_shown(r.client(), tau).unwrap();
     let place = |p: &[f32; 4]| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
     let tinted = |v: &[f32; 4]| v[3] > 0.0;
@@ -123,12 +129,16 @@ fn words(r: &GpuRing) -> Vec<Vec<u32>> {
     let c = r.client();
     // Which NaN a kernel gives is not defined.
     let one = |x: &f32| if x.is_nan() { u32::MAX } else { x.to_bits() };
+    // Who is still fresh is settled when a zone is loaded: before that the kernels may
+    // differ by a particle at its edge.
+    r.sim.fly_to(c, 1e-3 * r.sim.dt);
     let state = r.sim.read_state(c);
     vec![
         state.iter().flatten().map(one).collect(),
         r.sim.read_diag(c),
         r.sim.read_enc_min(c).iter().map(one).collect(),
         r.sim.read_tilts(c).unwrap_or_default(),
+        r.sim.read_fresh(c).unwrap_or_default(),
     ]
 }
 
@@ -198,17 +208,22 @@ fn nothing_jumps_when_a_step_ends() {
                     far[0], far[1]
                 );
                 let near = moons.iter().any(|m| m.r.norm() < 1.0);
-                let solid = method == TracerMethod::Solid && near;
+                let solid = method.0 == TracerMethod::Solid && near;
                 assert_eq!(hits > 100, solid, "{hits} hit");
                 // A pixel in the starting view is 2.6e-3.
                 assert!(far[0] < 2e-4, "{name}, {method:?}: a jump of {}", far[0]);
-                assert!(far[1] < 2e-4, "{name}, {method:?}: a jump of {}", far[1]);
+                // Where the ring stops the spray, a particle goes straight on until the
+                // short step in which it is hit is over.
+                let most = if method.1 > 0.0 { 0.06 } else { 2e-4 };
+                assert!(far[1] < most, "{name}, {method:?}: a jump of {}", far[1]);
                 // A kick as from a point throws what is close to it at any speed.
-                let point = method == TracerMethod::Kicks;
+                let point = method.0 == TracerMethod::Kicks;
                 assert!(point || turn < 250.0, "{name}, {method:?}: {turn}");
                 // By rounding a particle may be on one side of the distance here and
-                // on the other there.
-                assert!(early <= 8, "{early} tints");
+                // on the other there. Where the ring stops the spray, those that
+                // leave its zone take the tint then.
+                let most = if method.1 > 0.0 { 200 } else { 8 };
+                assert!(early <= most, "{early} tints");
             }
         }
     }
@@ -233,6 +248,7 @@ fn drawing_changes_no_bit() {
                             // With the step, after it, and past the next ones.
                             for tau in [0.3, 0.8, 2.6].map(|t| t * h.dt) {
                                 ring.sim.want_image(view(tau));
+                                ring.sim.fly_to(ring.client(), tau);
                                 match chunk {
                                     Some(_) => drop(ring.sim.image(ring.client(), view(tau))),
                                     None => drop(ring.sim.sprites(ring.client(), tau)),
@@ -249,7 +265,7 @@ fn drawing_changes_no_bit() {
                     let (drawn, bytes) = run(Some(fine));
                     for (k, (a, b)) in none.0.iter().zip(&drawn).enumerate() {
                         let differ = a.iter().zip(b).filter(|(a, b)| a != b).count();
-                        let of = ["state", "diag", "closest", "tilts"][k];
+                        let of = ["state", "diag", "closest", "tilts", "fresh"][k];
                         assert_eq!(differ, 0, "{of}: {name}, {method:?}, {chunk:?}, {fine}");
                     }
                     assert_eq!(none.1, bytes, "{name}, {method:?}, {chunk:?}, {fine}");
@@ -298,7 +314,7 @@ fn ahead_of_a_batch_is_what_its_steps_give() {
                     }
                     // A batch rounds otherwise than its steps one by one. Close to a moon
                     // that is not solid, that soon makes a difference.
-                    let near = method == TracerMethod::AboutMoons && *t >= 2.0;
+                    let near = method.0 == TracerMethod::AboutMoons && *t >= 2.0;
                     let few = if near { now.0.len() / 500 } else { 0 };
                     assert!(
                         off <= few && tints == 0,
@@ -324,8 +340,8 @@ fn ahead_of_a_batch_is_what_its_steps_give() {
     }
 }
 
-/// The copy that goes ahead takes no more memory than is asked for before, and gives it
-/// back.
+/// The copy that goes ahead takes no more memory than is asked for before, also with
+/// the zone in which the ring stops the spray, and gives it back.
 #[test]
 fn the_copy_gives_its_memory_back() {
     let _g = exclusive();
@@ -340,27 +356,31 @@ fn the_copy_gives_its_memory_back() {
             .bytes_reserved
     };
     let moons = [thrown(0, 3e-4, 0.0)];
-    let method = TracerMethod::Solid;
-    let mut ring = started(ctx, &sc, h.dt, Some(8_000_000), &moons, method);
-    ring.sim.draw_finely(true);
-    ring.advance(6).unwrap();
-    let v = view(2.5 * h.dt);
-    // With its own picture.
-    ring.sim.image(client, view(0.5 * h.dt));
-    let before = held();
-    let asked = ring.sim.ahead_bytes();
-    ring.sim.go_ahead(true);
-    ring.sim.image(client, v);
-    let took = held() - before;
-    println!("{took} bytes over {before}, asked for {asked}");
-    assert!(ring.sim.has_gone_ahead() && ring.sim.ahead_held() == asked);
-    // The library takes memory in pages, of up to 64 MB for small things.
-    const PAGE: u64 = 64 << 20;
-    assert!(took > 190_000_000 && took < asked + PAGE);
-    ring.sim.drop_ahead(client);
-    let left = client.memory_report(cubecl::MemoryScope::Device).usage();
-    assert!(!ring.sim.has_gone_ahead() && ring.sim.ahead_held() == 0);
-    assert!(left.bytes_reserved < before + PAGE, "{left:?}");
+    for density in [0.0, 1.0] {
+        let method = (TracerMethod::Solid, density);
+        let mut ring = started(ctx, &sc, h.dt, Some(8_000_000), &moons, method);
+        ring.sim.draw_finely(true);
+        ring.advance(6).unwrap();
+        let v = view(2.5 * h.dt);
+        // With its own picture and zone.
+        ring.sim.fly_to(client, 0.5 * h.dt);
+        ring.sim.image(client, view(0.5 * h.dt));
+        let before = held();
+        let asked = ring.sim.ahead_bytes();
+        ring.sim.go_ahead(true);
+        ring.sim.fly_to(client, v.tau);
+        ring.sim.image(client, v);
+        let took = held() - before;
+        println!("density {density}: {took} bytes over {before}, asked for {asked}");
+        assert!(ring.sim.has_gone_ahead() && ring.sim.ahead_held() == asked);
+        // The library takes memory in pages, of up to 64 MB for small things.
+        const PAGE: u64 = 64 << 20;
+        assert!(took > 190_000_000 && took < asked + PAGE);
+        ring.sim.drop_ahead(client);
+        let left = client.memory_report(cubecl::MemoryScope::Device).usage();
+        assert!(!ring.sim.has_gone_ahead() && ring.sim.ahead_held() == 0);
+        assert!(left.bytes_reserved < before + PAGE, "{left:?}");
+    }
 }
 
 /// A picture that is asked for again is not worked out again: a small ring stands
@@ -393,7 +413,11 @@ fn a_picture_is_worked_out_once() {
                 let (later, new) = draw(&ring, parts + 0.2);
                 assert!(new == 1 && later != first);
                 let same = |(again, new): (Vec<u8>, u64)| {
-                    assert!(again == first, "{method:?} {chunk:?} {parts}");
+                    // What flies in the zone does not go back within a step.
+                    assert!(
+                        again == first || method.1 > 0.0,
+                        "{method:?} {chunk:?} {parts}"
+                    );
                     new
                 };
                 assert_eq!(same(draw(&ring, parts)), 1);

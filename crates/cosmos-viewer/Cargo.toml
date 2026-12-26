@@ -1,6 +1,6 @@
 [package]
 name = "cosmos-viewer"
-description = "Phase 2A interactive ring viewer: GPU-resident Wisdom-Holman tracers drawn straight from simulation buffers."
+description = "Space sandbox engine written fully in Rust."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,20 +22,32 @@ egui-winit = { version = "=0.38.1", default-features = false, features = ["clipb
 winit = "=0.30.13"
 glam = "0.34.3"
 png = "0.18.1"
+# The planets' maps (planet_map.rs). The version that egui's clipboard brings.
+zune-jpeg = { version = "=0.5.17", default-features = false, features = ["std", "x86"] }
+# The day in this place, for a run that starts today. The version cubecl brings.
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 # Checks the star table (examples/star_table.rs). The version cosmos-bench uses.
 sha2 = "=0.10.9"
+# Makes the planets' maps (examples/planet_maps.rs).
+jpeg-encoder = "=0.7.1"
+tiff = "=0.11.3"
 
 [target.'cfg(windows)'.dependencies]
 # The message box of the packaged program. The version egui-winit already uses.
 windows-sys = { version = "0.61.2", optional = true, features = ["Win32_UI_WindowsAndMessaging"] }
 # Saving clips. The version wgpu brings, with Windows' own video encoder.
 windows = { version = "0.62.2", features = [
+    "Wdk_Graphics_Direct3D",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [features]

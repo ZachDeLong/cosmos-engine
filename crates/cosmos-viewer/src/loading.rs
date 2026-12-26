@@ -5,16 +5,21 @@
 //! new one is made, and a small one stands in for it.
 
 use crate::hud::{ACCENT, WARN, count_text};
-use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, build_for_record};
+use crate::opening::Opening;
+use crate::presets::SATURN;
+use crate::sim::{Clock, STEPS_PER_INNER_ORBIT};
+use crate::spray::Spray;
 use cosmos_core::blocks;
 use cosmos_core::replay::{Header, Replay, check_tracers};
-use cosmos_core::scenario::{self, Scenario};
+use cosmos_core::run4::TracerMethod;
+use cosmos_core::scenario::{self, RingKind, Scenario};
 use cosmos_core::session::{Session, SessionError};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{Progress, spawn};
-use cosmos_gpu::rehearsal::Rehearsal;
+use cosmos_gpu::rehearsal::{Aside, Rehearsal, SprayRehearsal};
 use cosmos_gpu::ring_session::{
-    GpuRing, GpuRingError, LARGE_RING, default_candidates, fits_memory, memory_for, solid_memory,
+    GpuRing, GpuRingError, LARGE_RING, SeekCandidates, default_candidates, fits_memory, memory_for,
+    solid_memory,
 };
 use cosmos_gpu::wh_x::XCfg;
 use egui::RichText;
@@ -28,6 +33,7 @@ use std::time::Instant;
 /// moon it starts with. The caller sees to it that there is room.
 pub fn fixture(
     ctx: &GpuContext,
+    kind: RingKind,
     n: usize,
     seed: u64,
     kernel: Option<XCfg>,
@@ -35,10 +41,15 @@ pub fn fixture(
     progress: &Progress,
 ) -> Result<(Option<Header>, Scenario, GpuRing), String> {
     let usual = kernel.is_none() && unrecorded.is_none();
-    if usual && n > LARGE_RING && check_tracers(n as u64).is_ok() {
-        let made = cosmos_gpu::loading::ring(ctx, seed, n as u64, progress);
+    // Saturn's ring is drawn from counters whatever its size.
+    let large = n > LARGE_RING || kind == RingKind::Saturn;
+    if usual && large && check_tracers(n as u64).is_ok() {
+        let made = cosmos_gpu::loading::ring_of(ctx, kind, seed, n as u64, progress);
         let (header, ring) = made.map_err(|e| e.to_string())?;
-        return Ok((Some(header), blocks::frame(n, seed), ring));
+        return Ok((Some(header), blocks::frame(kind, n, seed), ring));
+    }
+    if kind != RingKind::Standard {
+        return Err("Saturn's ring can only be a recorded run".into());
     }
     let (header, sc) = match Header::ring_scenario(seed, n as u64) {
         Ok((h, sc)) => (Some(h), sc),
@@ -62,18 +73,32 @@ pub fn play(
     replay: Arc<Replay>,
     progress: &Progress,
 ) -> Result<Session<GpuRing>, String> {
+    play_with(ctx, replay, default_candidates(), progress)
+}
+
+/// The same with a ring that keeps what `keeps` says, as a copy of its start.
+pub fn play_with(
+    ctx: &GpuContext,
+    replay: Arc<Replay>,
+    keeps: SeekCandidates,
+    progress: &Progress,
+) -> Result<Session<GpuRing>, String> {
     let h = *replay.header();
-    if h.tracers <= LARGE_RING as u64 {
-        let run = Session::play(replay, |r, sc| build_for_record(ctx, r, sc));
+    let kind = h.kind().map_err(|e| e.to_string())?;
+    if h.tracers <= LARGE_RING as u64 && kind == RingKind::Standard {
+        let run = Session::play(replay, |r, sc| {
+            cosmos_reference::replay::preflight(r, &sc).map_err(GpuRingError)?;
+            GpuRing::for_record_with(ctx, r.header(), &sc, keeps)
+        });
         return run.map_err(|e| e.to_string());
     }
     let run = Session::play_made(replay, |r| {
         let refuse = |why| SessionError::Backend(GpuRingError(why));
-        let frame = blocks::frame(h.tracers as usize, h.seed);
+        let frame = blocks::frame(kind, h.tracers as usize, h.seed);
         cosmos_reference::replay::preflight(r, &frame).map_err(refuse)?;
-        let made = cosmos_gpu::loading::ring(ctx, h.seed, h.tracers, progress);
+        let made = cosmos_gpu::loading::ring_of(ctx, kind, h.seed, h.tracers, progress);
         let (made, ring) = made.map_err(|e| refuse(e.to_string()))?;
-        Ok((made, ring.with_candidates(default_candidates())))
+        Ok((made, ring.with_candidates(keeps)))
     });
     run.map_err(|e| e.to_string())
 }
@@ -92,6 +117,14 @@ pub enum Job {
     Start(usize, usize),
     Open(PathBuf),
     RestartReplay,
+    /// The ring of a journey, at the end of its record, to go on from there.
+    Resume(Arc<Replay>),
+    /// The same for a run that another one took the place of, by an undo or its opposite
+    /// ([`crate::past`]).
+    Return {
+        replay: Arc<Replay>,
+        again: bool,
+    },
 }
 
 /// What the thread has to say. The window answers with [`Loader::dropped`] once
@@ -116,6 +149,7 @@ pub struct Desk {
     seed: u64,
     free: Free,
     rehearsal: Arc<OnceLock<Rehearsal>>,
+    aside: Aside,
     news: Sender<News>,
     dropped: Receiver<()>,
 }
@@ -130,7 +164,7 @@ impl Desk {
     pub fn prepare(&self, n: u64, solid: bool, preset: usize) -> Result<(), String> {
         self.make_room(n, solid, preset)?;
         if n > LARGE_RING as u64 {
-            rehearse(&self.rehearsal, &self.ctx, self.shown);
+            rehearse(&self.rehearsal, &self.ctx, &self.aside, self.shown);
         }
         Ok(())
     }
@@ -161,9 +195,9 @@ impl Desk {
 
 /// Get the kernels of large rings compiled, unless the ring on screen has had
 /// that done.
-fn rehearse(once: &OnceLock<Rehearsal>, ctx: &GpuContext, shown: usize) {
+fn rehearse(once: &OnceLock<Rehearsal>, ctx: &GpuContext, aside: &Aside, shown: usize) {
     if shown <= LARGE_RING {
-        once.get_or_init(|| Rehearsal::start(ctx));
+        once.get_or_init(|| Rehearsal::start(ctx, aside));
     }
 }
 
@@ -214,6 +248,10 @@ pub struct Loader {
     thread: Option<JoinHandle<()>>,
     /// Started with the first large ring.
     rehearsal: Arc<OnceLock<Rehearsal>>,
+    /// Started with the first ring that is to stop the spray: a plain one, a large one.
+    spray: [OnceLock<SprayRehearsal>; 2],
+    opens: Option<Opens>,
+    aside: Aside,
     watch: Option<Watch>,
 }
 
@@ -241,33 +279,81 @@ impl Watch {
     }
 }
 
+/// Make a run of `n` particles. A small one is there in a moment, and the card's thread
+/// has to do with it for most of that: the window does without it meanwhile. It must not
+/// be asked for anything in `make`.
+fn with_the_window<T>(n: u64, make: impl FnOnce() -> T) -> T {
+    match n <= LARGE_RING as u64 {
+        true => crate::kernels::beside(make),
+        false => make(),
+    }
+}
+
 /// A new live run, with `solid` moons if there is room for them: rather without
 /// than not at all.
-fn new_ring(n: usize, preset: usize, seed: u64, kernel: Option<XCfg>, solid: bool) -> Work {
+///
+/// If the window opens on something, it is taken there too: that is hundreds of steps.
+fn new_ring(
+    (n, preset): (usize, usize),
+    seed: u64,
+    kernel: Option<XCfg>,
+    solid: bool,
+    opens: Option<Opens>,
+) -> Work {
     Box::new(move |desk| {
         let solid = solid && desk.prepare(n as u64, true, preset).is_ok();
         if !solid {
             desk.prepare(n as u64, false, preset)?;
         }
-        let mut new = Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)?;
-        new.want_solid(&desk.ctx, solid);
-        Ok(new)
+        with_the_window(n as u64, || {
+            let mut new = Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)?;
+            new.want_solid(&desk.ctx, solid);
+            if let Some((opening, spray)) = opens {
+                new.begin_spray(&desk.ctx, &spray);
+                new.opened = Some(new.speed);
+                opening.begin(&desk.ctx, &mut new);
+            }
+            Ok(new)
+        })
     })
 }
 
+/// How a window opens, and what its ring does about the spray.
+type Opens = (&'static Opening, Spray);
+
 impl Loader {
+    /// The next new run is to begin like this.
+    pub fn opens(&mut self, how: Option<Opens>) {
+        self.opens = how;
+    }
+
     /// Start `job` in place of `shown`, the run on screen, which stays as it is
     /// for now. Stops the one on its way. A new run is one with `solid` moons if
     /// there is room for them; a file says so itself.
     pub fn start(&mut self, ctx: &GpuContext, shown: &Clock, job: Job, solid: bool) {
         let (seed, kernel) = (shown.seed, shown.kernel);
+        let opens = self.opens.take();
         let work: Work = match &job {
-            &Job::Start(n, preset) => new_ring(n, preset, seed, kernel, solid),
+            &Job::Start(n, preset) => new_ring((n, preset), seed, kernel, solid, opens),
             Job::Open(path) => {
                 let path = path.clone();
                 Box::new(move |desk| {
                     let room = |n, solid| desk.prepare(n, solid, 0);
                     Clock::open_with(&desk.ctx, &path, room, &desk.progress)
+                })
+            }
+            Job::Resume(replay) | Job::Return { replay, .. } => {
+                let replay = Arc::clone(replay);
+                Box::new(move |desk| {
+                    let solid = replay.method() == TracerMethod::Solid;
+                    let kind = replay.header().kind().map_err(|e| e.to_string())?;
+                    let preset = match kind {
+                        RingKind::Standard => 0,
+                        RingKind::Saturn => SATURN,
+                    };
+                    let n = replay.header().tracers;
+                    desk.prepare(n, solid, preset)?;
+                    with_the_window(n, || Clock::resume(&desk.ctx, replay, &desk.progress))
                 })
             }
             Job::RestartReplay => {
@@ -288,6 +374,9 @@ impl Loader {
             Job::Start(n, _) => format!("{} particles", count_text(*n)),
             Job::Open(path) => path.display().to_string(),
             Job::RestartReplay => format!("{} particles", count_text(shown.n)),
+            Job::Resume(r) | Job::Return { replay: r, .. } => {
+                format!("{} particles", count_text(r.header().tracers as usize))
+            }
         };
         let progress = Arc::new(Progress::default());
         let (news, from_thread) = channel();
@@ -296,10 +385,15 @@ impl Loader {
             ctx: ctx.clone(),
             progress: progress.clone(),
             shown: shown.n,
-            held: shown.held(),
+            // Whoever is on the way to Saturn gives up no other ring for that.
+            held: match &job {
+                Job::Start(_, SATURN) | Job::Resume(_) if shown.kind() == RingKind::Standard => 0,
+                _ => shown.held(),
+            },
             seed: shown.seed,
             free,
             rehearsal: Arc::clone(&self.rehearsal),
+            aside: self.aside.clone(),
             news,
             dropped: from_window,
         };
@@ -313,10 +407,13 @@ impl Loader {
             stands_in: false,
             since: Instant::now(),
         });
+        let mut small = shown.n <= LARGE_RING;
         self.next(move || {
             if !desk.progress.is_cancelled() {
                 let done = work(&desk).map(Box::new);
-                if let Some(rehearsal) = desk.rehearsal.get() {
+                let large = done.as_ref().is_ok_and(|c| c.n > LARGE_RING);
+                small &= !large && done.is_ok();
+                if let Some(rehearsal) = desk.rehearsal.get().filter(|_| large) {
                     let solid = done.as_ref().is_ok_and(|c| c.run.is_solid());
                     rehearsal.wait(solid);
                 }
@@ -324,7 +421,11 @@ impl Loader {
                 let _ = desk.tell(News::Done(done));
             }
             // What was dropped here or by the window is still held for reuse.
-            let _ = desk.ctx.client.memory_cleanup();
+            // Giving it back stops the picture for some 50 ms. What small rings leave is
+            // little, and the next one takes it.
+            if !small || desk.progress.is_cancelled() {
+                let _ = crate::kernels::beside(|| desk.ctx.client.memory_cleanup());
+            }
         });
     }
 
@@ -332,6 +433,7 @@ impl Loader {
     fn next(&mut self, work: impl FnOnce() + Send + 'static) {
         let before = self.thread.take();
         self.thread = Some(spawn(move || {
+            crate::turns::after_the_picture();
             if let Some(before) = before {
                 let _ = before.join();
             }
@@ -350,13 +452,40 @@ impl Loader {
             .then(|| format!("Loading was cancelled. {LEFT}"))
     }
 
+    /// The run on the screen only stands in for the one on its way.
+    pub fn stands_in(&self) -> bool {
+        self.now.as_ref().is_some_and(|l| l.stands_in)
+    }
+
     pub fn is_loading(&self) -> bool {
         self.now.is_some()
     }
 
+    /// Open the second device, and wait for it. That takes the driver a while, in which
+    /// nobody else gets anything from it: better before there is a picture.
+    pub fn open_another(&self, ctx: &GpuContext) {
+        // It is the first thing that a rehearsal does, and one that is dropped stops then.
+        drop(SprayRehearsal::start(ctx, &self.aside, false));
+    }
+
+    /// Another one, for whom the kernels need not be compiled again.
+    pub fn beside(&self) -> Self {
+        let mut new = Self::default();
+        new.rehearsal = Arc::clone(&self.rehearsal);
+        new.aside = self.aside.clone();
+        new
+    }
+
     /// The player looks at the list of sizes, and may pick a large one.
     pub fn get_ready(&self, ctx: &GpuContext, shown: &Clock) {
-        rehearse(&self.rehearsal, ctx, shown.n);
+        rehearse(&self.rehearsal, ctx, &self.aside, shown.n);
+    }
+
+    /// A ring in the plain form or a `large` one is to stop the spray: get the kernels for
+    /// that compiled. Returns for how many moons they are.
+    pub fn rehearse_spray(&self, ctx: &GpuContext, large: bool) -> usize {
+        let start = || SprayRehearsal::start(ctx, &self.aside, large);
+        self.spray[large as usize].get_or_init(start).moons()
     }
 
     /// Whether the kernels of large rings are compiled here, so that the window
@@ -423,7 +552,7 @@ impl Loader {
     /// What to show, if anything. A quick one is not worth a flash of it.
     pub fn shown(&self) -> Option<Shown> {
         let now = self.now.as_ref()?;
-        (now.since.elapsed().as_secs_f64() > 0.1).then(|| Shown {
+        (now.since.elapsed().as_secs_f64() > 0.4).then(|| Shown {
             text: format!("Loading {}", now.what),
             share: now.progress.share(),
             note: now.note(),
@@ -695,7 +824,7 @@ mod tests {
         let mut clock = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
         let mut loader = Loader::default();
         for (free, solid) in [(just as Free, false), (memory_for, true)] {
-            let work = new_ring(LARGE, 0, 7, None, true);
+            let work = new_ring((LARGE, 0), 7, None, true, None);
             loader.start_work(gpu, &clock, Job::Start(LARGE, 0), free, work);
             let new = done(&mut loader, &mut clock).unwrap();
             loader.dropped(true);

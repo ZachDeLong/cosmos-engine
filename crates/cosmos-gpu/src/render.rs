@@ -13,6 +13,29 @@ use cubecl_wgpu::{AutoCompiler, WgpuResource, WgpuServer};
 /// SPIR-V produced by `cargo gpu build` from `shaders/cosmos-draw`.
 pub const DRAW_SPV: &[u8] = include_bytes!("../shaders/cosmos_draw.spv");
 
+/// A module of shaders that Rust-GPU has built from `shaders/`.
+///
+/// wgpu adds a counter to every loop of a shader, in case one never ends. In shaders
+/// that go through many short loops for each pixel that costs up to a tenth of their
+/// time (research/notes/fast-draw.md), and ours count for themselves: every loop in
+/// `shaders/` must have a counter with an end. All other checks stay.
+pub fn rust_shader(device: &wgpu::Device, label: &str, spv: &[u8]) -> wgpu::ShaderModule {
+    let checks = wgpu::ShaderRuntimeChecks {
+        force_loop_bounding: std::env::var_os("COSMOS_BOUND_LOOPS").is_some(),
+        ..wgpu::ShaderRuntimeChecks::checked()
+    };
+    let shader = wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::util::make_spirv(spv),
+    };
+    // SAFETY: the shaders are our own, and each of their loops ends. Reading and writing
+    // stay checked.
+    #[allow(unsafe_code)]
+    unsafe {
+        device.create_shader_module_trusted(shader, checks)
+    }
+}
+
 pub const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct PointRenderer {

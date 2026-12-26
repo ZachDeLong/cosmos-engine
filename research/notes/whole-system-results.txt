@@ -1,0 +1,155 @@
+# whole-system.md, raw output. Program of commit a3d46c5, 24 December 2026.
+
+## W1: whole_system -- judged
+days from start, then the angle in arc seconds, and kilometres:
+  -100.0 y  Jupiter 0.03" 96  Saturn 0.02" 125  Uranus 0.02" 251  Neptune 0.03" 740  Mercury 18.25" 5993  Venus 17.31" 9141  Earth 8.51" 6069  Moon 1160.84" 2173  Mars 2.12" 2356
+    -3.7 y  Jupiter 0.00" 4  Saturn 0.00" 2  Uranus 0.00" 2  Neptune 0.00" 2  Mercury 2.94" 681  Venus 0.66" 346  Earth 0.32" 230  Moon 36.27" 68  Mars 0.06" 76
+    10.2 y  Jupiter 0.00" 12  Saturn 0.00" 19  Uranus 0.00" 11  Neptune 0.00" 15  Mercury 8.02" 1853  Venus 1.78" 939  Earth 0.83" 597  Moon 116.58" 229  Mars 0.25" 268
+    45.5 y  Jupiter 0.01" 41  Saturn 0.01" 75  Uranus 0.00" 40  Neptune 0.01" 224  Mercury 6.34" 2137  Venus 8.20" 4272  Earth 3.54" 2607  Moon 511.01" 960  Mars 0.74" 879
+   100.2 y  Jupiter 0.02" 74  Saturn 0.02" 159  Uranus 0.00" 39  Neptune 0.05" 1019  Mercury 23.25" 7390  Venus 18.02" 9397  Earth 8.25" 5955  Moon 1076.69" 2097  Mars 1.85" 2132
+   149.4 y  Jupiter 0.04" 156  Saturn 0.04" 242  Uranus 0.00" 30  Neptune 0.07" 1623  Mercury 115.39" 26867  Venus 26.90" 14022  Earth 11.59" 8536  Moon 1720.25" 3158  Mars 3.80" 3973
+
+## W2 and W4: whole_system -- long 10000
+     500 y: energy -7.25e-13, spin 3.74e-13, Mercury 0.3075 to 0.4667 au, Moon 356401 to 406714 km
+    1000 y: energy -5.05e-13, spin 2.83e-13, Mercury 0.3074 to 0.4668 au, Moon 356395 to 406710 km
+    1500 y: energy -2.75e-13, spin 2.42e-13, Mercury 0.3074 to 0.4668 au, Moon 356418 to 406699 km
+    2000 y: energy -3.54e-14, spin 1.71e-13, Mercury 0.3073 to 0.4669 au, Moon 356423 to 406706 km
+    2500 y: energy +4.32e-13, spin 3.04e-14, Mercury 0.3073 to 0.4669 au, Moon 356401 to 406714 km
+    3000 y: energy +3.87e-13, spin 1.94e-14, Mercury 0.3073 to 0.4669 au, Moon 356412 to 406712 km
+    3500 y: energy +4.39e-13, spin 1.66e-14, Mercury 0.3072 to 0.4670 au, Moon 356428 to 406704 km
+    4000 y: energy +1.62e-13, spin 1.27e-13, Mercury 0.3072 to 0.4670 au, Moon 356457 to 406697 km
+    4500 y: energy +7.82e-13, spin 8.02e-14, Mercury 0.3072 to 0.4670 au, Moon 356444 to 406694 km
+    5000 y: energy +2.96e-13, spin 1.30e-13, Mercury 0.3071 to 0.4671 au, Moon 356429 to 406705 km
+    5500 y: energy -2.32e-14, spin 2.16e-13, Mercury 0.3071 to 0.4671 au, Moon 356435 to 406707 km
+    6000 y: energy +4.72e-13, spin 7.58e-14, Mercury 0.3071 to 0.4671 au, Moon 356431 to 406712 km
+    6500 y: energy +1.64e-13, spin 1.86e-13, Mercury 0.3070 to 0.4672 au, Moon 356439 to 406712 km
+    7000 y: energy +1.98e-14, spin 2.95e-13, Mercury 0.3070 to 0.4672 au, Moon 356455 to 406705 km
+    7500 y: energy -1.85e-13, spin 3.65e-13, Mercury 0.3070 to 0.4672 au, Moon 356482 to 406704 km
+    8000 y: energy -5.97e-13, spin 5.32e-13, Mercury 0.3070 to 0.4672 au, Moon 356489 to 406698 km
+    8500 y: energy -9.70e-13, spin 6.78e-13, Mercury 0.3069 to 0.4673 au, Moon 356485 to 406686 km
+    9000 y: energy -4.23e-13, spin 4.49e-13, Mercury 0.3069 to 0.4673 au, Moon 356510 to 406686 km
+    9500 y: energy +2.40e-14, spin 2.21e-13, Mercury 0.3069 to 0.4673 au, Moon 356492 to 406690 km
+   10000 y: energy -4.54e-13, spin 4.98e-13, Mercury 0.3069 to 0.4673 au, Moon 356487 to 406691 km
+
+## W3: whole-system-throws.py, REBOUND 5.2.5, ias15 with epsilon 1e-10 against 1e-8. Judged
+met on the way: ['met second-sun 7 None at 1.4197180432711128e-3']
+star              0  off          0.0 km   reference against itself        0.0 km
+star              1  off          0.0 km   reference against itself        0.0 km
+star              2  off          0.0 km   reference against itself        0.0 km
+star              3  off          0.0 km   reference against itself        0.0 km
+star              4  off          0.0 km   reference against itself        0.0 km
+star              5  off          0.0 km   reference against itself        0.0 km
+star              6  off          0.0 km   reference against itself        0.0 km
+star              7  off          0.1 km   reference against itself        0.0 km
+star              8  off          0.0 km   reference against itself        0.0 km
+star            100  off          0.0 km   reference against itself        0.0 km
+second-sun        0  off    2437694.3 km   reference against itself       58.4 km
+second-sun        1  off     540602.4 km   reference against itself        0.7 km
+second-sun        2  off       1926.0 km   reference against itself        0.0 km
+second-sun        3  off       2120.7 km   reference against itself        0.0 km
+second-sun        4  off      35427.5 km   reference against itself        7.3 km
+second-sun        5  off       2325.5 km   reference against itself        0.0 km
+second-sun        6  off     166304.4 km   reference against itself        9.3 km
+second-sun        8  off       2065.3 km   reference against itself        0.2 km
+second-sun      100  off       4389.4 km   reference against itself        0.1 km
+slow-jupiter      0  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      1  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      2  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      3  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      4  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      5  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      6  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      7  off          0.5 km   reference against itself        0.0 km
+slow-jupiter      8  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     0  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     1  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     2  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     3  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     4  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     5  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     6  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     7  off         18.2 km   reference against itself        0.2 km
+heavy-jupiter     8  off          0.0 km   reference against itself        0.0 km
+
+## The same with 'merge', tried afterwards
+met on the way: ['met second-sun 7 None at 1.4197180432711128e-3']
+star              0  off          0.0 km   reference against itself        0.0 km
+star              1  off          0.0 km   reference against itself        0.0 km
+star              2  off          0.0 km   reference against itself        0.0 km
+star              3  off          0.0 km   reference against itself        0.0 km
+star              4  off          0.0 km   reference against itself        0.0 km
+star              5  off          0.0 km   reference against itself        0.0 km
+star              6  off          0.0 km   reference against itself        0.0 km
+star              7  off          0.1 km   reference against itself        0.0 km
+star              8  off          0.0 km   reference against itself        0.0 km
+star            100  off          0.0 km   reference against itself        0.0 km
+  7 went into the Sun of the reference at 1.21805 years
+  7 went into the Sun of the reference at 1.21805 years
+second-sun        0  off      11651.5 km   reference against itself       34.5 km
+second-sun        1  off        759.2 km   reference against itself        0.1 km
+second-sun        2  off          3.7 km   reference against itself        0.0 km
+second-sun        3  off          5.4 km   reference against itself        0.0 km
+second-sun        4  off       1791.1 km   reference against itself        6.2 km
+second-sun        5  off          6.0 km   reference against itself        0.0 km
+second-sun        6  off       2130.1 km   reference against itself        9.3 km
+second-sun        8  off         40.7 km   reference against itself        0.2 km
+second-sun      100  off          8.6 km   reference against itself        0.1 km
+slow-jupiter      0  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      1  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      2  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      3  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      4  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      5  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      6  off          0.0 km   reference against itself        0.0 km
+slow-jupiter      7  off          0.5 km   reference against itself        0.0 km
+slow-jupiter      8  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     0  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     1  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     2  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     3  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     4  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     5  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     6  off          0.0 km   reference against itself        0.0 km
+heavy-jupiter     7  off         18.2 km   reference against itself        0.2 km
+heavy-jupiter     8  off          0.0 km   reference against itself        0.0 km
+
+## W7: whole_asteroids -- 100. Judged (first of the lines)
+4 bodies, 100.1 years, 0 pushes, 1500 asteroids
+the kernel against f64: half 89987 km, 90% 390889, 99% 1073188, most 4861463
+(34 of them began within 2 au)
+9 bodies, 100.1 years, 0 pushes, 1500 asteroids
+the kernel against f64: half 1128468 km, 90% 2207069, 99% 3705378, most 11008782
+without against with the pull of small planets: half 697938 km, 90% 1144536, 99% 2839091, most 12248482
+(34 of them began within 2 au)
+
+## The same with two more references, tried afterwards
+4 bodies, 100.1 years, 0 pushes, 1500 asteroids
+the kernel against f64: half 89987 km, 90% 390889, 99% 1073188, most 4861463
+against f64 without small planets: half 89987 km, 90% 390889, 99% 1073188, most 4861463
+against f64 with all planets: half 1184569 km, 90% 3295249, 99% 5985276, most 44663331
+(34 of them began within 2 au)
+9 bodies, 100.1 years, 0 pushes, 1500 asteroids
+the kernel against f64: half 1128468 km, 90% 2207069, 99% 3705378, most 11008782
+against f64 without small planets: half 89755 km, 90% 389709, 99% 1071781, most 4834206
+against f64 with all planets: half 924522 km, 90% 2680405, 99% 4577579, most 13741643
+(34 of them began within 2 au)
+
+## Frame times: frame_times_of_throws, 24 December 2026, 21:57, 2560 x 1440, drawn into memory
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1462338 asteroids, Known
+  nobody touches anything      600 frames, median   1.28 ms, 99%   2.18, longest   4.58, over 16.7: 0, over 33: 0
+  one star                     400 frames, median   1.25 ms, 99%   2.84, longest  12.80, over 16.7: 0, over 33: 0
+  two stars                    400 frames, median   1.37 ms, 99%   3.38, longest  11.32, over 16.7: 0, over 33: 0
+  three stars                  400 frames, median   1.41 ms, 99%   3.80, longest  13.06, over 16.7: 0, over 33: 0
+  5 years a second             300 frames, median   1.51 ms, 99%   5.67, longest   8.08, over 16.7: 0, over 33: 0
+    reached 100% of it
+  20 years a second            300 frames, median   1.90 ms, 99%   3.83, longest   5.12, over 16.7: 0, over 33: 0
+    reached 100% of it
+  200 years a second           300 frames, median  12.96 ms, 99%  16.24, longest  16.91, over 16.7: 1, over 33: 0
+    reached 100% of it
+  the flight to a world        500 frames, median   2.43 ms, 99%   4.36, longest   9.73, over 16.7: 0, over 33: 0
+  it is in the hand            400 frames, median   2.57 ms, 99%   3.27, longest   5.22, over 16.7: 0, over 33: 0
+  it is thrown                 400 frames, median   1.57 ms, 99%   3.20, longest   5.66, over 16.7: 0, over 33: 0
+  that is taken back           200 frames, median   1.29 ms, 99%   1.77, longest   3.75, over 16.7: 0, over 33: 0
+  home                         400 frames, median   1.31 ms, 99%   2.70, longest   3.78, over 16.7: 0, over 33: 0
+  all: 4600 frames, median 1.47 ms, 99% 13.86, 99.9% 15.80, longest 16.91

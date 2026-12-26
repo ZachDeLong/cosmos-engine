@@ -16,7 +16,7 @@
 
 use crate::hash::{FNV_PRIME, head};
 use crate::rng::Rng;
-use crate::scenario::{RING_MOON_A, Scenario, ring_bodies, ring_tracer, skip_tracer};
+use crate::scenario::{RING_MOON_A, RingKind, Scenario, ring_bodies, ring_tracer, skip_tracer};
 use crate::vec3::Vec3;
 
 /// Tracers in a block. The last one may have fewer.
@@ -76,16 +76,16 @@ impl Iterator for Scan {
     }
 }
 
-/// Everything of the standard ring but its tracers.
-pub fn frame(tracers: usize, seed: u64) -> Scenario {
-    ring_bodies(tracers, seed, true, RING_MOON_A)
+/// Everything of a ring of this kind but its tracers.
+pub fn frame(kind: RingKind, tracers: usize, seed: u64) -> Scenario {
+    ring_bodies(kind, tracers, seed, true, RING_MOON_A)
 }
 
 /// Make the tracers of a block from its start in the stream, about a planet
 /// with this position and velocity.
-pub fn fill(mut start: Rng, planet: (Vec3, Vec3), rows: &mut [Row]) {
+pub fn fill(kind: RingKind, mut start: Rng, planet: (Vec3, Vec3), rows: &mut [Row]) {
     for row in rows {
-        let (r, v) = ring_tracer(&mut start, planet);
+        let (r, v) = ring_tracer(kind, &mut start, planet);
         *row = [r.x, r.y, v.x, v.y];
     }
 }
@@ -349,16 +349,16 @@ impl Chain {
 mod tests {
     use super::*;
     use crate::hash::state_hash;
-    use crate::scenario::ring_fixture;
+    use crate::scenario::ring_of_kind;
 
     /// The hash of a ring made in blocks, and its tracers.
-    fn in_blocks(n: usize, seed: u64, chunk: usize) -> (u64, Vec<Row>) {
-        let sc = frame(n, seed);
+    fn in_blocks(kind: RingKind, n: usize, seed: u64, chunk: usize) -> (u64, Vec<Row>) {
+        let sc = frame(kind, n, seed);
         let planet = (sc.state.massive.pos[0], sc.state.massive.vel[0]);
         let blocks: Vec<_> = Scan::new(seed, n, chunk)
             .map(|(start, len)| {
                 let mut rows = vec![[0.0; 4]; len];
-                fill(start, planet, &mut rows);
+                fill(kind, start, planet, &mut rows);
                 rows
             })
             .collect();
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn blocks_make_the_same_ring() {
-        for (n, seed, chunk) in [
+        let sizes = [
             (1, 1, 1),
             (2, 12, 10),
             (5, 3, 2),
@@ -390,10 +390,12 @@ mod tests {
             (BLOCK, 7, BLOCK),
             (BLOCK + 1, 12, 1_000_000),
             (100_003, 12, 33_000),
-        ] {
-            let sc = ring_fixture(n, seed, true);
-            let (hash, rows) = in_blocks(n, seed, chunk);
-            assert_eq!(hash, state_hash(&sc.state), "{n} tracers, seed {seed}");
+        ];
+        let all = RingKind::ALL.map(|kind| sizes.map(|s| (kind, s)));
+        for (kind, (n, seed, chunk)) in all.into_iter().flatten() {
+            let sc = ring_of_kind(kind, n, seed);
+            let (hash, rows) = in_blocks(kind, n, seed, chunk);
+            assert_eq!(hash, state_hash(&sc.state), "{kind:?}, {n}, seed {seed}");
             assert_eq!(rows.len(), n);
             let t = &sc.state.tracers;
             for (k, row) in rows.iter().enumerate() {

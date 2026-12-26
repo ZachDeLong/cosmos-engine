@@ -5,6 +5,7 @@
 
 use cosmos_core::Vec3;
 use cosmos_core::run4::MoonState;
+use cosmos_core::scenario::RingKind;
 use cosmos_reference::moons::Moon;
 
 /// A moon thrown by the preset itself, once.
@@ -28,17 +29,23 @@ pub struct Preset {
     pub speed: f64,
     /// Turn the view with the first moon.
     pub follow: bool,
+    /// Which ring it is.
+    pub kind: RingKind,
 }
 
+/// The ring at Saturn (`door.rs`), a place in [`PRESETS`]. It begins with no moon.
+pub const SATURN: usize = 5;
+
 /// The first is the ring as it starts without a choice.
-pub const PRESETS: [Preset; 5] = [
+pub const PRESETS: [Preset; 6] = [
     Preset {
         name: "One moon outside the ring",
         note: "",
         moons: &[],
         throw: None,
-        speed: 0.5,
+        speed: 1.0 / crate::pace::ROUND,
         follow: false,
+        kind: RingKind::Standard,
     },
     Preset {
         name: "Two moons sharing an orbit",
@@ -51,6 +58,7 @@ pub const PRESETS: [Preset; 5] = [
         throw: None,
         speed: 5.0,
         follow: true,
+        kind: RingKind::Standard,
     },
     Preset {
         name: "A moon inside the ring",
@@ -61,6 +69,7 @@ pub const PRESETS: [Preset; 5] = [
         throw: None,
         speed: 5.0,
         follow: false,
+        kind: RingKind::Standard,
     },
     Preset {
         name: "Five moons in one ring",
@@ -76,6 +85,7 @@ pub const PRESETS: [Preset; 5] = [
         throw: None,
         speed: 2.0,
         follow: false,
+        kind: RingKind::Standard,
     },
     Preset {
         name: "A moon thrown through a gap",
@@ -91,11 +101,21 @@ pub const PRESETS: [Preset; 5] = [
         }),
         speed: 5.0,
         follow: false,
+        kind: RingKind::Standard,
+    },
+    Preset {
+        name: "Saturn's ring",
+        note: "",
+        moons: &[],
+        throw: None,
+        speed: 1.0 / crate::pace::ROUND,
+        follow: false,
+        kind: RingKind::Saturn,
     },
 ];
 
 impl Preset {
-    /// The moons it starts with instead of the ring's own, if any.
+    /// The moons it starts with instead of the ring's own, if it does.
     pub fn moons(&self) -> Option<Vec<MoonState>> {
         let one = |(k, &(gm, d, turn)): (usize, &(f64, f64, f64))| {
             let (s, c) = (turn * std::f64::consts::TAU).sin_cos();
@@ -104,13 +124,16 @@ impl Preset {
             Moon::circular(k as u32, gm, r, planet).state()
         };
         let list = self.moons.iter().enumerate().map(one).collect();
-        (!self.moons.is_empty()).then_some(list)
+        (!self.moons.is_empty() || self.kind == RingKind::Saturn).then_some(list)
     }
 }
 
-/// Which preset a run file names, or the first.
-pub fn named(name: &str) -> usize {
-    PRESETS.iter().position(|p| p.name == name).unwrap_or(0)
+/// Which preset a run file names, or the first with a ring of this kind.
+pub fn named(kind: RingKind, name: &str) -> usize {
+    let same = |p: &Preset| p.kind == kind && p.name == name;
+    let first = |p: &Preset| p.kind == kind;
+    let place = |of: &dyn Fn(&Preset) -> bool| PRESETS.iter().position(of);
+    place(&same).or_else(|| place(&first)).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -150,7 +173,7 @@ mod tests {
             println!("{}: {swaps} swaps", p.name);
             assert_eq!(p.follow, swaps >= 4);
             assert_eq!(
-                named(p.name),
+                named(p.kind, p.name),
                 PRESETS.iter().position(|q| q.name == p.name).unwrap()
             );
         }

@@ -1,0 +1,48 @@
+Small worlds, goes on from small-worlds-results.txt. 25 December 2026.
+
+== 8. Slopes again, after craters, hills and boulders were laid out on the body's real shape
+Processor only. As in 1: root mean square / median / 99th percentile, in degrees.
+                      1.6 km           3.2 km           6.4 km           12.8 km          25.6 km          51.2 km
+Pallas                 8.7/ 5.5/23.2    8.2/ 5.2/21.8    7.5/ 4.8/19.8    6.8/ 4.5/17.8    6.1/ 4.1/15.6    5.5/ 3.6/13.8
+Hygiea                 4.8/ 2.9/14.6    4.4/ 2.6/13.0    3.9/ 2.4/11.3    3.5/ 2.2/ 9.6    3.0/ 2.0/ 7.9    2.6/ 1.8/ 6.5
+
+Tests on the processor, every graphics card hidden: 680 passed, none failed, 37 left out. Tests that need a card
+say "passed" there without having looked at anything. After that one more test was added, and passed.
+
+== 9. Lobes, spinning tops, known places; laid out by the real direction from the middle
+Heights over the three axes, least and most, in mean radii (processor):
+Arrokoth -0.66 0.28   Toutatis -0.42 0.21   Donaldjohanson -0.43 0.21   Hektor -0.40 0.22   Ida -0.36 0.24
+Itokawa -0.32 0.23   Kleopatra -0.31 0.24   Mathilde -0.29 0.20   Eros -0.28 0.24   Gaspra -0.22 0.21
+Lutetia -0.21 0.19   Ryugu -0.17 0.07   Dinkinesh -0.16 0.08   Bennu -0.13 0.08   Didymos -0.09 0.08
+(Those with lobes that are ours were made a little less lumpy after that.)
+Arrokoth's colour, linear, red to green to blue: measured 1.25/1/0.7 (27.5 % per 100 nm), the mean of the
+published composite closest to natural 2.45/1/0.50, drawn 1.75/1/0.60.
+Tests on the processor, every graphics card hidden: 684 passed, none failed, 37 left out. Tests that need a card
+say "passed" there without having looked at anything. The changed shader was compiled and has not run on any card.
+
+== 10. On a graphics card (RTX 5060 Ti, 25 December 2026, 15:32 to 15:57)
+Middle of 400 frames, only what the card needs, 2560x1440, examples/moon_look. "full": the world fills the height of the
+picture. "low": close over its ground. First column: 15:33 to 15:38, while another program had windows on the built-in
+graphics, before tops got less room for hills: DOES NOT COUNT, kept for comparison. Second and third: two runs one after
+the other in a turn of their own, commit 1e9cf01e. Compilers and an encoder ran on the processor then.
+pluto-full       2.27   2.09   2.27 ms
+pluto-low        2.14   2.14   2.14 ms
+vesta-full       2.63   2.64   2.64 ms
+vesta-low        2.78   2.82   2.82 ms
+ceres-full       2.56   2.58   2.58 ms
+ceres-low        2.40   2.42   2.42 ms
+pallas-full      2.99   3.01   3.01 ms
+triton-full      2.46   2.47   2.47 ms
+eros-full        2.29   2.31   2.31 ms
+kleopatra-full   2.14   2.15   2.15 ms
+hektor-low       1.53   1.54   1.54 ms
+bennu-full       3.19   2.92   2.92 ms
+bennu-low        2.36   1.46   1.46 ms
+arrokoth-full    2.55   2.58   2.58 ms
+itokawa-full     2.38   2.39   2.39 ms
+The viewer's tests on the card at 1348c573: 502 passed, 2 failed, 35 left out, one that opens a window not run.
+- a_moons_day_faces_the_sun: Vesta, day 7.8 times as bright as night where 8 was asked. The test cuts the disc in the
+  middle, as for a ball. On a flattened body the line between day and night leans. 6 is asked of Vesta now.
+- the_revision_is_that_of_the_source: the program had been built before the last commit.
+At 1e9cf01e both and all others of moons, made-up ground and revision passed on the card (19). The whole suite was not
+run a second time.

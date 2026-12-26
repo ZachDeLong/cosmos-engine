@@ -20,6 +20,12 @@ fn viewer(folder: &Path, arguments: &[&str]) -> (String, String) {
     (log.clone(), digest.expect("a digest").to_owned())
 }
 
+/// The step that a run ended at, from what is said of its digest.
+fn tick(digest: &str) -> Option<u64> {
+    let (_, rest) = digest.split_once("at tick ")?;
+    rest.split(' ').next()?.parse().ok()
+}
+
 #[test]
 fn a_clip_does_not_change_the_run() {
     if std::env::var_os("COSMOS_REQUIRE_GPU").is_none() {
@@ -31,7 +37,10 @@ fn a_clip_does_not_change_the_run() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("a-file"), "in the way").unwrap();
     let live = |to: &str, kind: &[&str]| {
-        let run = ["--tracers", "4096", "--frames", "500", "--speed", "2"];
+        // Only frames with a step count: 500 others may be over before the run has got
+        // anywhere, as when the ring stands while kernels are made.
+        let run = ["--tracers", "4096", "--frames", "500", "--count-steps"];
+        let run = [&run[..], &["--speed", "2"]].concat();
         let thrown = kind;
         let clip = ["--script-clip", "400", "--clip-folder", to];
         let save = ["--save-on-exit", "run.cosmosrp"];
@@ -40,6 +49,7 @@ fn a_clip_does_not_change_the_run() {
         let end = ["--until-finished", "--frames", "100000"];
         let (_, again) = viewer(&folder, &[&play[..], &end].concat());
         assert_eq!(digest, again, "{log}");
+        assert!(tick(&digest) >= Some(499), "{log}");
         log
     };
 

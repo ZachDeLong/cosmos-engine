@@ -1,3 +1,4 @@
 *.spv binary
-crates/cosmos-viewer/assets/stars.bin binary
+crates/cosmos-viewer/assets/*.bin binary
 *.sh text eol=lf
+*.cosmosbelt binary

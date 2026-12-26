@@ -1,5 +1,22 @@
 # Making large rings faster
 
+## How it gets to 50 million
+
+In the big ring each particle feels the planet and the moons, but not the other particles, so a GPU can move them all independently.
+
+- **An integrator made for orbits.** Wisdom–Holman follows each particle's orbit around the planet almost exactly and adds the moon as small kicks. That needs only 16 steps per orbit at the ring's inner edge. A particle that comes close to a moved moon follows its orbit around the *moon* for that step, and the planet gives the small kick.
+- **Less data to move.** Tests showed that memory traffic, not arithmetic, set the frame time. Particles went from 108 to 34 bytes each.
+- **Step and draw in one pass.** The kernel that moves a particle also adds its light to the image. One step plus drawing 50 million went from [71 ms](../research/notes/scale-ceiling.md) to [about 7](OPTIMIZATION.md) without a window.
+- **The same physics, bit for bit.** At 10 million particles the fast kernel matches the original one exactly, through a drag, a throw and a mass change.
+
+In the viewer, 100 million averages about 12.5 ms per frame at the usual speed. 60 fps allows 16.7. The frames in which a step ends take 21 ms, about one in four, because particles now glide from step to step and do not jump. [All results](OPTIMIZATION.md), and [the design](SCALE-PUSH.md).
+
+## Open, for the next run
+
+1. **The picture stops when moons are added faster than kernels can be made.** Each new number of moons needs a kernel of its own. The next one is made ahead, but not in slow motion, and not if the moon after it comes within a second or so. Measured on candidate 7 of 0.4 (25 December 2026, RTX 5060 Ti, cold start, other programs running): 0.46 s at the sixth moon drawn from the bottom in the slow opening, 0.20 to 0.26 s three times with one moon a second, and no frame over 18 ms with one every eight seconds. Ways: make the next kernels in slow motion too, or one kernel for any number of moons up to eight.
+2. **Starting the ring over after a save stops the picture for 0.36 s.** Measured once, on candidate 8 (25 December 2026, window of 1920×1080, other programs running): 253 ms of one frame went into waiting to show it. Cause not looked for yet.
+3. **Behind a moon near the edge of the image a few ring particles show through.** A look and not a time, and nothing a player sees. A moon is drawn with one depth, along the image and not square to the line of sight, so far from the image's middle the two differ. Counted against the place of every particle: 23 of 24,156 pixels, in 25 views of moons (1 million particles, six moons put in, 1920×1080, built-in graphics, 25 December 2026). The other light over a moon came from particles that really lie before it. Branch `claude/moon-edge` (61381af5) has a mend with a test: none left, two multiplications a corner. It also changes how planets are drawn among the asteroids. Before it is taken: compare pictures and times of all places.
+
 Result · 22 December 2026 · Claude · Tier 1: the results do not change, only the time.
 
 A ring above 1 million tracers now takes 34 instead of 48 bytes per tracer and about 30% less GPU time per step, with **every bit of the result the same**. The changes are in [`compact.rs`](../crates/cosmos-gpu/src/compact.rs), [`moons.rs`](../crates/cosmos-gpu/src/moons.rs) and [`packing.rs`](../crates/cosmos-gpu/src/packing.rs).
@@ -33,6 +50,8 @@ To repeat the first table, build this in two versions of the code and compare th
 ```sh
 cargo run --release -p cosmos-gpu --example speed -- 50000000 8
 ```
+
+**Version 0.4, measured again** on 25 December 2026 (candidate 8, 4575c617), one run each: a window of 1920×1080 on a monitor of 180 Hz, half a period a second as at the start, a moon that nobody touches, seconds 10 to 34. 50 million: 5.6 ms on average, or 179 fps, 99% under 12.2. 100 million: 9.7 ms, 103 fps, 99% under 23.0. The table above was taken at one and five periods a second, so the two do not compare.
 
 ## Drawing without a step
 

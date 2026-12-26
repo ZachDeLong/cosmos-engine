@@ -1,0 +1,120 @@
+# RTX 5060 Ti, driver 621.47, Vulkan, release builds, 23 December 2026
+# ring_rounding, code of 50ce619. kept: as it is. loose: LOOSE=1, the same without what fixes the rounding.
+# Each case is a process of its own. Lines cut at 230 characters.
+
+turn taken 10:42:15
+kept  spray plain: 0 of 4022 otherwise in 35 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 22.3 s on, +36.3% and +2.6% slower than the usual 5881 us, then +11.2% and +2.0%; in the end -1.8%
+kept      something else used the card for 24% of the time: run it again to be sure
+loose  spray plain: 17 of 2124 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 0b06711975087776
+loose      44bbfc6e4fc923aa from 3.74 s, rounds [[455, 470]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]; place: words [11, 11, 12, 0], by 1, 2 to 15 and more units [5, 24, 5]; speed: words [17,
+loose      f94453d98fb4ccde from 3.70 s, rounds [[454, 454]]: 11 particles; state: words [8, 11, 10, 3], by 1, 2 to 15 and more units [0, 13, 19]; place: words [6, 6, 7, 0], by 1, 2 to 15 and more units [5, 12, 2]; speed: words [11, 10,
+loose      other versions tried from 8.1 s on, +45.7% and +3.2% slower than the usual 6142 us, then +14.4% and +14.0%; in the end +3.7%
+loose      something else used the card for 11% of the time: run it again to be sure
+kept  spray large: 0 of 3000 otherwise in 26 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 5.1 s on, +57.2% and +15.7% slower than the usual 5972 us, no second round; in the end -13.2%
+loose  spray large: 27 of 2992 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 4.21 s, rounds [[634, 659]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      f171f16f8f507bcf from 4.40 s, rounds [[660, 660]]: 16 particles; state: words [13, 16, 15, 5], by 1, 2 to 15 and more units [2, 19, 28]
+loose      other versions tried from 15.6 s on, +21.4% and +2.0% slower than the usual 5130 us, then +2.2% and +8.5%; in the end -0.9%
+kept  spray large drawn: 0 of 3800 otherwise in 26 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 0.8 s on, +55.0% and +26.6% slower than the usual 4988 us, then +10.0% and +11.2%; in the end +10.4%
+loose  spray large drawn: 22 of 2949 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 3.85 s, rounds [[580, 599]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      7564f3f9110f42e4 from 4.02 s, rounds [[600, 600]]: 2 particles; state: words [2, 2, 2, 2], by 1, 2 to 15 and more units [1, 1, 6]
+loose      b95dc682daa66446 from 3.82 s, rounds [[579, 579]]: 14 particles; state: words [11, 14, 13, 3], by 1, 2 to 15 and more units [1, 17, 23]
+loose      other versions tried from 10.8 s on, +12.7% and +0.7% slower than the usual 5211 us, then +0.9% and +1.1%; in the end +0.9%
+kept  spray large drawn-finely: 0 of 5070 otherwise in 35 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 23.3 s on, +24.8% and +1.4% slower than the usual 5463 us, no second round; in the end -1.8%
+loose  spray large drawn-finely: 21 of 2821 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 3.90 s, rounds [[543, 561]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      1663103db5afa8a4 from 3.86 s, rounds [[542, 542]]: 1 particles; state: words [1, 1, 1, 1], by 1, 2 to 15 and more units [0, 2, 2]
+loose      7564f3f9110f42e4 from 4.07 s, rounds [[562, 562]]: 2 particles; state: words [2, 2, 2, 2], by 1, 2 to 15 and more units [1, 1, 6]
+loose      other versions tried from 0.7 s on, +2.5% and +0.5% slower than the usual 5181 us, then +8.8% and +12.0%; in the end +13.6%
+kept  spray plain: 0 of 4310 otherwise in 35 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 12.6 s on, +80.0% and +8.1% slower than the usual 5597 us, no second round; in the end -1.8%
+kept      something else used the card for 14% of the time: run it again to be sure
+kept  spray large: 0 of 3600 otherwise in 25 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 11.1 s on, +33.8% and +3.9% slower than the usual 5227 us, then +3.8% and +25.0%; in the end +8.8%
+loose  spray large: 21 of 2645 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 3.86 s, rounds [[567, 585]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      27fd8cbf15b58596 from 3.82 s, rounds [[566, 566]]: 15 particles; state: words [12, 15, 14, 4], by 1, 2 to 15 and more units [1, 20, 24]
+loose      e94a5f4ef8d57878 from 4.02 s, rounds [[586, 586]]: 12 particles; state: words [11, 12, 12, 5], by 1, 2 to 15 and more units [2, 14, 24]
+loose      other versions tried from 6.5 s on, +41.7% and +8.6% slower than the usual 5784 us, then +8.6% and -4.2%; in the end -10.0%
+loose      something else used the card for 15% of the time: run it again to be sure
+kept  spray large drawn: 0 of 4378 otherwise in 35 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 5.0 s on, +50.8% and -2.0% slower than the usual 6694 us, then +9.7% and -4.2%; in the end -13.9%
+kept      something else used the card for 30% of the time: run it again to be sure
+kept  spray large drawn-finely: 0 of 4395 otherwise in 35 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 8.0 s on, +62.0% and +5.4% slower than the usual 5830 us, no second round; in the end -5.2%
+kept      something else used the card for 20% of the time: run it again to be sure
+exit 0 at 10:48:27
+
+# run 90000 1000000 spray FILE, and replay FILE in a new process, code of 08f7c6e
+turn taken 10:25:56
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+part 0, 1 moons, at the end 1, step 15000, 5 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 30000, 13 s, no trial of another version seen
+part 2, 1 moons, at the end 1, step 45000, 13 s, other versions tried from 5.6 s on, +9.9% and +4.1% slower than the usual 354 us, no second round; in the end -0.0%
+part 3, 1 moons, at the end 1, step 60000, 13 s, no trial of another version seen
+part 4, 1 moons, at the end 1, step 75000, 4 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 90000, 20 s, other versions tried from 11.1 s on, +393.8% and +0.4% slower than the usual 354 us, then +0.1% and +97.5%; in the end +0.2%
+    something else used the card for 15% of the time: run it again to be sure
+live: 1000000 particles, 90000 steps in 45000 frames, 67 s; 595283 marked, 116 lost
+played: 0 of 200 places differ, 42 s
+sought: 0 of 200 places differ, 26 s
+played again: 0 of 200 places differ, 34 s
+sought again: 0 of 200 places differ, 28 s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+played: 0 of 200 places differ, 35 s
+sought: 0 of 200 places differ, 25 s
+played again: 0 of 200 places differ, 33 s
+sought again: 0 of 200 places differ, 27 s
+exit 0 at 10:31:16
+
+# the same run loose
+turn taken 10:31:19
+the spray's kernels are loose
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+part 0, 1 moons, at the end 1, step 15000, 5 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 30000, 11 s, other versions tried from 1.7 s on, +10.1% and +3.8% slower than the usual 355 us, no second round; in the end -0.3%
+part 2, 1 moons, at the end 1, step 45000, 12 s, no trial of another version seen
+part 3, 1 moons, at the end 1, step 60000, 12 s, no trial of another version seen
+part 4, 1 moons, at the end 1, step 75000, 4 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 90000, 11 s, no trial of another version seen
+live: 1000000 particles, 90000 steps in 45000 frames, 55 s; 595093 marked, 128 lost
+played: 162 of 200 places differ, 35 s, first at step 17555
+sought: 162 of 200 places differ, 25 s, first at step 17555
+played again: 162 of 200 places differ, 39 s, first at step 17555
+sought again: 162 of 200 places differ, 25 s, first at step 17555
+exit 0 at 10:34:19
+
+# the tests with an old ring, before (turned as in c405ce9) and after
+turn taken 09:29:02
+== the angle as it was
+test an_old_ring_is_hit_where_it_is ... step 1102: angles from -182.75224 to 71.51702
+thread 'an_old_ring_is_hit_where_it_is' (40320) panicked at crates\cosmos-gpu\tests\contacts.rs:261:9:
+someone is drawn 2.2360227 from where they are
+test the_spray_hits_the_ring_as_in_f64 ... mass 1e-5, depth 0.1, from step 0: 23895 in the zone (30479 of 49152 places), f64 [2038, 993, 3881] 65.6%, card [2056, 954, 3814] 65.0%, the same for 86.79%
+mass 1e-5, depth 0.5, from step 0: 24685 in the zone (31168 of 49152 places), f64 [453, 2509, 5513] 92.4%, card [465, 2453, 5446] 92.1%, the same for 90.93%
+mass 1e-5, depth 1.5, from step 0: 24781 in the zone (31205 of 49152 places), f64 [319, 2831, 5645] 94.7%, card [330, 2691, 5594] 94.4%, the same for 91.38%
+mass 3e-4, depth 0.5, from step 0: 94010 in the zone (106992 of 249856 places), f64 [1636, 8948, 17668] 91.5%, card [1736, 8798, 17519] 91.0%, the same for 91.66%
+mass 1e-4, depth 0.5, from step 1102: 54405 in the zone (65413 of 192512 places), f64 [4134, 5357, 2319] 35.9%, card [2983, 4374, 1924] 39.2%, the same for 86.70%
+thread 'the_spray_hits_the_ring_as_in_f64' (44468) panicked at crates\cosmos-gpu\tests\contacts.rs:211:9:
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 12 filtered out; finished in 10.13s
+== step 0 as it was
+6141600 bytes for the spray, 41959296 held before and 41959808 after
+test an_old_ring_is_hit_where_it_is ... step 1102: angles from -182.75224 to 71.51702
+step 20029: angles from -3441.6265 to 1216.371
+mass 1e-4, depth 0.5, from step 1102: 54405 in the zone (65148 of 192512 places), f64 [4134, 5357, 2319] 35.9%, card [4076, 4164, 2200] 35.1%, the same for 89.25%
+test result: ok. 13 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 53.31s
+
+# milliseconds for a short step at 50 million, contacts_cost 50000000 0.5; l: before 9cefee6, 3: now
+cost l
+step 4: each 0.575 step 5: each 0.640 step 6: each 0.650 step 7: each 0.675 step 8: each 0.743 step 9: each 0.761 
+cost 3
+step 4: each 0.555 step 5: each 0.616 step 6: each 0.604 step 7: each 0.591 step 8: each 0.687 step 9: each 0.726 
+cost l
+step 4: each 0.444 step 5: each 0.632 step 6: each 0.652 step 7: each 0.654 step 8: each 0.739 step 9: each 0.759 
+cost 3
+step 4: each 0.185 step 5: each 0.604 step 6: each 0.622 step 7: each 0.605 step 8: each 0.715 step 9: each 0.725 

@@ -79,7 +79,8 @@ pub struct View {
     /// patch, along the finer one)
     pub count: UVec4,
     /// Images that need about as many spheres: (the first of them, spheres in
-    /// each, 1 if these are all particles, 0).
+    /// each, 1 if these are all particles, how far from the plane anything is
+    /// drawn).
     pub groups: [UVec4; 48],
 }
 
@@ -248,6 +249,35 @@ pub fn sun_vs(
     *out_t = ray.z;
 }
 
+/// Whether the ray of sunlight that crosses the plane z = 0 at `q` comes near
+/// anything in view on its way through the ring. The finer map is a square, and
+/// what the camera sees of it a wedge.
+fn shades_what_is_seen(view: &View, q: Vec2) -> bool {
+    let top = view.groups[0].w as f32;
+    if top <= 0.0 {
+        return true;
+    }
+    let sun = view.sun.truncate() * (top / view.sun.z);
+    let to = vec3(q.x, q.y, 0.0) - view.eye.truncate();
+    let (a, b) = (to + sun, to - sun);
+    let (right, up) = (view.right.truncate(), view.up.truncate());
+    let ahead = up.cross(right);
+    // The particle's own radius, that of the one in its shadow, larger far away,
+    // and some texels.
+    let beside = 2.0
+        + 4.0 * view.eye.w * a.length().max(b.length())
+        + 8.0 * view.near.z / view.count.w as f32;
+    // How far a point is outside of an edge of the picture.
+    let past = |p: Vec3, side: Vec3, tan: f32| {
+        (p.dot(side) - tan * p.dot(ahead)) / (1.0 + tan * tan).sqrt()
+    };
+    let out = |side: Vec3, tan: f32| past(a, side, tan).min(past(b, side, tan)) > beside;
+    !(out(right, view.right.w)
+        || out(-right, view.right.w)
+        || out(up, view.up.w)
+        || out(-up, view.up.w))
+}
+
 /// The finer sun map around the camera: the nearest image of each particle.
 #[spirv(vertex)]
 pub fn near_vs(
@@ -266,7 +296,7 @@ pub fn near_vs(
     let half = view.near.z;
     let reach = half + 1.0 / view.sun.z;
     let mut p = NOWHERE;
-    if d.x.abs() < reach && d.y.abs() < reach {
+    if d.x.abs() < reach && d.y.abs() < reach && shades_what_is_seen(view, centre + d) {
         let q = (d + shadow(view, uv)) / half;
         p = vec4(q.x, q.y, 0.5, 1.0);
     }
@@ -400,13 +430,19 @@ fn light(
         + warm * (0.45 * view.planet.w * edge * behind * open)
 }
 
+/// More levels than a map has: one of 65536 squares a side would have so many.
+const MOST_LEVELS: u32 = 16;
+
 /// Optical depth of the ring seen from above at the place `at` of the map, from
 /// level `level` of it.
+///
+/// `level` comes from a float. The constant ends the loop whatever that was: one that never
+/// ends loses the card, and the program with it.
 fn depth_in(view: &View, cover: &[f32], at: Vec2, level: u32) -> f32 {
     let mut from = 0;
     let mut m = view.cover.x as u32;
     let mut k = 0;
-    while k < level {
+    while k < level && k < MOST_LEVELS {
         from += m * m;
         m /= 2;
         k += 1;
@@ -628,7 +664,24 @@ pub fn ball_vs(
     // The outline is a little larger than the sphere's own circle.
     let share = r / away;
     let c = corner(vertex) * (r / (1.0 - share * share).sqrt());
-    *out_pos = view.view_proj * (centre + a * c.x + b * c.y).extend(1.0);
+    *out_pos = in_front(view, centre + a * c.x + b * c.y, centre, r);
+}
+
+/// Clip position of `at`, with the depth where the sphere of radius `r` around
+/// `centre` is nearest, and a hair more: no pixel of it has more than that.
+/// So where something nearer is there already, the card leaves the sphere out
+/// before it works out the exact depth. Everything drawn with `ball_fs` needs
+/// this.
+fn in_front(view: &View, at: Vec3, centre: Vec3, r: f32) -> Vec4 {
+    let at = view.view_proj * at.extend(1.0);
+    // `at.z` is the same for every point.
+    let ahead = (view.view_proj * centre.extend(1.0)).w - r;
+    let depth = if ahead > 1.001 * at.z {
+        1.0001 * at.z / ahead
+    } else {
+        1.0
+    };
+    vec4(at.x, at.y, depth * at.w, at.w)
 }
 
 /// Direction from the eye through a pixel, not normalised.
@@ -652,7 +705,8 @@ fn enter(dir: Vec3, to: Vec3, r: f32) -> f32 {
     along - rest.sqrt()
 }
 
-#[spirv(fragment(depth_replacing))]
+/// Its depth is never more than that of the triangle, see `in_front`.
+#[spirv(fragment(depth_replacing, depth_less))]
 pub fn ball_fs(
     #[spirv(frag_coord)] at: Vec4,
     #[spirv(flat)] ball: Vec4,
@@ -731,14 +785,18 @@ fn open_at(
                     let o = shown[j as usize].truncate();
                     let flat = nearest(view, vec2(o.x - me.x, o.y - me.y));
                     let d = vec3(flat.x, flat.y, o.z - me.z) - out;
-                    let l2 = d.dot(d).max(1.0);
-                    let l = l2.sqrt();
-                    // Solid angle of the sphere, tilted towards the normal and
-                    // fading at the horizon.
-                    let up = out.dot(d) / l;
-                    let sink = clamp01((up * l + 1.0) * 0.5);
-                    let block = clamp01(up.max(0.0) + 0.25 * sink) / l2;
-                    open *= 1.0 - 0.85 * block.min(1.0) * sink;
+                    let above = out.dot(d);
+                    // Below the horizon it hides nothing.
+                    if above > -1.0 {
+                        let l2 = d.dot(d).max(1.0);
+                        let l = l2.sqrt();
+                        // Solid angle of the sphere, tilted towards the normal and
+                        // fading at the horizon.
+                        let up = above / l;
+                        let sink = clamp01((up * l + 1.0) * 0.5);
+                        let block = clamp01(up.max(0.0) + 0.25 * sink) / l2;
+                        open *= 1.0 - 0.85 * block.min(1.0) * sink;
+                    }
                 }
                 j += 1;
             }
@@ -773,7 +831,6 @@ pub fn shade_fs(
     // this pixel shows all of those around the place where it sees the plane.
     let far_away = |away: f32| smoothstep(1.0, 2.5, away / view.far.x);
     let away = -view.eye.z / dir.z;
-    let mut all = Vec4::ZERO;
     let mut share = 0.0;
     if away > view.far.x && away < view.far.z {
         // Large clumps show with the spheres alone, and unless seen from
@@ -781,32 +838,57 @@ pub fn shade_fs(
         let large = smoothstep(20.0, 50.0, view.level.z / (view.eye.w * away));
         let slanted = 1.0 - smoothstep(0.6, 0.9, dir.z.abs());
         share = view.cover.w * far_away(away) * (1.0 - large * slanted);
-        let seen = from_afar(view, cover, dir, away);
-        all = seen
-            .truncate()
-            .extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
     }
-    if id.x == 0 {
-        *out = all * share + Vec3::ZERO.extend(behind) * (1.0 - share);
-        return;
-    }
+    let mut one = Vec3::ZERO.extend(behind);
     if id.x >= BOULDER {
         let image = images[(id.x - BOULDER) as usize];
-        let one = boulder::shade(view, shown, start, boulder, image, sun_map, near_map, dir);
+        let ball = boulder::shade(view, shown, start, boulder, image, sun_map, near_map, dir);
+        one = ball.truncate().extend(1.0);
         // What is above the plane is in front of the ring's light.
-        let mut share = share * far_away(one.w);
-        if one.w < away {
+        share *= far_away(ball.w);
+        if ball.w < away {
             share = 0.0;
         }
-        *out = all * share + one.truncate().extend(1.0) * (1.0 - share);
-        return;
+    } else if id.x != 0 {
+        let ball = particle(
+            view, shown, images, cells, start, boulder, sun_map, near_map, id.x, dir,
+        );
+        one = ball.truncate().extend(1.0);
+        // A sphere close by may be in front of all that.
+        share *= far_away(ball.w);
     }
+    // Much of the work far away, so only where it shows.
+    if share > 0.0 {
+        let seen = from_afar(view, cover, dir, away);
+        let all = seen
+            .truncate()
+            .extend(1.0 - (1.0 - seen.w) * (1.0 - behind));
+        one = all * share + one * (1.0 - share);
+    }
+    *out = one;
+}
+
+/// The light of the pixel in direction `dir`, which shows the sphere `id`, and
+/// how far away the sphere is.
+#[allow(clippy::too_many_arguments)]
+fn particle(
+    view: &View,
+    shown: &[Vec4],
+    images: &[Vec4],
+    cells: &[u32],
+    start: &[u32],
+    boulder: &[Vec4],
+    sun_map: &Flat,
+    near_map: &Flat,
+    id: u32,
+    dir: Vec3,
+) -> Vec4 {
     let n = view.count.x;
-    let i = (id.x - 1) % n;
+    let i = (id - 1) % n;
     let ball = shown[i as usize];
     let number = ball.w as u32;
     let eye = view.eye.truncate();
-    let image = images[((id.x - 1) / n) as usize];
+    let image = images[((id - 1) / n) as usize];
     let to = ball.truncate() + image.truncate() - eye;
     let r = radius(view, to.length(), ball.w, image.w).max(1.0e-3);
     let along = to.dot(dir);
@@ -857,10 +939,7 @@ pub fn shade_fs(
     let left = far(view).left(to.length());
     lit = 1.0 - (1.0 - lit) * left;
     open = 1.0 - (1.0 - open) * left;
-    let one = light(view, base, round, normal, -dir, lit, open, 1.0).extend(1.0);
-    // A sphere close by may be in front of all that.
-    let share = share * far_away(to.length());
-    *out = all * share + one * (1.0 - share);
+    light(view, base, round, normal, -dir, lit, open, 1.0).extend(to.length())
 }
 
 /// HDR to display, as the big ring's `tone_fs`: slope 1 at first, then slowly

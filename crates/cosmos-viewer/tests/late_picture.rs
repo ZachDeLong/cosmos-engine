@@ -16,6 +16,10 @@
 //! `VK_LOADER_DRIVERS_SELECT='*amd*'`.
 #![cfg(windows)]
 
+#[path = "../src/window_at.rs"]
+#[allow(dead_code)]
+mod window_at;
+
 use cubecl::future::block_on;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -65,7 +69,7 @@ impl Card {
         let look = Window::default_attributes()
             .with_title("Cosmos Engine · late picture")
             .with_active(false);
-        let window = Arc::new(el.create_window(look).expect("window"));
+        let window = Arc::new(window_at::create(el, look).expect("window"));
         let mut desc = wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
             el.owned_display_handle(),
         ));

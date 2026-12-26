@@ -11,8 +11,8 @@
 
 use crate::ring::Summary;
 use crate::ring_session::hill_radius;
-use cosmos_core::replay::{CloseRule, Header, Replay};
-use cosmos_core::run4::TracerMethod;
+use cosmos_core::replay::{CloseRule, Event, Header, Replay};
+use cosmos_core::run4::{MoonEvent, TracerMethod};
 use cosmos_core::scenario::RING_MOON_A;
 use cosmos_core::timeline::Timeline;
 use cosmos_reference::lanes;
@@ -546,6 +546,12 @@ pub const SOLID_LIMITS: &[&str] = &[
     "Known to be wrong: off a moon that three or more of the heaviest have merged into, far too much or too little sprays.",
 ];
 
+/// While the ring stops the spray (ADR-048).
+pub const DENSE_LIMITS: &[&str] = &[
+    "A ring that stops the spray (exploratory, ADR-048): within four disc radii of a thrown moon, what has just splashed hits the ring with the chance that the optical depth you set gives, and both fly on with 30% of the speed between them. This rule is invented too. Real ice would shatter and partly turn to vapour.",
+    "Only the ice of the present hit does this. Spray that has left the moon's surroundings and comes down later passes through the ring, and so does everything while a second moon is over the ring or time runs at 3 periods a second or more.",
+];
+
 /// What a run in which a moon was pushed from outside 1 says in place of how
 /// right tests found the ring to be.
 pub const OUTSIDE_LIMIT: &str = "A moon was pushed while it was outside radius 1 (exploratory, ADR-053). How right the ring as a whole is after that was only tried for one mass (research/notes/pushed-moon.md). That its path has to come within radius 1.1 is a limit of the game and says nothing about that.";
@@ -621,6 +627,10 @@ impl Report {
         }
         if replay.method() == TracerMethod::Solid {
             limits.extend(SOLID_LIMITS);
+        }
+        let dense = |e: &Event| matches!(e, Event::Moons(MoonEvent::Density { .. }));
+        if replay.events().iter().any(dense) {
+            limits.extend(DENSE_LIMITS);
         }
         if replay.pushes_from_outside() {
             limits = from_outside(limits);

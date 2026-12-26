@@ -1,0 +1,25 @@
+{
+  "id": "EXP-060",
+  "title": "The light around the spinning black hole against a separate reference, GYOTO, RELLINE's table and known numbers",
+  "date": "2026-12-23",
+  "status": "mixed",
+  "summary": "Outcome: all 42 registered gates pass on the last of seven runs (8b69db3, all parts, RTX 5060 Ti). Run 3 had passed them too, and yet its pictures showed a dark line, up to 48 of 255 steps, where the disc covers its own image. A post hoc check for that (X1) fails on run 3's shader and on run 5, and passes on runs 6 and 7. Runs 4 to 6 never ran on the RTX. Run 1 failed four: two were not numbers, because the ring finder of the measuring program took light through the gap inside the disc for light from outside, and two were speed (24.9 and 35.2 ms). Run 2, with steps 1.5 times as long, failed one and was close on another. No gate was moved. Status is mixed because of runs 1, 2 and 5 and of the fault that the gates did not see. On the card, 9,600 rays are off by 0.002 pixels of 1440 lines (half) and 0.02 (99%) from a separate f64 reference, none ends elsewhere. Bardeen's outline of the shadow is met to 0.001 pixels in 48 pictures. GYOTO agrees on 12,288 pixels, RELLINE's table on 24 rings to 3e-5, Thorne's efficiencies of 1974 to his last digit or two, and the caustics of James and others 2015 to theirs. The hardest of 49 views takes 12.0 ms at 2560 x 1440 on an RTX 5060 Ti.",
+  "rationale": "The window is to say on screen that this is worked out and checked. That is a public accuracy claim.",
+  "alternatives": "Leave it exploratory, as the trial's note did, and say less on screen.",
+  "limits": "Kerr's equations and an ideal thin disc. It does not show what real holes look like. Two cards. The numbers from Thorne 1974 and from the paper about the film were seen in the pilot. The comparisons with outside programs were made by the author, and nobody who knows the field has reviewed them. The falling star is tested, but not a part of this. The camera of the accurate look comes after what is measured. A fault that no gate asks for may still be there: one was.",
+  "revisit": "On any change to shaders/cosmos-hole or crates/cosmos-viewer/src/hole_eye.rs: repeat the whole final run.",
+  "depends_on": [],
+  "evidence": [
+    "docs/validation/black-hole-spin-protocol.md",
+    "docs/validation/black-hole-spin.md",
+    "docs/validation/black-hole-spin-final.md",
+    "research/archive/EXP-060/"
+  ],
+  "commits": [
+    "44247c67a462e606fcd37d533c48d1ca4f199bec",
+    "8c4fd199c1be37514e292ac3f8debb97687781e9",
+    "8b69db390dfbf4622565af5758a487fc039bd51e"
+  ],
+  "design": "preregistered",
+  "reproduce": "cargo run --release -p cosmos-viewer --example hole_proof -- FOLDER final, then research/archive/EXP-060/gyoto-run.sh for its three lines, then scripts/exp060_judge.py. See the protocol."
+}

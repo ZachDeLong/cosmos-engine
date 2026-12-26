@@ -4,27 +4,52 @@
 //! into an image of counters instead (`cosmos_gpu::compact`), which is added
 //! to the scene.
 //!
-//! Passes: HDR scene (stars, planet and moon impostors with depth, moon
-//! orbits, additive ring sprites, impacts) → tone map to the surface → HUD. GPU time for the
+//! Passes: HDR scene (stars, then what a place puts before them: for the ring
+//! planet and moon impostors with depth, moon orbits, additive ring sprites,
+//! impacts; for a flight `flight_draw`) → tone map to the surface → HUD. GPU time for the
 //! scene and tone-map passes comes from timestamp queries read back a few
 //! frames later without blocking.
 
 use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::render::DRAW_SPV;
 use cosmos_reference::moons::MAX_MOONS;
-use glam::{Mat4, Vec3};
+use flight_draw::FlightPass;
+use glam::{Mat3, Mat4, Vec3};
 use impact::ImpactPass;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Here and not in `main.rs`: `examples/scale_ceiling.rs` includes this file.
+#[path = "beside.rs"]
+pub mod beside;
+#[path = "flight.rs"]
+pub mod flight;
+#[path = "flight_draw.rs"]
+pub mod flight_draw;
+#[path = "harmonics.rs"]
+pub mod harmonics;
 #[path = "impact.rs"]
 pub mod impact;
+#[path = "noise.rs"]
+pub mod noise;
+#[path = "planet_draw.rs"]
+pub mod planet_draw;
+#[path = "planet_map.rs"]
+pub mod planet_map;
+#[path = "ring_draw.rs"]
+pub mod ring_draw;
+#[path = "ring_map.rs"]
+pub mod ring_map;
 #[path = "stars.rs"]
-mod stars;
+pub mod stars;
+#[path = "thrown.rs"]
+pub mod thrown;
 
 pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// Depth of what is infinitely far away; close by it is 1. The ring patch has it
+/// the same way, so that all of them can draw into one picture (ADR-054).
+const FAR: f32 = 0.0;
 pub const ORBIT_POINTS: usize = 512;
 const QUERY_SLOTS: usize = 4;
 /// Towards the sun, in world space (z is the ring's normal). Decoration: from
@@ -38,6 +63,8 @@ pub enum Theme {
     Saturn,
     Ice,
     Grey,
+    /// The asteroid belt (`belt_mode`), not to choose for a ring.
+    Belt,
 }
 
 impl Theme {
@@ -48,6 +75,7 @@ impl Theme {
             Theme::Saturn => "Saturn",
             Theme::Ice => "Ice",
             Theme::Grey => "Grey",
+            Theme::Belt => "Belt",
         }
     }
 
@@ -64,6 +92,7 @@ impl Theme {
             Theme::Saturn => [Vec3::new(1.0, 0.62, 0.34), Vec3::new(1.0, 0.82, 0.58)],
             Theme::Ice => [Vec3::new(0.34, 0.62, 1.0), Vec3::new(0.70, 0.90, 1.0)],
             Theme::Grey => [Vec3::new(0.86, 0.89, 1.0); 2],
+            Theme::Belt => [Vec3::new(1.0, 0.80, 0.56); 2],
         };
         ends.map(|c| c * (0.892 / luminance(c)))
     }
@@ -75,6 +104,8 @@ impl Theme {
             Theme::Saturn => Vec3::new(0.16, 0.62, 1.45),
             Theme::Ice => Vec3::new(1.35, 0.50, 0.14),
             Theme::Grey => Vec3::new(1.0, 0.56, 0.30),
+            // What is no longer bound to the Sun.
+            Theme::Belt => Vec3::new(0.50, 0.72, 1.0),
         }
     }
 }
@@ -102,12 +133,33 @@ pub struct FrameUniform {
     pub light: f32,
 }
 
+/// Where a picture goes.
+pub struct Onto<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    pub view: &'a wgpu::TextureView,
+    pub size: (u32, u32),
+}
+
 /// What the ring is drawn from.
 pub enum RingSource<'a> {
     /// Position and velocity buffers and the tracer count: one sprite each.
     Sprites([wgpu::BufferBinding<'a>; 2], u32),
     /// The light counters of a large ring, already drawn for this view.
     Light(wgpu::BufferBinding<'a>),
+}
+
+/// What [`Renderer::encode_saturn`] draws the ring from.
+pub struct SaturnRing<'a> {
+    pub grains: ring_draw::Grains,
+    /// The counters that its particles are in.
+    pub image: wgpu::BufferBinding<'a>,
+    /// Those of the asteroids, if they are to be seen.
+    pub dust: Option<wgpu::BufferBinding<'a>>,
+    /// The ring's own axes along the ecliptic.
+    pub axes: [glam::DVec3; 3],
+    pub show_orbit: bool,
 }
 
 impl FrameUniform {
@@ -119,6 +171,16 @@ impl FrameUniform {
         let m = glam::DMat3::from_cols_array_2d(&rows.map(|r| r.truncate().to_array()));
         let at = glam::DVec3::from_array(rows.map(|r| -r.w));
         (m.transpose().inverse() * at).as_vec3()
+    }
+
+    /// The same view in the axes of the sky, which `sky` turns to.
+    fn turned(&self, sky: Mat3) -> Self {
+        Self {
+            view_proj: self.view_proj * Mat4::from_mat3(sky.transpose()),
+            right: sky * self.right,
+            up: sky * self.up,
+            ..*self
+        }
     }
 
     fn bytes(&self, planet_radius: f32, theme: Theme, tint: bool, turn: f32) -> Vec<u8> {
@@ -176,16 +238,25 @@ pub struct Renderer {
     pub theme: Theme,
     /// Tell tracers that passed close to a moon apart by colour.
     pub tint: bool,
+    /// Draw the planet and the moons.
+    pub bodies: bool,
     /// How far the view has turned with a moon in radians.
     pub turn: f32,
     /// What moons that hit something leave to draw.
     pub impacts: ImpactPass,
+    flight: FlightPass,
     /// Radius of the planet's disc, from [`Renderer::set_discs`].
     planet_radius: f32,
     /// How many discs and orbits there are to draw.
     disc_count: u32,
+    /// The moon that has a line around it. Set it before [`Self::set_moons`].
+    pub line: thrown::Line,
+    /// The moons of them with their faces, from [`Renderer::set_moons`].
+    moons: Vec<flight::Thing>,
     orbit_count: u32,
     uniform: wgpu::Buffer,
+    /// The same for the sky and its stars, in their own axes.
+    sky_uniform: wgpu::Buffer,
     discs: wgpu::Buffer,
     orbit: wgpu::Buffer,
     ring_layout: wgpu::BindGroupLayout,
@@ -193,6 +264,7 @@ pub struct Renderer {
     light_layout: wgpu::BindGroupLayout,
     light_pipe: wgpu::RenderPipeline,
     disc_bind: wgpu::BindGroup,
+    sky_bind: wgpu::BindGroup,
     sky_pipe: wgpu::RenderPipeline,
     star_bind: wgpu::BindGroup,
     star_pipe: wgpu::RenderPipeline,
@@ -292,6 +364,19 @@ fn pipeline(
     })
 }
 
+/// What brings the light of a picture to the screen's colours.
+fn tone_pipe(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let tri = wgpu::PrimitiveTopology::TriangleList;
+    pipeline(
+        device, module, layout, "tone_vs", "tone_fs", format, None, tri, None,
+    )
+}
+
 impl Renderer {
     pub fn new(
         device: &wgpu::Device,
@@ -310,11 +395,9 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
-        let uniform = buf(
-            "frame",
-            256,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        );
+        let frame = wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
+        let uniform = buf("frame", 256, frame);
+        let sky_uniform = buf("sky frame", 256, frame);
         let sto = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
         let discs = buf("discs", (2 * (1 + MAX_MOONS) * 16) as u64, sto);
         let orbit = buf("orbits", (MAX_MOONS * ORBIT_POINTS * 16) as u64, sto);
@@ -377,7 +460,7 @@ impl Renderer {
             HDR_FORMAT,
             Some(additive),
             tri,
-            Some((false, wgpu::CompareFunction::LessEqual)),
+            Some((false, wgpu::CompareFunction::GreaterEqual)),
         );
         // The ring was left out where the planet or a moon hides it.
         let light_pipe = pipeline(
@@ -423,7 +506,7 @@ impl Renderer {
             HDR_FORMAT,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             tri,
-            Some((true, wgpu::CompareFunction::Less)),
+            Some((true, wgpu::CompareFunction::Greater)),
         );
         let halo_pipe = pipeline(
             device,
@@ -434,7 +517,7 @@ impl Renderer {
             HDR_FORMAT,
             Some(additive),
             tri,
-            Some((false, wgpu::CompareFunction::LessEqual)),
+            Some((false, wgpu::CompareFunction::GreaterEqual)),
         );
         let line_pipe = pipeline(
             device,
@@ -445,21 +528,12 @@ impl Renderer {
             HDR_FORMAT,
             Some(additive),
             wgpu::PrimitiveTopology::LineStrip,
-            Some((false, wgpu::CompareFunction::LessEqual)),
+            Some((false, wgpu::CompareFunction::GreaterEqual)),
         );
-        let tone_pipe = pipeline(
-            device,
-            &module,
-            &tone_layout,
-            "tone_vs",
-            "tone_fs",
-            surface_format,
-            None,
-            tri,
-            None,
-        );
-        let impacts = ImpactPass::new(device, &module, &one_storage, &uniform, additive);
-        let bind = |buffer: &wgpu::Buffer| {
+        let tone_pipe = tone_pipe(device, &module, &tone_layout, surface_format);
+        let impacts = ImpactPass::new(device, &module);
+        let flight = FlightPass::new((device, queue), &module, &uniform, additive);
+        let bind = |buffer: &wgpu::Buffer, uniform: &wgpu::Buffer| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &one_storage,
@@ -475,14 +549,15 @@ impl Renderer {
                 ],
             })
         };
-        let disc_bind = bind(&discs);
-        let line_bind = bind(&orbit);
+        let disc_bind = bind(&discs, &uniform);
+        let sky_bind = bind(&discs, &sky_uniform);
+        let line_bind = bind(&orbit, &uniform);
         let sky = stars::instances();
         let words = sky.as_flattened().iter();
         let star_data: Vec<u8> = words.flat_map(|x| x.to_le_bytes()).collect();
         let star_buf = buf("stars", star_data.len() as u64, sto);
         queue.write_buffer(&star_buf, 0, &star_data);
-        let star_bind = bind(&star_buf);
+        let star_bind = bind(&star_buf, &sky_uniform);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -519,12 +594,17 @@ impl Renderer {
         Self {
             theme: Theme::default(),
             tint: true,
+            bodies: true,
             turn: 0.0,
             impacts,
+            flight,
             planet_radius: 0.0,
             disc_count: 0,
+            line: None,
+            moons: vec![],
             orbit_count: 0,
             uniform,
+            sky_uniform,
             discs,
             orbit,
             ring_layout,
@@ -532,6 +612,7 @@ impl Renderer {
             light_layout,
             light_pipe,
             disc_bind,
+            sky_bind,
             sky_pipe,
             star_bind,
             star_pipe,
@@ -626,6 +707,7 @@ impl Renderer {
         assert!((1..=1 + MAX_MOONS).contains(&discs.len()));
         self.planet_radius = discs[0].1;
         self.disc_count = discs.len() as u32;
+        self.moons.clear();
         let mut data = Vec::new();
         for (c, r, col) in discs {
             for v in [c[0], c[1], c[2], *r, col[0], col[1], col[2], 0.0] {
@@ -633,6 +715,53 @@ impl Renderer {
             }
         }
         queue.write_buffer(&self.discs, 0, &data);
+    }
+
+    /// Towards the Sun, in the axes of the ring's window.
+    pub fn sun(&self) -> Vec3 {
+        glam::Quat::from_rotation_z(self.turn) * SUN.normalize()
+    }
+
+    /// The moons among the discs, in the same order, with what they look like. Call it after
+    /// [`Self::set_discs`]: without it, and until their maps are there, they are plain.
+    pub fn set_moons(&mut self, moons: &[thrown::Own], marks: &[thrown::Mark]) {
+        assert_eq!(moons.len() + 1, self.disc_count as usize);
+        let middle = thrown::Middle {
+            r: glam::DVec3::ZERO,
+            axes: glam::DVec3::AXES,
+            long: 1.0,
+            planet: self.planet_radius as f64,
+            ring: [RING_R_MIN, RING_R_MAX],
+            // The planet's bands, about.
+            tint: [0.62, 0.52, 0.40],
+            shade: 0.78,
+            dim: 0.002,
+        };
+        self.moons = middle.things(moons, marks, self.line);
+    }
+
+    /// Tell the card about them. Whether there are any.
+    fn moons_for(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        frame: &FrameUniform,
+        size: (u32, u32),
+    ) -> bool {
+        if self.moons.is_empty() || !self.bodies {
+            return false;
+        }
+        let tan = [0, 1].map(|k| frame.view_proj.row(k).truncate().length_recip());
+        let view = thrown::view(frame.eye(), (frame.right, frame.up), tan, size);
+        let near = frame.view_proj.row(2).w as f64;
+        let sun = self.sun().as_dvec3();
+        let ball = |t| flight_draw::ball_from(&view, t, sun, near).and_then(|b| b.globe());
+        let globes: Vec<_> = self.moons.iter().map(ball).collect();
+        let four = |v: Vec3, w: f32| [v.x, v.y, v.z, w];
+        let camera = (four(frame.right, tan[0]), four(frame.up, tan[1]), size);
+        self.flight
+            .planets
+            .prepare_globes(device, queue, camera, &globes);
+        true
     }
 
     /// Encode the scene and tone map into `surface_view`. `ring` binds the
@@ -649,12 +778,6 @@ impl Renderer {
         ring: RingSource<'_>,
         show_orbit: bool,
     ) {
-        self.ensure_targets(device, size);
-        queue.write_buffer(
-            &self.uniform,
-            0,
-            &frame.bytes(self.planet_radius, self.theme, self.tint, self.turn),
-        );
         let (layout, pipe, buffers, draw) = match ring {
             RingSource::Sprites(b, n) => (&self.ring_layout, &self.ring_pipe, b.to_vec(), (6, n)),
             RingSource::Light(b) => (&self.light_layout, &self.light_pipe, vec![b], (3, 1)),
@@ -675,6 +798,284 @@ impl Renderer {
             layout,
             entries: &entries,
         });
+        // Without a planet there is no shadow of one.
+        let radius = if self.bodies {
+            self.planet_radius
+        } else {
+            1e-6
+        };
+        self.impacts.prepare((device, queue), encoder, frame, size);
+        let pipe = pipe.clone();
+        let faces = self.moons_for((device, queue), frame, size);
+        let place = |me: &Self, pass: &mut wgpu::RenderPass| {
+            if me.bodies {
+                let plain = |pass: &mut wgpu::RenderPass, some| {
+                    pass.set_bind_group(0, &me.disc_bind, &[]);
+                    pass.set_pipeline(&me.disc_pipe);
+                    pass.draw(0..6, some);
+                };
+                plain(pass, 0..if faces { 1 } else { me.disc_count });
+                for k in 0..if faces { me.disc_count - 1 } else { 0 } {
+                    if !me.flight.planets.draw(pass, k) {
+                        plain(pass, k + 1..k + 2);
+                    }
+                }
+                pass.set_bind_group(0, &me.disc_bind, &[]);
+                // The planet's atmosphere; it hides nothing.
+                pass.set_pipeline(&me.halo_pipe);
+                pass.draw(0..6, 0..1);
+            }
+            me.impacts.draw_behind(pass, false);
+            if show_orbit {
+                me.draw_orbits(pass);
+            }
+            pass.set_pipeline(&pipe);
+            pass.set_bind_group(0, &ring_bind, &[]);
+            pass.draw(0..draw.0, 0..draw.1);
+            me.impacts.draw(pass);
+        };
+        let onto = Onto {
+            device,
+            queue,
+            encoder,
+            view: surface_view,
+            size,
+        };
+        self.picture(onto, frame, Mat3::IDENTITY, radius, place);
+    }
+
+    /// Maps that are on their way are not waited for any more.
+    pub fn stop_loading(&mut self) {
+        self.flight.planets.stop_loading();
+    }
+
+    /// The flight is over: what only it needs leaves the card.
+    pub fn end_flight(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        self.flight.planets.give_back(device, queue);
+    }
+
+    /// Draw into pictures of another format from now on, and hand back what that takes
+    /// the place of.
+    pub fn draw_into(
+        &mut self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> wgpu::RenderPipeline {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("cosmos-draw (rust-gpu)"),
+            source: wgpu::util::make_spirv(DRAW_SPV),
+        });
+        let new = tone_pipe(device, &module, &self.tone_layout, format);
+        std::mem::replace(&mut self.tone_pipe, new)
+    }
+
+    /// And back.
+    pub fn draw_as_before(&mut self, tone: wgpu::RenderPipeline) {
+        self.tone_pipe = tone;
+    }
+
+    /// Whether Saturn is drawn with this ring already.
+    pub fn has_ring(&self, now: &ring_draw::RingNow) -> bool {
+        self.flight.planets.has_ring(now)
+    }
+
+    /// The planets' maps.
+    #[allow(dead_code)]
+    pub fn planets(&self) -> &planet_draw::Planets {
+        &self.flight.planets
+    }
+
+    #[cfg(test)]
+    pub fn planets_mut(&mut self) -> &mut planet_draw::Planets {
+        &mut self.flight.planets
+    }
+
+    /// A flight's picture: the asteroids' counters in `image` and the bodies.
+    /// `frame` has the camera at zero. `solid` draws the pieces and what else there is
+    /// in their order.
+    pub fn encode_flight(
+        &mut self,
+        onto: Onto<'_>,
+        frame: &FrameUniform,
+        image: wgpu::BufferBinding<'_>,
+        pieces: &flight_draw::Pieces,
+        solid: impl FnOnce(&FlightPass, &mut wgpu::RenderPass),
+    ) {
+        let four = |v: Vec3, w: f32| [v.x, v.y, v.z, w];
+        // The tangents of half the field of view: the length of these rows of the
+        // projection is one over them.
+        let across = |k: usize| 1.0 / frame.view_proj.row(k).truncate().length();
+        let camera = (
+            four(frame.right, across(0)),
+            four(frame.up, across(1)),
+            onto.size,
+        );
+        self.flight
+            .set(onto.device, onto.queue, camera, pieces, None);
+        let dust = self.flight.dust(onto.device, &self.uniform, image);
+        let place = |me: &Self, pass: &mut wgpu::RenderPass| {
+            me.flight.draw_dust(pass, &dust);
+            solid(&me.flight, pass);
+        };
+        self.picture(onto, frame, stars::from_ecliptic(), 1e-6, place);
+    }
+
+    /// The ring of particles at Saturn (docs/FLIGHT.md, step 4): the same picture as a
+    /// flight's, but that the ring is made of them. `frame` is that of the ring's own
+    /// window, in its axes and units, for the moons' orbits and for what a collision
+    /// leaves; `view` the same camera among the planets.
+    pub fn encode_saturn(
+        &mut self,
+        onto: Onto<'_>,
+        frame: &FrameUniform,
+        view: &flight::View,
+        saturn: SaturnRing<'_>,
+        pieces: &flight_draw::Pieces,
+        solid: impl FnOnce(&FlightPass, &mut wgpu::RenderPass),
+    ) {
+        let four = |v: glam::DVec3, w: f64| {
+            let v = v.as_vec3();
+            [v.x, v.y, v.z, w as f32]
+        };
+        let camera = (
+            four(view.right, view.tan[0]),
+            four(view.up, view.tan[1]),
+            onto.size,
+        );
+        self.impacts
+            .prepare((onto.device, onto.queue), onto.encoder, frame, onto.size);
+        let grains = Some((saturn.grains, saturn.image));
+        self.flight
+            .set(onto.device, onto.queue, camera, pieces, grains);
+        let dust = saturn
+            .dust
+            .map(|image| self.flight.dust(onto.device, &self.uniform, image));
+        let axes = saturn.axes.map(|a| a.as_vec3());
+        let sky = stars::from_ecliptic() * Mat3::from_cols(axes[0], axes[1], axes[2]);
+        let place = |me: &Self, pass: &mut wgpu::RenderPass| {
+            if let Some(dust) = &dust {
+                me.flight.draw_dust(pass, dust);
+            }
+            solid(&me.flight, pass);
+            me.impacts.draw_behind(pass, true);
+            if saturn.show_orbit {
+                me.draw_orbits(pass);
+            }
+            me.impacts.draw(pass);
+        };
+        self.picture(onto, frame, sky, 1e-6, place);
+    }
+
+    fn draw_orbits(&self, pass: &mut wgpu::RenderPass) {
+        pass.set_pipeline(&self.line_pipe);
+        pass.set_bind_group(0, &self.line_bind, &[]);
+        let points = ORBIT_POINTS as u32;
+        for i in 0..self.orbit_count {
+            pass.draw(i * points..(i + 1) * points, 0..1);
+        }
+    }
+
+    /// A flight's picture without asteroids and before the tone map, for films
+    /// (`examples/planet_film.rs`): light, into `onto.view`, which is [`HDR_FORMAT`].
+    #[allow(dead_code)]
+    pub fn encode_film(
+        &mut self,
+        onto: Onto<'_>,
+        depth: &wgpu::TextureView,
+        frame: &FrameUniform,
+        pieces: &flight_draw::Pieces,
+        solid: impl FnOnce(&FlightPass, &mut wgpu::RenderPass),
+    ) {
+        let four = |v: Vec3, w: f32| [v.x, v.y, v.z, w];
+        let across = |k: usize| 1.0 / frame.view_proj.row(k).truncate().length();
+        let camera = (
+            four(frame.right, across(0)),
+            four(frame.up, across(1)),
+            onto.size,
+        );
+        self.flight
+            .set(onto.device, onto.queue, camera, pieces, None);
+        let sky = stars::from_ecliptic();
+        self.set_frame(onto.queue, frame, sky, 1e-6, self.tint, self.turn);
+        let mut pass = onto.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("film"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: onto.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(FAR),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.draw_sky(&mut pass);
+        solid(&self.flight, &mut pass);
+    }
+
+    /// What stands before what [`Self::encode_film`] and somebody else have drawn, with the
+    /// same frame and the same pieces, over `light` and against `depth`.
+    pub fn encode_before(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        light: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
+        solid: impl FnOnce(&FlightPass, &mut wgpu::RenderPass),
+    ) {
+        let kept = wgpu::StoreOp::Store;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("before"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: light,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: kept,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: kept,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        solid(&self.flight, &mut pass);
+    }
+
+    /// The sky, what `place` puts before it, and the tone map. All places draw
+    /// into the same pass, with one depth buffer: near is 1 and [`FAR`] is 0.
+    fn picture(
+        &mut self,
+        onto: Onto<'_>,
+        frame: &FrameUniform,
+        sky: Mat3,
+        radius: f32,
+        place: impl FnOnce(&Self, &mut wgpu::RenderPass),
+    ) {
+        let Onto {
+            device,
+            queue,
+            encoder,
+            view: surface_view,
+            size,
+        } = onto;
+        self.ensure_targets(device, size);
+        self.set_frame(queue, frame, sky, radius, self.tint, self.turn);
         let t = self.targets.as_ref().unwrap();
         let ts = |begin: bool| {
             self.queries
@@ -700,7 +1101,7 @@ impl Renderer {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        load: wgpu::LoadOp::Clear(FAR),
                         store: wgpu::StoreOp::Discard,
                     }),
                     stencil_ops: None,
@@ -709,30 +1110,8 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_bind_group(0, &self.disc_bind, &[]);
-            pass.set_pipeline(&self.sky_pipe);
-            pass.draw(0..3, 0..1);
-            pass.set_pipeline(&self.star_pipe);
-            pass.set_bind_group(0, &self.star_bind, &[]);
-            pass.draw(0..6, 0..self.star_count);
-            pass.set_bind_group(0, &self.disc_bind, &[]);
-            pass.set_pipeline(&self.disc_pipe);
-            pass.draw(0..6, 0..self.disc_count);
-            // The planet's atmosphere; it hides nothing.
-            pass.set_pipeline(&self.halo_pipe);
-            pass.draw(0..6, 0..1);
-            if show_orbit {
-                pass.set_pipeline(&self.line_pipe);
-                pass.set_bind_group(0, &self.line_bind, &[]);
-                let points = ORBIT_POINTS as u32;
-                for i in 0..self.orbit_count {
-                    pass.draw(i * points..(i + 1) * points, 0..1);
-                }
-            }
-            pass.set_pipeline(pipe);
-            pass.set_bind_group(0, &ring_bind, &[]);
-            pass.draw(0..draw.0, 0..draw.1);
-            self.impacts.draw(&mut pass);
+            self.draw_sky(&mut pass);
+            place(self, &mut pass);
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -764,6 +1143,31 @@ impl Renderer {
                 s.state = SlotState::Encoded;
             }
         }
+    }
+
+    /// Upload the view, for what is near and for the sky.
+    fn set_frame(
+        &self,
+        queue: &wgpu::Queue,
+        frame: &FrameUniform,
+        sky: Mat3,
+        radius: f32,
+        tint: bool,
+        turn: f32,
+    ) {
+        let bytes = |f: &FrameUniform| f.bytes(radius, self.theme, tint, turn);
+        queue.write_buffer(&self.uniform, 0, &bytes(frame));
+        queue.write_buffer(&self.sky_uniform, 0, &bytes(&frame.turned(sky)));
+    }
+
+    /// The haze of the Milky Way and the stars.
+    fn draw_sky(&self, pass: &mut wgpu::RenderPass) {
+        pass.set_bind_group(0, &self.sky_bind, &[]);
+        pass.set_pipeline(&self.sky_pipe);
+        pass.draw(0..3, 0..1);
+        pass.set_pipeline(&self.star_pipe);
+        pass.set_bind_group(0, &self.star_bind, &[]);
+        pass.draw(0..6, 0..self.star_count);
     }
 
     /// Call after submit: start mapping this frame's slot and harvest any
@@ -817,8 +1221,7 @@ impl Renderer {
         turn: f32,
     ) {
         self.set_discs(queue, &[(planet, radius, [0.50, 0.46, 0.41])]);
-        let bytes = frame.bytes(radius, self.theme, false, turn);
-        queue.write_buffer(&self.uniform, 0, &bytes);
+        self.set_frame(queue, frame, Mat3::IDENTITY, radius, false, turn);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("backdrop"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -830,7 +1233,7 @@ impl Renderer {
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: wgpu::LoadOp::Clear(FAR),
                     store: wgpu::StoreOp::Discard,
                 }),
                 stencil_ops: None,
@@ -839,12 +1242,7 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_bind_group(0, &self.disc_bind, &[]);
-        pass.set_pipeline(&self.sky_pipe);
-        pass.draw(0..3, 0..1);
-        pass.set_pipeline(&self.star_pipe);
-        pass.set_bind_group(0, &self.star_bind, &[]);
-        pass.draw(0..6, 0..self.star_count);
+        self.draw_sky(&mut pass);
         pass.set_bind_group(0, &self.disc_bind, &[]);
         pass.set_pipeline(&self.disc_pipe);
         pass.draw(0..6, 0..1);

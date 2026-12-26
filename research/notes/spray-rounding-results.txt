@@ -1,0 +1,109 @@
+# ring_rounding with the spray, 23 December 2026, RTX 5060 Ti, driver 621.47, Vulkan, release builds
+# new: c405ce9. old: fba2117 with contacts.rs of 688b9e5 (before anything was pinned).
+# Each line of 'kernels' is a process of its own. Cut at 230 characters.
+
+turn taken 07:13:17
+new  spray plain: 0 of 3000 otherwise in 26 s from 1 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 16cc685b1fd12f46
+new      other versions tried from 8.7 s on, +13.1% and +3.4% slower than the usual 6710 us, no second round; in the end -0.6%
+old  spray plain: 20 of 2401 otherwise in 20 s from 1 s on (step 3, 15215 met a moon, 15236 marked, 5410 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 243293d4610474ff
+old      1ae6b10f0cee0753 from 4.29 s, rounds [[508, 527]]: 1050 particles; state: words [227, 986, 423, 160], by 1, 2 to 15 and more units [105, 736, 955]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]; place: words [287
+old      other versions tried from 6.6 s on, +14.2% and +4.3% slower than the usual 6391 us, no second round; in the end -0.5%
+new  spray large: 0 of 3800 otherwise in 25 s from 1 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 6.8 s on, +26.8% and +9.6% slower than the usual 5350 us, then +0.3% and +3.2%; in the end -1.2%
+old  spray large: 20 of 3150 otherwise in 20 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5410 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 79989b1ed9fa04c4
+old      3c0e8b17f7e94ba9 from 3.85 s, rounds [[607, 625]]: 1050 particles; state: words [227, 986, 423, 160], by 1, 2 to 15 and more units [105, 736, 955]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      a2cbb87b35e1b91e from 3.82 s, rounds [[606, 606]]: 1006 particles; state: words [212, 943, 402, 141], by 1, 2 to 15 and more units [103, 711, 884]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      other versions tried from 3.9 s on, +27.5% and +8.2% slower than the usual 5110 us, then +0.3% and +3.1%; in the end -2.2%
+new  spray large drawn: 0 of 4600 otherwise in 32 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 15.8 s on, +33.7% and +1.0% slower than the usual 5514 us, no second round; in the end -1.2%
+old  spray large drawn: 20 of 2984 otherwise in 20 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5410 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 79989b1ed9fa04c4
+old      08b56328d572bf22 from 4.23 s, rounds [[591, 591]]: 773 particles; state: words [162, 744, 275, 104], by 1, 2 to 15 and more units [45, 533, 707]; tilt: words [38], by 1, 2 to 15 and more units [32, 6, 0]
+old      3c0e8b17f7e94ba9 from 4.06 s, rounds [[573, 590]]: 1050 particles; state: words [227, 986, 423, 160], by 1, 2 to 15 and more units [105, 736, 955]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      a2cbb87b35e1b91e from 4.03 s, rounds [[572, 572]]: 1006 particles; state: words [212, 943, 402, 141], by 1, 2 to 15 and more units [103, 711, 884]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      other versions tried from 4.0 s on, +17.4% and +3.7% slower than the usual 5473 us, no second round; in the end -0.6%
+new  spray large drawn-finely: 0 of 3600 otherwise in 26 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 3.0 s on, +45.2% and +0.2% slower than the usual 5814 us, no second round; in the end +0.3%
+old  spray large drawn-finely: 25 of 2881 otherwise in 20 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5410 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 79989b1ed9fa04c4
+old      3c0e8b17f7e94ba9 from 4.29 s, rounds [[580, 604]]: 1050 particles; state: words [227, 986, 423, 160], by 1, 2 to 15 and more units [105, 736, 955]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      other versions tried from 12.1 s on, +28.2% and +8.8% slower than the usual 5407 us, then +1.2% and +5.0%; in the end -0.3%
+new  spray plain: 0 of 3000 otherwise in 26 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 16cc685b1fd12f46
+new      other versions tried from 3.9 s on, +12.7% and +3.9% slower than the usual 6762 us, no second round; in the end -1.1%
+new  spray large: 0 of 3800 otherwise in 25 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 3.8 s on, +26.4% and +9.4% slower than the usual 5401 us, then +0.3% and +3.8%; in the end -1.9%
+old  spray large: 19 of 3151 otherwise in 20 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5410 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 79989b1ed9fa04c4
+old      3c0e8b17f7e94ba9 from 3.89 s, rounds [[612, 629]]: 1050 particles; state: words [227, 986, 423, 160], by 1, 2 to 15 and more units [105, 736, 955]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      a2cbb87b35e1b91e from 3.86 s, rounds [[611, 611]]: 1006 particles; state: words [212, 943, 402, 141], by 1, 2 to 15 and more units [103, 711, 884]; tilt: words [90], by 1, 2 to 15 and more units [53, 11, 26]
+old      other versions tried from 3.9 s on, +27.3% and +8.2% slower than the usual 5108 us, then +1.0% and +3.3%; in the end -2.2%
+new  spray large drawn: 0 of 3800 otherwise in 26 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 3.9 s on, +28.2% and +11.6% slower than the usual 5536 us, then +0.9% and +4.2%; in the end -2.3%
+new  spray large drawn-finely: 0 of 3600 otherwise in 25 s from 0 s on (step 3, 15215 met a moon, 15236 marked, 5407 hit, 0 lost, 0 loose, 2656 far out, moons [0.0001]), first 7ce4c1008e8330eb
+new      other versions tried from 4.1 s on, +25.9% and +9.0% slower than the usual 5794 us, then +1.3% and +4.6%; in the end -2.3%
+exit 0 at 07:18:46
+
+# whole runs: run 24000 1000000 spray FILE, then replay FILE in a new process; and at the end the old one
+turn taken 07:27:19
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+part 0, 1 moons, at the end 1, step 4000, 1 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 8000, 3 s, no trial of another version seen
+part 2, 1 moons, at the end 1, step 12000, 3 s, no trial of another version seen
+part 3, 1 moons, at the end 1, step 16000, 2 s, no trial of another version seen
+part 4, 1 moons, at the end 1, step 20000, 1 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 24000, 2 s, no trial of another version seen
+live: 1000000 particles, 24000 steps in 12000 frames, 13 s; 537804 marked, 152 lost
+played: 0 of 200 places differ, 9 s
+sought: 0 of 200 places differ, 6 s
+played again: 0 of 200 places differ, 8 s
+sought again: 0 of 200 places differ, 6 s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+played: 0 of 200 places differ, 9 s
+sought: 0 of 200 places differ, 6 s
+played again: 0 of 200 places differ, 9 s
+sought again: 0 of 200 places differ, 6 s
+played: 130 of 200 places differ, 9 s, first at step 8520
+sought: 130 of 200 places differ, 6 s, first at step 8520
+played again: 130 of 200 places differ, 9 s, first at step 8520
+sought again: 130 of 200 places differ, 6 s, first at step 8520
+exit 0 at 07:29:16
+
+# solid_sums (no switch): d84174b, and then c405ce9
+1000000 one thrown, short at 12: 9811 splashed, 65ef95bc1133024d 563d5148ed822803 974fd4f1686bbbae, drawn b09fa571f1f22196 8df4c3196c2b32a2 bc727aea3f147712
+1000000 one thrown, fused at 52: 31410 splashed, c2d2d2583e88ac02 29f202283e520f55 d1ca50f3a6c35f78, drawn e1a3983347a32f44 ce0ef18f89c4dcc1 fedc9e4998a48de0
+1000000 one thrown, long at 352: 173760 splashed, 88fec79859f868f6 32e4082fc9ac9ca2 78d8685873efc1ff, drawn ce66fe02a623ba19 88ffa1465c75dffb e8f1083c59c3ba9c
+1000000 eight, short at 12: 9301 splashed, 1e352d959d907282 87ac0b8fde6abceb 27d848ec190081ee, drawn d250f4699989152e f940365f84327445 bd032dc02714e6d8
+1000000 eight, fused at 52: 29439 splashed, f9b61f50489cfdb2 61f6a5792ac6c988 08eea9f8e29476c8, drawn d93b9932e6da5b56 ee45a57ae4bfab35 a212b93ac96fcafc
+1000000 eight, long at 352: 183637 splashed, d00aa829845b49cd 605fdf7412a4f379 cb61f8c718161114, drawn 463e7a4486b26a30 029f65f11c928e82 ec7c35318c22e4cf
+3000000 one thrown, short at 12: 29472 splashed, 07ece5693cbdfef9 821d973ce4e148d5 1f458dc5d7715038, drawn 545e01aed37a3147 dd65f72d1bf3c68c 53dfbf5794f23361
+3000000 one thrown, fused at 52: 94306 splashed, 1cdb3ae95f986212 5d7fe58b64639865 8b7150f539d01b72, drawn b6b1620d64bd1c31 89f5dfbc4e85bd2d ce643a088cad637e
+3000000 one thrown, long at 352: 521924 splashed, fb01ae160d5374f7 658af8856e940052 e3913c11678fa3c5, drawn 59f8f0de90eee1cf 6e442e3257a99242 2ead299152d20ee4
+3000000 eight, short at 12: 27858 splashed, 467d6558d27c5210 5ae15563403bab0d 227e5d2a35daa4c9, drawn 715eef60c97c4f06 cc7ea76e59a27a97 21ebdac0d8adba39
+3000000 eight, fused at 52: 88019 splashed, e9d4721f3fbf9854 8bf1429048cd7336 6b056cab2926a5bf, drawn c47397702fd94b99 5c187c62bef98c37 414c233a277dd329
+3000000 eight, long at 352: 552139 splashed, 6000766567921cb3 e63e361bec5b551c f621c614c065888f, drawn 46489648bd6b7a36 08022d49ae33341d 09a923a8f6c3ef06
+
+1000000 one thrown, short at 12: 9811 splashed, 65ef95bc1133024d 563d5148ed822803 974fd4f1686bbbae, drawn b09fa571f1f22196 8df4c3196c2b32a2 bc727aea3f147712
+1000000 one thrown, fused at 52: 31410 splashed, c2d2d2583e88ac02 29f202283e520f55 d1ca50f3a6c35f78, drawn e1a3983347a32f44 ce0ef18f89c4dcc1 fedc9e4998a48de0
+1000000 one thrown, long at 352: 173760 splashed, 88fec79859f868f6 32e4082fc9ac9ca2 78d8685873efc1ff, drawn ce66fe02a623ba19 88ffa1465c75dffb e8f1083c59c3ba9c
+1000000 eight, short at 12: 9301 splashed, 1e352d959d907282 87ac0b8fde6abceb 27d848ec190081ee, drawn d250f4699989152e f940365f84327445 bd032dc02714e6d8
+1000000 eight, fused at 52: 29439 splashed, f9b61f50489cfdb2 61f6a5792ac6c988 08eea9f8e29476c8, drawn d93b9932e6da5b56 ee45a57ae4bfab35 a212b93ac96fcafc
+1000000 eight, long at 352: 183637 splashed, d00aa829845b49cd 605fdf7412a4f379 cb61f8c718161114, drawn 463e7a4486b26a30 029f65f11c928e82 ec7c35318c22e4cf
+3000000 one thrown, short at 12: 29472 splashed, 07ece5693cbdfef9 821d973ce4e148d5 1f458dc5d7715038, drawn 545e01aed37a3147 dd65f72d1bf3c68c 53dfbf5794f23361
+3000000 one thrown, fused at 52: 94306 splashed, 1cdb3ae95f986212 5d7fe58b64639865 8b7150f539d01b72, drawn b6b1620d64bd1c31 89f5dfbc4e85bd2d ce643a088cad637e
+3000000 one thrown, long at 352: 521924 splashed, fb01ae160d5374f7 658af8856e940052 e3913c11678fa3c5, drawn 59f8f0de90eee1cf 6e442e3257a99242 2ead299152d20ee4
+3000000 eight, short at 12: 27858 splashed, 467d6558d27c5210 5ae15563403bab0d 227e5d2a35daa4c9, drawn 715eef60c97c4f06 cc7ea76e59a27a97 21ebdac0d8adba39
+3000000 eight, fused at 52: 88019 splashed, e9d4721f3fbf9854 8bf1429048cd7336 6b056cab2926a5bf, drawn c47397702fd94b99 5c187c62bef98c37 414c233a277dd329
+3000000 eight, long at 352: 552139 splashed, 6000766567921cb3 e63e361bec5b551c f621c614c065888f, drawn 46489648bd6b7a36 08022d49ae33341d 09a923a8f6c3ef06
+
+# single long frames: number, ms, 'over' = the moon is over the ring
+turn taken 07:11:26
+5000000 throw at frame 100: 21@48.66ms/over0 41@35.93ms/over0 61@26.79ms/over0 101@27.43ms/over0 of 700
+5000000 throw at frame 4000: 21@46.96ms/over0 41@30.08ms/over0 61@28.31ms/over0 101@28.84ms/over0 of 4600
+10000000 throw at frame 100: 21@46.46ms/over0 41@26.96ms/over0 61@30.76ms/over0 81@27.24ms/over0 101@14.85ms/over0 141@23.98ms/over1 161@27.31ms/over1 of 700
+10000000 throw at frame 4000: 21@54.67ms/over0 41@28.38ms/over0 61@30.20ms/over0 81@37.05ms/over0 141@24.35ms/over0 161@26.30ms/over0 of 4600
+5000000 throw at frame 100: 21@49.03ms/over0 41@29.94ms/over0 61@29.50ms/over0 101@26.26ms/over0 of 700
+5000000 throw at frame 4000: 21@47.46ms/over0 41@30.76ms/over0 61@29.70ms/over0 101@24.13ms/over0 of 4600
+10000000 throw at frame 100: 21@56.46ms/over0 41@32.00ms/over0 61@28.25ms/over0 81@44.18ms/over0 101@15.22ms/over0 141@24.35ms/over1 161@30.60ms/over1 of 700
+10000000 throw at frame 4000: 21@53.83ms/over0 41@26.81ms/over0 61@28.22ms/over0 81@26.00ms/over0 141@25.70ms/over0 161@28.85ms/over0 of 4600
+5000000 throw at frame 100: 21@47.12ms/over0 41@27.35ms/over0 61@29.48ms/over0 101@26.40ms/over0 of 700
+5000000 throw at frame 4000: 21@47.28ms/over0 41@26.83ms/over0 61@27.51ms/over0 101@23.80ms/over0 of 4600
+10000000 throw at frame 100: 21@50.39ms/over0 41@28.41ms/over0 61@27.82ms/over0 81@25.97ms/over0 101@15.14ms/over0 121@13.43ms/over1 141@30.89ms/over1 161@27.37ms/over1 of 700
+10000000 throw at frame 4000: 21@47.79ms/over0 41@27.31ms/over0 61@27.59ms/over0 81@26.93ms/over0 141@24.37ms/over0 161@26.32ms/over0 of 4600
+exit 0 at 07:13:17

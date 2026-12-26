@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-bench"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cosmos-core",
  "cosmos-gpu",
@@ -877,11 +877,11 @@ dependencies = [
 
 [[package]]
 name = "cosmos-core"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "cosmos-gpu"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ash",
  "cosmos-core",
@@ -890,21 +890,23 @@ dependencies = [
  "cubecl-environment",
  "cubecl-runtime",
  "cubecl-wgpu",
+ "log",
  "serde",
  "wgpu",
 ]
 
 [[package]]
 name = "cosmos-reference"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cosmos-core",
 ]
 
 [[package]]
 name = "cosmos-viewer"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "chrono",
  "cosmos-core",
  "cosmos-gpu",
  "cosmos-reference",
@@ -913,14 +915,17 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "glam",
+ "jpeg-encoder",
  "png",
  "serde",
  "serde_json",
  "sha2",
+ "tiff",
  "wgpu",
  "windows",
  "windows-sys 0.61.2",
  "winit",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1477,8 +1482,6 @@ dependencies = [
 [[package]]
 name = "cubecl-wgpu"
 version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "413caaf7eaf52cb5922f1e9e766fea404fd1dd549d10f3500e22b61c70b63a10"
 dependencies = [
  "bytemuck",
  "cfg-if",
@@ -2908,6 +2911,12 @@ dependencies = [
  "getrandom 0.4.4",
  "libc",
 ]
+
+[[package]]
+name = "jpeg-encoder"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6"
 
 [[package]]
 name = "js-sys"

@@ -139,6 +139,7 @@ impl Loader {
         let (ctx, beside) = (ctx.clone(), self.beside.clone());
         let last = self.thread.take();
         self.thread = Some(spawn(move || {
+            crate::turns::after_the_picture();
             if let Some(last) = last {
                 let _ = last.join();
             }

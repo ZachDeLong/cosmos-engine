@@ -15,9 +15,11 @@ use crate::compare::Comparison;
 use crate::loading;
 use crate::presets::{self, PRESETS};
 use crate::way::Way;
+use cosmos_core::replay::Event;
 use cosmos_core::replay::{MAX_ENCODED_BYTES, MAX_RECEIPT_FIELD, Receipt, Replay};
 use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, THROW_E_MAX};
-use cosmos_core::run4::{MAX_MOONS, TracerMethod};
+use cosmos_core::run4::{MAX_MOONS, MoonEvent, TracerMethod};
+use cosmos_core::scenario::RingKind;
 use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
@@ -25,7 +27,7 @@ use cosmos_gpu::loading::Progress;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
 use cosmos_gpu::ring_session::{
-    GpuRing, GpuRingError, LARGE_RING, check_memory, check_solid_memory,
+    GpuRing, GpuRingError, LARGE_RING, check_memory, check_solid_memory, check_spray_memory,
 };
 use cosmos_gpu::ring_session::{memory_for, memory_held, solid_memory};
 use cosmos_gpu::wh_x::XCfg;
@@ -55,19 +57,25 @@ const CLOSE_STEP_BUDGET: u64 = 256;
 const LARGE_CLOSE_STEP_BUDGET: u64 = 400_000_000;
 const FEW_STEPS: u64 = 16;
 /// The longest that the steps of one frame may take, going by the last ones the
-/// graphics card has timed. Slower cards then take fewer, and simulated time slows
-/// down. An RTX 5060 Ti is not that slow with any ring.
-const LONGEST_STEPS_MS: f64 = 100.0;
-/// How many to take at first once moons have been moved, in tracer-steps: half of
-/// that time on integrated graphics.
-const FIRST_STEPS: u64 = 30_000_000;
+/// graphics card has timed: with the picture it still makes 60 frames a second.
+/// Beyond that simulated time slows down, because a picture that stutters is worse.
+const LONGEST_STEPS_MS: f64 = 9.0;
+/// How many to take until the first ones have been timed, in tracer-steps: some 20 ms
+/// on integrated graphics.
+const FIRST_STEPS: u64 = 10_000_000;
+/// One frame in so many has the card timed once its time is known, and each that took
+/// longer than this, in seconds.
+const TIMED_EVERY: u64 = 16;
+const SLOW_FRAME: f64 = 0.025;
+/// The longest frame that time makes up for, in seconds. After a longer one the ring
+/// goes on from where it was, and does not take ever more steps to catch up.
+const LONGEST_FRAME: f64 = 0.1;
+/// Seconds over which [`Clock::keeps`] is taken.
+const KEEPS_IN: f64 = 0.7;
 /// The same for a large ring, in tracer-steps: about 30 ms of a frame on an
 /// RTX 5060 Ti (research/notes/scale-ceiling.md). Past it simulated time slows
 /// down, as it does past [`STEP_BUDGET`], instead of the frame rate collapsing.
 const LARGE_STEP_BUDGET: u64 = 600_000_000;
-/// Seek frames of a large ring do this many times the usual work, because
-/// their fixed cost of drawing is high and nobody steers during a seek.
-const LARGE_SEEK_WORK: u64 = 3;
 
 /// Device bytes that must stay free beside a copy of a large ring, for its picture
 /// and for whatever else comes.
@@ -135,7 +143,12 @@ pub fn step_budget(n: usize, moons: usize, close: bool) -> u64 {
 /// took so many milliseconds, or if none have been timed yet.
 fn affordable(n: usize, timed: Option<(u64, f64)>) -> u64 {
     let steps = match timed {
-        Some((steps, ms)) => (steps as f64 * LONGEST_STEPS_MS / ms) as u64,
+        // Past ten million particles a single step takes about as long as that, and most
+        // of it only once for all steps of a frame. Time would nearly stand still.
+        Some((steps, ms)) => {
+            let most = LONGEST_STEPS_MS * (n as f64 / 1e7).clamp(1.0, 4.0);
+            (steps as f64 * most / ms) as u64
+        }
         None => FIRST_STEPS / n.max(1) as u64,
     };
     steps.max(1)
@@ -250,6 +263,8 @@ impl MoonChange {
 const _: () = assert!(STEPS_PER_INNER_ORBIT == cosmos_core::replay::STEPS_PER_INNER_ORBIT);
 
 pub struct Clock {
+    /// Another one for each of them.
+    pub id: u64,
     /// The run: GPU ring plus its record (or the record being replayed).
     pub run: Session<GpuRing>,
     pub n: usize,
@@ -259,12 +274,23 @@ pub struct Clock {
     pub paused: bool,
     /// Target speed in moon periods per real second.
     pub speed: f64,
+    /// The share of that which the hand leaves near a moon ([`crate::pace::Hand`]).
+    pub hand: f64,
+    /// A moon is in the hand: time goes on to the end of the present step and waits.
+    pub held: bool,
+    /// What the player did in this run, and can take back.
+    pub deeds: crate::deeds::Deeds,
+    /// Time to show past the step where a seek lands.
+    pub(crate) owed_there: Option<f64>,
     /// It is on its way to another one: [`Clock::ease_to_usual_speed`].
     easing: Option<Easing>,
     /// Simulated time owed but not yet stepped (< dt after each frame).
     pub owed: f64,
     /// True when the last frame hit the step budget.
     pub limited: bool,
+    /// The share of its speed that the run has kept of late, up to 1: less if the card or
+    /// the pictures do not come along.
+    pub keeps: f64,
     /// How particles are drawn between two steps.
     pub way: Way,
     /// Seconds that a step lasts at the present speed.
@@ -279,6 +305,8 @@ pub struct Clock {
     pub preset: usize,
     /// Slow motion while a thrown solid moon crosses the ring.
     pub slow: crate::slow::Slow,
+    /// Whether the ring stops what splashes off a solid moon.
+    pub spray: crate::spray::Spray,
     /// What the preset still has to do. Changing a moon cancels it.
     pub throw: Option<presets::Throw>,
     /// A new mass for the [`Clock::selected`] moon.
@@ -298,6 +326,11 @@ pub struct Clock {
     /// The last steps the graphics card has timed, and how many milliseconds
     /// they took.
     pub timed: Option<(u64, f64)>,
+    /// The thread that made this run has taken it to where the window opens. Its usual
+    /// speed.
+    pub opened: Option<f64>,
+    /// Milliseconds a step, of the last few.
+    costs: crate::way::Times,
     /// Run file a replay was opened from.
     pub source: Option<PathBuf>,
     /// Why a replay may differ from the run it was recorded from.
@@ -340,6 +373,9 @@ pub struct Clock {
     pub last_seek_source: Option<u64>,
 }
 
+/// Seconds in which time gets to the end of a step once a moon is in the hand.
+const GLIDE: f64 = 0.15;
+
 /// A speed that changes by itself.
 #[derive(Clone, Copy, Debug)]
 struct Easing {
@@ -377,7 +413,7 @@ pub fn built_from() -> (String, bool) {
 }
 
 /// Where this build ran: revision, adapter and driver. Informational.
-fn receipt(ctx: &GpuContext) -> Receipt {
+pub fn receipt(ctx: &GpuContext) -> Receipt {
     let clip = |mut s: String| {
         let max = MAX_RECEIPT_FIELD as usize;
         if s.len() > max {
@@ -400,7 +436,7 @@ fn receipt(ctx: &GpuContext) -> Receipt {
 /// What to say about a run made by `made` and replayed by `here`, if it may
 /// not play back exactly. That is only promised for the same build on the same
 /// graphics card and driver.
-fn may_differ(made: &Receipt, here: &Receipt) -> Option<String> {
+pub fn may_differ(made: &Receipt, here: &Receipt) -> Option<String> {
     // Two builds of unknown source, or of a changed one, need not be the same.
     let vague = here.revision.starts_with("unknown") || here.revision.contains("-dirty");
     let build = match made.revision == here.revision {
@@ -447,7 +483,8 @@ impl Clock {
         progress: &Progress,
     ) -> Result<Self, String> {
         let chosen = &PRESETS[preset];
-        let (header, sc, ring) = loading::fixture(ctx, n, seed, kernel, unrecorded, progress)?;
+        let (header, sc, ring) =
+            loading::fixture(ctx, chosen.kind, n, seed, kernel, unrecorded, progress)?;
         let reason = unrecorded
             .or(kernel.map(|_| "candidate kernels are not part of the run record"))
             .or(header
@@ -497,12 +534,12 @@ impl Clock {
         } else {
             0
         };
-        memory_held(n) + solid + copy
+        memory_held(n) + solid + self.sim().spray_bytes() + copy
     }
 
     /// Replace this run by a new live run of `n` tracers from `preset`. On an
-    /// error this one stays. The window leaves large rings to [`loading`] and
-    /// goes on meanwhile.
+    /// error this one stays.
+    #[cfg(test)]
     pub fn restart(
         &mut self,
         ctx: &GpuContext,
@@ -527,9 +564,18 @@ impl Clock {
             kernel,
             paused: false,
             speed: PRESETS[0].speed,
+            hand: 1.0,
+            held: false,
+            id: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            deeds: Default::default(),
+            owed_there: None,
             easing: None,
             owed: 0.0,
             limited: false,
+            keeps: 1.0,
             way: Way::default(),
             step_s: f64::INFINITY,
             whole: 0,
@@ -537,6 +583,7 @@ impl Clock {
             unneeded: 0.0,
             preset: 0,
             slow: crate::slow::Slow::default(),
+            spray: crate::spray::Spray::default(),
             throw: None,
             pending_gm: None,
             pending_moons: Vec::new(),
@@ -550,6 +597,8 @@ impl Clock {
             summary_edits: 0,
             steps_last_frame: 0,
             timed: None,
+            opened: None,
+            costs: Default::default(),
             timeline: run.player().map(|p| Timeline::new(p.replay())),
             source,
             may_differ: None,
@@ -607,16 +656,55 @@ impl Clock {
         let replay = Replay::decode(&bytes).map_err(|e| format!("{shown}: {e}"))?;
         let solid = replay.method() == TracerMethod::Solid;
         room(replay.header().tracers, solid).map_err(|e| format!("{shown}: {e}"))?;
+        let dense = |e: &Event| matches!(e, Event::Moons(MoonEvent::Density { .. }));
+        let (n, dt) = (replay.header().tracers, replay.header().dt);
+        let dense = replay.events().iter().any(dense);
         let run =
             loading::play(ctx, Arc::new(replay), progress).map_err(|e| format!("{shown}: {e}"))?;
+        // Beside the ring that is there now.
+        if dense {
+            check_spray_memory(ctx, n, dt).map_err(|e| format!("{shown}: {e}"))?;
+        }
         let mut new = Self::from_playback(run, Some(path.to_path_buf()));
         let made = new.run.player().expect("playback").replay().receipt();
         new.may_differ = may_differ(made, &receipt(ctx));
         Ok(new)
     }
 
+    /// The run of `replay` as whoever saved it left it: at its end, live, and with all of
+    /// its past to go back to. The caller sees to it that there is room.
+    pub fn resume(
+        ctx: &GpuContext,
+        replay: Arc<Replay>,
+        progress: &Progress,
+    ) -> Result<Self, String> {
+        // It keeps a copy of its start, as a live run does.
+        let keeps = crate::rewind::candidates();
+        let run = loading::play_with(ctx, Arc::clone(&replay), keeps, progress)?;
+        let mut new = Self::from_playback(run, None);
+        new.may_differ = may_differ(replay.receipt(), &receipt(ctx));
+        let end = replay.final_tick();
+        // The bar begins again: this can take longer than making the ring did.
+        progress.start(end);
+        while !new.run.seek_done(end) {
+            progress.go_on().map_err(|e| e.to_string())?;
+            let b = new.seek_budget();
+            let before = new.run.tick();
+            new.run
+                .seek_toward_capped(end, b.max_work, b.batch_cost, b.max_batches)
+                .map_err(|e| e.to_string())?;
+            // One piece at a time, so that the window can draw in between.
+            cubecl::future::block_on(ctx.client.sync()).map_err(|e| format!("{e:?}"))?;
+            progress.add(new.run.tick() - before);
+        }
+        new.run.take_over(receipt(ctx)).map_err(|e| e.to_string())?;
+        new.back_at_the_end();
+        Ok(new)
+    }
+
     /// Start the current replay again from tick zero (a seek is a replay
     /// from the fixture). `None` when this is not a playback.
+    #[cfg(test)]
     pub fn restart_replay(&self, ctx: &GpuContext) -> Option<Result<Self, String>> {
         Some(self.again()?(ctx, &Progress::default()))
     }
@@ -639,9 +727,14 @@ impl Clock {
     fn from_playback(run: Session<GpuRing>, source: Option<PathBuf>) -> Self {
         let replay = run.player().expect("playback").replay();
         let h = *replay.header();
-        let preset = replay.several().map_or(0, |s| presets::named(&s.preset));
+        let kind = h.kind().expect("checked");
+        let name = replay.several().map_or("", |s| &s.preset);
+        let preset = presets::named(kind, name);
+        let dense = |e: &Event| matches!(e, Event::Moons(MoonEvent::Density { .. }));
+        let played = replay.events().iter().any(dense);
         let mut new = Self::with_run(run, h.tracers as usize, h.seed, None, source);
         new.preset = preset;
+        new.spray.played = played;
         new
     }
 
@@ -654,12 +747,7 @@ impl Clock {
             // A replayed file is written back as it was.
             replay.add_checksum();
         }
-        let bytes = replay.encode();
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        }
-        write_whole(path, |file| file.write_all(&bytes))?;
+        write_file(path, &replay.encode())?;
         Ok(format!(
             "saved {} events to tick {} in {shown}",
             replay.events().len(),
@@ -669,6 +757,11 @@ impl Clock {
 
     pub fn sim(&self) -> &RingSim {
         &self.run.backend().sim
+    }
+
+    /// Which ring this is.
+    pub fn kind(&self) -> RingKind {
+        PRESETS[self.preset].kind
     }
 
     pub fn dt(&self) -> f64 {
@@ -771,6 +864,7 @@ impl Clock {
             true => check_solid_memory(ctx, self.n as u64).map_err(|e| e.to_string()),
             false => Ok(()),
         };
+        let before = self.before_a_deed();
         let later = self.go_on();
         let done = room.and_then(|()| self.run.set_solid(on).map_err(|e| e.to_string()));
         if let Err(e) = &done {
@@ -779,8 +873,69 @@ impl Clock {
         } else if later.is_some() {
             self.catch_up();
             self.drop_later();
+            if let Some(mut deed) = before {
+                deed.words = "Solid moons switched".into();
+                self.has_done(deed);
+            }
         }
         done.is_ok()
+    }
+
+    /// Let the ring stop the spray or not. Returns whether it is as wanted: there
+    /// may be no room for it on the graphics card.
+    pub fn want_spray(&mut self, ctx: &GpuContext, on: bool) -> bool {
+        let room = match on {
+            true => check_spray_memory(ctx, self.n as u64, self.dt()),
+            false => Ok(()),
+        };
+        self.let_spray(on, room.map_err(|e| e.to_string()))
+    }
+
+    /// The same, with `room` for it or why there is none.
+    fn let_spray(&mut self, on: bool, room: Result<(), String>) -> bool {
+        self.spray.wanted = on;
+        self.spray.on = on && room.is_ok();
+        self.spray.asked = self.sim().splashes() || !self.pending_moons.is_empty();
+        if let Err(e) = room {
+            self.error = Some(e);
+        }
+        self.spray.on == on
+    }
+
+    /// In a new run, do as the player wanted in the one before.
+    pub fn begin_spray(&mut self, ctx: &GpuContext, before: &crate::spray::Spray) {
+        self.spray = before.again();
+        if self.kind() == RingKind::Saturn {
+            // There it has no switch.
+            (self.spray.on, self.spray.wanted) = (false, false);
+        }
+        self.want_spray(ctx, self.spray.on);
+    }
+
+    /// Whether the ring will take graphics memory to stop the spray from the coming frame
+    /// on. Since the player asked for that there may have become too little: ask again. So
+    /// at the first throw, and at the next one after going back to before it, for that
+    /// gives the memory back.
+    pub fn spray_begins(&mut self) -> bool {
+        let (sim, thrown) = (self.sim(), !self.pending_moons.is_empty());
+        if sim.spray_bytes() > 0 || !(sim.splashes() || thrown) {
+            self.spray.asked = false;
+            return false;
+        }
+        let soon = thrown || sim.density() > 0.0;
+        let live = self.run.mode() == Mode::Recording && self.run.is_solid();
+        live && self.spray.on && soon && !self.spray.asked
+    }
+
+    /// Put it into the record whether the spray hits the ring at this `speed`.
+    fn let_it_spray(&mut self, speed: f64) {
+        if self.run.mode() != Mode::Recording || !self.sim().splashes() {
+            return;
+        }
+        if let Err(e) = self.run.set_density(self.spray.density(speed)) {
+            self.spray.on = false;
+            self.error = Some(e.to_string());
+        }
     }
 
     pub fn is_playback(&self) -> bool {
@@ -808,6 +963,8 @@ impl Clock {
         // A run that looks back plays its record until the player changes a moon.
         let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
         let takes = change && self.takes_all();
+        let mut deed = change.then(|| self.before_a_deed()).flatten();
+        let mut words = None;
         let later = change.then(|| self.go_on()).flatten();
         if later.is_some() && takes {
             self.catch_up();
@@ -819,10 +976,12 @@ impl Clock {
             }
             // G = 1 in the ring's N-body units: G·m and m are the same bits.
             self.throw = None;
-            let id = self.selected().map_or(0, |m| m.id);
+            let (id, before) = self.selected().map_or((0, 0.0), |m| (m.id, m.gm));
             match self.run.edit_mass_of(id, gm) {
                 // At the limit the message stays (EXP-050).
                 Ok(_) => {
+                    let mass = MoonChange::Mass { id, mass: gm };
+                    words = Some(crate::deeds::words(&mass, id, before));
                     self.error = self
                         .limit_reached
                         .map(|limit| limit_message(limit, self.run.mode()))
@@ -846,6 +1005,7 @@ impl Clock {
                 });
             self.pending_moons.extend(throw);
         }
+        crate::frame_log::note_if(!self.pending_moons.is_empty(), crate::frame_log::What::Moon);
         for (k, change) in std::mem::take(&mut self.pending_moons)
             .into_iter()
             .enumerate()
@@ -859,6 +1019,17 @@ impl Clock {
                 let limit = c.limit_reached?;
                 Some(limit_message(limit, c.run.mode()))
             };
+            let (id, before) = match change {
+                MoonChange::Add { .. } => (0, 0.0),
+                MoonChange::Mass { id, .. }
+                | MoonChange::Throw { id, .. }
+                | MoonChange::Remove { id }
+                | MoonChange::Steer { id, .. } => {
+                    let all = self.sim().shown_moons(0.0);
+                    (id, all.iter().find(|m| m.id == id).map_or(0.0, |m| m.gm))
+                }
+            };
+            let adds = matches!(change, MoonChange::Add { .. });
             let done = match change {
                 MoonChange::Add { mass, pos, push } => {
                     self.run.add_moon(mass, pos, push).map(|id| {
@@ -879,6 +1050,8 @@ impl Clock {
                 Ok(()) => {
                     self.error = at_limit(self);
                     self.thrown |= throws && k < own;
+                    let id = if adds { self.selected } else { id };
+                    words = Some(crate::deeds::words(&change, id, before));
                 }
                 Err(e) => {
                     self.error = Some(format!("moon change refused: {e}"));
@@ -886,8 +1059,14 @@ impl Clock {
                 }
             }
         }
-        self.went_on(later);
-        if self.paused || self.seek.is_some() {
+        let dropped = self.went_on(later);
+        if let Some(mut deed) = deed.take().filter(|_| dropped || words.is_some()) {
+            deed.words = words.unwrap_or_else(|| "The last change".into());
+            self.has_done(deed);
+        }
+        // A step in a record that is played again may be a long one.
+        let glides = self.held && self.owed > 0.0 && self.run.mode() == Mode::Recording;
+        if self.paused || self.seek.is_some() || self.held && !glides {
             self.limited = false;
             return 0;
         }
@@ -895,19 +1074,42 @@ impl Clock {
         let tau = self.tau();
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
-        self.owed += real_dt.min(0.25) * speed * moon_period();
-        let dt = self.dt();
-        let mut steps = (self.owed / dt).floor() as u64;
-        let close = self.sim().steps_about_moons() || self.sim().splashes();
-        let mut most = step_budget(self.n, self.moon_count(), close);
-        if close || self.timed.is_some() {
-            most = most.min(affordable(self.n, self.timed));
+        self.let_it_spray(speed);
+        let speed = speed * self.hand;
+        let real = real_dt.min(LONGEST_FRAME);
+        let mut later = real * speed * moon_period();
+        if self.sim().density() > 0.0
+            && let Some(moons) = self.run.backend().sim.moons()
+        {
+            later = self.spray.hold(moons, self.owed, later, real);
         }
+        let dt = self.dt();
+        if self.held {
+            // A change of the moons comes at the end of a step. It is there soon, and
+            // then nothing jumps when the moon is let go.
+            later = later
+                .max(real / GLIDE * dt)
+                .min(dt * (1.0 + 1e-9) - self.owed);
+        }
+        let had = self.owed;
+        self.owed += later;
+        let mut steps = (self.owed / dt).floor() as u64;
+        if self.held && steps > 0 {
+            (steps, self.owed) = (1, dt);
+        }
+        let close = self.sim().steps_about_moons() || self.sim().splashes();
+        let most = step_budget(self.n, self.moon_count(), close);
+        let most = most.min(affordable(self.n, self.timed));
         self.limited = steps > most;
         if self.limited {
             steps = most;
             // Drop the debt beyond one step: simulated time slows instead.
             self.owed = steps as f64 * dt + dt * 0.999;
+        }
+        if later > 0.0 && !self.held {
+            // One long picture is no reason to speak of it.
+            let kept = ((self.owed - had) / later).max(0.0) * real / real_dt;
+            self.keeps += (kept.min(1.0) - self.keeps) * (1.0 - (-real / KEEPS_IN).exp());
         }
         self.owed -= steps as f64 * dt;
         if let Some(t) = self.throw {
@@ -922,6 +1124,32 @@ impl Clock {
         self.step_s = dt / (speed * moon_period());
         self.choose_way(steps, real_dt);
         steps
+    }
+
+    /// Whether this one of the `frames` can do without having the card timed. To open and
+    /// close a measurement costs submissions of their own, and whoever brings its result
+    /// may hold up the picture: in 50 million torn particles one in a hundred took 19.5 ms
+    /// instead of 12. Where pictures take long anyway, what they need is to be known soon.
+    pub fn is_quick(&self, frames: u64, real: f64) -> bool {
+        real < SLOW_FRAME && !frames.is_multiple_of(TIMED_EVERY)
+    }
+
+    /// Whether to have the card timed for `steps` in this frame: [`affordable`] goes by it.
+    pub fn wants_time(&self, frames: u64, steps: u64, real: f64) -> bool {
+        let known = self.costs.middle().is_some();
+        let like = self
+            .timed
+            .is_some_and(|(n, _)| steps <= 2 * n && n <= 2 * steps);
+        !(known && like && self.is_quick(frames, real))
+    }
+
+    /// The card took `ms` for so many steps of a frame.
+    pub fn took(&mut self, steps: u64, ms: f64) {
+        if ms > 0.0 {
+            self.costs.add(ms / steps as f64);
+            let each = self.costs.middle().unwrap_or(ms / steps as f64);
+            self.timed = Some((steps, each * steps as f64));
+        }
     }
 
     /// Choose how to draw from here on, with `steps` to take in this frame of `real`
@@ -985,9 +1213,6 @@ impl Clock {
             .as_ref()
             .map_or(0, |c| 1 + c.unedited.is_some() as u64);
         let mut b = cosmos_gpu::ring_session::default_candidates().budget(self.n, rings);
-        if self.sim().is_compact() {
-            b.max_work = b.max_work.saturating_mul(LARGE_SEEK_WORK);
-        }
         b.max_work = with_moons(b.max_work, self.moon_count());
         b
     }
@@ -1088,7 +1313,19 @@ impl Clock {
         });
         self.last_landing = None;
         self.last_seek_cancelled = false;
+        self.owed_there = None;
         Ok(landing)
+    }
+
+    /// After a seek to the start was asked for: wait there with nothing done yet, not even
+    /// what was changed before the first step.
+    pub(crate) fn wait_at_the_start(&mut self) -> Result<(), String> {
+        if self.run.place() > 0 && !self.run.rewind().map_err(|e| e.to_string())? {
+            return Err("this run kept no copy of its start".into());
+        }
+        self.seek = None;
+        self.slow.reset(&self.run.backend().sim);
+        Ok(())
     }
 
     /// Open the comparison view: derive the twins of the replayed record and
@@ -1104,6 +1341,9 @@ impl Clock {
         }
         if self.n > LARGE_RING {
             return Err("the comparison is limited to 1 million tracers".into());
+        }
+        if self.kind() != RingKind::Standard {
+            return Err("the comparison is for the standard ring".into());
         }
         let replay = Arc::clone(player.replay());
         let tick = self.run.tick();
@@ -1437,6 +1677,10 @@ impl Clock {
                 self.landed = true;
                 self.slow.reset(&self.run.backend().sim);
                 self.back_at_the_end();
+                let owed = self.owed_there.take();
+                if let Some(owed) = owed.filter(|_| self.run.mode() == Mode::Recording) {
+                    self.owed = owed.clamp(0.0, 0.999 * self.dt());
+                }
             }
             return steps;
         }
@@ -1534,7 +1778,8 @@ impl Clock {
 
     /// Draw on that copy from here on if there is room for one.
     fn go_ahead(&mut self, ctx: &GpuContext, loading: bool) {
-        // One from before a moon was moved is of no use any more.
+        // One from before the ring stopped the spray, or before a moon was moved, is of
+        // no use any more.
         if self.sim().ahead_held() > 0 {
             self.sim().drop_ahead(&ctx.client);
             self.asked = f64::INFINITY;
@@ -1616,6 +1861,16 @@ pub fn limit_notice(limit: u64, mode: Mode) -> String {
         }
     };
     format!("Step {limit} is the last step this version supports. {what}")
+}
+
+/// Write `bytes` as a whole file or not at all ([`write_whole`]), in a folder that is
+/// made if it is missing.
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    }
+    write_whole(path, |file| file.write_all(bytes))
 }
 
 /// Write the file at `path` beside it first, so that it is whole or not there. If
@@ -2186,6 +2441,125 @@ mod tests {
         assert!(reserved() + 24_000_000 < with, "{} of {with}", reserved());
     }
 
+    /// On a slow graphics card time slows down while the ring stops the spray, and
+    /// what comes out is the same. A run that gets too fast goes on without, and
+    /// that is in its file.
+    #[test]
+    fn a_ring_that_stops_the_spray_does_so_on_any_card() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let path = std::env::temp_dir().join(format!("cosmos-spray-{}", std::process::id()));
+        let mut runs = Vec::new();
+        for ms in [0.01, 5.0] {
+            let mut c = Clock::new(gpu, 100_000, 7, None, None, 0).unwrap();
+            assert!(c.want_solid(gpu, true) && c.want_spray(gpu, true));
+            (c.speed, c.slow.on) = (1.0, false);
+            c.pending_moons = vec![MoonChange::Throw {
+                id: 0,
+                pos: [0.95, 0.0],
+                push: [-0.28, 0.0],
+            }];
+            let mut frames = 0;
+            let mut play = |c: &mut Clock, to: u64| {
+                while c.run.tick() < to {
+                    (0..60).for_each(|_| c.spray.timed(1, ms));
+                    let budget = c.plan(1.0 / 60.0).min(to - c.run.tick());
+                    c.step(budget);
+                    c.sim().sprites(&gpu.client, c.tau());
+                    assert!(c.error.is_none(), "{:?}", c.error);
+                    frames += 1;
+                }
+            };
+            play(&mut c, 8);
+            assert_eq!(c.run.density(), 0.1, "from the throw on");
+            // Later the frames take several steps at a time, and how many also
+            // depends on the card.
+            let hit = c.sim().checksum_live(&gpu.client);
+            c.speed = 4.0;
+            play(&mut c, 30);
+            assert_eq!(c.run.density(), 0.0, "too fast");
+            let end = c.sim().checksum_live(&gpu.client);
+            c.save(&path).unwrap();
+            let mut again = Clock::open(gpu, &path).unwrap();
+            while !again.run.player().unwrap().is_finished() {
+                again.run.frame(4).unwrap();
+            }
+            assert_eq!(again.sim().checksum_live(&gpu.client), end);
+            runs.push((frames, hit));
+        }
+        std::fs::remove_file(&path).unwrap();
+        println!(
+            "frames: {} on a fast card, {} on a slow one",
+            runs[0].0, runs[1].0
+        );
+        assert!(runs[1].0 > 2 * runs[0].0, "time slows down");
+        assert_eq!(runs[0].1, runs[1].1);
+    }
+
+    /// A large ring may have no room to stop the spray. The next one tries again.
+    #[test]
+    fn a_ring_without_room_for_the_spray_does_not_turn_it_off() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let new = || Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        let mut large = new();
+        large.spray.depth = 0.7;
+        assert!(!large.let_spray(true, Err("no room".into())));
+        assert_eq!(large.error.take().as_deref(), Some("no room"));
+        assert!(!large.spray.on);
+        let mut small = new();
+        small.begin_spray(gpu, &large.spray);
+        assert!(small.spray.on && small.spray.depth == 0.7 && small.error.is_none());
+        // Until the player turns it off.
+        assert!(small.want_spray(gpu, false));
+        let mut next = new();
+        next.begin_spray(gpu, &small.spray);
+        assert!(!next.spray.on);
+    }
+
+    /// Whether there is room for the spray is asked each time the ring is about to take
+    /// some: at the first throw, and at the next one after going back to before it, which
+    /// gives that back.
+    #[test]
+    fn room_for_the_spray_is_asked_for_again_after_going_back() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 50_000, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true) && c.want_spray(gpu, true));
+        (c.speed, c.slow.on) = (1.0, false);
+        assert!(!c.spray_begins(), "nothing has been thrown");
+        // From outside, and right in the ring, where the moon hits it at once.
+        for (d, push) in [
+            (0.95, [-0.28, 0.0]),
+            (0.7, [-0.3, 0.0]),
+            (0.95, [-0.28, 0.0]),
+        ] {
+            let (id, pos) = (0, [d, 0.0]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            let mut asked = 0;
+            while c.sim().spray_bytes() == 0 {
+                // As in the window.
+                if c.spray_begins() {
+                    asked += 1;
+                    assert!(c.want_spray(gpu, true));
+                }
+                let budget = c.plan(1.0 / 60.0);
+                c.step(budget);
+            }
+            assert_eq!(asked, 1, "thrown at {d}");
+            assert!(!c.spray_begins() && c.run.density() > 0.0);
+            c.request_seek(gpu, 0).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            assert_eq!(c.sim().spray_bytes(), 0);
+            c.paused = false;
+        }
+    }
+
     /// Two moons collide in slow motion. Every frame of the replay shows what
     /// that frame of the run did: moons between two steps, and the merger and
     /// its flash in the frame in which the discs touch.
@@ -2267,19 +2641,38 @@ mod tests {
         assert_eq!(step_budget(usize::MAX, 1, true), 1);
     }
 
+    /// The card is timed until its speed is known, when much more or less is asked of it,
+    /// in slow pictures, and else only now and then.
+    #[test]
+    fn the_card_is_timed_only_as_often_as_needed() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        let quick = 1.0 / 60.0;
+        for _ in 0..3 {
+            assert!(c.wants_time(1, 4, quick));
+            c.took(4, 2.0);
+        }
+        assert!(!c.wants_time(1, 4, quick) && !c.wants_time(17, 8, quick));
+        assert!(c.wants_time(32, 4, quick));
+        assert!(c.wants_time(1, 9, quick) && c.wants_time(1, 1, quick));
+        assert!(c.wants_time(1, 4, 0.05));
+    }
+
     /// A slow card takes fewer steps once moons have been moved, solid ones or not,
     /// and a fast one all it is asked for as soon as it has shown how fast it is.
     #[test]
     fn slow_cards_take_fewer_steps_with_moved_moons() {
         // 50M on an RTX 5060 Ti: one step in 8 ms, then twelve in 32.
         assert_eq!(affordable(50_000_000, None), 1);
-        assert_eq!(affordable(50_000_000, Some((1, 8.0))), 12);
-        assert_eq!(affordable(50_000_000, Some((12, 32.0))), 37);
+        assert_eq!(affordable(50_000_000, Some((1, 8.0))), 4);
+        assert_eq!(affordable(50_000_000, Some((12, 32.0))), 13);
         // 1M on integrated graphics.
-        assert_eq!(affordable(1_000_000, None), 30);
-        assert_eq!(affordable(1_000_000, Some((30, 56.0))), 53);
+        assert_eq!(affordable(1_000_000, None), 10);
+        assert_eq!(affordable(1_000_000, Some((30, 56.0))), 4);
         assert_eq!(affordable(1_000_000, Some((1, 500.0))), 1);
-        assert_eq!(affordable(1_000, None), 30_000);
+        assert_eq!(affordable(1_000, None), 10_000);
 
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
             return;
@@ -2290,7 +2683,7 @@ mod tests {
             c.speed = 1e4;
             assert_eq!(c.plan(0.2), STEP_BUDGET, "no moon has moved");
             // A million on an RTX 5060 Ti and on integrated graphics.
-            for (ms, most) in [(60.0, STEP_BUDGET), (1255.0, 81)] {
+            for (ms, most) in [(5.0, STEP_BUDGET), (60.0, 153), (1255.0, 7)] {
                 c.timed = Some((1024, ms));
                 assert_eq!((c.plan(0.2), c.limited), (most, true));
             }
@@ -2300,8 +2693,83 @@ mod tests {
             assert_eq!(c.plan(0.2), CLOSE_STEP_BUDGET, "solid: {solid}");
             assert_eq!(c.sim().splashes(), solid);
             c.timed = Some((256, 1000.0));
-            assert_eq!((c.plan(0.2), c.limited), (25, true));
+            assert_eq!((c.plan(0.2), c.limited), (2, true));
+            // One odd time, as when another program has the card, changes nothing.
+            c.timed = None;
+            for ms in [18.0, 18.0, 900.0, 18.0] {
+                c.took(256, ms);
+            }
+            assert_eq!(c.plan(0.2), 128);
         }
+    }
+
+    /// Times that say nothing, as when something else has the card, slow a run down for
+    /// less than a second after they are over, and never stop it.
+    #[test]
+    fn a_run_is_soon_back_at_its_speed_after_absurd_times() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for (hz, speed) in [(60.0, 2.0), (360.0, 2.0), (60.0, 100.0)] {
+            // Seconds from the start on, in which the card says such times.
+            for absurd in [0.02, 0.3, 2.0] {
+                let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+                c.speed = speed;
+                let real = 1.0 / hz;
+                let mut after = 0.0;
+                for frame in 0..(4.0 * hz) as u64 {
+                    let now = frame as f64 * real;
+                    let steps = c.plan(real);
+                    if c.limited {
+                        assert!(steps > 0, "it never stops");
+                        after = now - absurd;
+                    }
+                    if steps > 0 && c.wants_time(frame, steps, real) {
+                        let ms = if now < absurd {
+                            2000.0
+                        } else {
+                            0.01 * steps as f64
+                        };
+                        c.took(steps, ms);
+                    }
+                }
+                assert!(after < 1.0, "{after} s after {absurd} s, {hz} Hz, {speed}");
+            }
+        }
+    }
+
+    /// With the panels closed it said 256 orbits a second on a card that made 30.
+    #[test]
+    fn a_run_knows_how_much_of_its_speed_it_keeps() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        let frames = |c: &mut Clock, n: usize, dt: f64| {
+            (0..n).for_each(|_| {
+                c.plan(dt);
+            });
+            c.keeps
+        };
+        assert_eq!(frames(&mut c, 300, 1.0 / 60.0), 1.0, "at the usual speed");
+        // One picture that takes long.
+        c.plan(0.34);
+        assert!(c.keeps > 0.88, "{}", c.keeps);
+        frames(&mut c, 300, 1.0 / 60.0);
+        // The card can do 8 steps a frame, and is asked for three times as many.
+        let dt = c.dt();
+        c.timed = Some((1024, 1024.0 * 32.0 / 8.0));
+        let most = affordable(c.n, c.timed) as f64;
+        c.speed = 3.0 * most * dt * 60.0 / moon_period();
+        let keeps = frames(&mut c, 300, 1.0 / 60.0);
+        assert!((keeps - 1.0 / 3.0).abs() < 0.02, "{keeps}");
+        // Again as fast as it was asked to.
+        c.speed = 0.5 * most * dt * 60.0 / moon_period();
+        assert!(frames(&mut c, 300, 1.0 / 60.0) > 0.98);
+        c.speed *= 0.1;
+        // Pictures that take twice as long as time is given for.
+        let keeps = frames(&mut c, 50, 2.0 * LONGEST_FRAME);
+        assert!((keeps - 0.5).abs() < 0.02, "{keeps}");
     }
 
     /// A disk that is full half way leaves the file that was there, and no other.

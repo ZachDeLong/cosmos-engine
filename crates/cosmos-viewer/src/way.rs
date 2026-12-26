@@ -31,18 +31,18 @@ const SOON: f64 = 0.5;
 /// The last few times of something, in ms. The middle one counts, so that one odd
 /// frame does not.
 #[derive(Clone, Copy, Debug, Default)]
-struct Times {
+pub struct Times {
     last: [f64; 3],
     many: usize,
 }
 
 impl Times {
-    fn add(&mut self, ms: f64) {
+    pub fn add(&mut self, ms: f64) {
         self.last[self.many % 3] = ms;
         self.many += 1;
     }
 
-    fn middle(&self) -> Option<f64> {
+    pub fn middle(&self) -> Option<f64> {
         let mut all = self.last;
         all.sort_by(f64::total_cmp);
         (self.many >= 3).then_some(all[1])

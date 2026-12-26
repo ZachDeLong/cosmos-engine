@@ -64,7 +64,9 @@ Changed on 21 December 2026, after Zach played with it. Collisions did not look 
 
 ### The impact is decoration
 
-A flash, a shock ring in the plane of the particles, and glowing debris that flies on and fades within 2.5 periods. Its size follows the cube root of the energy, ½μv². A head-on hit throws debris out sideways. A graze sends it on in both directions, with a weaker flash and ring.
+A short flash, a thin fast jet, a curtain of dust and molten rock that opens as a cone from where the moon was hit, and single glowing pieces. There is no smoke in space: at the usual pace the dust thins out into single sunlit grains between 1.4 and 3.4 seconds after the hit, and they get fewer along their orbits. All of it is gone within 2.5 periods. The moon that ends is drawn sinking into the other for three more frames; in the run they are one at once. Its size follows the cube root of the energy, ½μv², and its heat the speed: a fast hit starts white and cools over orange to red, a slow merger only glows dull red. A graze tears two arms off that fly on both ways.
+
+Every piece is on a true orbit about the planet, or about the moon if it is too slow to leave it, and then it comes down again. Grains near the border between the two, where neither orbit is right alone, are left out. The dust is lit by the Sun, stands in its own shadow and throws one on the ring. The hit lights up the ring, the planet and the moons near by. How much is thrown out, how fast it cools and how bright it is are made up to look right.
 
 It is worked out from the impact and the simulated time since, and from nothing else. So pausing, slow motion, a replay and seeking back show the same thing. The particles do not feel it. The code is in `crates/cosmos-viewer/src/impact.rs` and `shaders/cosmos-draw/src/impact.rs`.
 

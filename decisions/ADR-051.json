@@ -1,0 +1,22 @@
+{
+  "id": "ADR-051",
+  "title": "An asteroid is stored as its orbit, and steps near a planet or star go about that body",
+  "date": "2026-12-22",
+  "status": "provisional",
+  "summary": "The solar system's asteroids get a kernel of their own. An asteroid that goes about the Sun is six 32-bit whole numbers: 1/size, the oval as two, the tilt as two, and where it is on its orbit. A step along the orbit is one addition to the last. The planets pull once a step of 65 days, and what a pull does to the orbit is worked out exactly, as a change. A step that brings an asteroid within a planet's or star's Hill radius goes about that body instead. Such an asteroid, and one that leaves the Sun, is stored as place and speed measured from the body it goes about, so nothing is dropped and what a star takes along stays with it. A seventh word says how the other six are to be read, and whether half a pull is still owed. The whole belt takes shorter steps, down to a day, while a star is near or a heavy planet is moved far in. The ring keeps its kernels and its bits.",
+  "rationale": "The ring's kernel in f32 opens a false gap at 2:1 within a million years, because rounding shifts orbit sizes (research/notes/asteroid-belt.md on claude/asteroid-belt-56b016). Stored orbits cannot drift but by what the planets do. The ring's method also throws out asteroids that pass close to Jupiter and really stay. On the CPU both cures work together, in f32 and with tilted orbits (research/notes/orbit-kernel.md). It needs 28 bytes an asteroid, six less than a ring particle, and allows tilts, which the ring does not have.",
+  "alternatives": "Places with double the digits: twice the memory or more, and slower. The ring's kernel with a correction for the drift: it cures one resonance at a time and needs to know how each card rounds. Changes of the orbit to first order, as in the trial for docs/SOLAR-SYSTEM.md: less to compute, but wrong for the large pulls near a planet, where the squares count. Dropping what leaves the Sun: it loses an eighth of the belt when a star passes, and with it the best part of the picture. Shorter steps only for asteroids near the star: the others feel it too, and the rings of the belt come out further off (measured in the note).",
+  "limits": "No accuracy claim. Orbits more oval than 0.95, turned over by more than 120 degrees, or smaller than 0.65 au are stored as place and speed, and those can drift. Asteroids do not pull at anything and do not collide. The inner planets count as part of the Sun. At most eight bodies. Nothing is known about other cards than an RTX 5060 Ti.",
+  "revisit": "If a million years on the card show a gap that f64 does not have, or if the kernel takes more than 0.12 ns an asteroid and step on an RTX 5060 Ti. When comets or asteroids that cross the Earth's orbit are wanted: they need shorter steps. When more than eight bodies are.",
+  "depends_on": [
+    "ADR-040"
+  ],
+  "evidence": [
+    "research/notes/orbit-kernel-results.txt",
+    "research/notes/orbit-kernel-results-2.txt",
+    "research/notes/orbit-kernel-results-3.txt",
+    "research/notes/orbit-kernel-results-4.txt",
+    "docs/images/orbit-kernel-star.png"
+  ],
+  "commits": []
+}

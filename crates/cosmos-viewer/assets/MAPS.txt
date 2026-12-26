@@ -1,0 +1,83 @@
+The program and the folder "maps" contain pictures of the planets and of moons,
+changed as the page docs/PLANET-MAPS.md of the source code says: laid on a cube,
+colours worked out or balanced, gaps filled. The MIT License does not cover them.
+None of those named here has looked at this program or stands behind it.
+
+Mercury    MESSENGER: NASA, Johns Hopkins University Applied Physics Laboratory,
+           Arizona State University, Carnegie Institution of Washington. Heights:
+           U.S. Geological Survey (Becker and others 2016). Public domain.
+Venus      Magellan: NASA/JPL, U.S. Geological Survey. Public domain.
+Earth      Land: NASA Earth Observatory, Blue Marble Next Generation (R. Stoeckli).
+           Lights: NASA Earth Observatory (J. Stevens), Suomi NPP VIIRS data from
+           M. Roman, NASA GSFC. Clouds: We acknowledge the use of imagery provided
+           by services from NASA's Global Imagery Browse Services (GIBS), part of
+           NASA's Earth Science Data and Information System (ESDIS). Heights and
+           depths: NOAA National Centers for Environmental Information, 2022:
+           ETOPO 2022, doi:10.25921/fd45-gt74 (CC0). Not for navigation.
+Moon       NASA's Scientific Visualization Studio, CGI Moon Kit (E. Wright), from
+           LROC pictures of NASA/GSFC/Arizona State University and LOLA heights.
+Mars       Viking: NASA/JPL, U.S. Geological Survey. Public domain. Heights: Mars
+           Orbiter Laser Altimeter, NASA PDS Geosciences Node (D. Smith and
+           others 2003).
+Jupiter    Cassini, PIA07782: NASA/JPL/Space Science Institute. Colour balance:
+           Hubble OPAL, as below.
+Saturn     Clouds: Cassini ISS, 2008, 2010 and 2017: NASA/JPL/Space Science
+           Institute, NASA PDS Ring-Moon Systems Node. Changed: 135 pictures put
+           together, noise and shadows of moons taken out, gaps filled, clouds
+           made three times as strong. Colours: Hubble OPAL, as below, made
+           stronger.
+Saturn, Uranus, Neptune
+           Hubble OPAL: NASA, ESA, A.A. Simon, M.H. Wong, doi:10.17909/T9G593,
+           under the Creative Commons Attribution 4.0 International licence,
+           https://creativecommons.org/licenses/by/4.0/. Changed: colours worked
+           out from single filters, parts out of sight filled in.
+           This work used data acquired from the NASA/ESA HST Space Telescope,
+           associated with OPAL program (PI: Simon, GO13937), and archived by the
+           Space Telescope Science Institute, which is operated by the Association
+           of Universities for Research in Astronomy, Inc., under NASA contract
+           NAS 5-26555. All maps are available at
+           http://dx.doi.org/10.17909/T9G593.
+Saturn's ring
+           How much ice there is: Cassini UVIS, NASA PDS Ring-Moon Systems Node
+           (J. Colwell and others 2010). How bright it is: Voyager 1 and 2, M.
+           Showalter and M. Gordon, VG1/VG2 SR ISS Ring Profiles V1.0, VG_2810,
+           NASA Planetary Data System, 2004. Colour: NASA, ESA, STScI (Hubble,
+           program 15262), and OPAL as above. Changed: brought together, gaps
+           cleared, colour made stronger. Sources: docs/SATURN-RING.md.
+Mimas, Enceladus, Tethys, Dione, Rhea, Iapetus
+           Cassini, 2004 to 2014, PIA18434 to PIA18439: NASA/JPL-Caltech/Space
+           Science Institute/Lunar and Planetary Institute (Paul Schenk). Pictures
+           in grey: NASA/JPL/Space Science Institute, U.S. Geological Survey.
+           Mimas in grey: NASA/JPL-Caltech/Space Science Institute/DLR (German
+           Aerospace Center), and PIA12570: NASA/JPL/Space Science Institute.
+           Enceladus, heights and pictures: P. Schenk and W. McKinnon 2024,
+           U.S. Geological Survey. Changed: colours toned down, light and shade
+           made into heights, gaps filled.
+Io, Europa, Ganymede, Callisto
+           Galileo and Voyager: NASA/JPL/University of Arizona, U.S. Geological
+           Survey. Public domain. Changed: colours balanced or by eye, light and
+           shade made into heights, gaps filled.
+Triton     Voyager 2: NASA/JPL, U.S. Geological Survey. Public domain. Changed: as
+           above.
+Pluto      New Horizons, 2015: NASA/Johns Hopkins University Applied Physics
+           Laboratory/Southwest Research Institute/Lunar and Planetary Institute,
+           U.S. Geological Survey; colours also after a picture by Alex Parker.
+           Changed: colours fitted, what was in the dark is made up.
+Vesta, Ceres
+           Dawn, 2011 to 2015: NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. Mosaics and
+           heights: DLR, at the U.S. Geological Survey. Changed: the Sun's light
+           and shade taken out, colours by us.
+Pallas, Juno, Hygiea, Psyche, Sylvia, Davida, Interamnia, Phaethon
+           Shapes: DAMIT, Charles University, Prague (J. Durech and others 2010),
+           under the Creative Commons Attribution 4.0 International licence,
+           https://creativecommons.org/licenses/by/4.0/. Changed: laid over three
+           axes and smoothed. Their ground is made up by this program.
+Arrokoth, Kleopatra
+           Their lobes by numbers of S. Porter and others (2026) and F. Marchis
+           and others (2021).
+Mathilde, Eros, Ida, Gaspra, Itokawa, Bennu
+           Names, places and sizes of what is known on them: International
+           Astronomical Union and U.S. Geological Survey, as Wikipedia lists them.
+Titan      Its haze is drawn by us.
+Places of the moons
+           After JPL Horizons, NASA/JPL.

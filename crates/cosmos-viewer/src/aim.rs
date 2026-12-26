@@ -5,18 +5,20 @@
 //! worked out with the steps that the run itself will take, so the pull of the
 //! other moons is in it. In the record this is an ordinary throw.
 //!
-//! It starts with the right mouse button on a moon, and that button sends the
-//! moon off when it is let go. Started from the moon panel, a click does. Nothing
-//! of it is on screen otherwise.
+//! It starts with the right mouse button on a moon, or with the left one on the arrow
+//! of the moon whose card is open, and that button sends the moon off when it is let go.
+//! Started from the card or the moon panel, or with a click on that arrow, a click does.
 
+use crate::frame;
 use crate::guides::{self, HALO, TEXT, backed_text};
+use crate::hand;
 use crate::sim::{Clock, MoonChange};
 use crate::{CLICK_POINTS, Gfx};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, MOVE_R_MIN, MoonMove, PUSH_NEAR_MAX, THROW_E_MAX};
 use cosmos_gpu::ring::RingSim;
 use cosmos_reference::kepler::kepler_drift;
-use cosmos_reference::moons::{Moon, Moons, PLANET_DISC, disc_radius};
+use cosmos_reference::moons::{Moon, Moons, disc_radius};
 use egui::{Align2, Color32, FontId, Id, LayerId, Order, Pos2, Rect, Shape, Stroke, vec2};
 use glam::{Mat4, Vec4};
 use std::f64::consts::TAU;
@@ -59,6 +61,13 @@ const TOO_LONG: &str = "Its path is as stretched as it may be. Pull another way.
 const TOO_WILD: &str = "No moon may have such an orbit. Pull another way.";
 const MERGED: &str = "It has just hit another moon. Let it run on for a moment first.";
 const AWAY: &str = "The moon is out of view. Zoom out, or press Esc.";
+
+/// The same three without the panels, where nobody speaks of a radius.
+const PLAIN_FAR: &str = "That would leave it too far out. Pull another way.";
+const PLAIN_POINT: &str = "Point where to push it, and click";
+const PLAIN_PULL: &str = "Let go here, and nothing changes";
+/// Beside the pointer, which is farther out than the arrow may go.
+const NO_MORE: &str = "The rules allow no more this way";
 
 /// Whether the record takes a moon with this motion (ADR-038, ADR-053).
 fn is_allowed(m: &Moon) -> bool {
@@ -176,6 +185,14 @@ impl Push {
         MoonChange::Steer { id: m.id, pos, vel }
     }
 
+    /// What a player has to know of it before letting go.
+    fn plain(&self) -> Option<String> {
+        self.path.hits.map(|other| match other {
+            Some(id) => format!("It will run into {}", crate::deeds::name(id)),
+            None => "It will fall into the planet".into(),
+        })
+    }
+
     fn text(&self) -> String {
         let Path { near, far, .. } = self.path;
         let orbit = match self.path.hits {
@@ -281,6 +298,8 @@ pub struct Sight {
     pub eye: glam::Vec3,
     pub size: (f32, f32),
     pub ppp: f32,
+    /// How large the planet's disc is.
+    pub planet: f64,
 }
 
 impl Sight {
@@ -297,7 +316,7 @@ impl Sight {
     pub fn see_past_planet(&self, p: [f64; 2]) -> Option<Pos2> {
         let way = glam::Vec3::new(p[0] as f32, p[1] as f32, 0.0) - self.eye;
         let near = (-self.eye.dot(way) / way.length_squared()).clamp(0.0, 1.0);
-        let open = (self.eye + way * near).length() > PLANET_DISC as f32;
+        let open = (self.eye + way * near).length() > self.planet as f32;
         open.then(|| self.see(p)).flatten()
     }
 
@@ -325,6 +344,8 @@ pub struct Aim {
     /// Letting go of this button sends it off. Whether it is down.
     by: MouseButton,
     held: bool,
+    /// Whether it began with a press, and not in the panel or on the card.
+    pulls: bool,
     was_paused: bool,
     /// The step the run stands at.
     tick: u64,
@@ -350,6 +371,7 @@ impl Aim {
             id,
             by,
             held: by != MouseButton::Left,
+            pulls: by != MouseButton::Left,
             was_paused: false,
             tick: 0,
             from: Some(from),
@@ -359,6 +381,17 @@ impl Aim {
             push: None,
             known: None,
         }
+    }
+
+    /// The left button is down on the moon's arrow.
+    pub fn pulled(mut self) -> Self {
+        (self.held, self.pulls) = (true, true);
+        self
+    }
+
+    /// Which moon it is about.
+    pub fn moon(&self) -> u32 {
+        self.id
     }
 
     /// How far the pointer is from the moon, in points, or `None` if it is on it
@@ -428,8 +461,13 @@ impl Aim {
     /// A mouse button went down or up. `Some` if that is the end: true to send
     /// the moon off, false to leave it alone.
     pub fn button(&mut self, button: MouseButton, down: bool, over_ui: bool) -> Option<bool> {
+        let by_click = self.by == MouseButton::Left && self.from.is_some();
         match (button == self.by, down) {
             (true, true) => self.held |= !over_ui,
+            // A click on the arrow, for touchpads: the next one sends it.
+            (true, false) if self.pulls && self.held && by_click => {
+                (self.held, self.pulls) = (false, false);
+            }
             (true, false) => return self.held.then_some(true),
             // Any other one calls it off.
             (false, true) if !over_ui => return Some(false),
@@ -444,6 +482,74 @@ impl Aim {
         self.away(sight, pointer)?;
         let push = self.push.as_ref()?.as_ref().ok()?;
         Some(push.change())
+    }
+
+    /// The new way and the arrow, as they are without the panels.
+    pub fn paint_plain(&self, ctx: &egui::Context, sight: &Sight) {
+        let p = ctx.layer_painter(LayerId::background());
+        let (screen, white) = (sight.screen(), Color32::WHITE);
+        let Some(moon) = sight.see(self.at).filter(|p| screen.contains(*p)) else {
+            let at = screen.center();
+            frame::soft(&p, at, Align2::CENTER_CENTER, AWAY, 15.0, frame::INK);
+            return;
+        };
+        let foot = frame::Places::on(ctx.content_rect()).foot;
+        let push = self.push.as_ref().and_then(|p| p.as_ref().ok());
+        let ring = |q: Pos2| q.distance(moon) < self.rest + 7.0;
+        if let Some(path) = push.map(|p| &p.path) {
+            let way = hand::seen(&path.points, sight, ring);
+            hand::white_way(&p, &way);
+            let end = path.points.last().and_then(|p| sight.see_past_planet(*p));
+            if let (Some(_), Some(end)) = (path.hits, end) {
+                for d in [vec2(6.0, 6.0), vec2(6.0, -6.0)] {
+                    p.line_segment([end - d, end + d], Stroke::new(4.4, HALO));
+                    p.line_segment([end - d, end + d], Stroke::new(2.4, white));
+                }
+            }
+        }
+        p.circle_stroke(moon, self.rest + 7.0, Stroke::new(2.0, white));
+        let mut up = false;
+        if let Some(tip) = self.tip.and_then(|t| sight.see(t)) {
+            let (way, given) = (tip - moon, push.map_or(0.0, |p| p.given as f32));
+            let (dir, start) = (way.normalized(), self.rest + 9.0);
+            let from = moon + dir * start;
+            let end = from + dir * (way.length() - start).max(0.0) * given;
+            up = dir.y < 0.0;
+            if given < 1.0 {
+                let faint = Stroke::new(1.4, frame::INK.gamma_multiply(0.7));
+                p.extend(Shape::dashed_line(&[end, tip], faint, 3.0, 5.0));
+            }
+            if given > 0.0 {
+                arrow(&p, from, end, 3.0, white);
+            }
+            if push.is_some() && given < 1.0 {
+                // Below the pointer, or above it where the buttons begin.
+                let low = tip.y + 40.0 > foot.top();
+                let (off, align) = match low {
+                    true => (-16.0, Align2::CENTER_BOTTOM),
+                    false => (22.0, Align2::CENTER_TOP),
+                };
+                let at = tip + vec2(0.0, off);
+                words_in_view(&p, at, align, NO_MORE, sight, Rect::NOTHING);
+            }
+        }
+        let text = match &self.push {
+            None if !self.held => PLAIN_POINT.into(),
+            None => PLAIN_PULL.into(),
+            Some(Err(TOO_FAR)) => PLAIN_FAR.into(),
+            Some(Err(why)) => (*why).into(),
+            Some(Ok(p)) => match p.plain() {
+                Some(text) => text,
+                None => return,
+            },
+        };
+        // On the side where the arrow is not.
+        let (off, align) = match up && moon.y + self.rest + 44.0 < foot.top() {
+            true => (self.rest + 14.0, Align2::CENTER_TOP),
+            false => (-self.rest - 14.0, Align2::CENTER_BOTTOM),
+        };
+        let at = moon + vec2(0.0, off);
+        words_in_view(&p, at, align, &text, sight, Rect::NOTHING);
     }
 
     pub fn paint(&self, ctx: &egui::Context, sight: &Sight, clip: Option<Rect>) {
@@ -516,6 +622,43 @@ impl Aim {
     }
 }
 
+/// Words on the picture, moved as little as it takes to be read whole.
+/// None at all where something else is `under` them already.
+pub fn words_in_view(
+    p: &egui::Painter,
+    at: Pos2,
+    align: Align2,
+    text: &str,
+    sight: &Sight,
+    under: Rect,
+) {
+    let font = FontId::proportional(15.0);
+    let laid = p.layout_no_wrap(text.into(), font, frame::INK);
+    let at = align.anchor_size(at, laid.size());
+    let at = in_view(at, sight.screen().shrink(12.0));
+    if under.intersects(at) {
+        return;
+    }
+    // They often stand before the bright planet.
+    let dark = Color32::from_black_alpha(190);
+    p.rect_filled(at.expand2(vec2(9.0, 4.0)), 8.0, dark);
+    p.galley(at.min, laid, frame::INK);
+}
+
+/// An arrow with a dark edge. A short one is all head.
+pub fn arrow(p: &egui::Painter, from: Pos2, end: Pos2, wide: f32, color: Color32) {
+    let (long, dir) = (from.distance(end), (end - from).normalized());
+    let head = (3.7 * wide).min(long);
+    let neck = end - dir * head;
+    let side = dir.rot90() * head * 0.55;
+    let points = vec![end, neck + side, neck - side];
+    let dark = Color32::from_black_alpha(130);
+    p.line_segment([from, neck], Stroke::new(wide + 2.4, dark));
+    p.add(Shape::closed_line(points.clone(), Stroke::new(2.4, dark)));
+    p.line_segment([from, neck + dir], Stroke::new(wide, color));
+    p.add(Shape::convex_polygon(points, color, Stroke::NONE));
+}
+
 impl Gfx {
     pub(crate) fn sight(&self) -> Sight {
         let (view, size) = self.view();
@@ -524,19 +667,20 @@ impl Gfx {
             eye: self.camera.eye(),
             size,
             ppp: self.egui_ctx.pixels_per_point(),
+            planet: self.clock.sim().planet_disc(),
         }
     }
 
-    /// Time stands still until moon `id` is sent off by letting go of `by`.
-    fn take_aim(&mut self, id: u32, by: MouseButton) {
+    /// Time stands still until the moon is sent off.
+    fn take_aim(&mut self, aim: Aim) {
         if !self.clock.can_move_moon() {
             return;
         }
-        self.clock.selected = id;
+        self.clock.selected = aim.id;
         self.aim = Some(Aim {
             was_paused: self.clock.paused,
             tick: self.clock.run.tick(),
-            ..Aim::new(id, by, self.mouse)
+            ..aim
         });
         self.clock.paused = true;
         // If one of them is let go meanwhile, the camera does not hear of it.
@@ -569,8 +713,10 @@ impl Gfx {
         let change = a.change(&self.sight(), self.mouse);
         if let Some(change) = change.filter(|_| go) {
             self.clock.pending_moons.push(change);
-            // Whoever went back to push it another way wants to see it.
-            self.clock.paused &= !self.clock.looking_back();
+            // Whoever went back to push it another way wants to see it, and whoever has
+            // only the picture before them always does.
+            self.clock.paused &= !self.clock.looking_back() && self.display.show_hud;
+            self.display.front.pulled |= a.by == MouseButton::Left;
         }
     }
 
@@ -579,8 +725,18 @@ impl Gfx {
         if self.aim.is_some() {
             self.end_aim(false);
         } else if let Some(m) = self.clock.selected() {
-            self.take_aim(m.id, MouseButton::Left);
+            self.aim_by_click(m.id);
         }
+    }
+
+    /// The next click sends moon `id` off.
+    pub(crate) fn aim_by_click(&mut self, id: u32) {
+        self.take_aim(Aim::new(id, MouseButton::Left, self.mouse));
+    }
+
+    /// The left button went down on the arrow of moon `id`.
+    pub(crate) fn pull_arrow(&mut self, id: u32) {
+        self.take_aim(Aim::new(id, MouseButton::Left, self.mouse).pulled());
     }
 
     /// What an input event means for the aim. True if it means nothing else.
@@ -599,7 +755,7 @@ impl Gfx {
                 && self.drag.is_none()
                 && let Some(d) = self.drag_from_pointer()
             {
-                self.take_aim(d.id, MouseButton::Right);
+                self.take_aim(Aim::new(d.id, MouseButton::Right, self.mouse));
             }
             return self.aim.is_some();
         };
@@ -639,7 +795,7 @@ impl Gfx {
             return;
         };
         if self.aim.is_none() {
-            self.take_aim(m.id, MouseButton::Right);
+            self.take_aim(Aim::new(m.id, MouseButton::Right, self.mouse));
         }
         if let (Some(a), Some(p)) = (&mut self.aim, sight.see([m.r.x + x, m.r.y + y])) {
             a.from = None;
@@ -671,6 +827,7 @@ mod tests {
             eye: c.eye(),
             size,
             ppp: 1.0,
+            planet: cosmos_reference::moons::PLANET_DISC,
         }
     }
 
@@ -931,6 +1088,36 @@ mod tests {
         assert_eq!(pulled(0.449, 0.0, 0.2), Err(TOO_CLOSE));
     }
 
+    /// The arrow of a moon with a card: pulled and let go it sends the moon off. Only
+    /// clicked, for touchpads, it follows the pointer until the next click. And the other
+    /// button calls it off.
+    #[test]
+    fn the_arrow_is_pulled_or_clicked() {
+        let all = Moons::new(1.0, DT, vec![moon(0, 1e-5, [0.7, 0.0], [0.0; 2])]);
+        let s = sight(2.7);
+        let at = s.see([0.7, 0.0]).unwrap();
+        let px = |x: f32| (f64::from(at.x + x), f64::from(at.y));
+        let left = MouseButton::Left;
+        let new = || {
+            let mut a = Aim::new(0, left, px(50.0)).pulled();
+            assert!(a.follow((&all, 0), 0.0, &s, Some(px(50.0))));
+            a
+        };
+        let mut a = new();
+        assert!(a.follow((&all, 0), 0.0, &s, Some(px(90.0))));
+        assert_eq!(a.button(left, false, false), Some(true));
+        assert!(a.change(&s, px(90.0)).is_some());
+
+        let mut a = new();
+        assert_eq!(a.button(left, false, false), None, "a click on it");
+        assert!(a.follow((&all, 0), 0.0, &s, Some(px(90.0))));
+        assert_eq!(a.button(left, true, false), None);
+        assert_eq!(a.button(left, false, false), Some(true));
+        assert!(a.change(&s, px(90.0)).is_some());
+
+        assert_eq!(new().button(MouseButton::Right, true, false), Some(false));
+    }
+
     /// The line ends where the moon would hit another one, at that moment.
     #[test]
     fn the_line_ends_at_a_hit() {
@@ -953,6 +1140,7 @@ mod tests {
         let p = hit.expect("one of these hits it");
         assert_eq!(p.path.hits, Some(Some(3)));
         assert!(p.text().ends_with("hits moon 4"));
+        assert_eq!(p.plain().as_deref(), Some("It will run into Moon 4"));
         let mut then = all.clone();
         *then.get_mut(0).unwrap() = p.start;
         while then.impacts.is_empty() {

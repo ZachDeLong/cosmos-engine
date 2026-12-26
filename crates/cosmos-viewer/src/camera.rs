@@ -16,14 +16,16 @@ pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
     )
 }
 
-/// Right-handed perspective with WebGPU's [0, 1] depth range.
-pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
+/// Right-handed perspective without an end. Depth is 1 at `near` and 0 at
+/// infinity, in every picture the program makes (ADR-054): in that direction
+/// 32-bit depth keeps its digits from a planet's clouds out to the stars.
+pub fn perspective(fov_y: f32, aspect: f32, near: f32) -> Mat4 {
     let f = 1.0 / (fov_y * 0.5).tan();
     Mat4::from_cols(
         Vec4::new(f / aspect, 0.0, 0.0, 0.0),
         Vec4::new(0.0, f, 0.0, 0.0),
-        Vec4::new(0.0, 0.0, far / (near - far), -1.0),
-        Vec4::new(0.0, 0.0, near * far / (near - far), 0.0),
+        Vec4::new(0.0, 0.0, 0.0, -1.0),
+        Vec4::new(0.0, 0.0, near, 0.0),
     )
 }
 
@@ -70,6 +72,61 @@ pub struct Camera {
     /// a moon in place on screen. Within one turn.
     pub turn: f32,
     pub fov_y: f32,
+    /// Turned about the line of sight: whoever comes from a flight had another way up.
+    pub roll: Roll,
+    /// How much higher in the picture everything stands, as a share of half its height:
+    /// the bottom belongs to the buttons. The whole camera goes down by that, so the
+    /// picture has its middle where it always was.
+    pub lift: f32,
+    /// From 1 to 0 while it flies somewhere by itself, which it does more calmly than it
+    /// follows a hand.
+    pub calm: f32,
+}
+
+/// A camera that leans to a side. It stays so until the player turns it, and then comes
+/// upright by and by, with no jerk at either end.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Roll {
+    /// Radians, and how fast that changes.
+    pub by: f64,
+    speed: f64,
+    levels: bool,
+}
+
+impl Roll {
+    pub fn of(by: f64) -> Self {
+        Self {
+            by,
+            ..Self::default()
+        }
+    }
+
+    /// Come upright from now on.
+    pub fn level(&mut self) {
+        self.levels = true;
+    }
+
+    /// `dt` seconds later. Two thirds of it are gone after a second.
+    pub fn ease(&mut self, dt: f64) {
+        const PULL: f64 = 2.3;
+        if !self.levels {
+            return;
+        }
+        // The exact way of a spring that just does not swing.
+        let (x, v) = (self.by, self.speed);
+        let (fade, push) = ((-PULL * dt).exp(), v + PULL * x);
+        self.by = (x + push * dt) * fade;
+        self.speed = (v - PULL * push * dt) * fade;
+        if self.by.abs() < 1e-5 && self.speed.abs() < 1e-5 {
+            *self = Self::default();
+        }
+    }
+
+    /// The camera's axes to the right and up, leaning so.
+    pub fn lean(&self, right: glam::DVec3, up: glam::DVec3) -> (glam::DVec3, glam::DVec3) {
+        let (s, c) = self.by.sin_cos();
+        (right * c - up * s, up * c + right * s)
+    }
 }
 
 impl Camera {
@@ -79,16 +136,28 @@ impl Camera {
             now: Pose::HOME,
             turn: 0.0,
             fov_y: 38f32.to_radians(),
+            roll: Roll::default(),
+            lift: 0.0,
+            calm: 0.0,
         }
     }
 
     pub fn reset(&mut self) {
         self.goal = Pose::HOME;
+        self.roll.level();
+    }
+
+    /// Whether the view goes to somewhere from where the ring is not seen as a whole, or
+    /// only small.
+    pub fn is_away(&self) -> bool {
+        !(1.6..3.8).contains(&self.goal.distance) || self.goal.target.length() > 0.25
     }
 
     pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.calm = 0.0;
         self.goal.yaw -= dx * 0.006;
         self.goal.pitch = (self.goal.pitch + dy * 0.006).clamp(-1.53, 1.53);
+        self.roll.level();
     }
 
     /// Pan in the camera's screen plane, scaled by distance.
@@ -99,13 +168,16 @@ impl Camera {
     }
 
     pub fn zoom(&mut self, steps: f32) {
+        self.calm = 0.0;
         self.goal.distance = (self.goal.distance * 0.88f32.powf(steps)).clamp(0.06, 40.0);
     }
 
     /// Exponential approach to the goal: rate 14/s, frame-rate independent.
     pub fn update(&mut self, dt: f32) {
-        let a = 1.0 - (-14.0 * dt).exp();
+        let a = 1.0 - (-(14.0 - 10.0 * self.calm) * dt).exp();
+        self.calm = (self.calm - dt / 1.5).max(0.0);
         self.now = self.now.toward(&self.goal, a);
+        self.roll.ease(dt as f64);
     }
 
     fn basis(&self, p: &Pose) -> (Vec3, Vec3, Vec3) {
@@ -115,13 +187,29 @@ impl Camera {
         (right, up, fwd)
     }
 
-    /// The present pose in the ring's own axes.
-    fn turned(&self) -> Pose {
-        Pose {
+    /// Come to this [`Camera::lift`], or be there at once.
+    pub fn lift_to(&mut self, lift: f32, dt: Option<f32>) {
+        let a = dt.map_or(1.0, |dt| 1.0 - (-5.0 * dt).exp());
+        self.lift += (lift - self.lift) * a;
+        if (lift - self.lift).abs() < 1e-4 {
+            self.lift = lift;
+        }
+    }
+
+    /// The present pose in the ring's own axes, lowered by its [`Camera::lift`].
+    pub fn turned(&self) -> Pose {
+        let mut pose = Pose {
             target: glam::Quat::from_rotation_z(self.turn) * self.now.target,
             yaw: self.now.yaw + self.turn,
             ..self.now
+        };
+        if self.lift != 0.0 {
+            let (right, up, _) = self.basis(&pose);
+            let (_, up) = self.roll.lean(right.as_dvec3(), up.as_dvec3());
+            let half = pose.distance * (0.5 * self.fov_y).tan();
+            pose.target -= up.as_vec3() * (self.lift * half);
         }
+        pose
     }
 
     /// Where the camera is now.
@@ -131,27 +219,41 @@ impl Camera {
 
     /// (view-projection, camera right, camera up) for the current pose.
     pub fn matrices(&self, aspect: f32) -> (Mat4, Vec3, Vec3) {
+        self.matrices_from(aspect, (self.now.distance * 0.01).max(1e-4))
+    }
+
+    /// The same, where depth is 1 at `near`.
+    pub fn matrices_from(&self, aspect: f32, near: f32) -> (Mat4, Vec3, Vec3) {
         let now = self.turned();
-        let (right, up, _) = self.basis(&now);
+        let (mut right, mut up, _) = self.basis(&now);
+        if self.roll != Roll::default() {
+            let (r, u) = self.roll.lean(right.as_dvec3(), up.as_dvec3());
+            (right, up) = (r.as_vec3(), u.as_vec3());
+        }
         let view = look_at(now.eye(), now.target, up);
-        let near = (self.now.distance * 0.01).max(1e-4);
-        let proj = perspective(self.fov_y, aspect, near, self.now.distance * 50.0 + 10.0);
+        let proj = perspective(self.fov_y, aspect, near);
         (proj * view, right, up)
     }
+}
+
+/// Two places on the line of sight through surface pixel `px`: on the near plane, and
+/// twice as far away. Depth is 1 there and a half, and 0 only at infinity.
+pub fn sight(view_proj: Mat4, px: (f64, f64), size_px: (f32, f32)) -> [glam::DVec3; 2] {
+    let inv = view_proj.as_dmat4().inverse();
+    let x = 2.0 * px.0 / size_px.0 as f64 - 1.0;
+    let y = 1.0 - 2.0 * px.1 / size_px.1 as f64;
+    [1.0, 0.5].map(|depth| inv.project_point3(glam::DVec3::new(x, y, depth)))
 }
 
 /// Where the line of sight through surface pixel `px` meets the ring plane
 /// (z = 0), or `None` when it does not in front of the camera.
 pub fn ring_plane(view_proj: Mat4, px: (f64, f64), size_px: (f32, f32)) -> Option<[f64; 2]> {
-    let inv = view_proj.as_dmat4().inverse();
-    let x = 2.0 * px.0 / size_px.0 as f64 - 1.0;
-    let y = 1.0 - 2.0 * px.1 / size_px.1 as f64;
-    // Depth 0 is the near plane, 1 the far plane.
-    let a = inv.project_point3(glam::DVec3::new(x, y, 0.0));
-    let b = inv.project_point3(glam::DVec3::new(x, y, 1.0));
+    let [a, b] = sight(view_proj, px, size_px);
     let s = a.z / (a.z - b.z);
     let p = a + (b - a) * s;
-    ((0.0..=1.0).contains(&s) && p.x.is_finite() && p.y.is_finite()).then_some([p.x, p.y])
+    // No farther than fifty times what the camera looks at, which is a hundred
+    // times as far as the near plane.
+    ((0.0..=5e3).contains(&s) && p.x.is_finite() && p.y.is_finite()).then_some([p.x, p.y])
 }
 
 #[cfg(test)]
@@ -173,6 +275,26 @@ mod tests {
             seen.push(at.unwrap());
         }
         assert!(seen.iter().all(|p| p.distance(seen[0]) < 0.1), "{seen:?}");
+    }
+
+    /// Lifted, what the camera looks at stands higher by that share of half the picture,
+    /// and straight above where it was, however the camera leans.
+    #[test]
+    fn a_lifted_view_has_its_middle_higher() {
+        let size = (1280.0, 720.0);
+        for (yaw, pitch, lean) in [(-0.6, 0.52, 0.0), (2.0, -0.3, 0.4), (0.3, 1.5, 0.0)] {
+            let mut cam = Camera::new();
+            (cam.now.yaw, cam.now.pitch, cam.roll) = (yaw, pitch, Roll::of(lean));
+            cam.now.target = Vec3::new(0.3, 0.2, 0.0);
+            cam.lift_to(0.3, None);
+            let (vp, _, _) = cam.matrices(size.0 / size.1);
+            let at = crate::guides::project(vp, 0.3, 0.2, size, 1.0).unwrap();
+            assert!((at.x - 640.0).abs() < 0.01, "{at:?}");
+            assert!((at.y - 0.7 * 360.0).abs() < 0.01, "{at:?}");
+        }
+        let mut cam = Camera::new();
+        (0..200).for_each(|_| cam.lift_to(0.3, Some(0.02)));
+        assert_eq!(cam.lift, 0.3);
     }
 
     #[test]

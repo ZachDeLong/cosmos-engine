@@ -61,6 +61,13 @@ pub fn to_world(dir: Vec3) -> Vec3 {
     Mat3::from_cols(ROWS[0], ROWS[1], ROWS[2]).transpose() * dir
 }
 
+/// Turns a direction along the ecliptic of J2000, in which planets are given,
+/// into the engine's axes: so one sky serves the solar system and Saturn's ring.
+pub fn from_ecliptic() -> Mat3 {
+    let tilt = Mat3::from_rotation_x(23.439_28_f32.to_radians());
+    Mat3::from_cols(ROWS[0], ROWS[1], ROWS[2]).transpose() * tilt
+}
+
 /// Light at a star's centre. A true scale would have 0.4 for 0.28, which
 /// leaves the faintest stars too dark to see: this brightens faint stars.
 pub fn light(v: f32) -> f32 {
@@ -116,6 +123,24 @@ pub fn instances() -> Vec<[f32; 8]> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    /// Seen from the solar system the ecliptic's north pole is in Draco, and the
+    /// Sun stands at Spica's ecliptic length, 203.8°, late in October.
+    #[test]
+    fn the_sky_stands_right_over_the_ecliptic() {
+        let turn = from_ecliptic();
+        // Right ascension 270°, declination 66.56°.
+        let pole = to_world(Vec3::new(0.0, -0.397_777, 0.917_482));
+        assert!((turn * Vec3::Z).distance(pole) < 1e-4);
+        assert!((turn * Vec3::X).distance(to_world(Vec3::X)) < 1e-5);
+        // Spica: 13 h 25 min 11.6 s, -11° 9' 41"; ecliptic 203.84°, -2.05°.
+        let of = |a: f32, d: f32| {
+            let (a, d) = (a.to_radians(), d.to_radians());
+            Vec3::new(d.cos() * a.cos(), d.cos() * a.sin(), d.sin())
+        };
+        let spica = to_world(of(201.298, -11.161));
+        assert!((turn * of(203.84, -2.05)).distance(spica) < 1e-3);
+    }
 
     /// Catalogue numbers (HR) that are not stars: novae, clusters, a galaxy.
     const NOT_STARS: [usize; 14] = [

@@ -1,0 +1,51 @@
+Small worlds, Triton, Uranus and Neptune: numbers of 25 December 2026. All on the processor, no graphics card.
+Exploratory. How they were made: small-worlds.md.
+
+== 1. Slopes of made-up ground against measured ground
+Between points so far apart, in degrees: root mean square / median / 99th percentile.
+Vesta and Ceres: 18 patches of 24 x 24 degrees at 15 N and 15 S, from Dawn's heights (DLR) over their three axes.
+Pallas and Hygiea: three whole faces of planet_draw/made.rs.
+                      1.6 km           3.2 km           6.4 km           12.8 km          25.6 km          51.2 km
+Vesta                 12.1/ 7.4/31.3   11.2/ 6.8/29.8    9.8/ 6.0/26.8    8.1/ 5.1/21.8    6.3/ 3.9/16.9    4.0/ 2.9/10.0
+Ceres                  6.8/ 3.7/21.6    6.2/ 3.3/19.5    5.1/ 2.8/15.5    4.0/ 2.3/11.5    2.9/ 1.8/ 8.0    1.9/ 1.2/ 5.4
+first try, Pallas      8.6/ 4.4/26.7    7.5/ 4.2/22.3    6.4/ 3.9/17.6    5.6/ 3.5/14.6    5.2/ 3.3/13.4    4.8/ 3.1/12.2
+first try, Hygiea      5.7/ 2.2/22.1    4.5/ 2.1/16.8    3.7/ 2.0/12.6    3.1/ 1.9/ 9.3    2.7/ 1.8/ 7.0    2.3/ 1.6/ 5.8
+now, Pallas            8.6/ 5.4/23.2    8.0/ 5.1/21.6    7.3/ 4.7/19.5    6.6/ 4.2/17.6    6.0/ 3.9/16.1    5.5/ 3.5/14.9
+now, Hygiea            5.1/ 3.0/15.6    4.6/ 2.8/14.4    4.2/ 2.5/13.3    3.8/ 2.3/12.2    3.4/ 2.1/10.9    2.9/ 1.8/ 8.4
+("now" was measured before the wider craters were made to last longer; the last version was looked at, not measured again)
+
+== 2. Pluto's colours
+Linear light in "True Colors of Pluto" (NASA, JHUAPL, SwRI, Alex Parker, 2018), 1980 pixels, and the fit in natural/moons.rs
+                      red/green  blue/green   the fit is off by, as a share: red/green, blue/green
+Cthulhu               1.62       0.55         -0.01  +0.01
+Sputnik               1.14       0.81         -0.03  +0.03
+north, yellow         1.15       0.80         +0.01   0.00
+north-west, pale      1.08       0.88         +0.07  -0.10
+east                  1.10       0.85         +0.01  -0.01
+mid north             1.08       0.87         +0.06  -0.08
+all of the disc       1.13       0.83
+from Earth, B-V 0.85  1.125      0.834
+our map, all of it, by its light: red +7.4 %, blue -7.3 % off what is seen from Earth
+
+== 3. Ceres' contrast, a square in the middle of the disc, scatter in % after taking away what is wider
+sizes of 1.5, 3, 6 and 12 three-hundredths of its width
+NASA PIA19562                 3.3  1.8  2.0  2.0
+NASA PIA21906                16.6  6.5  5.5  4.3
+ours, Sun straight behind     6.8  2.9  3.0  2.4
+ours, Sun 25 degrees aside    7.1  3.1  3.3  2.7
+ours, Sun 50 degrees aside    9.6  3.9  4.0  3.2
+ours, Sun 70 degrees aside   16.5  6.1  5.3  4.1
+The phases of NASA's two pictures were not looked up.
+
+== 4. How long each world is exposed: mean light of its map times the number in airless.rs
+Moon 1.01, Mercury 0.81, Triton 0.56, Pluto 0.45, Rhea 0.45, Vesta 0.42, Mimas 0.41, Ganymede 0.40, Iapetus 0.35, Callisto 0.27, Ceres 0.21, now 0.27
+
+== 5. Triton in Voyager's mosaic
+Not seen 34 %, seen coarsely 29 %, sharply 38 % of the ground (natural/moons.rs says it when it runs)
+
+== 6. Bands of Uranus and Neptune: Hubble's single filters and our maps before the change
+Uranus, red: 0.67 to 0.78 of the mean near the equator and 1.32 at the pole in Hubble's 657 nm; 0.81 and 1.32 in our map. Nothing was lost.
+Since then drawn to the power 1.8 (Uranus) and 2.6 (Neptune).
+
+== 7. Shapes of DAMIT as waves up to degree 12, over three axes: farthest under and over, in shares of the radius
+Pallas -0.079 +0.099, Juno -0.239 +0.238, Hygiea -0.033 +0.044, Psyche -0.114 +0.108, Sylvia -0.122 +0.144, Davida -0.081 +0.108, Interamnia -0.065 +0.077, Phaethon -0.110 +0.195

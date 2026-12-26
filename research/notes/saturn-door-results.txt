@@ -1,0 +1,297 @@
+Raw output for research/notes/saturn-door.md, 23 December 2026. Program names and the
+lines that only say "running" are left out.
+
+== 1. Both sides of the door in numbers (at_the_door::seams_in_numbers, RTX)
+"today": the ring as Cassini measured it, degrees from the Sun, degrees over the ring, km
+from Saturn. grain 0 is the particles smoothed, grain 1 as they are drawn. "torn": the
+particles after a throw against the map that is made of them.
+today 33 14.3 700000 grain 0: light 0.987, hides 0.990, alike 0.9972
+today 33 14.3 700000 grain 1: light 0.987, hides 0.990, alike 0.9972
+today 33 14.3 400000 grain 0: light 0.996, hides 0.995, alike 0.9985
+today 33 14.3 400000 grain 1: light 0.996, hides 0.995, alike 0.9985
+today 33 14.3 285000 grain 0: light 1.001, hides 0.998, alike 0.9990
+today 33 14.3 285000 grain 1: light 0.999, hides 0.998, alike 0.9955
+today 33 14.3 200000 grain 0: light 1.001, hides 1.001, alike 0.9983
+today 33 14.3 200000 grain 1: light 0.999, hides 1.001, alike 0.9965
+today 33 14.3 100000 grain 0: light 1.002, hides 1.000, alike 0.9971
+today 33 14.3 100000 grain 1: light 0.992, hides 1.000, alike 0.9684
+today 120 40 700000 grain 0: light 0.983, hides 0.989, alike 0.9971
+today 120 40 700000 grain 1: light 0.983, hides 0.989, alike 0.9971
+today 120 40 400000 grain 0: light 0.992, hides 0.992, alike 0.9991
+today 120 40 400000 grain 1: light 0.992, hides 0.992, alike 0.9991
+today 120 40 285000 grain 0: light 0.997, hides 0.995, alike 0.9996
+today 120 40 285000 grain 1: light 0.997, hides 0.995, alike 0.9996
+today 120 40 200000 grain 0: light 1.005, hides 0.997, alike 0.9992
+today 120 40 200000 grain 1: light 1.001, hides 0.997, alike 0.9935
+today 120 40 100000 grain 0: light 1.005, hides 0.988, alike 0.9969
+today 120 40 100000 grain 1: light 0.992, hides 0.988, alike 0.9645
+today 33 -14.3 700000 grain 0: light 0.984, hides 0.990, alike 0.9836
+today 33 -14.3 700000 grain 1: light 0.984, hides 0.990, alike 0.9836
+today 33 -14.3 400000 grain 0: light 0.995, hides 0.995, alike 0.9823
+today 33 -14.3 400000 grain 1: light 0.995, hides 0.995, alike 0.9823
+today 33 -14.3 285000 grain 0: light 1.015, hides 0.998, alike 0.9808
+today 33 -14.3 285000 grain 1: light 1.002, hides 0.998, alike 0.9641
+today 33 -14.3 200000 grain 0: light 1.020, hides 1.001, alike 0.9822
+today 33 -14.3 200000 grain 1: light 1.010, hides 1.001, alike 0.9779
+today 33 -14.3 100000 grain 0: light 1.014, hides 1.000, alike 0.9551
+today 33 -14.3 100000 grain 1: light 0.967, hides 1.000, alike 0.8784
+today 150 4 700000 grain 0: light 1.091, hides 1.035, alike 0.8857
+today 150 4 700000 grain 1: light 1.091, hides 1.035, alike 0.8857
+today 150 4 400000 grain 0: light 1.034, hides 1.019, alike 0.9796
+today 150 4 400000 grain 1: light 1.034, hides 1.019, alike 0.9796
+today 150 4 285000 grain 0: light 1.021, hides 1.008, alike 0.9871
+today 150 4 285000 grain 1: light 1.020, hides 1.008, alike 0.9871
+today 150 4 200000 grain 0: light 1.009, hides 1.006, alike 0.9952
+today 150 4 200000 grain 1: light 1.001, hides 1.006, alike 0.9804
+today 150 4 100000 grain 0: light 0.984, hides 0.996, alike 0.9895
+today 150 4 100000 grain 1: light 0.946, hides 0.996, alike 0.9322
+counted in 27.1739ms, all in 89.5787ms
+torn 0 33 14.3 700000: light 0.991, hides 1.000, alike 0.9969
+torn 0 33 14.3 400000: light 0.998, hides 0.996, alike 0.9982
+torn 0 33 14.3 285000: light 1.000, hides 0.997, alike 0.9951
+torn 0 33 14.3 200000: light 1.009, hides 0.965, alike 0.8197
+torn 0 120 40 700000: light 1.061, hides 0.992, alike 0.9237
+torn 0 120 40 400000: light 0.989, hides 0.981, alike 0.9982
+torn 0 120 40 285000: light 0.994, hides 0.981, alike 0.9994
+torn 0 120 40 200000: light 0.997, hides 0.969, alike 0.9982
+torn 0 33 -14.3 700000: light 0.990, hides 1.000, alike 0.9823
+torn 0 33 -14.3 400000: light 1.021, hides 0.996, alike 0.9785
+torn 0 33 -14.3 285000: light 1.026, hides 0.996, alike 0.9605
+torn 0 33 -14.3 200000: light 0.938, hides 0.964, alike 0.6350
+counted in 79.0417ms, all in 142.4538ms
+torn 1 33 14.3 700000: light 1.261, hides 1.100, alike 0.8770
+torn 1 33 14.3 400000: light 1.112, hides 1.048, alike 0.9430
+torn 1 33 14.3 285000: light 1.001, hides 0.997, alike 0.9946
+torn 1 33 14.3 200000: light 1.002, hides 0.963, alike 0.7946
+torn 1 120 40 700000: light 1.195, hides 1.027, alike 0.9017
+torn 1 120 40 400000: light 1.075, hides 0.994, alike 0.9588
+torn 1 120 40 285000: light 0.995, hides 0.982, alike 0.9986
+torn 1 120 40 200000: light 1.000, hides 0.971, alike 0.9981
+torn 1 33 -14.3 700000: light 1.627, hides 1.100, alike 0.9048
+torn 1 33 -14.3 400000: light 1.315, hides 1.047, alike 0.9217
+torn 1 33 -14.3 285000: light 1.036, hides 0.996, alike 0.9466
+torn 1 33 -14.3 200000: light 0.934, hides 0.962, alike 0.6273
+counted in 153.8218ms, all in 222.0708ms
+torn 2 33 14.3 700000: light 1.052, hides 1.035, alike 0.9761
+torn 2 33 14.3 400000: light 1.014, hides 1.006, alike 0.9880
+torn 2 33 14.3 285000: light 1.008, hides 1.002, alike 0.9927
+torn 2 33 14.3 200000: light 1.023, hides 0.970, alike 0.8384
+torn 2 120 40 700000: light 1.083, hides 1.003, alike 0.9596
+torn 2 120 40 400000: light 1.032, hides 0.987, alike 0.9825
+torn 2 120 40 285000: light 0.996, hides 0.981, alike 0.9992
+torn 2 120 40 200000: light 0.997, hides 0.971, alike 0.9984
+torn 2 33 -14.3 700000: light 1.255, hides 1.035, alike 0.8854
+torn 2 33 -14.3 400000: light 1.096, hides 1.006, alike 0.8775
+torn 2 33 -14.3 285000: light 1.075, hides 1.002, alike 0.9348
+torn 2 33 -14.3 200000: light 0.954, hides 0.969, alike 0.7287
+counted in 181.4704ms, all in 282.9672ms
+torn 3 33 14.3 700000: light 0.992, hides 1.002, alike 0.9962
+torn 3 33 14.3 400000: light 0.998, hides 0.997, alike 0.9979
+torn 3 33 14.3 285000: light 1.000, hides 0.997, alike 0.9952
+torn 3 33 14.3 200000: light 1.012, hides 0.967, alike 0.8141
+torn 3 120 40 700000: light 0.984, hides 0.984, alike 0.9967
+torn 3 120 40 400000: light 0.990, hides 0.982, alike 0.9989
+torn 3 120 40 285000: light 0.995, hides 0.982, alike 0.9995
+torn 3 120 40 200000: light 0.998, hides 0.972, alike 0.9979
+torn 3 33 -14.3 700000: light 0.976, hides 1.002, alike 0.9765
+torn 3 33 -14.3 400000: light 1.011, hides 0.997, alike 0.9793
+torn 3 33 -14.3 285000: light 1.025, hides 0.997, alike 0.9641
+torn 3 33 -14.3 200000: light 0.941, hides 0.966, alike 0.6416
+
+== 2. What the test asks of every build (at_the_door::both_sides_of_the_door_look_the_same, RTX)
+ring 0 from 285000 km, 14.3 up: light 0.999, hides 0.998, alike 0.9955, edge 0.09
+ring 0 from 500000 km, 14.3 up: light 0.994, hides 0.995, alike 0.9986, edge 0.13
+ring 0 from 400000 km, 35 up: light 0.993, hides 0.993, alike 0.9989, edge 0.07
+ring 1 from 285000 km, 14.3 up: light 1.000, hides 0.997, alike 0.9951, edge 0.05
+ring 1 from 500000 km, 14.3 up: light 1.014, hides 1.001, alike 0.9771, edge 0.16
+ring 1 from 400000 km, 35 up: light 1.016, hides 0.988, alike 0.9819, edge 0.33
+ring 2 from 285000 km, 14.3 up: light 1.010, hides 1.001, alike 0.9910, edge 0.18
+ring 2 from 500000 km, 14.3 up: light 1.006, hides 1.002, alike 0.9935, edge 0.67
+ring 2 from 400000 km, 35 up: light 1.021, hides 0.989, alike 0.9898, edge 0.36
+ring 3 from 285000 km, 14.3 up: light 1.000, hides 0.997, alike 0.9951, edge 0.02
+ring 3 from 500000 km, 14.3 up: light 0.997, hides 0.997, alike 0.9979, edge 0.41
+ring 3 from 400000 km, 35 up: light 0.991, hides 0.984, alike 0.9988, edge 0.26
+ring 4 from 285000 km, 14.3 up: light 1.000, hides 0.997, alike 0.9951, edge 0.21
+ring 4 from 500000 km, 14.3 up: light 0.997, hides 0.999, alike 0.9976, edge 0.36
+ring 4 from 400000 km, 35 up: light 0.993, hides 0.984, alike 0.9989, edge 0.26
+
+== 3. Twenty rings after a throw (at_the_door::twenty_torn_rings, RTX)
+ring 0, 0.3 turns after, 0.16% splashed, 400000 km, 14.3 up: light 0.997, hides 0.996, alike 0.9961
+ring 0, 0.3 turns after, 0.16% splashed, 600000 km, 14.3 up: light 0.993, hides 0.999, alike 0.9967
+ring 0, 0.3 turns after, 0.16% splashed, 400000 km, 40 up: light 0.991, hides 0.982, alike 0.9990
+ring 0, 0.3 turns after, 0.16% splashed, 600000 km, 40 up: light 0.985, hides 0.979, alike 0.9974
+ring 1, 1 turns after, 0.19% splashed, 400000 km, 14.3 up: light 1.010, hides 0.999, alike 0.9790
+ring 1, 1 turns after, 0.19% splashed, 600000 km, 14.3 up: light 1.196, hides 1.049, alike 0.8833
+ring 1, 1 turns after, 0.19% splashed, 400000 km, 40 up: light 0.989, hides 0.982, alike 0.9986
+ring 1, 1 turns after, 0.19% splashed, 600000 km, 40 up: light 1.009, hides 0.983, alike 0.9727
+ring 2, 3 turns after, 0.12% splashed, 400000 km, 14.3 up: light 1.011, hides 1.005, alike 0.9911
+ring 2, 3 turns after, 0.12% splashed, 600000 km, 14.3 up: light 1.017, hides 1.016, alike 0.9890
+ring 2, 3 turns after, 0.12% splashed, 400000 km, 40 up: light 1.043, hides 0.988, alike 0.9753
+ring 2, 3 turns after, 0.12% splashed, 600000 km, 40 up: light 1.056, hides 0.991, alike 0.9625
+ring 3, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.998, hides 0.997, alike 0.9979
+ring 3, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.995, hides 1.001, alike 0.9970
+ring 3, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.990, hides 0.982, alike 0.9989
+ring 3, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.989, hides 0.981, alike 0.9975
+ring 4, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.999, hides 1.001, alike 0.9978
+ring 4, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.997, hides 1.007, alike 0.9971
+ring 4, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.996, hides 0.990, alike 0.9989
+ring 4, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.992, hides 0.991, alike 0.9973
+ring 5, 0.3 turns after, 0.73% splashed, 400000 km, 14.3 up: light 1.001, hides 1.002, alike 0.9861
+ring 5, 0.3 turns after, 0.73% splashed, 600000 km, 14.3 up: light 1.001, hides 1.008, alike 0.9852
+ring 5, 0.3 turns after, 0.73% splashed, 400000 km, 40 up: light 0.989, hides 0.980, alike 0.9988
+ring 5, 0.3 turns after, 0.73% splashed, 600000 km, 40 up: light 0.986, hides 0.981, alike 0.9971
+ring 6, 1 turns after, 0.39% splashed, 400000 km, 14.3 up: light 1.028, hides 1.007, alike 0.9805
+ring 6, 1 turns after, 0.39% splashed, 600000 km, 14.3 up: light 1.349, hides 1.171, alike 0.8882
+ring 6, 1 turns after, 0.39% splashed, 400000 km, 40 up: light 0.988, hides 0.982, alike 0.9982
+ring 6, 1 turns after, 0.39% splashed, 600000 km, 40 up: light 1.058, hides 0.996, alike 0.9674
+ring 7, 3 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.997, hides 0.995, alike 0.9979
+ring 7, 3 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.993, hides 0.997, alike 0.9970
+ring 7, 3 turns after, 0.00% splashed, 400000 km, 40 up: light 0.990, hides 0.982, alike 0.9989
+ring 7, 3 turns after, 0.00% splashed, 600000 km, 40 up: light 0.986, hides 0.980, alike 0.9976
+ring 8, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.997, hides 0.998, alike 0.9978
+ring 8, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.998, hides 1.006, alike 0.9964
+ring 8, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.991, hides 0.984, alike 0.9991
+ring 8, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.988, hides 0.983, alike 0.9974
+ring 9, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.998, hides 1.001, alike 0.9979
+ring 9, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.995, hides 1.004, alike 0.9971
+ring 9, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.992, hides 0.986, alike 0.9988
+ring 9, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.989, hides 0.987, alike 0.9975
+ring 10, 0.3 turns after, 0.35% splashed, 400000 km, 14.3 up: light 0.999, hides 1.003, alike 0.9953
+ring 10, 0.3 turns after, 0.35% splashed, 600000 km, 14.3 up: light 0.998, hides 1.007, alike 0.9930
+ring 10, 0.3 turns after, 0.35% splashed, 400000 km, 40 up: light 0.989, hides 0.981, alike 0.9989
+ring 10, 0.3 turns after, 0.35% splashed, 600000 km, 40 up: light 0.986, hides 0.981, alike 0.9975
+ring 11, 1 turns after, 0.45% splashed, 400000 km, 14.3 up: light 1.100, hides 1.040, alike 0.9397
+ring 11, 1 turns after, 0.45% splashed, 600000 km, 14.3 up: light 1.261, hides 1.111, alike 0.8833
+ring 11, 1 turns after, 0.45% splashed, 400000 km, 40 up: light 0.990, hides 0.981, alike 0.9988
+ring 11, 1 turns after, 0.45% splashed, 600000 km, 40 up: light 1.188, hides 1.029, alike 0.9053
+ring 12, 3 turns after, 0.49% splashed, 400000 km, 14.3 up: light 1.015, hides 1.008, alike 0.9900
+ring 12, 3 turns after, 0.49% splashed, 600000 km, 14.3 up: light 1.235, hides 1.115, alike 0.9276
+ring 12, 3 turns after, 0.49% splashed, 400000 km, 40 up: light 1.006, hides 0.985, alike 0.9951
+ring 12, 3 turns after, 0.49% splashed, 600000 km, 40 up: light 1.047, hides 0.999, alike 0.9746
+ring 13, 10 turns after, 0.78% splashed, 400000 km, 14.3 up: light 1.068, hides 1.069, alike 0.9588
+ring 13, 10 turns after, 0.78% splashed, 600000 km, 14.3 up: light 1.311, hides 1.183, alike 0.8752
+ring 13, 10 turns after, 0.78% splashed, 400000 km, 40 up: light 1.056, hides 0.994, alike 0.9769
+ring 13, 10 turns after, 0.78% splashed, 600000 km, 40 up: light 1.242, hides 1.047, alike 0.9084
+ring 14, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.002, hides 1.007, alike 0.9977
+ring 14, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 1.005, hides 1.015, alike 0.9965
+ring 14, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.993, hides 0.987, alike 0.9984
+ring 14, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.995, hides 0.993, alike 0.9976
+ring 15, 0.3 turns after, 0.17% splashed, 400000 km, 14.3 up: light 0.998, hides 0.997, alike 0.9980
+ring 15, 0.3 turns after, 0.17% splashed, 600000 km, 14.3 up: light 0.993, hides 0.998, alike 0.9969
+ring 15, 0.3 turns after, 0.17% splashed, 400000 km, 40 up: light 0.990, hides 0.982, alike 0.9989
+ring 15, 0.3 turns after, 0.17% splashed, 600000 km, 40 up: light 0.986, hides 0.981, alike 0.9975
+ring 16, 1 turns after, 0.25% splashed, 400000 km, 14.3 up: light 1.064, hides 1.032, alike 0.9635
+ring 16, 1 turns after, 0.25% splashed, 600000 km, 14.3 up: light 1.131, hides 1.057, alike 0.9221
+ring 16, 1 turns after, 0.25% splashed, 400000 km, 40 up: light 1.028, hides 0.988, alike 0.9822
+ring 16, 1 turns after, 0.25% splashed, 600000 km, 40 up: light 1.109, hides 1.003, alike 0.9296
+ring 17, 3 turns after, 0.26% splashed, 400000 km, 14.3 up: light 1.022, hides 1.009, alike 0.9817
+ring 17, 3 turns after, 0.26% splashed, 600000 km, 14.3 up: light 1.192, hides 1.070, alike 0.9198
+ring 17, 3 turns after, 0.26% splashed, 400000 km, 40 up: light 0.995, hides 0.982, alike 0.9982
+ring 17, 3 turns after, 0.26% splashed, 600000 km, 40 up: light 1.021, hides 0.990, alike 0.9776
+ring 18, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.999, hides 0.998, alike 0.9979
+ring 18, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.997, hides 1.004, alike 0.9969
+ring 18, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.991, hides 0.983, alike 0.9991
+ring 18, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.987, hides 0.981, alike 0.9976
+ring 19, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.000, hides 1.002, alike 0.9977
+ring 19, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.995, hides 1.006, alike 0.9959
+ring 19, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.993, hides 0.985, alike 0.9989
+ring 19, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.989, hides 0.986, alike 0.9975
+52 of 80 keep to both
+0.3 turns: 14 of 16, light off by up to 0.015, alike from 0.9852
+1 turns: 3 of 16, light off by up to 0.349, alike from 0.8833
+3 turns: 7 of 16, light off by up to 0.235, alike from 0.9198
+10 turns: 12 of 16, light off by up to 0.311, alike from 0.8752
+30 turns: 16 of 16, light off by up to 0.011, alike from 0.9959
+
+== 4. How long the gaps last (at_the_door::how_long_the_gaps_last, RTX, 4 million)
+Particles in a gap for 100 in as much of the ring beside it.
+nobody, day 0: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+nobody, day 1: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+nobody, day 10: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+nobody, day 30: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+nobody, day 100: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+nobody, day 365: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a moon outside, 5.7e21 kg, day 0: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a moon outside, 5.7e21 kg, day 1: Huygens 0.6, Encke 6.6, Keeler 51.5; A edge 50 km
+a moon outside, 5.7e21 kg, day 10: Huygens 0.5, Encke 61.3, Keeler 92.6; A edge 115 km
+a moon outside, 5.7e21 kg, day 30: Huygens 0.2, Encke 129.9, Keeler 81.3; A edge 60 km
+a moon outside, 5.7e21 kg, day 100: Huygens 0.8, Encke 80.7, Keeler 102.1; A edge 90 km
+a moon outside, 5.7e21 kg, day 365: Huygens 0.5, Encke 84.1, Keeler 79.6; A edge 105 km
+a moon as heavy as Mimas outside, day 0: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a moon as heavy as Mimas outside, day 1: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a moon as heavy as Mimas outside, day 10: Huygens 0.0, Encke 0.1, Keeler 0.9; A edge 85 km
+a moon as heavy as Mimas outside, day 30: Huygens 0.0, Encke 0.0, Keeler 0.9; A edge 85 km
+a moon as heavy as Mimas outside, day 100: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a moon as heavy as Mimas outside, day 365: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a throw, day 0: Huygens 0.0, Encke 0.1, Keeler 0.8; A edge 85 km
+a throw, day 1: Huygens 2.4, Encke 16.4, Keeler 50.6; A edge 35 km
+a throw, day 10: Huygens 9.0, Encke 82.4, Keeler 108.2; A edge 430 km
+a throw, day 30: Huygens 17.1, Encke 89.5, Keeler 62.1; A edge 750 km
+a throw, day 100: Huygens 29.2, Encke 172.2, Keeler 92.4; A edge 2370 km
+a throw, day 365: Huygens 59.6, Encke 84.7, Keeler 91.5; A edge 6205 km
+
+== 5. What it costs (at_the_door::what_the_door_costs), each frame waited for
+The driver knows the program:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (0.9 s)     457 frames, median   0.71 ms, 95%   5.37, longest  77.42
+  at the painted ring                    120 frames, median   0.68 ms, 95%   0.77, longest   1.21
+  the first one inside                     1 frames, median   1.72 ms, 95%   1.72, longest   1.72
+  as it turns                             30 frames, median   1.96 ms, 95%   3.25, longest   3.66
+  inside, time stands still              120 frames, median   0.75 ms, 95%   0.87, longest   1.10
+  inside, time runs                      240 frames, median   1.81 ms, 95%   3.16, longest   3.54
+  inside, after a throw                  600 frames, median   2.33 ms, 95%   3.78, longest   4.48
+  counting the particles: 10.3 ms
+  on the way out (0.11 s in all)          89 frames, median   1.01 ms, 95%   1.32, longest   2.70
+  at the torn ring, painted              120 frames, median   0.89 ms, 95%   1.07, longest   2.73
+The first run of a new program:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (9.2 s)    1606 frames, median   3.58 ms, 95%   9.55, longest 441.60
+  at the painted ring                    120 frames, median   1.08 ms, 95%   1.31, longest   3.11
+  the first one inside                     1 frames, median   3.94 ms, 95%   3.94, longest   3.94
+  as it turns                             30 frames, median   2.50 ms, 95%   4.54, longest   7.65
+  inside, time stands still              120 frames, median   0.83 ms, 95%   0.97, longest   1.14
+  inside, time runs                      240 frames, median   2.23 ms, 95%   3.94, longest   4.24
+  inside, after a throw                  600 frames, median   2.92 ms, 95%   4.82, longest   8.57
+  counting the particles: 44.5 ms
+  on the way out (0.20 s in all)         101 frames, median   1.15 ms, 95%   1.82, longest  18.91
+  at the torn ring, painted              120 frames, median   1.15 ms, 95%   1.28, longest   2.96
+Built-in graphics:
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+1000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (4.7 s)     331 frames, median   9.03 ms, 95%  17.81, longest 331.98
+  at the painted ring                    120 frames, median  12.80 ms, 95%  13.10, longest  13.20
+  the first one inside                     1 frames, median  24.30 ms, 95%  24.30, longest  24.30
+  as it turns                             30 frames, median  44.96 ms, 95%  46.89, longest  49.14
+  inside, time stands still              120 frames, median  29.86 ms, 95%  38.68, longest  58.88
+  inside, time runs                      240 frames, median  40.97 ms, 95%  48.20, longest  63.57
+  inside, after a throw                  600 frames, median  55.79 ms, 95%  65.57, longest  97.82
+  counting the particles: 24.7 ms
+  on the way out (1.71 s in all)          34 frames, median  50.82 ms, 95%  51.66, longest  51.90
+  at the torn ring, painted              120 frames, median  14.89 ms, 95%  15.73, longest  35.18
+
+== 6. The kernels' text against that of 7eaa0f8 (loading::a_rehearsal, built-in graphics, WGSL,
+without the hash in the name of each entry point, which follows from how the crate is built)
+texts: base 151 new 152 kernels 15 16
+cosmos_gpu::ring_count::count_ring::CountRing only base 0 only new 1 same 0
+same 151
+
+== 7. Runs of 24,000 steps with 200,000 particles that 7eaa0f8 saved, solid and about, replayed
+with this version (ring_rounding, RTX; program of 13:49, no kernel changed after that)
+played: 0 of 200 places differ, 4 s
+sought: 0 of 200 places differ, 1 s
+played again: 0 of 200 places differ, 3 s
+sought again: 0 of 200 places differ, 1 s
+played: 0 of 200 places differ, 3 s
+sought: 0 of 200 places differ, 1 s
+played again: 0 of 200 places differ, 2 s
+sought again: 0 of 200 places differ, 1 s
+played: 0 of 200 places differ, 1 s
+sought: 0 of 200 places differ, 1 s
+played again: 0 of 200 places differ, 1 s
+sought again: 0 of 200 places differ, 1 s
+played: 0 of 200 places differ, 2 s
+sought: 0 of 200 places differ, 1 s
+played again: 0 of 200 places differ, 2 s
+sought again: 0 of 200 places differ, 1 s

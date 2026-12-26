@@ -28,5 +28,8 @@ ash = { version = "=0.38.0", default-features = false }
 # Never enabled in release builds; built in a separate target directory.
 validation = ["cosmos-core/validation"]
 
+[dev-dependencies]
+log = "0.4"
+
 [lints]
 workspace = true

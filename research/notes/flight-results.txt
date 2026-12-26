@@ -1,0 +1,52 @@
+# flight-sun check
+Darkening towards the edge, the Sun, light over that of the middle (Allen at 550 nm: 0.3 + 0.93 m - 0.23 m2)
+  m 1.0: 1.000, Allen 1.000, 6103 K
+  m 0.8: 0.870, Allen 0.897, 5911 K
+  m 0.6: 0.737, Allen 0.775, 5698 K
+  m 0.4: 0.603, Allen 0.635, 5459 K
+  m 0.2: 0.467, Allen 0.477, 5183 K
+  m 0.1: 0.400, Allen 0.391, 5026 K
+  m 0.0: 0.333, Allen 0.300, 4854 K
+The same at the very edge for other stars
+  3660 K: 0.18
+  5772 K: 0.33
+  10000 K: 0.51
+  50000 K: 0.74
+Colour, linear sRGB of brightness 1, true and as shown
+  3150 K: [1.68, 0.87, 0.31] [3.73, 0.29, 0.00]
+  3660 K: [1.50, 0.91, 0.45] [3.32, 0.41, 0.00]
+  4100 K: [1.38, 0.93, 0.56] [3.01, 0.50, 0.01]
+  5772 K: [1.11, 0.98, 0.91] [2.14, 0.75, 0.15]
+  10000 K: [0.87, 0.99, 1.43] [1.23, 0.95, 0.78]
+  50000 K: [0.70, 0.98, 2.08] [0.57, 0.94, 2.82]
+Spots, light over that of the quiet middle
+  Sun: 0.13
+  half a Sun: 0.22
+Granules: light varies by 14.2% (rms); 822 in 45 Mm squared, middle one 1.17 Mm wide, by area 1.83
+  likeness after minutes: 1: 0.93 2: 0.80 3: 0.68 5: 0.48 8: 0.27 12: 0.13 20: 0.09
+
+# flight-saturn match 10
+10 million particles, 30 hours after a throw; map 2048 x 2048, 8 MB at 2 bytes
+distance, km | particles a pixel | light, painted over particles | likeness in squares of 1, 3, 6, 12 px
+  700000 |  86.18 | 1.006 | 0.997 0.999 1.000 1.000
+  400000 |  23.12 | 1.006 | 0.997 1.000 1.000 1.000
+  200000 |  13.07 | 1.009 | 0.993 0.999 1.000 1.000
+  100000 |   3.17 | 1.056 | 0.953 0.990 0.996 0.997
+   50000 |   0.48 | 1.317 | 0.737 0.899 0.946 0.961
+
+# flight-saturn match 50
+50 million particles, 30 hours after a throw; map 2048 x 2048, 8 MB at 2 bytes
+distance, km | particles a pixel | light, painted over particles | likeness in squares of 1, 3, 6, 12 px
+  700000 | 430.83 | 1.006 | 0.997 0.999 1.000 1.000
+  400000 | 115.62 | 1.004 | 0.999 1.000 1.000 1.000
+  200000 |  65.35 | 1.004 | 0.998 1.000 1.000 1.000
+  100000 |  15.83 | 1.012 | 0.991 0.998 1.000 1.000
+   50000 |   2.41 | 1.057 | 0.942 0.987 0.995 0.997
+
+# what a sample costs, scenes at 1600 x 900, one sample a pixel
+full: disc 408.6 px in radius, a pixel in the middle 1.25 Mm; per sample 30.0 noise, 0.0 cells
+edge: disc 3104.4 px in radius, a pixel in the middle 0.05 Mm; per sample 26.0 noise, 11.1 cells
+grain: disc 2758.5 px in radius, a pixel in the middle 0.06 Mm; per sample 56.9 noise, 23.1 cells
+half: disc 408.6 px in radius, a pixel in the middle 0.63 Mm; per sample 30.5 noise, 0.0 cells
+wind: disc 256.1 px in radius, a pixel in the middle 17.22 Mm; per sample 7.0 noise, 0.0 cells
+eye: disc 408.6 px in radius, a pixel in the middle 1.25 Mm; per sample 2.6 noise, 0.0 cells

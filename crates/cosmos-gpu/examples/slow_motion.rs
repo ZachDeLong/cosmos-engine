@@ -97,6 +97,7 @@ fn home(tau: f64) -> View {
 /// tinted.
 fn shown(ring: &GpuRing, tau: f64) -> (Vec<Vec3>, usize) {
     let place = |p: &[f32; 4]| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
+    ring.sim.fly_to(ring.client(), tau);
     let tinted = |v: &[[f32; 4]]| v.iter().filter(|v| v[3] > 0.0).count();
     if let Some((p, v)) = ring.sim.read_shown(ring.client(), tau) {
         return (p.iter().map(place).collect(), tinted(&v));
@@ -505,6 +506,7 @@ fn main() {
     ];
     let methods = [
         ("solid", TracerMethod::Solid),
+        ("spray", TracerMethod::Solid),
         ("about", TracerMethod::AboutMoons),
         ("kicks", TracerMethod::Kicks),
     ];
@@ -528,6 +530,9 @@ fn main() {
                 parts = vec![("", 392, 2)];
             }
             throw(&mut ring, moons, method);
+            if how == "spray" {
+                ring.sim.set_density(0.1).unwrap();
+            }
             for (when, skip, steps) in parts {
                 if skip > 0 {
                     ring.advance(skip).unwrap();

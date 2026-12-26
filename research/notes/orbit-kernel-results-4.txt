@@ -1,0 +1,61 @@
+The fourth part of the output behind orbit-kernel.md, 22 December 2026, the same PC: the shells around the star.
+
+$ belt_shells hand n=1000000 threads=4 years=14,24 throw=hand
+1000000 asteroids, 561 steps, the star closest at 1.87 au in year 2.27
+hand-14.bin 14.0409 -19.713085 27.011376 -0.002071 -0.578713 0.516757 -0.000056 18.4026 2.2739
+hand-24.bin 24.0196 -34.465965 39.716942 -0.003140 -0.503485 0.422445 -0.000038 28.9395 2.2739
+
+$ belt_shells button n=400000 threads=4 years=14,24 throw=button
+400000 asteroids, 925 steps, the star closest at 3.01 au in year 5.21
+button-14.bin 14.0188 -7.319357 30.104130 0.679726 -0.468378 0.971416 0.087457 17.0537 5.2101
+button-24.bin 24.0196 -19.712764 55.020308 3.022421 -0.436533 0.859169 0.083013 32.2065 5.2101
+
+$ orbit-kernel-shells.py
+hand-24.bin: year 24.0, 21.7 after the pass; the star holds 74662 asteroids; its Hill radius 28.9 au; of those within 14 au 99.9 % are stored about it
+  turning after 1.5, 2.5, 3.5 rounds: at 8.9, 6.2 and 4.9 au
+  last 0.4 au inside the outer edge: rounds since the pass [1.24 1.43 1.54] (10, 50, 90 %)
+  kernel, f32  held 7.47 %; outer edge at 9.37 au, 3.9 times fewer beyond; about the Sun an edge at 6.90 au, 1.64 times
+  f64          held 7.47 %; outer edge at 9.37 au, 3.9 times fewer beyond; about the Sun an edge at 6.90 au, 1.63 times
+  reference    held 7.47 %; outer edge at 9.32 au, 3.4 times fewer beyond; about the Sun an edge at 6.95 au, 1.68 times
+  kernel, f32  from the reference: half within 0.23 au, 90 % within 1.89
+    from the star to 14 au, 125 rings: differ by 0.86 of what chance gives two samples, no ring by more than 2.5
+    from the Sun to 20 au, 199 rings: differ by 0.73 of what chance gives two samples, no ring by more than 2.3
+  f64          from the reference: half within 0.23 au, 90 % within 1.89
+    from the star to 14 au, 125 rings: differ by 0.86 of what chance gives two samples, no ring by more than 2.5
+    from the Sun to 20 au, 199 rings: differ by 0.73 of what chance gives two samples, no ring by more than 2.2
+button-14.bin: year 14.0, 8.8 after the pass; the star holds 57472 asteroids; its Hill radius 17.1 au; of those within 14 au 100.0 % are stored about it
+  turning after 1.5, 2.5, 3.5 rounds: at 4.6, 3.3 and 2.7 au
+  last 0.4 au inside the outer edge: rounds since the pass [0.8  1.37 1.57] (10, 50, 90 %)
+  kernel, f32  held 14.38 %; outer edge at 4.92 au, 2.4 times fewer beyond; about the Sun an edge at 8.20 au, 1.04 times
+  f64          held 14.38 %; outer edge at 4.92 au, 2.4 times fewer beyond; about the Sun an edge at 8.20 au, 1.04 times
+  reference    held 14.37 %; outer edge at 5.02 au, 2.8 times fewer beyond; about the Sun an edge at 8.15 au, 1.05 times
+  kernel, f32  from the reference: half within 0.08 au, 90 % within 0.41
+    from the star to 14 au, 138 rings: differ by 0.74 of what chance gives two samples, no ring by more than 2.0
+    from the Sun to 20 au, 198 rings: differ by 0.43 of what chance gives two samples, no ring by more than 1.1
+  f64          from the reference: half within 0.08 au, 90 % within 0.41
+    from the star to 14 au, 138 rings: differ by 0.74 of what chance gives two samples, no ring by more than 2.1
+    from the Sun to 20 au, 198 rings: differ by 0.43 of what chance gives two samples, no ring by more than 1.1
+hand-14.bin: year 14.0, 11.8 after the pass; the star holds 81144 asteroids; its Hill radius 18.4 au; of those within 14 au 99.9 % are stored about it
+  turning after 1.5, 2.5, 3.5 rounds: at 5.8, 4.0 and 3.2 au
+  last 0.4 au inside the outer edge: rounds since the pass [0.83 0.9  1.48] (10, 50, 90 %)
+  kernel, f32  held 8.11 %; outer edge at 6.26 au, 1.7 times fewer beyond; about the Sun an edge at 7.65 au, 1.35 times
+  f64          held 8.11 %; outer edge at 6.26 au, 1.7 times fewer beyond; about the Sun an edge at 7.65 au, 1.35 times
+  reference    held 8.11 %; outer edge at 6.31 au, 1.7 times fewer beyond; about the Sun an edge at 7.65 au, 1.36 times
+  kernel, f32  from the reference: half within 0.10 au, 90 % within 0.90
+    from the star to 14 au, 138 rings: differ by 0.77 of what chance gives two samples, no ring by more than 2.3
+    from the Sun to 20 au, 199 rings: differ by 0.73 of what chance gives two samples, no ring by more than 2.4
+  f64          from the reference: half within 0.10 au, 90 % within 0.90
+    from the star to 14 au, 138 rings: differ by 0.76 of what chance gives two samples, no ring by more than 2.3
+    from the Sun to 20 au, 199 rings: differ by 0.72 of what chance gives two samples, no ring by more than 2.3
+button-24.bin: year 24.0, 18.8 after the pass; the star holds 55326 asteroids; its Hill radius 32.2 au; of those within 14 au 100.0 % are stored about it
+  turning after 1.5, 2.5, 3.5 rounds: at 7.7, 5.4 and 4.4 au
+  last 0.4 au inside the outer edge: rounds since the pass [0.82 1.38 1.54] (10, 50, 90 %)
+  kernel, f32  held 13.85 %; outer edge at 8.23 au, 1.8 times fewer beyond; about the Sun an edge at 8.25 au, 1.53 times
+  f64          held 13.85 %; outer edge at 8.23 au, 1.8 times fewer beyond; about the Sun an edge at 8.25 au, 1.53 times
+  reference    held 13.83 %; outer edge at 8.33 au, 1.8 times fewer beyond; about the Sun an edge at 7.95 au, 1.42 times
+  kernel, f32  from the reference: half within 0.20 au, 90 % within 1.07
+    from the star to 14 au, 92 rings: differ by 0.89 of what chance gives two samples, no ring by more than 2.6
+    from the Sun to 20 au, 198 rings: differ by 0.74 of what chance gives two samples, no ring by more than 2.4
+  f64          from the reference: half within 0.20 au, 90 % within 1.07
+    from the star to 14 au, 92 rings: differ by 0.91 of what chance gives two samples, no ring by more than 2.7
+    from the Sun to 20 au, 198 rings: differ by 0.74 of what chance gives two samples, no ring by more than 2.4

@@ -1,0 +1,236 @@
+Raw output for research/notes/saturn-planet.md, 23 December 2026. Lines that only say
+"running" are left out. "old" is the program of commit 7da5d04 with the maps of 0.3.0's
+time, "new" that of commit 561e9c1 with the new saturn.map.
+
+== 1. How Saturn's light falls off (hifit.py): Barkstrom's exponent B, and the logarithm of
+   the brightness against 16 degrees, for each picture
+RED 16 deg: B 1.606 scatter 0.027
+GRN 16 deg: B 1.559 scatter 0.024
+BL1 16 deg: B 1.379 scatter 0.024
+BL1  99.6 deg size 1024 nav -0.63 2.12: B 1.197 scatter 0.023 ln S vs 16: all -0.246 north -0.29 eq -0.17 south -0.21 mu0 span 0.05-0.96 n 5585
+BL1 120.1 deg size 1024 nav 0.64 2.19: B 1.140 scatter 0.023 ln S vs 16: all -0.191 north -0.23 eq -0.13 south -0.16 mu0 span 0.05-0.81 n 3049
+BL1 133.9 deg size 1024 nav -0.30 2.67: B 1.067 scatter 0.023 ln S vs 16: all -0.110 north -0.19 eq -0.03 south -0.06 mu0 span 0.05-0.65 n 3046
+BL1 134.0 deg size 1024 nav 0.62 2.69: B 1.064 scatter 0.023 ln S vs 16: all -0.083 north -0.09 eq -0.03 south -0.07 mu0 span 0.05-0.64 n 2955
+BL1 141.8 deg size 1024 nav 1.47 2.39: B 1.011 scatter 0.030 ln S vs 16: all 0.071 north nan eq 0.07 south nan mu0 span 0.05-0.53 n 633
+BL1 141.9 deg size 1024 nav 0.24 1.49: B 1.070 scatter 0.029 ln S vs 16: all -0.040 north -0.04 eq 0.16 south nan mu0 span 0.05-0.53 n 430
+GRN  99.6 deg size 1024 nav -1.04 1.63: B 1.320 scatter 0.025 ln S vs 16: all -0.273 north -0.28 eq -0.25 south -0.27 mu0 span 0.05-0.96 n 5585
+GRN 120.1 deg size 1024 nav 0.06 3.07: B 1.233 scatter 0.024 ln S vs 16: all -0.256 north -0.26 eq -0.24 south -0.26 mu0 span 0.05-0.80 n 3050
+GRN 133.9 deg size 1024 nav -0.81 2.91: B 1.180 scatter 0.022 ln S vs 16: all -0.185 north -0.20 eq -0.16 south -0.18 mu0 span 0.05-0.65 n 3050
+GRN 134.0 deg size 1024 nav -0.70 3.25: B 1.163 scatter 0.023 ln S vs 16: all -0.181 north -0.17 eq -0.18 south -0.20 mu0 span 0.05-0.64 n 2955
+GRN 141.8 deg size 1024 nav -0.07 2.19: B 1.111 scatter 0.026 ln S vs 16: all -0.100 north nan eq -0.10 south nan mu0 span 0.05-0.53 n 630
+GRN 141.9 deg size 1024 nav 1.13 3.26: B 1.133 scatter 0.027 ln S vs 16: all -0.083 north -0.13 eq -0.03 south nan mu0 span 0.05-0.53 n 432
+RED  99.6 deg size 1024 nav -0.14 2.53: B 1.352 scatter 0.024 ln S vs 16: all -0.287 north -0.26 eq -0.25 south -0.32 mu0 span 0.05-0.96 n 5563
+RED 120.1 deg size 1024 nav 0.13 2.53: B 1.286 scatter 0.024 ln S vs 16: all -0.281 north -0.22 eq -0.28 south -0.31 mu0 span 0.05-0.80 n 3048
+RED 133.9 deg size 1024 nav 0.79 3.00: B 1.216 scatter 0.022 ln S vs 16: all -0.212 north -0.18 eq -0.22 south -0.21 mu0 span 0.05-0.65 n 3054
+RED 134.0 deg size 1024 nav -0.42 3.45: B 1.209 scatter 0.023 ln S vs 16: all -0.226 north -0.14 eq -0.23 south -0.27 mu0 span 0.05-0.63 n 2956
+RED 141.8 deg size 1024 nav -0.69 2.00: B 1.196 scatter 0.019 ln S vs 16: all -0.205 north nan eq -0.11 south -0.21 mu0 span 0.05-0.53 n 629
+RED 141.9 deg size 1024 nav 1.43 1.84: B 1.196 scatter 0.024 ln S vs 16: all -0.089 north nan eq -0.09 south nan mu0 span 0.05-0.53 n 423
+
+== 2. Light in the shadow of the B ring against that beside it, and what the sky beside the
+   planet has in the same pictures (stray.py); then the curves in saturn.rs (lawfit.py)
+RED 28 shadow/lit 0.0268 sky/lit 0.0144 spread [0.0089 0.0112 0.0148]
+GRN 19 shadow/lit 0.0236 sky/lit 0.0110 spread [0.0078 0.0127 0.0134]
+BL1 19 shadow/lit 0.0274 sky/lit 0.0160 spread [0.0071 0.0117 0.0139]
+r [ 1.669 -0.772  0.599 -0.483] 0.014 [1.67 1.01]
+g [ 1.635 -0.992  1.287 -1.06 ] 0.019 [1.64 0.87]
+b [ 1.455 -1.016  1.657 -1.295] 0.017 [1.45 0.8 ]
+
+== 3. Frame times on the RTX 5060 Ti, 2560 x 1440, Saturn filling the picture, median of
+   400 (old) and 120 (new) frames. Another program used 60 to 70% of the card meanwhile
+turn 18:21:52
+59 %, 2910 MHz, 3632 MiB
+== old 1
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  1.976 ms, 0.157 without it
+  9,000 km           1.792 ms, 0.153 without it
+  2,500 km           1.934 ms, 0.182 without it
+  500 km             1.796 ms, 0.252 without it
+== new 1
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.340 ms, 0.160 without it
+  9,000 km           2.667 ms, 0.209 without it
+  2,500 km           2.869 ms, 0.227 without it
+  500 km             2.803 ms, 0.194 without it
+== old 2
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  1.776 ms, 0.170 without it
+  9,000 km           1.278 ms, 0.246 without it
+  2,500 km           1.813 ms, 0.304 without it
+  500 km             2.067 ms, 0.291 without it
+== new 2
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.534 ms, 0.284 without it
+  9,000 km           2.786 ms, 0.297 without it
+  2,500 km           2.728 ms, 0.210 without it
+  500 km             2.964 ms, 0.321 without it
+== old 3
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.219 ms, 0.451 without it
+  9,000 km           2.358 ms, 0.436 without it
+  2,500 km           2.257 ms, 0.466 without it
+  500 km             2.286 ms, 0.285 without it
+== new 3
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.713 ms, 0.368 without it
+  9,000 km           2.741 ms, 0.350 without it
+  2,500 km           2.801 ms, 0.423 without it
+  500 km             3.258 ms, 0.647 without it
+turn 18:28:40
+61 %, 2910 MHz
+== old 1
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.022 ms, 0.201 without it
+  9,000 km           2.042 ms, 0.214 without it
+  2,500 km           2.095 ms, 0.192 without it
+  500 km             2.106 ms, 0.240 without it
+== new 1
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.577 ms, 0.215 without it
+  9,000 km           2.756 ms, 0.239 without it
+  2,500 km           2.671 ms, 0.217 without it
+  500 km             2.971 ms, 0.259 without it
+== old 2
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  1.812 ms, 0.194 without it
+  9,000 km           2.277 ms, 0.456 without it
+  2,500 km           2.262 ms, 0.261 without it
+  500 km             2.069 ms, 0.238 without it
+== new 2
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.528 ms, 0.225 without it
+  9,000 km           2.494 ms, 0.221 without it
+  2,500 km           2.834 ms, 0.221 without it
+  500 km             2.922 ms, 0.240 without it
+== old 3
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.014 ms, 0.217 without it
+  9,000 km           1.949 ms, 0.217 without it
+  2,500 km           2.001 ms, 0.235 without it
+  500 km             2.042 ms, 0.257 without it
+== new 3
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  30,000 km over it  2.606 ms, 0.353 without it
+  9,000 km           2.739 ms, 0.251 without it
+  2,500 km           3.092 ms, 0.306 without it
+  500 km             2.887 ms, 0.212 without it
+72 %, 2865 MHz
+
+== 4. The same on built-in graphics, Ryzen 7 9700X
+== old 1
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+  30,000 km over it  12.254 ms, 0.193 without it
+  9,000 km           12.757 ms, 0.163 without it
+  2,500 km           12.707 ms, 0.159 without it
+  500 km             12.680 ms, 0.153 without it
+== new 1
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+  30,000 km over it  16.761 ms, 0.155 without it
+  9,000 km           17.279 ms, 0.160 without it
+  2,500 km           17.278 ms, 0.152 without it
+  500 km             17.827 ms, 0.159 without it
+
+== 5. Tests of the planets' drawing on built-in graphics
+test render::planet_draw::tests::a_version_finds_its_own_maps ... ok
+test render::planet_draw::tests::olympus_mons_is_where_it_should_be ... ok
+test render::planet_draw::tests::greenwich_is_where_it_should_be ... ok
+test render::planet_draw::tests::tycho_is_where_it_should_be ... ok
+Rachmaninoff: its rim is 4820 m over its middle
+Beethoven: its rim is 1558 m over its middle
+Tolstoj: its rim is 1700 m over its middle
+test render::planet_draw::tests::rachmaninoff_is_where_it_should_be ... ok
+the storm is 0.089 brighter, as a logarithm
+-60: 0.64%
+-45: 0.61%
+-20: 0.58%
+0: 0.21%
+20: 1.20%
+35: 1.38%
+50: 1.63%
+65: 0.83%
+test render::planet_draw::tests::saturn::its_clouds_are_where_they_should_be ... ok
+the spot is at -23.6, 312 from 35 places
+test render::planet_draw::tests::the_great_red_spot_has_its_latitude ... ok
+test render::planet_draw::tests::a_bad_file_leaves_the_small_map ... ok
+Earth, 9 pixels: 1.79%
+Earth, 25 pixels: 0.43%
+Earth, 70 pixels: 0.12%
+Moon, 9 pixels: 0.45%
+Moon, 25 pixels: 0.11%
+Moon, 70 pixels: 0.02%
+Mars, 9 pixels: 2.34%
+Mars, 25 pixels: 0.46%
+Mars, 70 pixels: 0.09%
+Jupiter, 9 pixels: 0.15%
+Jupiter, 25 pixels: 0.04%
+Jupiter, 70 pixels: 0.03%
+Mercury, 9 pixels: 0.79%
+Mercury, 25 pixels: 0.16%
+Mercury, 70 pixels: 0.03%
+Saturn, 9 pixels: 0.74%
+Saturn, 25 pixels: 0.16%
+Saturn, 70 pixels: 0.03%
+test render::planet_draw::tests::from_afar_nothing_shimmers ... ok
+test render::planet_draw::tests::the_lit_side_faces_the_sun ... ok
+test render::planet_draw::tests::no_place_is_without_a_number ... ok
+0.33 pixels at most, where the radius is some 200
+test render::planet_draw::tests::a_place_on_a_map_is_where_it_should_be ... ok
+0.0183 of the light where the Sun sets, 0.00041 beyond
+test render::planet_draw::tests::saturn::its_dusk_is_soft ... ok
+11 pixels of about 22.1 km
+test render::planet_draw::tests::saturn::its_edge_is_hazy ... ok
+16: 151 places, off by [0.023, 0.019, 0.026]
+64: 101 places, off by [0.023, 0.023, 0.028]
+99.6: 63 places, off by [0.017, 0.020, 0.022]
+120.1: 41 places, off by [0.014, 0.013, 0.017]
+134: 26 places, off by [0.011, 0.007, 0.017]
+141.9: 18 places, off by [0.011, 0.003, 0.012]
+test render::planet_draw::tests::saturn::its_light_falls_off_as_cassini_saw_it ... ok
+packed true, at most 9223372036854775807: 2097120 bytes in 2 frames
+packed true, at most 100000: 2097120 bytes in 22 frames
+packed true, at most 33333: 2097120 bytes in 65 frames
+packed false, at most 9223372036854775807: 8388480 bytes in 1 frames
+packed false, at most 100000: 8388480 bytes in 86 frames
+packed false, at most 33333: 8388480 bytes in 256 frames
+test render::planet_draw::tests::a_frame_hands_over_no_more_than_it_may ... ok
+20, -0.1: 0.0117, the ring at most 0.01250, jumps 0.00024
+20, 0.2: 0.1578, the ring at most 0.01198, jumps 0.00024
+20, 0.5: 0.4099, the ring at most 0.00049, jumps 0.00024
+45, -0.1: 0.0038, the ring at most 0.00708, jumps 0.00024
+45, 0.2: 0.1678, the ring at most 0.00836, jumps 0.00024
+45, 0.5: 0.4277, the ring at most 0.00061, jumps 0.00012
+test render::planet_draw::tests::the_rings_light_ends_without_a_line ... ok
+test result: ok. 17 passed; 0 failed; 2 ignored; 0 measured; 284 filtered out; finished in 53.39s
+
+== 6. The other planets, old and new program with the same maps, 1280 x 720, 4 looks a pixel
+o_Earth0-00.00.png lit 1% pixels that differ 0 most 0
+o_Earth1-00.00.png lit 19% pixels that differ 0 most 0
+o_Earth2-00.00.png lit 19% pixels that differ 0 most 0
+o_Jupiter0-00.00.png lit 61% pixels that differ 0 most 0
+o_Jupiter1-00.00.png lit 22% pixels that differ 0 most 0
+o_Jupiter2-00.00.png lit 0% pixels that differ 0 most 0
+o_Mars0-00.00.png lit 68% pixels that differ 0 most 0
+o_Mars1-00.00.png lit 4% pixels that differ 0 most 0
+o_Mars2-00.00.png lit 5% pixels that differ 0 most 0
+o_Mercury0-00.00.png lit 2% pixels that differ 0 most 0
+o_Mercury1-00.00.png lit 23% pixels that differ 0 most 0
+o_Mercury2-00.00.png lit 4% pixels that differ 8 most 1
+o_Moon0-00.00.png lit 64% pixels that differ 0 most 0
+o_Moon1-00.00.png lit 6% pixels that differ 0 most 0
+o_Moon2-00.00.png lit 2% pixels that differ 0 most 0
+o_Neptune0-00.00.png lit 64% pixels that differ 0 most 0
+o_Neptune1-00.00.png lit 0% pixels that differ 0 most 0
+o_Neptune2-00.00.png lit 20% pixels that differ 0 most 0
+o_Uranus0-00.00.png lit 64% pixels that differ 0 most 0
+o_Uranus1-00.00.png lit 10% pixels that differ 0 most 0
+o_Uranus2-00.00.png lit 18% pixels that differ 0 most 0
+o_Venus0-00.00.png lit 65% pixels that differ 0 most 0
+o_Venus1-00.00.png lit 5% pixels that differ 0 most 0
+o_Venus2-00.00.png lit 9% pixels that differ 0 most 0
+
+== 7. Flicker close to the clouds: one look a pixel against sixteen, six pictures a third of a
+   pixel apart, steps of 255
+mid of 255: one look differs from sixteen by 0.43 rms; it flickers by 0.22 rms, 99.9% below 0.9
+low of 255: one look differs from sixteen by 0.17 rms; it flickers by 0.15 rms, 99.9% below 0.9
+very of 255: one look differs from sixteen by 0.15 rms; it flickers by 0.14 rms, 99.9% below 0.6
+storm of 255: one look differs from sixteen by 0.19 rms; it flickers by 0.16 rms, 99.9% below 0.7
+hexeye of 255: one look differs from sixteen by 0.18 rms; it flickers by 0.15 rms, 99.9% below 0.6

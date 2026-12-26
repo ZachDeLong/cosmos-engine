@@ -7,9 +7,11 @@ use crate::presets::PRESETS;
 use crate::render::Theme;
 use crate::sim::MoonChange;
 use crate::sim::{Clock, STEPS_PER_INNER_ORBIT, hill_radius, limit_message, limit_notice};
+use crate::spray::TOO_FAST;
 use cosmos_core::replay::{CloseRule, MoonMove};
-use cosmos_core::run4::{End, MAX_MOONS, MoonEvent, TracerMethod};
-use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS};
+use cosmos_core::run4::{End, MAX_MOONS, MOST_DENSE, MoonEvent, TracerMethod};
+use cosmos_core::saturn;
+use cosmos_core::scenario::{RING_MOON_A, RING_MOON_MASS, RING_PLANET_MASS, RingKind};
 use cosmos_core::session::Mode;
 use cosmos_gpu::report::{self, Label, Number, RunId, Status, Value};
 use cosmos_gpu::ring::{RingSim, Summary};
@@ -47,6 +49,8 @@ pub struct Display {
     pub start_error: Option<String>,
     /// What is loading beside this run.
     pub loading: Option<loading::Shown>,
+    /// The run stands until the graphics card is ready for it ([`crate::kernels::Wait`]).
+    pub waits: bool,
     /// Moon mass ratio m_moon / m_planet being edited (applied on request).
     pub moon_ratio: f64,
     /// The moon it was last set from.
@@ -54,8 +58,6 @@ pub struct Display {
     /// Tint tracers that passed close to a moon. Off until asked for (Zach,
     /// 22 December 2026); the warning always shows.
     pub tint: bool,
-    /// The blue ring when moons collide.
-    pub shock_ring: bool,
     /// The flash and debris when moons collide.
     pub flash: bool,
     /// Turn the view with the selected moon.
@@ -79,6 +81,8 @@ pub struct Display {
     pub scrub: Option<u64>,
     /// This machine's adapter, for the inspection panel.
     pub adapter: String,
+    /// What stands around the ring while the panels are closed.
+    pub front: crate::frame::Front,
     /// Window rectangles from the previous frame, for fitting small windows.
     pub layout: Layout,
     /// Open the inspection panel at startup.
@@ -137,10 +141,10 @@ impl Default for Display {
             room: None,
             start_error: None,
             loading: None,
+            waits: false,
             moon_ratio: RING_MOON_MASS / RING_PLANET_MASS,
             ratio_of: None,
             tint: false,
-            shock_ring: true,
             flash: true,
             follow: false,
             solid: false,
@@ -152,6 +156,7 @@ impl Default for Display {
             goto_tick: 0,
             scrub: None,
             adapter: String::new(),
+            front: Default::default(),
             layout: Layout::default(),
             inspect: false,
             #[cfg(feature = "validation")]
@@ -194,6 +199,8 @@ pub struct Stats {
 
 #[derive(Default)]
 pub struct Actions {
+    /// What the card at a moon asks for.
+    pub card: Option<crate::card::Do>,
     /// Start a new live run with this many tracers.
     pub start: Option<usize>,
     /// Start a new live run from this preset.
@@ -206,6 +213,15 @@ pub struct Actions {
     pub restart_replay: bool,
     /// Seek the replay to this tick.
     pub seek: Option<u64>,
+    /// Take the last deed back, or do again what was taken back.
+    pub undo: bool,
+    pub do_again: bool,
+    /// Out of Saturn's ring.
+    pub leave_ring: bool,
+    /// From the ring to the planets and the Sun.
+    pub to_planets: bool,
+    /// To the black hole.
+    pub to_hole: bool,
     /// Open the comparison view (with the unedited twin when true).
     pub open_compare: Option<bool>,
     pub close_compare: bool,
@@ -215,6 +231,8 @@ pub struct Actions {
     pub save_clip: bool,
     /// Make the moons solid or not, as [`Display::solid`] says.
     pub solid: bool,
+    /// Whether the ring stops the spray was changed.
+    pub spray: bool,
     /// Open the ring patch.
     pub open_patch: bool,
 }
@@ -330,6 +348,7 @@ pub fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
                 ratio(moon.mass)
             ),
             MoonEvent::Remove { id, .. } => format!("{} removed", moon_name(id)),
+            MoonEvent::Density { depth, .. } => format!("ring density {depth:.2}"),
             MoonEvent::Ended { id, how, .. } => ended_text(id, how),
         };
     }
@@ -451,6 +470,14 @@ pub fn moved_text(
     }
 }
 
+/// The rule for particles close to a moon, if there is anything to say about it: the ring
+/// at Saturn begins without a moon.
+pub fn rule_to_tell(clock: &Clock) -> Option<CloseRule> {
+    let sim = clock.sim();
+    let had_one = clock.kind() == RingKind::Standard || !sim.edits.is_empty();
+    sim.close_rule().filter(|_| had_one)
+}
+
 /// The line about a run whose moon has been moved, in the window and in clips. A
 /// click on it opens what it means.
 pub const NOTE: &str = "Exploratory: to look at, not to measure.";
@@ -464,6 +491,91 @@ pub fn note_line(rule: CloseRule, said: &str) -> String {
     }
 }
 
+/// The same without the panels, for somebody who has never been in a laboratory: as true,
+/// and what was counted and measured is under Numbers.
+fn plain_text(
+    sum: &Summary,
+    rule: CloseRule,
+    clock: &Clock,
+    (method, outside): (TracerMethod, bool),
+) -> (String, [String; 2]) {
+    let sim = clock.sim();
+    let share = |count: u64| match 100.0 * count as f64 / sim.n.max(1) as f64 {
+        s if count > 0 && s < 1.0 => "Less than 1%".to_string(),
+        s => format!("{s:.0}%"),
+    };
+    let mut far =
+        String::from(" Throws, and moons that were moved or added, go beyond what was tested.");
+    if clock.moon_out_of_range() {
+        far.push_str(" One moon is on a path that was never tested.");
+    }
+    if sim.splashes() {
+        far.push_str(match sim.density() > 0.0 {
+            true => " Ice that splashes off a moon follows a simple rule, and so does what of it hits the ring.",
+            false => " Ice that splashes off a moon follows a simple rule, and flies through other ice.",
+        });
+        let moons = sim.moons();
+        if moons.is_some_and(|all| all.list.iter().any(|m| outgrows_its_disc(m.gm))) {
+            far.push_str(" Off a moon as heavy as this one it sprays far too much or too little.");
+        }
+    }
+    let numbers = " What was measured is under Numbers.";
+    if rule == CloseRule::Remove {
+        let gone = share(sum.removed_tracers);
+        return (
+            "Exploratory: the ice near the moon was taken out.".into(),
+            [
+                format!(
+                    "This is an older run. {gone} of the ring came close to the moon and was \
+                     taken out.{far}"
+                ),
+                format!(
+                    "Real ice would be thrown about and not vanish. So the empty lane shows this \
+                     rule, and not what would happen.{numbers}"
+                ),
+            ],
+        );
+    }
+    let (why, tested) = match method {
+        TracerMethod::AboutMoons => (
+            "so close to a moon the smallest difference leads somewhere else",
+            "The ring as a whole can be trusted more. Next to a much finer calculation every part \
+             of it was as full as it should be to within 10%, for up to 100 orbits after the last \
+             change. In much longer runs a heavy moon loses too much ice.",
+        ),
+        TracerMethod::Solid => (
+            "a simple made-up rule says where it goes when it hits a moon",
+            "How much of the ring sprays far away is worked out right to within 1.5% of the ring, \
+             for one moon and up to 100 orbits. That is about the sums, and not about the \
+             made-up rule.",
+        ),
+        TracerMethod::Kicks => (
+            "the version that made this run did not look closely enough there",
+            "In reality almost all of it would stay in the ring. In this older run the heaviest \
+             moon threw out up to 8% of the ring, and more in long runs. New runs no longer do \
+             that.",
+        ),
+    };
+    let tested = match outside {
+        true => {
+            "A moon was pushed from far outside. How right the ring as a whole is after that was \
+             only tried with one size of moon."
+        }
+        false => tested,
+    };
+    let close = share(sum.marked_tracers);
+    (
+        NOTE.into(),
+        [
+            format!(
+                "{close} of the ring has come close to a moon. Do not rely on where each piece \
+                 of that ice goes: {why}.{far}"
+            ),
+            format!("{tested}{numbers}"),
+        ],
+    )
+}
+
 /// Added to [`moved_text`].
 const OUT_OF_RANGE: &str = " A moon has left the tested range of orbits.";
 const UNTESTED: &str = " Throws and moved or added moons go beyond what was tested.";
@@ -471,6 +583,9 @@ const UNTESTED: &str = " Throws and moved or added moons go beyond what was test
 /// The same while the moons are solid (ADR-043).
 const SPLASHES: &str =
     " Particles splash off the moon by a simple rule and pass through each other.";
+/// The same while the ring stops the spray (ADR-048).
+const HITS: &str = " Particles splash off the moon and hit the ring by a simple rule. What comes \
+                    down later passes through.";
 const TOO_HEAVY: &str = " Off a moon this heavy they spray far too much or too little.";
 
 /// What is added for the moons there are now.
@@ -483,7 +598,8 @@ fn solid_text(sim: &RingSim) -> String {
         } else {
             ""
         };
-        format!("{SPLASHES}{more}")
+        let what = if sim.density() > 0.0 { HITS } else { SPLASHES };
+        format!("{what}{more}")
     })
 }
 
@@ -825,7 +941,7 @@ fn mono(s: impl Into<String>) -> RichText {
     RichText::new(s.into()).monospace()
 }
 
-fn grouped(n: u64) -> String {
+pub fn grouped(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
@@ -896,13 +1012,18 @@ fn count_list(ui: &mut egui::Ui, n: usize, d: &mut Display, act: &mut Actions) {
 
 /// The runs to start from, and what there is to see in this one.
 fn preset_list(ui: &mut egui::Ui, now: usize, act: &mut Actions) {
+    let kind = PRESETS[now].kind;
+    if kind != RingKind::Standard {
+        return;
+    }
     ui.horizontal(|ui| {
         ui.label(RichText::new("Start with").color(DIM));
         egui::ComboBox::from_id_salt("preset")
             .selected_text(PRESETS[now].name)
             .width(190.0)
             .show_ui(ui, |ui| {
-                for (k, p) in PRESETS.iter().enumerate() {
+                let some = PRESETS.iter().enumerate().filter(|p| p.1.kind == kind);
+                for (k, p) in some {
                     let item = ui.selectable_label(k == now, p.name);
                     let hint = "Starts a new run. Save this one first to keep it.";
                     if item.on_hover_text(hint).clicked() {
@@ -928,8 +1049,14 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     }
     let live = !clock.is_playback() && !clock.seeking();
     ui.label(RichText::new("Moons: number, mass m/M, orbit radius").color(DIM));
+    let at_saturn = clock.kind() == RingKind::Saturn;
+    let far = |r: f64| grouped((r * saturn::KM / 100.0).round() as u64 * 100);
     for m in clock.sim().shown_moons(clock.tau()) {
         let orbit = match m.orbit(RING_PLANET_MASS) {
+            Some((a, e)) if at_saturn && e < 0.02 => format!("{} km", far(a)),
+            Some((a, e)) if at_saturn => {
+                format!("{} to {} km", far(a * (1.0 - e)), far(a * (1.0 + e)))
+            }
             Some((a, e)) if e < 0.02 => format!("{a:.4}"),
             Some((a, e)) => format!("{:.3} to {:.3}", a * (1.0 - e), a * (1.0 + e)),
             None => "escaping".into(),
@@ -1045,7 +1172,77 @@ fn moon_controls(ui: &mut egui::Ui, clock: &mut Clock, d: &mut Display, act: &mu
     if solid {
         let text = "Slow motion when a thrown moon reaches the ring";
         ui.checkbox(&mut clock.slow.on, text);
+        // Not at Saturn, whose ring is not equally dense everywhere.
+        if clock.kind() == RingKind::Standard {
+            spray_controls(ui, clock, act, live);
+        }
     }
+}
+
+/// The optical depths on offer for a ring that stops the spray.
+pub const DEPTHS: std::ops::RangeInclusive<f64> = 0.05..=MOST_DENSE;
+
+/// Whether what splashes off a solid moon hits the ring, how dense that is, and
+/// why it may pass through all the same.
+fn spray_controls(ui: &mut egui::Ui, clock: &mut Clock, act: &mut Actions, live: bool) {
+    let recorded = clock.sim().density();
+    let mut on = if live { clock.spray.on } else { recorded > 0.0 };
+    let hint = "Exploratory. What splashes off the moon can hit the ring on its way, and knocks on \
+                what it hits. This rule is made up too: real ice would shatter and partly turn to \
+                vapour. Spray that comes down later still passes through.";
+    let tick = ui.add_enabled(
+        live,
+        egui::Checkbox::new(&mut on, "The ring stops the spray"),
+    );
+    if tick.on_hover_text(hint).changed() {
+        clock.spray.on = on;
+        act.spray = true;
+    }
+    if !on {
+        return;
+    }
+    ui.label(RichText::new("How dense the ring is (optical depth)").color(DIM));
+    let id = ui.scope_id().with("spray depth");
+    let held: Option<f64> = ui.data(|d| d.get_temp(id));
+    let now = if live { clock.spray.depth } else { recorded };
+    let mut depth = held.unwrap_or(now);
+    let slider = egui::Slider::new(&mut depth, DEPTHS).max_decimals(2);
+    let hint =
+        "About 0.1 as in Saturn's C ring, 0.5 as in the A ring, 1.5 as in much of the B ring.";
+    let r = ui.add_enabled(live, slider).on_hover_text(hint);
+    // Every value goes into the record, so it waits until the slider is let go.
+    if r.dragged() {
+        ui.data_mut(|d| d.insert_temp(id, depth));
+    } else {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        if live {
+            clock.spray.depth = depth;
+        }
+    }
+    if let Some((text, colour)) = spray_state(clock, live) {
+        ui.label(RichText::new(text).color(colour).small());
+    }
+}
+
+/// What becomes of the spray now, if that is not what the box says, or what it
+/// costs.
+fn spray_state(clock: &Clock, live: bool) -> Option<(String, Color32)> {
+    let moons = clock.sim().moons();
+    if moons.is_some_and(crate::spray::too_many) {
+        let text = "With more than one moon over the ring, the spray passes through it.";
+        return Some((text.into(), WARN));
+    }
+    let slowly = clock.slow.active().is_some();
+    if live && clock.speed >= TOO_FAST && !slowly {
+        let text = format!("From {TOO_FAST} periods / s up, the spray passes through the ring.");
+        return Some((text, WARN));
+    }
+    let speed = clock.spray.held()?;
+    let text = format!(
+        "Time runs at {speed:.2} periods / s while the moon is in the ring, to keep the picture \
+         smooth."
+    );
+    Some((text, ACCENT))
 }
 
 /// What is on screen with the panels closed: at the top left the name of the
@@ -1061,7 +1258,7 @@ pub fn closed(ctx: &egui::Context, name: String, more: impl FnOnce(&mut egui::Ui
         more(ui);
     });
     let button = area("panels", egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN]).show(ctx, |ui| {
-        let button = egui::Button::new(RichText::new("Controls").size(15.0));
+        let button = egui::Button::new(RichText::new("Numbers").size(15.0));
         ui.add(button).on_hover_text("Or press H.").clicked()
     });
     button.inner
@@ -1084,6 +1281,23 @@ pub fn loading_box(ctx: &egui::Context, text: &str) {
     painter.galley(rect.min, text, Color32::WHITE);
 }
 
+/// Say calmly, with its top at `top`, that the run goes on soon.
+fn waiting(ctx: &egui::Context, top: f32) {
+    let area = egui::Area::new(egui::Id::unique("waiting"))
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(egui::pos2(ctx.content_rect().center().x, top))
+        .interactable(false);
+    area.show(ctx, |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        let back = egui::Frame::new()
+            .fill(Color32::from_black_alpha(200))
+            .corner_radius(4.0)
+            .inner_margin(egui::Margin::symmetric(10, 4));
+        let text = RichText::new(crate::kernels::WAITS).size(16.0);
+        back.show(ui, |ui| ui.label(text.color(Color32::from_gray(200))));
+    });
+}
+
 pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -> Actions {
     let mut act = Actions::default();
     if d.show_hud
@@ -1096,12 +1310,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let tick = clock.run.tick();
     let seek = clock.seek.as_ref();
     let seek = seek.and_then(|s| s.progress(tick, s.started.elapsed().as_secs_f64()));
+    let line = d.layout.moved;
+    let line = line.map_or(ctx.content_rect().top(), |r| r.bottom());
     if let Some(loading) = &d.loading {
-        let line = d
-            .layout
-            .moved
-            .map_or(ctx.content_rect().top(), |r| r.bottom());
         act.cancel_loading = loading::show(ctx, loading, line + MARGIN);
+    } else if d.waits {
+        waiting(ctx, line + MARGIN);
     }
     if let Some(text) = &seek {
         loading_box(ctx, text);
@@ -1114,7 +1328,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let shown = at_limit.as_ref();
     #[cfg(feature = "validation")]
     let shown = shown.filter(|_| !d.hide_limit_notice);
-    // With the panels closed a few things stay ([`crate::opening::show`]).
+    // With the panels closed a few things stay ([`crate::frame::show`]).
     let quiet = !d.show_hud && (!d.bare || d.guide.is_some());
     if !d.show_hud && !quiet {
         d.layout.timeline = None;
@@ -1122,10 +1336,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     let above = d.layout.timeline.map_or(0.0, |r| r.height() + MARGIN);
     d.layout.notice = shown.map(|(body, _)| limit_window(ctx, body, above));
     let mut warning = None;
-    let moved = clock.sim().close_rule().map(|rule| {
+    let moved = rule_to_tell(clock).map(|rule| {
         let several = clock.sim().moons().is_some();
         let (n, method) = (clock.sim().n, clock.sim().method_now().unwrap_or_default());
         let how = (method, clock.sim().pushed_from_outside());
+        if quiet {
+            warning = Some(plain_text(&clock.summary, rule, clock, how));
+            return None;
+        }
         let (mut said, why) = moved_text(&clock.summary, rule, n, several, how);
         let line = note_line(rule, &said);
         said.push_str(UNTESTED);
@@ -1137,8 +1355,9 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         }
         said.push_str(&solid_text(clock.sim()));
         let means = [said, why];
-        if quiet {
-            warning = Some((line, means));
+        // A picture without the panels is said about elsewhere.
+        #[cfg(feature = "validation")]
+        if d.hide_limit_notice && !d.show_hud {
             return None;
         }
         Some(moved_line(ctx, d.layout, d.show_hud, &line, &means))
@@ -1146,7 +1365,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     d.layout.moved = moved.flatten();
     if !d.show_hud {
         if quiet {
-            crate::opening::show(ctx, clock, d, &mut act, warning);
+            crate::frame::show(ctx, clock, d, &mut act, warning);
         }
         return act;
     }
@@ -1175,13 +1394,14 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
         .as_ref()
         .filter(|e| at_limit.as_ref().is_none_or(|(_, message)| message != *e));
 
-    d.layout.telemetry = egui::Window::new(
-        RichText::new("COSMOS ENGINE  ·  RING")
-            .color(ACCENT)
-            .strong(),
-    )
-    // It would stay as wide as all the details are.
-    .id(egui::Id::unique(("telemetry", d.details)))
+    let at_saturn = clock.kind() == RingKind::Saturn;
+    let title = match at_saturn {
+        true => "SATURN'S RING",
+        false => "COSMOS ENGINE  ·  RING",
+    };
+    d.layout.telemetry = egui::Window::new(RichText::new(title).color(ACCENT).strong())
+        // It would stay as wide as all the details are.
+        .id(egui::Id::unique(("telemetry", d.details)))
     .anchor(egui::Align2::LEFT_TOP, [MARGIN, MARGIN])
     .resizable(false)
     .collapsible(true)
@@ -1369,7 +1589,15 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
     .map(|r| r.response.rect);
 
     let mut open = true;
-    d.layout.controls = egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong())
+    let controls = egui::Window::new(RichText::new("CONTROLS").color(ACCENT).strong());
+    // It would cover the ring just when that turns from paint to particles.
+    let controls = match at_saturn {
+        true => controls
+            .id(egui::Id::unique("controls at Saturn"))
+            .default_open(false),
+        false => controls,
+    };
+    d.layout.controls = controls
         .anchor(egui::Align2::RIGHT_TOP, [-MARGIN, MARGIN])
         .resizable(false)
         .collapsible(true)
@@ -1395,17 +1623,20 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             });
             count_list(ui, clock.n, d, &mut act);
             preset_list(ui, clock.preset, &mut act);
-            act.open_patch = ui
+            act.open_patch = !at_saturn && ui
                 .button("Ring patch: see particles up close")
                 .on_hover_text("A small square of ring where particles collide and attract each other. This ring waits meanwhile.")
                 .clicked();
             ui.add_space(4.0);
             ui.label(RichText::new("Simulation speed (starting-moon periods / s)").color(DIM));
-            ui.add(
-                egui::Slider::new(&mut clock.speed, 0.01..=300.0)
-                    .logarithmic(true)
-                    .max_decimals(2),
-            );
+            // It rounds what it is given, and only a hand on it may change the speed.
+            let mut speed = clock.speed;
+            let slider = egui::Slider::new(&mut speed, 0.01..=300.0)
+                .logarithmic(true)
+                .max_decimals(3);
+            if ui.add(slider).changed() && (speed - clock.speed).abs() > 0.00051 {
+                clock.speed = speed;
+            }
             if let Some(slow) = clock.slow.active() {
                 let slow = slow.min(clock.speed);
                 let text = format!("Slow motion: {slow} periods / s until the moon has passed.");
@@ -1414,12 +1645,20 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(6.0);
             moon_controls(ui, clock, d, &mut act);
             ui.add_space(6.0);
-            ui.label(RichText::new("Run file (record and replay)").color(DIM));
+            // A journey is opened among the planets, where the whole of it is.
+            let title = match at_saturn {
+                true => "Journey file: the planets and this ring",
+                false => "Run file (record and replay)",
+            };
+            ui.label(RichText::new(title).color(DIM));
             ui.add(egui::TextEdit::singleline(&mut d.run_path).desired_width(250.0));
             ui.horizontal(|ui| {
                 let can_save = !matches!(clock.run.mode(), Mode::Unrecorded(_));
                 if ui.add_enabled(can_save, egui::Button::new("Save")).clicked() {
                     act.save_run = true;
+                }
+                if at_saturn {
+                    return;
                 }
                 if ui.button("Open and replay").clicked() {
                     act.open_run = true;
@@ -1438,8 +1677,12 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                         .small(),
                 );
             }
+            let text = match at_saturn {
+                true => "Open it in the asteroid belt. Reset starts a new recorded run.",
+                false => "Reset starts a new recorded run. A bad file leaves the running one untouched.",
+            };
             ui.label(
-                RichText::new("Reset starts a new recorded run. A bad file leaves the running one untouched.")
+                RichText::new(text)
                     .color(DIM)
                     .small(),
             );
@@ -1450,11 +1693,13 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                 ui.selectable_value(&mut d.color_mode, 1, "Radial velocity");
             });
             if d.color_mode == 0 {
-                ui.horizontal(|ui| {
-                    for theme in Theme::ALL {
-                        ui.selectable_value(&mut d.theme, theme, theme.name());
-                    }
-                });
+                if !at_saturn {
+                    ui.horizontal(|ui| {
+                        for theme in Theme::ALL {
+                            ui.selectable_value(&mut d.theme, theme, theme.name());
+                        }
+                    });
+                }
                 ui.checkbox(&mut d.tint, "Tint tracers that passed close to a moon");
                 if clock.summary.marked_tracers > 0 && d.tint {
                     let c = d.theme.mark();
@@ -1465,11 +1710,11 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
                             .small(),
                     );
                 }
-                ui.label(
-                    RichText::new("Brightness shows how many tracers there are. Those that splashed off a solid moon shine brighter, as broken ice would. Colours, shadows, and the flash and debris when moons collide are decoration.")
-                        .color(DIM)
-                        .small(),
-                );
+                let text = match at_saturn {
+                    true => "Each particle stands for thousands of square kilometres of ice, and light goes by how much of it there is. Colour and brightness go by distance from Saturn, as Voyager and Hubble saw them. How moons go on after a collision is worked out; the debris is drawn, though it flies on true paths.",
+                    false => "Brightness shows how many tracers there are. Those that splashed off a solid moon shine brighter, as broken ice would. Colours and shadows are decoration. How moons go on after a collision is worked out; the debris is drawn, though it flies on true paths.",
+                };
+                ui.label(RichText::new(text).color(DIM).small());
             }
             ui.label(
                 RichText::new("Star positions and colours are from a catalogue; faint stars are brightened.")
@@ -1498,7 +1743,6 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             );
             ui.add(egui::Slider::new(&mut d.exposure, 0.2..=6.0).logarithmic(true).text("exposure"));
             ui.checkbox(&mut d.show_orbit, "Moon orbits and numbers");
-            ui.checkbox(&mut d.shock_ring, "Blue ring when moons collide");
             ui.checkbox(&mut d.flash, "Flash and debris when moons collide");
             ui.add_enabled(
                 guides_note.is_none(),
@@ -1517,7 +1761,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · Ctrl + Z before the last throw · R reset · C view\n[ ] speed · M colour · H HUD\nA add a moon · T tint · E blue ring · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, to the bottom: put away, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · Ctrl + Z undo, Ctrl + Y again · R reset · C view\nUp/Down or ] [ speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)
@@ -1695,8 +1939,12 @@ fn inspection(
                     true => report::SOLID_LIMITS,
                     false => &[],
                 };
+                let dense: &[&str] = match clock.sim().density() > 0.0 {
+                    true => report::DENSE_LIMITS,
+                    false => &[],
+                };
                 let all = report::MODEL_LIMITS.iter().chain(more).chain(several);
-                let mut all: Vec<_> = all.chain(solid).copied().collect();
+                let mut all: Vec<_> = all.chain(solid).chain(dense).copied().collect();
                 if sim.pushed_from_outside() {
                     all = report::from_outside(all);
                 }
@@ -2389,9 +2637,54 @@ mod tests {
         frames(ctx, size, f)
     }
 
+    /// While kernels are made the ring stands: it says so, with the panels and without, and
+    /// not beside the words of a ring that loads.
+    #[test]
+    fn a_ring_that_waits_says_so() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        for size in SIZES {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+            for (waits, loads, show_hud) in [
+                (false, false, true),
+                (true, false, true),
+                (true, false, false),
+                (true, true, true),
+            ] {
+                let ctx = egui::Context::default();
+                style(&ctx);
+                let mut d = Display {
+                    waits,
+                    show_hud,
+                    ..Default::default()
+                };
+                d.loading = loads.then(|| loading::Shown {
+                    text: "Loading".into(),
+                    share: 0.5,
+                    note: None,
+                });
+                let out = frames(&ctx, size, |x| {
+                    _ = ui(x, &mut c, &mut d, &Stats::default());
+                });
+                let says = |t: &(String, usize)| t.0 == crate::kernels::WAITS;
+                let there = readable(&out, screen).iter().any(says);
+                assert_eq!(there, waits && !loads, "{size:?}, panels {show_hud}");
+                // Over nothing else that is written.
+                let all = places(&out);
+                if let Some(own) = all.iter().find(|t| t.0 == crate::kernels::WAITS) {
+                    for (text, at) in all.iter().filter(|t| t.0 != own.0) {
+                        assert!(!at.intersects(own.1), "over {text:?}, panels {show_hud}");
+                    }
+                }
+            }
+        }
+    }
+
     /// Closing the panels brings back the few things that the program opens with:
-    /// the name, the note, the timeline and the button that opens them again. In a
-    /// live run and in a replay, at the size of a small laptop too.
+    /// the name, the note, time, the things at the bottom and the button that opens them
+    /// again. In a live run and in a replay, at the size of a small laptop too.
     #[test]
     fn closing_the_panels_leaves_a_way_back() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -2412,7 +2705,7 @@ mod tests {
         while replay.seeking() {
             replay.step(0);
         }
-        for (c, name) in [(&mut live, "Live: 256"), (&mut replay, "Replay: 256")] {
+        for (c, name) in [(&mut live, "The ring"), (&mut replay, "A saved run")] {
             for size in [(1366.0, 768.0), (1024.0, 576.0)] {
                 let ctx = egui::Context::default();
                 style(&ctx);
@@ -2436,7 +2729,19 @@ mod tests {
                         .filter(|s| matches!(s.shape, egui::Shape::Text(_)))
                         .count()
                 );
-                for part in [name, "Exploratory", "Controls", "Back 5 s", "Save clip"] {
+                let speed = "one orbit in 16 s";
+                for part in [
+                    name,
+                    "256 particles",
+                    "Exploratory",
+                    "What is real here?",
+                    "Numbers",
+                    "Save clip",
+                    "Normal",
+                    speed,
+                    "Small moon",
+                    "Big moon",
+                ] {
                     let there = all.iter().any(|(t, _)| t.starts_with(part));
                     assert!(there, "{part} at {size:?}: {all:?}");
                 }
@@ -2445,13 +2750,36 @@ mod tests {
                 // The note opens and closes.
                 for open in [true, false] {
                     let all = readable(&show(&mut d, Some(NOTE)), screen);
-                    let means = all.iter().any(|(t, _)| t.contains(UNTESTED));
-                    assert_eq!(means, open, "{size:?}: {all:?}");
+                    let has = |part: &str| all.iter().any(|(t, _)| t.contains(part));
+                    let plain = [
+                        "of the ring has come close to a moon. Do not rely on where each piece",
+                        "Throws, and moons that were moved or added, go beyond what was tested.",
+                        "every part of it was as full as it should be to within 10%",
+                        "What was measured is under Numbers.",
+                    ];
+                    for part in plain {
+                        assert_eq!(has(part), open, "{part} at {size:?}: {all:?}");
+                    }
+                    for word in [
+                        "tracer",
+                        "Hill",
+                        "period",
+                        "density",
+                        "radius",
+                        "orbit failed",
+                    ] {
+                        assert!(!has(word), "{word}: {all:?}");
+                    }
                 }
-                show(&mut d, Some("Controls"));
+                show(&mut d, Some("Numbers"));
                 assert!(d.show_hud, "the button opens them");
                 let all = places(&show(&mut d, None));
-                assert!(all.len() > 30 && !all.iter().any(|(t, _)| t == "Controls"));
+                assert!(all.len() > 30 && !all.iter().any(|(t, _)| t == "Numbers"));
+                // There the note says it in the words of a laboratory.
+                let all = readable(&show(&mut d, Some(NOTE)), screen);
+                let has = |part: &str| all.iter().any(|(t, _)| t.contains(part));
+                assert!(has(UNTESTED) && has("Hill radii"), "{all:?}");
+                show(&mut d, Some(NOTE));
             }
         }
     }
@@ -3185,6 +3513,14 @@ mod tests {
             assert!(text.contains("simple rule"));
             assert_eq!(text.contains("this heavy"), heavy, "{mass}: {text}");
         }
+        c.spray.on = true;
+        c.plan(0.0);
+        assert!(solid_text(c.sim()).contains("hit the ring"));
+        // Too fast for it: that goes into the record.
+        (c.speed, c.slow.on) = (5.0, false);
+        c.plan(0.0);
+        assert!(solid_text(c.sim()).contains("through each other"));
+        assert!(spray_state(&c, true).unwrap().0.contains("From 3 periods"));
     }
 
     #[test]

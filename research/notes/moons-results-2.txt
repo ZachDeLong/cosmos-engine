@@ -1,0 +1,33 @@
+Moons, second evening of work: goes on from moons-results.txt, where the shots are listed.
+
+== 6. Night to 25 December 2026: new maps, line around a held moon, tiny moons, hills on slow cards
+Card's own time, median of 400, stars and moon only, maps of 25 December
+RTX 5060 Ti, 2560 x 1440 (card at 300 MHz when it began, nobody else on it)
+mimas-half 0.77 ms
+mimas-full 2.65 ms
+mimas-low 2.15 ms
+rhea-low 2.38 ms
+moon-low 2.67 ms
+callisto-low 2.41 ms
+europa-low 2.03 ms
+ganymede-full 2.46 ms
+film 0.30 ms
+hand 0.48 ms
+near 1.11 ms
+AMD graphics in the processor, 1600 x 960, median of 100, others were building meanwhile
+mimas-half 13.92 ms
+mimas-full 32.50 ms
+mimas-low 25.46 ms
+rhea-low 26.35 ms
+moon-low 30.73 ms
+callisto-low 26.73 ms
+film 7.70 ms
+hand 9.68 ms
+near 17.41 ms
+The same three, with the extra search for a hill everywhere on the way to the Sun / only where the Sun is low: 13.64 / 12.13, 28.75 / 29.52, 23.95 / 23.81, again 12.81 / 12.70, 30.43 / 29.81, 24.32 / 23.89. No difference beyond the noise.
+More shots: europa-low Europa 0 190 1.10 0 120 55 60 0; ganymede-full Ganymede 10 180 3 0 120 24.2 0 0
+
+Tests of the viewer, Windows, RTX 5060 Ti, 25 December 2026, 05:12, without tests/clip.rs, which opens a window
+464 passed, 30 left out, 2 failed:
+  belt_mode::tests::leaving_does_not_wait_for_a_busy_card ("too little work to tell")
+  sim::tests::the_revision_is_that_of_the_source (a commit was made after the build)

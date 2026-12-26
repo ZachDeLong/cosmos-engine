@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 49 records
+### [Experiments](#experiments), 50 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -53,8 +53,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-048](#exp-048) · **observed** · Incumbent defect: a GPU ring dispatch ending at a multiple of 2^32 steps executes no steps (mitigated by ADR-035, not fixed)
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
+- [EXP-060](#exp-060) · **mixed** · The light around the spinning black hole against a separate reference, GYOTO, RELLINE's table and known numbers
 
-### [Architecture decisions](#architecture-decisions), 48 records
+### [Architecture decisions](#architecture-decisions), 66 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -102,8 +103,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-045](#adr-045) · **accepted** · Make large rings on threads beside the running one
 - [ADR-046](#adr-046) · **accepted** · Step about a moon when a tracer comes close to it
 - [ADR-047](#adr-047) · **accepted** · Gravity on a mesh in the ring patch, chosen by how long a step takes
+- [ADR-048](#adr-048) · **provisional** · A ring that stops the spray: splashed ice can hit the ring near a solid moon
 - [ADR-050](#adr-050) · **accepted** · A boulder to throw into the ring patch
+- [ADR-051](#adr-051) · **provisional** · An asteroid is stored as its orbit, and steps near a planet or star go about that body
+- [ADR-052](#adr-052) · **provisional** · A belt's run is its start and what the player did, in a file kind of its own
 - [ADR-053](#adr-053) · **accepted** · A moon may be pushed while it is farther out than 1.0
+- [ADR-054](#adr-054) · **provisional** · A flight's place is a body and an offset in f64, and all pictures share one reversed depth buffer
+- [ADR-055](#adr-055) · **provisional** · A star up close is a temperature for every place, painted ahead onto six pictures around it
+- [ADR-056](#adr-056) · **provisional** · Planets wear real maps on a cube, small ones in the program and sharp ones in files beside it
+- [ADR-057](#adr-057) · **provisional** · The belt opens with every known asteroid, from a file of our own that a run names by its checksum
+- [ADR-059](#adr-059) · **provisional** · Saturn's ring is a map of its ice, and each pixel works out its light
+- [ADR-060](#adr-060) · **provisional** · A black hole that spins: light by Kerr's separated equations in 1/r and a direction, an accurate look first, a movie look behind a switch
+- [ADR-062](#adr-062) · **provisional** · A grade above the others for the Sun: gas that is stepped through, and a film drawn with the same shaders
+- [ADR-063](#adr-063) · **provisional** · Saturn's ring opens in place: a second kind of start, a map both ways, one owner for memory and a journey file
+- [ADR-064](#adr-064) · **provisional** · Saturn's clouds are Cassini's pictures put together, and its light is the one Cassini measured
+- [ADR-067](#adr-067) · **provisional** · Controls of the sandbox: a hand that takes things from the bottom of the picture, calm time, and undo by replaying the record
+- [ADR-068](#adr-068) · **provisional** · The Sun of a flight becomes the grade "Extreme" close by, in the same camera, and has its own time there
+- [ADR-069](#adr-069) · **provisional** · Every planet, our Moon and the Sun are bodies of a run, on the processor in f64, and asteroids feel the heavy ones
+- [ADR-070](#adr-070) · **provisional** · Moons have heights, throw shadows, and wear the maps of real ones, also those that a player throws
+- [ADR-071](#adr-071) · **provisional** · The near Sun is drawn as helium's ultraviolet light, and an eruption is threads that never end in the air
+- [ADR-072](#adr-072) · **provisional** · The Sun has a rhythm of its own: a list of flares with measured rates, sizes and light curves, from which all that flares and erupts follows
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1302,6 +1321,28 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Git** `bc0e64ce6f` → `18afa77d8a` → `8858b09d2f`
 
+### EXP-060
+
+**The light around the spinning black hole against a separate reference, GYOTO, RELLINE's table and known numbers** · 2026-12-23 · mixed · [record](../research/experiments/EXP-060.json)
+
+**Result** Outcome: all 42 registered gates pass on the last of seven runs (8b69db3, all parts, RTX 5060 Ti). Run 3 had passed them too, and yet its pictures showed a dark line, up to 48 of 255 steps, where the disc covers its own image. A post hoc check for that (X1) fails on run 3's shader and on run 5, and passes on runs 6 and 7. Runs 4 to 6 never ran on the RTX. Run 1 failed four: two were not numbers, because the ring finder of the measuring program took light through the gap inside the disc for light from outside, and two were speed (24.9 and 35.2 ms). Run 2, with steps 1.5 times as long, failed one and was close on another. No gate was moved. Status is mixed because of runs 1, 2 and 5 and of the fault that the gates did not see. On the card, 9,600 rays are off by 0.002 pixels of 1440 lines (half) and 0.02 (99%) from a separate f64 reference, none ends elsewhere. Bardeen's outline of the shadow is met to 0.001 pixels in 48 pictures. GYOTO agrees on 12,288 pixels, RELLINE's table on 24 rings to 3e-5, Thorne's efficiencies of 1974 to his last digit or two, and the caustics of James and others 2015 to theirs. The hardest of 49 views takes 12.0 ms at 2560 x 1440 on an RTX 5060 Ti.
+
+**Why** The window is to say on screen that this is worked out and checked. That is a public accuracy claim.
+
+**Alternatives** Leave it exploratory, as the trial's note did, and say less on screen.
+
+**Limits** Kerr's equations and an ideal thin disc. It does not show what real holes look like. Two cards. The numbers from Thorne 1974 and from the paper about the film were seen in the pilot. The comparisons with outside programs were made by the author, and nobody who knows the field has reviewed them. The falling star is tested, but not a part of this. The camera of the accurate look comes after what is measured. A fault that no gate asks for may still be there: one was.
+
+**Revisit** On any change to shaders/cosmos-hole or crates/cosmos-viewer/src/hole_eye.rs: repeat the whole final run.
+
+**Design** preregistered. cargo run --release -p cosmos-viewer --example hole_proof -- FOLDER final, then research/archive/EXP-060/gyoto-run.sh for its three lines, then scripts/exp060_judge.py. See the protocol.
+
+**Used by** [ADR-060](#adr-060)
+
+**Evidence** [black-hole-spin-protocol.md](../docs/validation/black-hole-spin-protocol.md) · [black-hole-spin.md](../docs/validation/black-hole-spin.md) · [black-hole-spin-final.md](../docs/validation/black-hole-spin-final.md) · [](../research/archive/EXP-060/)
+
+**Git** `44247c67a4` → `8c4fd199c1` → `8b69db390d`
+
 ## Architecture decisions
 
 ### ADR-001
@@ -1340,7 +1381,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [EXP-005](#exp-005)
 
-**Used by** [ADR-005](#adr-005)
+**Used by** [ADR-005](#adr-005) · [ADR-055](#adr-055)
 
 **Git** `54c115da4c` → `2ff3bbf6e9`
 
@@ -2026,7 +2067,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Used by** [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
+**Used by** [ADR-038](#adr-038) · [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-067](#adr-067)
 
 **Evidence** [moon-in-ring.md](../research/notes/moon-in-ring.md) · [moon-in-ring.py](../research/notes/moon-in-ring.py)
 
@@ -2046,7 +2087,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-014](#adr-014) · [ADR-029](#adr-029) · [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037)
 
-**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
+**Used by** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [ADR-067](#adr-067) · [EXP-055](#exp-055)
 
 **Evidence** [moon-throw.md](../research/notes/moon-throw.md) · [moon-throw.py](../research/notes/moon-throw.py)
 
@@ -2086,7 +2127,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-031](#adr-031) · [ADR-036](#adr-036) · [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-039](#adr-039)
 
-**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
+**Used by** [ADR-041](#adr-041) · [ADR-043](#adr-043) · [ADR-044](#adr-044) · [ADR-046](#adr-046) · [ADR-051](#adr-051) · [ADR-052](#adr-052) · [ADR-053](#adr-053) · [EXP-055](#exp-055)
 
 **Evidence** [several-moons.md](../research/notes/several-moons.md) · [several-moons.py](../research/notes/several-moons.py) · [several-moons-checks.md](../research/notes/several-moons-checks.md) · [several-moons-contact.md](../research/notes/several-moons-contact.md) · [one_moon.rs](../crates/cosmos-gpu/examples/one_moon.rs) · [several_moons.rs](../crates/cosmos-reference/examples/several_moons.rs) · [moon_cost.rs](../crates/cosmos-gpu/examples/moon_cost.rs)
 
@@ -2105,6 +2146,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If players of large rings wait too long: a second copy, made just before the last change of a moon, would make throwing it again instant for another 1.2 GB. Also when tracers start to collide and the state is no longer a function of the record alone.
 
 **Depends on** [ADR-033](#adr-033) · [ADR-039](#adr-039) · [ADR-040](#adr-040)
+
+**Used by** [ADR-052](#adr-052) · [ADR-067](#adr-067)
 
 **Evidence** [rewind-results.txt](../research/notes/rewind-results.txt)
 
@@ -2143,6 +2186,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If the splash should look different: the four numbers of the rule in crates/cosmos-reference/src/splash.rs set the look. Also when debris is to hit the ring, throws leave the plane, or discs get smaller than the Hill radius: then solid moons need steps about the moon too. If a graphics card takes more than a second for 100 million tracer-steps. If ADR-046 is dropped, this goes back to a method of its own in format 4.
 
 **Depends on** [ADR-039](#adr-039) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
+
+**Used by** [ADR-048](#adr-048)
 
 **Evidence** [solid-moons.md](../research/notes/solid-moons.md) · [solid-moons-packed.md](../research/notes/solid-moons-packed.md) · [solid-moons-fault.md](../research/notes/solid-moons-fault.md) · [solid-moons-draw.md](../research/notes/solid-moons-draw.md) · [solid-moons-far.md](../research/notes/solid-moons-far.md) · [solid-and-near-moon.md](../research/notes/solid-and-near-moon.md) · [solid-moons-slow-cards.md](../research/notes/solid-moons-slow-cards.md)
 
@@ -2228,6 +2273,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
+### ADR-048
+
+**A ring that stops the spray: splashed ice can hit the ring near a solid moon** · 2026-12-22 · provisional · [record](../decisions/ADR-048.json)
+
+**Decision** With a second switch next to solid moons (ADR-043), off by default, what has just splashed off a thrown moon can hit the ring on its way. A slider sets the ring's optical depth, 0.05 to 1.5, and starts thin at 0.1. In a square of four disc radii to each side of the moon, which moves with it, each step of the ring is cut into 8 to 96 short ones, so that the ring flows about a tenth of a disc radius past the moon in each. The particles there are sorted into cells of a twentieth of a disc radius, and pairs meet by chance, as in methods for thin gases. Two that meet keep their common motion and fly apart in any direction with 30% of the speed between them. The square works in crates/cosmos-gpu/src/contacts.rs, from the ring's state at a step alone, so that a run repeats whether its short steps are worked out a few in every frame or all at once in a seek. The kernels of the short steps are written in single operations that are kept as they are, because Nvidia's driver changed its mind how to round while the program ran, and a run came out differently now and then. A test reads their text for what compilers are known to rearrange. The short steps keep to the limit for one submission that solid moons have (ADR-043). Particles that nothing has touched keep the words that the ring's own kernel gives them, so the square has no edge to see. The density goes into the run file as event 8 of format 5, only with method 4 and once a moon has been thrown. A frame spends about 5 ms on this, going by the graphics card's own clock; if that is not enough, simulated time slows down and the panel says so. With a second moon over the ring the spray passes through, and from 3 moon periods a second up a live run turns it off, which its record keeps. A ring without room for it goes without, and the next one tries again. Runs without the switch, their kernels, wh_polar and the default solver are unchanged. The switch's own kernels are compiled only once it is on.
+
+**Why** In the first version of solid moons the spray flies through the ring, which in a dense ring is far from what would happen, and Zach chose the switch on 22 December 2026 after seeing a trial (docs/COLLISIONS.md, section 3). Chance in cells needs no touching spheres, which at 50 million particles would be hundreds of times smaller than the moon and jump over each other in a step. An f64 version of the same rule on real orbits came first (research/notes/splash-contacts.md), and the kernel gives the same share of spray that hits within 1 point at three densities and with the heaviest moon. In an old ring, over twelve of them, it is the same within 0.2 points (research/notes/spray-old-rings.md); the moon is hit by 1% fewer particles there, because the ring's own kernel leaves out what pulls ice down onto it.
+
+**Alternatives** Leave it: the biggest explosion, and still the default. Touching spheres as in the ring patch: too small at 50 million. Contacts across the whole ring: about 40 ms a step. A smaller square where the time does not suffice: the result would then depend on how fast a computer is, and a run would not repeat. Slower time changes nothing in the run. Counting spray from earlier hits too: it is all over the ring, and the whole square would light up.
+
+**Limits** No accuracy claim. Not offered in Saturn's own ring behind the door: the square has room for an even ring, and one slider for the density would not be what Cassini measured. The rule is invented: real ice would shatter and partly turn to vapour. The ring's thickness, a 25th of the disc's radius, is far more than a real one's, and hides how thin the real bow in front of the moon would be. Spray that has left the square and comes down later passes through the ring. The moon is not slowed down. If there is a third more ice in the square than in an even ring, the ring does not stop the spray in that step. In a ring of 50 million frames are uneven at one moon period a second or more, and with the heaviest moon in slow motion too (research/notes/slow-motion.md). Slower graphics cards have not been tried; there time will run very slowly while a moon is in a large ring. That runs repeat was tested on one Nvidia card with one driver, and only for some minutes on built-in AMD graphics; nothing in WGSL promises it for others.
+
+**Revisit** When Zach has tried it: the numbers of the rule are in crates/cosmos-reference/src/contacts.rs. If two moons at a time should do this, or spray that comes down later should join the ring.
+
+**Depends on** [ADR-043](#adr-043)
+
+**Evidence** [splash-contacts.md](../research/notes/splash-contacts.md) · [splash-contacts-gpu.md](../research/notes/splash-contacts-gpu.md) · [spray-repeats.md](../research/notes/spray-repeats.md) · [spray-rounding.md](../research/notes/spray-rounding.md) · [spray-rounding-results.txt](../research/notes/spray-rounding-results.txt) · [spray-old-rings.md](../research/notes/spray-old-rings.md) · [spray-old-rings-results.txt](../research/notes/spray-old-rings-results.txt) · [spray-old-rings-results-2.txt](../research/notes/spray-old-rings-results-2.txt) · [one-game.md](../research/notes/one-game.md)
+
 ### ADR-050
 
 **A boulder to throw into the ring patch** · 2026-12-22 · accepted · [record](../decisions/ADR-050.json)
@@ -2246,6 +2309,46 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt) · [boulder-game-results-2.txt](../research/notes/boulder-game-results-2.txt) · [boulder-game-results-3.txt](../research/notes/boulder-game-results-3.txt) · [boulder-game-results-4.txt](../research/notes/boulder-game-results-4.txt) · [boulder-game-results-5.txt](../research/notes/boulder-game-results-5.txt) · [boulder-game-results-6.txt](../research/notes/boulder-game-results-6.txt)
 
+### ADR-051
+
+**An asteroid is stored as its orbit, and steps near a planet or star go about that body** · 2026-12-22 · provisional · [record](../decisions/ADR-051.json)
+
+**Decision** The solar system's asteroids get a kernel of their own. An asteroid that goes about the Sun is six 32-bit whole numbers: 1/size, the oval as two, the tilt as two, and where it is on its orbit. A step along the orbit is one addition to the last. The planets pull once a step of 65 days, and what a pull does to the orbit is worked out exactly, as a change. A step that brings an asteroid within a planet's or star's Hill radius goes about that body instead. Such an asteroid, and one that leaves the Sun, is stored as place and speed measured from the body it goes about, so nothing is dropped and what a star takes along stays with it. A seventh word says how the other six are to be read, and whether half a pull is still owed. The whole belt takes shorter steps, down to a day, while a star is near or a heavy planet is moved far in. The ring keeps its kernels and its bits.
+
+**Why** The ring's kernel in f32 opens a false gap at 2:1 within a million years, because rounding shifts orbit sizes (research/notes/asteroid-belt.md on claude/asteroid-belt-56b016). Stored orbits cannot drift but by what the planets do. The ring's method also throws out asteroids that pass close to Jupiter and really stay. On the CPU both cures work together, in f32 and with tilted orbits (research/notes/orbit-kernel.md). It needs 28 bytes an asteroid, six less than a ring particle, and allows tilts, which the ring does not have.
+
+**Alternatives** Places with double the digits: twice the memory or more, and slower. The ring's kernel with a correction for the drift: it cures one resonance at a time and needs to know how each card rounds. Changes of the orbit to first order, as in the trial for docs/SOLAR-SYSTEM.md: less to compute, but wrong for the large pulls near a planet, where the squares count. Dropping what leaves the Sun: it loses an eighth of the belt when a star passes, and with it the best part of the picture. Shorter steps only for asteroids near the star: the others feel it too, and the rings of the belt come out further off (measured in the note).
+
+**Limits** No accuracy claim. Orbits more oval than 0.95, turned over by more than 120 degrees, or smaller than 0.65 au are stored as place and speed, and those can drift. Asteroids do not pull at anything and do not collide. The inner planets count as part of the Sun. At most eight bodies. Nothing is known about other cards than an RTX 5060 Ti.
+
+**Revisit** If a million years on the card show a gap that f64 does not have, or if the kernel takes more than 0.12 ns an asteroid and step on an RTX 5060 Ti. When comets or asteroids that cross the Earth's orbit are wanted: they need shorter steps. When more than eight bodies are.
+
+**Depends on** [ADR-040](#adr-040)
+
+**Used by** [ADR-052](#adr-052) · [ADR-054](#adr-054) · [ADR-057](#adr-057) · [ADR-063](#adr-063) · [ADR-069](#adr-069)
+
+**Evidence** [orbit-kernel-results.txt](../research/notes/orbit-kernel-results.txt) · [orbit-kernel-results-2.txt](../research/notes/orbit-kernel-results-2.txt) · [orbit-kernel-results-3.txt](../research/notes/orbit-kernel-results-3.txt) · [orbit-kernel-results-4.txt](../research/notes/orbit-kernel-results-4.txt) · [orbit-kernel-star.png](../docs/images/orbit-kernel-star.png)
+
+### ADR-052
+
+**A belt's run is its start and what the player did, in a file kind of its own** · 2026-12-22 · provisional · [record](../decisions/ADR-052.json)
+
+**Decision** A run of the asteroid belt is recorded as its start (seed, count, Jupiter's place, the bodies in full, a date if there is one) and a list of what the player did, each with its tick: a body put in, moved or thrown, weighed, taken out. A body that ends by itself is in the list too, as a check. Steps are not recorded, because their length follows from the bodies and the numbers do not depend on how steps are put together. The file starts with COSMOSBT and has its own version, a checksum over all of it, limits on every count, and hashes of the start and of the end. The ring's program and this one refuse each other's files by name. Going back restores the nearest of a few moments kept on the graphics card and steps from there. Playing on after that shows again what came after; only something new drops it. A file that is opened is a run at the beginning of its record, so it can be gone back in and changed like any other.
+
+**Why** The ring's record has to hold every batch of steps, because a ring's numbers depend on them. The belt's do not (ADR-051), so its record is shorter, any place between two steps can be reached, and it stays right when frames or speed change. The planets are stepped on the processor with + - * / and square roots only, and take the same path to the last bit in debug and release builds. The start used the platform's sine and logarithm, which differ in the last bit between libraries in about one value of six; it now uses the project's own, so a Windows update cannot make a saved run unplayable. A moment costs 28 bytes an asteroid, which leaves room for several beside 50 million on a 16 GB card.
+
+**Alternatives** Another version of the ring's format: programs already released would say only that the version is unknown, and almost no field is the same. Recording batches or step lengths as the ring does: larger, and it adds something that can disagree with the bodies. Going back by replaying from the start, as the ring does (ADR-041): no extra memory, but at 50 million it takes seconds for every few decades once a star has passed. Dropping what came after as soon as the player plays on, as the ring does: a player who only wants to watch the throw again would lose the rest. Steps of any smallness when two bodies come close: exact, but such a pass can take hours, so a step is given up after 10,000 parts and the run ends there, at the same step in every replay.
+
+**Limits** No accuracy claim. A long run does not always end in the same bits, not even on the same card with the same build. After some seconds of use the driver (NVIDIA 621.47, RTX 5060 Ti) runs a second version of the kernel for about a third of a second, or for good. It always gives the same other result: 0.9% of a million asteroids differ after four steps, nearly all by one in the last place, with any number of bodies. Runs of 60,000 steps from one start were the same for 38,500. Runs of some hundred steps have always been the same, up to 10 million asteroids. A record holds what the player did exactly, so a replay shows the same throw and the same arms, and in a long run some asteroids are elsewhere. The window compares the hash whenever the end of a file is reached and says so if it differs. Pinning every product and sum of the kernel, so that no compiler can fuse or reorder them, did not cure it (branch claude/belt-pins-trial): the same two results stay, so divisions and square roots are what is left, which Vulkan lets a driver round loosely. The checksum guards against accidents and not against forgery; forged files are refused by the other checks or stopped when the bodies do not do what the file says. Most 65,536 changes, eight bodies, 134 million asteroids, 190 million years. On a card with no room for a moment, going back makes the belt again, which takes seconds. The belt, the star and the planets' places are made up.
+
+**Revisit** First: divisions and square roots worked out so that the driver's own only give a first guess, each corrected with one fused step to the nearest number. Then examples/belt_rounding.rs must count nothing, for each number of bodies, before exact replays are promised. When the real belt or a date comes in: that is another kind of start, with a version of its own. When asteroids pull or collide. When a kept moment could be made smaller, or players wait for going back at 50 million.
+
+**Depends on** [ADR-040](#adr-040) · [ADR-041](#adr-041) · [ADR-051](#adr-051)
+
+**Used by** [ADR-054](#adr-054) · [ADR-057](#adr-057) · [ADR-063](#adr-063) · [ADR-069](#adr-069)
+
+**Evidence** [belt-replay-results.txt](../research/notes/belt-replay-results.txt) · [belt-replay-results-2.txt](../research/notes/belt-replay-results-2.txt)
+
 ### ADR-053
 
 **A moon may be pushed while it is farther out than 1.0** · 2026-12-22 · accepted · [record](../decisions/ADR-053.json)
@@ -2263,6 +2366,284 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Depends on** [ADR-038](#adr-038) · [ADR-040](#adr-040) · [ADR-046](#adr-046)
 
 **Evidence** [pushed-moon.md](../research/notes/pushed-moon.md) · [pushed-moon-card.md](../research/notes/pushed-moon-card.md)
+
+### ADR-054
+
+**A flight's place is a body and an offset in f64, and all pictures share one reversed depth buffer** · 2026-12-22 · provisional · [record](../decisions/ADR-054.json)
+
+**Decision** The camera of the solar system belongs to a body and moves with it. Its place is that body and an offset, in f64, and the graphics card is only told what is measured from the camera: bodies as places from the eye, asteroids by taking the eye from each before it is projected. A flight's speed follows the distance to what is near: a tenth of the way ahead is left after each second. A run can start on a real day; the giants are its bodies, where JPL's table has them, and Mercury to Mars and the Moon are drawn from the table and pull at nothing. Time slows by itself near a planet, to no faster than a moon at the camera's distance goes round in 12 seconds, and as soon as one sets out for it. None of this is in a run's record. Depth is 1 close by and 0 at infinity in every picture, as the ring patch had it, and a place draws into a pass that is opened for it instead of owning the window.
+
+**Why** An f32 is good to 285 km at Neptune, so a camera there would shake. Taken from the eye first, the f32 projection was within 0.002 pixels of f64 for every body, what the card drew within 0.09, and an asteroid 7.8 million km away within 0.1. Reversed 32-bit depth keeps its digits from 100 m to infinity, so nothing has to be cut into ranges. The kernel takes eight bodies and the player needs some for stars, so only the four giants are in the run; the inner planets change the belt less than a step of 65 days can follow. The clock has to slow at the start of a flight and not only on arrival, or Mercury would go round the Sun a dozen times on the way and the view with it. The record already had no speeds in it (ADR-052), so the same run gives the same bits however one flies; a test flies through one and compares. Opening one pass for all places is what a ring at Saturn beside the belt will need.
+
+**Alternatives** The camera's place in f32 with the world moved now and then: jumps, and two places at once. Doubles on the card: slow or missing on many. Two draws for near and far with a depth range each: more passes, and a seam. Stopping the clock at a planet: from Saturn, Jupiter visibly moves. Slowing it everywhere near the Sun too: one could not wait there for a star. All nine planets in the run: no room for stars. Stepping the inner planets on the processor as weightless bodies, so that a star moves them too: possible later at some 0.04 ms a year of run, but going back would need their state as well. Hiding asteroids behind a planet in the kernel, as the ring does: not needed, because no asteroid that could be told from others is ever between the camera and a disc.
+
+**Limits** No accuracy claim. Mercury to Mars and the Moon stay on their table orbits whatever is thrown, and the Moon is a mean ellipse, off by up to 2 degrees. After 2050 the orbits keep the shape the table gives them then. The giants start on the table's ellipse, off by up to 10 arc minutes by JPL's own account. Colours are plain and by eye. An asteroid's own place is good to some 100 km, so one nearer than about 200,000 km would move in steps. The belt's years are 0.1% longer than real ones, so its bar counts dates by a unit of its own. Seen from inside, asteroids are dimmed by a rule made for looks.
+
+**Revisit** When the real belt and the maps come in. When the ring at Saturn opens in place (step 4 of docs/FLIGHT.md), which adds a second place in one picture and one owner for graphics memory. When someone throws a star at Earth and wonders why it stays.
+
+**Depends on** [ADR-051](#adr-051) · [ADR-052](#adr-052)
+
+**Used by** [ADR-056](#adr-056) · [ADR-057](#adr-057) · [ADR-059](#adr-059) · [ADR-063](#adr-063) · [ADR-068](#adr-068) · [ADR-069](#adr-069)
+
+**Evidence** [flight-build-results.txt](../research/notes/flight-build-results.txt)
+
+### ADR-055
+
+**A star up close is a temperature for every place, painted ahead onto six pictures around it** · 2026-12-23 · provisional · [record](../decisions/ADR-055.json)
+
+**Decision** A star is drawn as a body in any scene from a temperature, a radius and a list of spots (crates/cosmos-viewer/src/sun.rs, shaders/cosmos-sun). Every pixel gets a temperature: darker towards the edge by Eddington's formula, with spots, grains and what a hydrogen filter shows. A table turns it into light and colour. Net, fibrils, bright ground and dark threads are painted onto a cube map in equal angles, a few tiles a frame, and a texel holds two moments, so that the picture slides from one to the next. Grains are a square that repeats, laid on the star in patches that are each turned another way. Both are read with slanted samples, which is what keeps them calm at one sample a pixel. Dark threads and clouds at the edge are the same thing: sheets that take away light before the star and glow beside it. Loops follow the lines of the spots' field. A Wolf-Rayet star has a shader of its own that steps through its wind. A slow card takes smaller pictures and works the surface out in fewer pixels, by the time it was measured to need. The shaders are a crate of their own, and the scene's other passes are left alone.
+
+**Why** The trial (research/notes/flight.md) took some 26,000 operations a pixel. Painted ahead, a pixel of the filter's picture is one look into a map, and the work is spread over a minute of the star's time. The map also has smaller sizes, which formulas in a pixel do not: the trial needed nine samples a pixel, this needs one. Patches of grains meet without the seams or the stretching that the faces of a cube would give them. Two moments in a texel cost nothing to read and leave no seam in time. The numbers of the page are measured on the card by tests: edge, grains, spots. Measurements and pictures: research/notes/sun-up-close.md.
+
+**Alternatives** Everything worked out in each pixel, as in the trial: 5 to 9 ms by the page's estimate, and it shimmers with one sample. A finished map loaded from a file: no life in it, and Zach wants formulas and no downloads. Three maps with one moment each, blended: a quarter less memory, but two slanted looks a pixel. Grains worked out in each pixel: they cannot be made smaller for the distance, so they flicker. Clouds that always turn their broad side to the camera, as in the trial: they would turn along when one flies past. Shaders added to cosmos-draw: its compiled file is changed on several branches at once.
+
+**Limits** Decoration: nothing here is simulated, no simulation is read, and what a click on the name says has to stay true. The strength of the filter's picture, the brightness of loops and flares, how often flares come, and which spots there are are made up. Colour and contrast after the temperature are stronger than real. No camera below 35,000 km above the Sun: the map is too coarse there. A star's pictures take about 160 MB of graphics memory on a quick card and 40 MB on a slow one, and 34 MB of noise are shared by all stars.
+
+**Revisit** If a frame of it takes more than 3 ms at 1080p on an RTX 5060 Ti, or if graphics memory runs short beside belt and ring. When a flight should go lower. When Zach finds that it does not look alive.
+
+**Depends on** [ADR-002](#adr-002)
+
+**Used by** [ADR-056](#adr-056) · [ADR-062](#adr-062) · [ADR-068](#adr-068) · [ADR-071](#adr-071)
+
+### ADR-056
+
+**Planets wear real maps on a cube, small ones in the program and sharp ones in files beside it** · 2026-12-23 · provisional · [record](../decisions/ADR-056.json)
+
+**Decision** Each planet and our Moon is drawn from pictures of it, on a cube whose texels all cover the same angle, as the Sun's are (ADR-055). A texel's direction is the way that is up there, also on a flattened body. A map has up to four layers: colour, how steep the ground is to the east and north, clouds, and lights at night with water. On disk they are JPEG in one file for each body with a checksum over all of it; on the card BC7, BC5 and BC4 with smaller sizes, packed by our own code on other threads. The program carries one of 256 pixels a face for every body, 1.5 MB. Sharp ones, up to 2,048 a face and 35 MB together, are files in a folder beside it: a body asks for its own when its radius passes 7 pixels, at most 6 MB go to the card in a frame, and what was not near for a while gives its place back. The files are made from the archives' own by a tool in this repository (examples/planet_maps.rs) that refuses any other file, and are not kept in the repository: a list of their checksums is, and the packaging script takes only those. Which way a body is turned follows the IAU's numbers of 2015. Light is thrown back by a rule for each kind of ground, relief only changes how bright a slope is, and Earth's air is one scattering over its true height. One click away the program says what is measured, what is drawn, from when and in whose colours. Sources and terms: docs/PLANET-MAPS.md.
+
+**Why** A cube has no seam at the date line and no pinched poles, needs a quarter fewer texels than a flat map as sharp at the equator, and its six faces unpack side by side. Slopes instead of heights: heights in 8 bits make steps, in 16 bits they neither filter everywhere nor pack well, and the shader needs only the slope. East and north as axes for the slopes have no edge between faces; at the poles themselves, where they turn, slopes are left out. JPEG on disk and BC on the card: BC7 of the same maps would be ten times the download, and unpacked pictures four times the memory. Packing on arrival costs about a second of other threads. The download was to stay under 55 MB with 18 taken, and maps in the repository would stay in its history for good. For the giants Hubble's OPAL maps are the only ones that come as measured light in single filters, so their colours can be worked out as an eye would see them, and they are from this year and last. Measurements and pictures: research/notes/planet-maps.md and planet-maps-results.txt.
+
+**Alternatives** Flat maps in longitude and latitude, as they come: a seam and pinched poles to hide, and more memory. Ready-made textures from websites: easier, but their terms or their invented parts are unclear, and nobody could say what is measured. Maps inside the program or the repository: one file less, but 35 MB in every clone for good. WebP or AVIF instead of JPEG: a third smaller, but a new decoder that reads files from disk. Basis Universal: made for this, in C++. Tiles of a pyramid as in map services: sharper close by, and much more to load and to go wrong; needed once somebody wants to fly low. Heights with rays that march through them: mountains on the edge and long shadows, for later. Hubble's Jupiter of December 2025 instead of Cassini's of 2000: newer and measured, but far paler and less sharp; it lends its colours instead.
+
+**Limits** No accuracy claim beyond where places are: marks on maps were drawn within 0.3 pixels of f64. Mars' colours are by eye, Venus' clouds are drawn, the sea's colour is by depth, gaps are filled from their surroundings. Clouds, snow, ice and storms do not change. Jupiter's and Neptune's clouds drift by the longitudes used here, so a spot is not where it would be today. Closer than about two radii a pixel of the screen is finer than the maps, and they get soft; we invent no detail. No shadows of mountains, of moons or of the ring. The brightness of each body is chosen for itself.
+
+**Revisit** When Saturn's ring is painted, whose shadow falls on it. When someone wants to fly lower than a third of a radius, which needs tiles and real heights. When moons get maps: the same files will do. When a frame past a planet takes more than 2 ms at 1080p on an RTX 5060 Ti.
+
+**Depends on** [ADR-054](#adr-054) · [ADR-055](#adr-055)
+
+**Used by** [ADR-059](#adr-059) · [ADR-064](#adr-064) · [ADR-070](#adr-070)
+
+### ADR-057
+
+**The belt opens with every known asteroid, from a file of our own that a run names by its checksum** · 2026-12-23 · provisional · [record](../decisions/ADR-057.json)
+
+**Decision** The belt starts with the real asteroids: the orbits of the Minor Planet Center that are good enough, 1,462,378 of 1,602,935. An orbit is shown if its uncertainty class is 6 or better and if, by that class and the day it was last seen, it is no more than 1 degree off along its orbit. They are brought from the day of their elements to one day, that of our file, with the pull of all eight planets, and packed into 10 bytes each. A run that starts on another day brings them there again as it loads, in steps of 16 days that are cut near a planet, with nothing but + - * /, square roots and our own sine, so that a file and a day give the same bits everywhere. The start is then measured from the middle of the Sun and the four inner planets, and orbits are made smaller by two millionths, because in the run only the giants pull. A run of real asteroids is a second kind of start in the same file format; it names the asteroid file by its checksum and is refused with another. Made-up belts stay, with their bits, for larger counts, and are never put together with real ones. Forty asteroids with a name are not on the graphics card but take the same steps in f64 on the processor, so that one can fly up to them.
+
+**Why** Zach wants every known asteroid where it is. The gaps, the clouds at Jupiter's sides and the belt beyond Neptune are then there without anybody putting them in. Classes 7 to 9 are seen for days or weeks: their sizes are off by more than a percent, and they would fill the gaps with asteroids that are not there. Bringing them to the day of each start on the processor and not on the card keeps a saved run playable on another card, whose rounding differs. It takes about a second, and three when the start is a year later. Measured from the Sun alone, an asteroid's speed holds the 0.1 m/s with which the Sun goes about the middle of the inner planets; those do not pull in a run, so the error stays and grows: half of the 34 compared were 62,000 km off after five years, and 15,000 with the middle taken out. Rounding the file to 5,000 km is a five-hundredth of a pixel from where the belt opens. The card's f32 is good to some 100 km, too coarse to stand beside Ceres, which has a radius of 470.
+
+**Alternatives** All 1.6 million orbits: more, but one in eleven is not where it would be shown. JPL's database of small bodies: no terms stated, and the same orbits for the most part. Copies of each beside it to fill up 10 or 50 million: planned in docs/SOLAR-SYSTEM.md, left out because a mix is hard to say honestly on the screen. Elements at their own days and Kepler's ellipse alone: Ceres would be more than 5,000 km off after half a year. Stepping to the start's day on the card: faster, but other bits on every card. The file inside the program or the repository: 15 MB in every build and in git's history for good. A finer file: one more digit for all five numbers costs 0.9 MB and shows nowhere. Reading named ones back from the card each frame: it waits for the card, and they would shake.
+
+**Limits** No accuracy claim. Compared with JPL Horizons at 34 objects and 5 days only. Badly known asteroids are millions of kilometres off, and nothing on the screen tells which. Earth, Mars and Venus pull at nothing during a run, so whatever passes close to them goes on wrongly: Apophis after April 2029. A file is good for starts within 20 years of its day. How bright an asteroid is drawn follows its size only loosely, for looks. Diameters beyond Neptune are from Wikipedia's articles. Comets are not in it. A new asteroid file makes runs of the old one unplayable in that version.
+
+**Revisit** When a release needs a newer file and old runs should still play: then ship both, or keep the old one for download. When Earth is to pull. When players ask what a point is: the file has no numbers but for those with a name. When Rubin's discoveries make the file much larger than 15 MB.
+
+**Depends on** [ADR-051](#adr-051) · [ADR-052](#adr-052) · [ADR-054](#adr-054)
+
+**Used by** [ADR-069](#adr-069)
+
+**Evidence** [real-belt-results.txt](../research/notes/real-belt-results.txt) · [real-belt-gaps.svg](../docs/images/real-belt-gaps.svg)
+
+### ADR-059
+
+**Saturn's ring is a map of its ice, and each pixel works out its light** · 2026-12-23 · provisional · [record](../decisions/ADR-059.json)
+
+**Decision** Saturn's ring is drawn from how thick its ice is, by distance and by angle, never from a picture of a ring. Today's ring has one angle and 8,192 distances of 12 km, and each kilometre by itself for close by; a map of 2,048 by 2,048 that particles have filled can take its place (`BeltMode::fill_ring`), and today's comes back the same way: what the ring is now is one value (`ring_draw::RingNow`) that the picture, the wheel, the mist, the names and the words all ask. How bright the ice is and its colour go by distance alone. Thickness is Cassini's, from a star behind the ring; brightness is Voyager 2's, from the side in the Sun; what gets through dense parts is Voyager 1's, from the other side; colour is Hubble's. Every number is from NASA's or MAST's own archive, 204 kB in the program, made by a tool in this repository (examples/saturn_ring.rs). Light follows the formula for many small pieces that shade each other, both sides by the same one. A pixel is a stretch of the ring's plane, which is cut to where there is ring and looked at in up to eight places. The ring is drawn after Saturn and after all that is seen through it, and works out by itself where Saturn stands before it. Saturn's shader reads the same map for the ring's shadow. The numbers of Saturn's six largest moons are a fit of ours to JPL's Horizons. A flight to Saturn ends over the side in the Sun.
+
+**Why** Step 4 of docs/FLIGHT.md opens a door from this ring into one of particles and back, so both need one formula and one kind of map; a finished picture could not take a hole that somebody tore. A ring seen from above, from below, against the light and from its edge looks entirely different each time, and one map with a formula gives all of these: from the bright side and a star alone it gave the C ring's dark side as 0.0167, and Voyager 1 had measured 0.0184. An even spread of places in one over the distance is even for the eye, so nothing flickers near the ring's plane, and the shader needs no case for it. One slice through the ring from one star keeps edges of a kilometre; the mean of several would blur those that are not round. The Sun stands only 9 degrees over the ring now, and what a camera sees from the north is the dark side: so the end of the flight is chosen by the Sun and not by the ecliptic. Checks and pictures: docs/SATURN-RING.md and research/notes/saturn-ring.md.
+
+**Alternatives** A ready texture of the ring with a transparency, as most programs have: one look for every light, and unclear terms. The colour mosaics of Cassini's camera team: beautiful, but stretched by hand, and only the side they were taken from. The mean of many occultations: less noise, soft edges. Thickness times brightness in one texture: then neither shadow nor the dark side can be right, and particles bring no brightness. A mesh with a texture: it breaks into steps near its plane and at the horizon, and needs the depth buffer cut in two beside Saturn. Drawing Saturn and ring in one shader: fewer passes, but the ring is wanted without Saturn's pixels, and by itself in step 4. True exposure on the side in the Sun: honest, and dull beside Saturn; the words say what was done.
+
+**Limits** No accuracy claim. The ring is the same all round: no spokes, no oval B ring edge, no phases of waves, no knots in the F ring; no rings D, E and G. The side in the Sun is exposed like film, colours are stronger than Hubble's, and the night side is exposed up to eight times longer. How the ring glows against the light is by eye. A star behind it was seen from 67 degrees over the ring; from low angles clumps let through more than the formula says. Grooves finer than a kilometre are made up. Far away, where Saturn is three pixels in radius, the ring has 30% less light than it should. Mimas may be 1.1 degrees from its true place, and before 1950 or after 2100 nothing was compared.
+
+**Revisit** When the ring of particles opens in place (step 4 of docs/FLIGHT.md): it fills this map, brings the angle of its first column, and needs smaller sizes made on the card if it is to change in every frame. When a frame with Saturn and its ring takes more than 4 ms at 1080p on an RTX 5060 Ti. When someone wants spokes or the ring from another year.
+
+**Depends on** [ADR-054](#adr-054) · [ADR-056](#adr-056)
+
+**Used by** [ADR-063](#adr-063) · [ADR-064](#adr-064) · [ADR-070](#adr-070)
+
+**Evidence** [saturn-ring-results.txt](../research/notes/saturn-ring-results.txt)
+
+### ADR-060
+
+**A black hole that spins: light by Kerr's separated equations in 1/r and a direction, an accurate look first, a movie look behind a switch** · 2026-12-23 · provisional · [record](../decisions/ADR-060.json)
+
+**Decision** For every pixel the shader follows light back from the eye by u'' and n'': u = 1/r, n a unit vector, by the clock that takes Kerr's radius and latitude apart (Carter 1968, Mino). Both equations are polynomials, so nothing happens at the poles, at the horizon or where a ray turns around. Frame dragging and the light's delay are two sums, from which the part that blows up at the horizon is taken out and added again as a formula of the radius. The same two equations with one more term move the pieces of a torn star. The eye is a frame of four vectors in Kerr and Schild's coordinates, worked out in f64: it may hover, go around or fall through the horizon, and aberration comes by itself. Stars are looked up by the pixel from a grid of the sky. The disc is that of Page and Thorne, its temperature from mass, spin and inflow, its colour from the CIE's curves. The accurate look is the default. Its light goes through a camera at the end, with a switch for the bare picture: 4.5 times the light that makes the disc white but for the brightest 2% of what is seen of it, the contrast of slide film (1.5), a shoulder for each of the three colours, and the glare of an eye by Stiles and Holladay's 10 E / t^2. The slider for the exposure is the only one. Since 25 December the accurate look opens on a giant of 40 billion Suns at 1% of its most light, without spin, whose disc is cut at 90 GM/c^2 and seen from 80; before it was a quasar, whose disc is white all over. Each look keeps its own edge of the disc, and the movie look opens as before. The movie look keeps the trial's colours. The screen always says which is on. A fall takes steps of at most a tenth of its radius and ends a little above the inner horizon, or at 0.1 GM/c^2 without spin, and the screen says so. While the eye falls the view turns up with the edge of the darkness, at most 30 degrees a second, until the player looks around. The map of the disc's pattern keeps 16-bit floats. The reference (crates/cosmos-reference/src/kerr.rs) uses other equations, other coordinates and another method.
+
+**Why** Measured in EXP-060. A ray takes about 20 steps where the trial took 30, because longer steps turned out to be enough, and is right to some thousandths of a pixel in f32. A step costs more than the trial's: eight numbers and two sums instead of four and one. The usual ways do worse: the first-order equations need a sign for each root and lose digits where a ray turns, Boyer and Lindquist's coordinates fail at the poles and the horizon, and Hamilton's equations in Kerr and Schild's take more arithmetic a step.
+
+**Alternatives** Elliptic functions for each ray: fewer operations, but f32 fails near the edge of the shadow, and steps are needed anyway for the falling star. Hamilton's equations in Kerr and Schild's coordinates on the card: the reference does that. A table of directions made ahead: three numbers instead of two once the hole spins, anew for every move of the eye. A painted accurate look with gentler contrast: then it would not be one. No camera, the light straight to the screen, as it was at first: true, but an even, pale blue sheet that does not look like light, because a screen cannot blind. A lens that spreads 3% and a curve that is straight up to half of white, taking 2.2 times the light: still a pale sheet. Contrast for each colour by itself, as real film has it: the discs get bluer than any hot body is. A meter for the very brightest point: a line as thin as a hair at the inner edge then makes the view of a falling eye dull. A map of the pattern with 8 bits, as it was: half the memory (44 instead of 89 MB), but its thinnest gas already hides half of what is behind it, so holes in the movie look's disc had hard edges. The giant's disc drawn to 200 GM/c^2: as good to look at, but only the most favourable viscosity would hold it together so far out (research/notes/disc-edge.md). More exposure, by a fifth to a half: more blinding, but the two sides differ by 2.6 and 2.0 times where the truth is 3.1.
+
+**Limits** An ideal, flat, opaque disc with nothing above it, inside its edge or around it. No light that the disc throws on itself. No gas dynamics: streams of a torn star pass through each other. The disc's pattern, its outer edge and the Milky Way are made up; the giant's may end sooner than at 90 GM/c^2, by one estimate at about 20. The camera is a choice of ours: its exposure and shoulder have no source, and its glare is used closer to the light than it was measured. Two cards measured. Below the inner horizon the program stops. Without spin it stops at 0.1 GM/c^2 because light from below 0.07 needs more than the shader's 400 steps.
+
+**Revisit** If a gate of EXP-060 fails on another card. When crashing gas is wanted (its own study). If light that the disc throws on itself is wanted: it adds most at spins near 0.998. If somebody who knows the field finds a mistake. If somebody measures how viscous such discs are: then the giant's edge can follow from it. If screens that are much brighter than white become usual: then the shoulder can start later.
+
+**Depends on** [EXP-060](#exp-060)
+
+**Evidence** [one-game.md](../research/notes/one-game.md) · [disc-edge.md](../research/notes/disc-edge.md)
+
+### ADR-062
+
+**A grade above the others for the Sun: gas that is stepped through, and a film drawn with the same shaders** · 2026-12-23 · provisional · [record](../decisions/ADR-062.json)
+
+**Decision** The grade "Extreme" of the star (key X in --sun, off by default) has shaders of its own for everything except what is painted ahead: shaders/cosmos-sun/src/extreme.rs and camera.rs, crates/cosmos-viewer/src/sun_extreme.rs. Clouds, jets and an eruption are one volume that a line of sight steps through. It is long steps where nothing is, because six pictures around the star say how far the nearest cloud is, and an eruption knows its own shape. They hide each other and what is behind them, and are lit from below and by the loops, which are up to 24 lights that also shine on the ground. Loops are strips as before, 2.25 times as many, with gas that flows and drops that fall. A picture is drawn once or twice in a window and 14 times in a film, each time from another place in the pixel and another moment while the shutter is open. Exposure, light that spreads and the curve from light to colour are a pass of their own. The film mode (--sun-film) draws shots, which are functions of the second, in pieces of a second that can be gone on with, into ffmpeg.
+
+**Why** The other grades are done, measured and liked. Shaders beside them leave their pictures the same to the last bit. A volume is what gives clouds a front and a back when one flies past, which sheets do not. Stepping is only affordable with the pictures of distances: most lines of sight pass nothing. Several samples as several pictures need no code of their own for each part, and give a film the blur of motion for nothing. A film in pieces fits into short turns on a shared card. Measurements and pictures: research/notes/sun-extreme.md.
+
+**Alternatives** More sheets for each cloud: cheap, but seen from their end they are lines again. A volume of texels around each cloud: 100 MB and more for threads this fine, and nothing in it moves. Samples of earlier frames used again (temporal antialiasing): smears drops that fall and threads that turn, and the same time would no longer give the same picture. Finer noise, 192 to 320 texels a side instead of 128: looked the same and cost half as much again or more. The eruption as a simulation of particles: a real one has fields, which we do not have.
+
+**Limits** Decoration, as ADR-055. An eruption is a shape that grows after a formula, not a solution of anything. Jets and threads are a few times thicker than real ones, because a pixel is. In a window gas has a quarter of the pixels and one or two samples, so it is softer than in a film. No Wolf-Rayet star. A star costs some 60 MB of graphics memory more.
+
+**Revisit** If a frame takes more than 10 ms at 1440p on an RTX 5060 Ti. If the grade should become the usual one. When a simulated field exists that loops and eruptions could follow.
+
+**Depends on** [ADR-055](#adr-055)
+
+**Used by** [ADR-068](#adr-068) · [ADR-071](#adr-071) · [ADR-072](#adr-072)
+
+### ADR-063
+
+**Saturn's ring opens in place: a second kind of start, a map both ways, one owner for memory and a journey file** · 2026-12-23 · provisional · [record](../decisions/ADR-063.json)
+
+**Decision** Near Saturn one click turns the painted ring into one of particles in half a second, at the same place, camera and date, and back. (1) Saturn's ring is a second kind of start (`RingKind::Saturn`, `cosmos_core::saturn`): particles lie where Cassini measured the ice, kilometre by kilometre from 74,000 to 139,000 km, each for the same area of ice. Its unit of length puts the A ring's edge at 0.85, where the standard ring ends, so distances, masses and throws feel the same. The standard ring keeps its bits and its kernels their text. Run formats 4 and 5 name the kind and a checksum of the measurement; older ones refuse it. (2) Paint and particles share one light formula. The picture takes the counters that the ring's own kernels fill and works out per pixel how much ice lies there. On the way out a new small kernel counts the particles into a map of up to 4,096 distances by 1,024 angles, to 300,000 km (fewer and fewer of them from 240,000 on, so that it has no edge), that goes to the card in parts. (3) Whoever goes in swaps the window over: the ring's run, panel and camera take the place of the old ones, and the belt waits, its planets worked out on the processor alone; it takes its own steps when they leave. There is one date. (4) One rule (`room.rs`) shares the card's memory: the belt's kept moments go first, then the belt sleeps in ordinary memory, and if that is not enough fewer particles are offered. (5) A journey (`cosmos_core::journey`) is one file with the belt's own file, the ring's own file, and when somebody was in the ring. The camera keeps its lean until the player first drags.
+
+**Why** docs/FLIGHT.md chose the door in place for 0.4: most of the seamless feeling for less than half the work. Belt and ring do not act on each other, so each keeps its record in the format it had, and both replay to the bit whether or not somebody was in the ring; tests compare them. A picture that works per pixel from counters needs no change to the ring's kernels, and it is where a dense ring can hide what is behind it: the ring's own window adds light without end. The number of particles in a pixel is random, and the mean of an exponential is not the exponential of the mean, so the shader uses the number's own rule for that; plain smoothing leaked light over the ring's edges. The map ends far outside the ring because a throw sends particles there. Checks, numbers and what did not work: research/notes/saturn-door.md.
+
+**Alternatives** The plain button: a cut to another planet at no date. Full seamlessness, with no button: three simulations on one card, after 0.4. Saturn's ring in place of the standard one everywhere: old runs would change and every number about the ring with them. Drawing the particles as before and fading between two pictures: their light adds up without end, so Saturn would shine through the B ring. A start kernel on the card: the start is made on the processor in blocks as before, and is quick enough. Counting into the map on the processor: 10 million particles would have to be read back. Keeping belt and ring on the card always: an 8 GB card cannot. One new format for belt, ring and visits together: old programs' files would need a second reader, and a fault in one part would take all of it. A map that also has heights: it could hold what a moon has thrown out of the plane, for many times the memory.
+
+**Limits** No accuracy claim. Particles do not touch or pull each other, Saturn is round, and its own moons do not pull: so nothing keeps the gaps open. Untouched, the ring stays as measured for a year at least. The usual moon, which is some 150 times as heavy as Mimas, fills the Keeler gap to half within a day and the Encke gap to 60% within ten, even if it only waits outside. A map lies flat: what a moon has just thrown out of the plane vanishes with the particles. Until that has come down the particles give up to 8% more or less light than the paint that takes over. Where thrown ice is along a line of sight is an estimate, from the shape that the cloud has on the whole. The ring stands still while one is away. Going back in the belt to before the end of a visit and on from there undoes the whole ring, not only that visit. The F ring stays painted. A counting kernel was added besides what the plan allowed.
+
+**Revisit** When belt and ring are to live at once (step 5 of docs/FLIGHT.md): the swap of the window goes then, the date, the frames, the map and the rule for memory stay. When the spray that vanishes on the way out bothers somebody. When Saturn's flat shape or its moons are to act on the ring: that needs a kernel of its own and a third kind of start. When a card's driver does not say how much memory is free.
+
+**Depends on** [ADR-051](#adr-051) · [ADR-052](#adr-052) · [ADR-054](#adr-054) · [ADR-059](#adr-059)
+
+**Used by** [ADR-067](#adr-067)
+
+**Evidence** [saturn-door-results.txt](../research/notes/saturn-door-results.txt) · [saturn-door-spray.txt](../research/notes/saturn-door-spray.txt) · [one-game-2.md](../research/notes/one-game-2.md)
+
+### ADR-064
+
+**Saturn's clouds are Cassini's pictures put together, and its light is the one Cassini measured** · 2026-12-23 · provisional · [record](../decisions/ADR-064.json)
+
+**Decision** Saturn itself is drawn from two layers: the colour of each latitude, by Hubble in 2026 and 2024, and how much brighter each place is than its latitude, in red and in blue, from 135 of Cassini's calibrated pictures of 2008, 2010 and 2017 at 71 to 76 km a pixel. A tool in this repository (examples/planet_maps.rs with natural/cassini.rs) lays each picture on the planet by NASA's SPICE files and a shift of a few pixels that was found from the clouds and stands in a list, takes out light, noise, a moon and shadows, and moves the clouds with the measured winds to one hour. Light follows Barkstrom's law with an exponent and a strength for each angle between Sun and eye, fitted to Cassini's pictures at 16 to 142 degrees. The shader draws clouds three times as strong as measured, their colour 1.3 times; belts and colours are stronger by a power of 1.35, in the map. Clouds finer than 160 km are made up along the measured winds and come in only close by; built-in graphics get one size of them instead of seven. The program and docs/PLANET-MAPS.md say so. A program named cosmos-NAME looks for maps-NAME beside it before maps.
+
+**Why** Zach asked for a planet as good as its ring. Measured against Cassini, most of the flat look was the light: one Minnaert exponent for all angles left the sunlit edge at 64 degrees almost twice too bright. Then came our own map, which kept a tenth of Hubble's finest detail, and only then Hubble, sharp to 430 km. Cassini's set of 23 April 2008 has the whole planet in one turn and three colours from close to its plane, calibrated and free of terms. Clouds apart from the colour of their latitude, because both have the best source elsewhere, and because their strength can be chosen in the shader and named in one number. Real contrast is 0.6 to 1.6 percent, too little for a screen; Zach chose the look with three times that. Numbers, pictures and costs: research/notes/saturn-planet.md.
+
+**Alternatives** Hubble's map with better processing: sharper than before, still 430 km. Hubble's four filters as they come: pink poles, because each was evened out with another exponent. Ready mosaics of Cassini's camera team: stretched by hand, colours not measured. Sharper sets of Cassini's narrow camera: 5 to 30 km a pixel, but only of parts, from other days. True contrast: honest, and a blank ball on a screen. Contrast by the picture's own range: no single number to tell. Nothing finer than the pictures: a blur below some 10,000 km. A table of winds read in a loop: a third more time on built-in graphics. Volumes of cloud with height: for a flight into them, much dearer.
+
+**Limits** No accuracy claim. The planet is calmer and paler than ours. The clouds are those of 2008 and do not move; the storm in them is gone. A strip at 4 to 14 degrees north is from 2010, the north pole from 2017, the south pole from two days of 2008 and sharper on one side. Some gaps repeat what is elsewhere at the same latitude. Around the poles clouds have no colour of their own. Made-up clouds are many times stronger than what Cassini saw at that size. Ours is pinker than Cassini's pictures. Beyond 142 degrees the light is led on toward Pioneer 11's. The way the pictures lie was worked out in Python once; the scripts are kept beside the note, and are not a tool. The download grows by 1.9 MB, to about 55 MB, and was not packed again.
+
+**Revisit** When Jupiter or another planet gets the same treatment, which its one rule for all angles needs too: then the law belongs into one place for all. When someone wants to fly into the clouds. When clouds are to move with the winds. When a frame with Saturn filling 2560 x 1440 costs more than 1 ms over what it did before on an RTX 5060 Ti; it is 0.6 to 0.9 now.
+
+**Depends on** [ADR-056](#adr-056) · [ADR-059](#adr-059)
+
+**Evidence** [saturn-planet-results.txt](../research/notes/saturn-planet-results.txt)
+
+### ADR-067
+
+**Controls of the sandbox: a hand that takes things from the bottom of the picture, calm time, and undo by replaying the record** · 2026-12-24 · provisional · [record](../decisions/ADR-067.json)
+
+**Decision** Stages 1 and 2 of the controls that Zach tried as a mock-up, for the ring and Saturn's ring by its door. A proposal until Zach has played it. (1) Panels are closed at first; around the picture stand the name with what is real, time and undo, three moons to drag out, and the line of time. (2) One hand (`hand.rs`) takes a moon from the ring or from the bottom. Let go still it gets a round orbit, on the move it flies, over the bottom it is put away. One small module (`hand::limits`) knows where a moon may be let go and how it may fly. (3) Time is calm: the outer moon goes round in 16 seconds instead of 2, slower where the hand comes near a moon, and while something is held time glides to the end of the present step and waits there. This is for the clock of the window alone and never enters a record. (4) Undo keeps, for each deed, the record of the run up to that moment. To take it back the run returns to its start copy or a kept moment and replays that record, through the way that going back in time has had (ADR-041). The bits, the record and the saved file are those from before the deed. Redo keeps the later record in the same way. (5) A click on a moon opens a card beside it with its weight in words, its size, Go there, Push, Copy and Put away; an arrow at the moon is pulled to push it, on top of the aim that the right button had (ADR-053), and the new way is seen before it is let go. A size takes effect in the picture at once and enters the record once, when the slider is let go. (6) The old panels are called Numbers and keep their words. Outside them the note about accuracy stays, and what it opens says the same without the words of a laboratory. (7) Start again, another number of particles, another start and an opened file keep the run they take the place of as its record, and undo makes it anew from that.
+
+**Why** Zach found the present controls bad and the mock-up easy. Every run already replays to the bit, so undo needs no new state on the card, no new kernel and no new format, and it cannot be nearly right. Moon changes happen only between steps; a step lasts a third of a second at the calm speed, so a moon that is let go in the middle of one would jump if time did not first go on to its end.
+
+**Alternatives** Undo as a change of its own in the record (put the moon back): the ring would keep what the moon has done to it, and saved files would need a new kind of event. Keeping a copy of the ring for each deed: memory for every one of them. Undo that only goes back in time, as Ctrl + Z did: the deed is still there and happens again. Pausing at once when a moon is taken: it jumps by up to a step when it is let go. The limits of a throw in the way the hand moves, as before: stage by stage they would be in more places. For a size: an edit in the record for each frame of the slider, which fills files with sixty changes a second. For Start again: a question before it, which has to be answered each time, or keeping the old ring on the card, for which large rings have no room.
+
+**Limits** No accuracy claim, and no change to physics, kernels or formats. Undo takes as long as going back in time does, and a long run at a high speed with many particles may need a moment. Of the runs that a new one took the place of the last four are kept, in the ring and in Saturn's ring each, and only until the window closes; bringing a long one back means playing all of it again. A moon cannot be given a name: saved files have no room for one. The deeds are forgotten when the window closes; the saved file has what happened, not what was undone. At most 25 deeds, or fewer if their records are long.
+
+**Revisit** When Zach has played it. When wider throws come (branch claude/free-throws): then `hand::limits` changes and nothing else in the hand. When the same hand serves the planets, the ice up close and the Sun.
+
+**Depends on** [ADR-037](#adr-037) · [ADR-038](#adr-038) · [ADR-041](#adr-041) · [ADR-063](#adr-063)
+
+**Used by** [ADR-069](#adr-069)
+
+**Evidence** [controls.md](../research/notes/controls.md) · [controls-2.md](../research/notes/controls-2.md)
+
+### ADR-068
+
+**The Sun of a flight becomes the grade "Extreme" close by, in the same camera, and has its own time there** · 2026-12-24 · provisional · [record](../decisions/ADR-068.json)
+
+**Decision** Who flies to the Sun among the planets sees the grade "Extreme" (ADR-062) without asking for it. There is no second place and no second camera: from a disc of 0.07 to 0.16 of the image's height, today's Sun and that one are drawn for the same view and the same minute, and one is laid over the other (crates/cosmos-viewer/src/sun_near.rs). Both use the same painted maps and the same spots. Planets and stars behind the Sun are drawn before it, the asteroids are not. While the Sun is all of the picture the planets and asteroids wait, unless a thrown star is on its way, and the Sun has a time of its own, from real time to eight minutes a second. An eruption comes by the button, by a click at the edge, or by itself. A graphics card of its own begins with the finest maps and is judged by how long its pictures take; graphics built into a processor keep today's Sun. From the ring a button, To the planets, leads to where the flight begins, so no option on the command line is needed.
+
+**Why** The same camera is what makes size and place fit without any work, and the way back is that of every other body. Laying one picture over the other also hides that their exposure differs a little. Measuring the card once at the start gave a coarse Sun on a fast card whenever something else was running, 4 to 78 ms for the same work, so that number is not asked any more on such cards. Years a second and an eruption of half an hour cannot be watched on one clock.
+
+**Alternatives** The window of --sun opened over the planets, as the door at Saturn does: a second camera whose view, controls and way back would have to be matched with the flight's. Only the grade "Extreme" at every distance: its gas costs milliseconds for a dot, and the belt could not be seen beside it. One clock for all: the planets would stand still for whoever came to see a star fall, or an eruption would last a millionth of a second.
+
+**Limits** Decoration, as ADR-055 and ADR-062. The asteroids fade out near the Sun. What stands before the Sun, such as a thrown star, brings back today's Sun until it is gone, because the near one leaves no depth behind. One eruption at a time. The surface's maps are painted for the present minute, and at more than some four minutes a second they lag behind the eruption.
+
+**Revisit** If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred. When a star falls into the Sun in detail: then the near one needs depth.
+
+**Depends on** [ADR-054](#adr-054) · [ADR-055](#adr-055) · [ADR-062](#adr-062)
+
+**Used by** [ADR-071](#adr-071) · [ADR-072](#adr-072)
+
+### ADR-069
+
+**Every planet, our Moon and the Sun are bodies of a run, on the processor in f64, and asteroids feel the heavy ones** · 2026-12-24 · provisional · [record](../decisions/ADR-069.json)
+
+**Decision** For release 0.4 (docs/VISION.md). (1) The Sun, the eight planets, the Moon and up to eleven thrown things pull at each other in `cosmos_reference::system`, in f64 on the processor, with Störmer's rule and Bulirsch–Stoer extrapolation to 1e-12. (2) They go in stretches of a 64th of the long step, about a day, counted from the last thing the player did, so that neither the asteroids' steps nor who looks when can change their way. Days that were worked out are kept and shared. (3) Asteroids keep ADR-051 and its steps. They feel the Sun and what weighs at least 1e-5 Suns, three Earths; at most 14 bodies, the heaviest. (4) The kernel has a Sun of mass 1 in its middle. For another mass, time and speeds are told to it in other units. When the Sun changes, is moved, takes something in, or was pushed otherwise in a step than its pull at the two ends says, all asteroids are measured anew (`belt_push`). (5) What touches at true size becomes one, with mass and momentum kept; what falls into the Sun pushes it. (6) The clock ticks 64 times finer, 23 minutes. What the player does happens at such a tick, also in the middle of a step, which then ends there. No moment is kept at such a cut without the deed behind it, so going back and undo have it neither. (7) Such a run has format version 2. Version 1 is read, replayed and written as before, and in it Mercury to Mars and the Moon stay pictures. (8) They start from JPL Horizons' vectors for 1 January 2027 and are brought to the day of the run by the run's own steps. (9) Work is counted, not timed: after 10,000 tried parts in a day of the bodies or 40,000 in a step of the asteroids a file is refused and a live run ends with a message. A body must not be so dense that something at its surface goes round in under six minutes.
+
+**Why** Twenty bodies are nothing for a processor: two milliseconds a year of the run. On the card they would need f64, which many cards have not, and steps for the Moon and for Mercury would hold up a million asteroids. Without the pull of the small planets half the asteroids are a million kilometres off after a century, a sixth of a degree on their orbits (limit W7, missed as it was written; the note says why). That is as in every version before, nobody can see it, and no accuracy is claimed for it. A star that falls into the Sun pulls hardest in its last hours; without point 4 the belt was thrown off by it (measured: 3.6e-3 of its distance for Saturn, 4e-6 now).
+
+**Alternatives** A symplectic map for the planets with the Moon apart: faster, but wrong as soon as something is thrown between them. All bodies felt by all asteroids: twice the work for nothing one could see. A fixed step of the asteroids' length for the planets: the Moon and Mercury are lost. Deeds only at the end of a step, as before: standing beside the Earth, that is up to 65 days away. The Sun fixed for ever: then it can neither be taken away nor be pushed. General relativity's part for Mercury: it needs forces that depend on speed, which Störmer's rule cannot have, and is 43 arc seconds a century.
+
+**Limits** Exploratory, no public accuracy claim; limits, results and misses in the note. No relativity, tides or flattening. Only Saturn's ring door knows its moons, which are drawn. No world is torn apart and no blow is worked out.
+
+**Revisit** When an asteroid's place after a century is to be right to better than a million kilometres: then count the small planets' mass and motion into the Sun's for the kernel first. When moons of other planets become bodies; when a blow is to be worked out (0.5); when more than 20 bodies are wanted; when a card without f64 has time to spare and a processor has not.
+
+**Depends on** [ADR-051](#adr-051) · [ADR-052](#adr-052) · [ADR-054](#adr-054) · [ADR-057](#adr-057) · [ADR-067](#adr-067)
+
+**Evidence** [whole-system.md](../research/notes/whole-system.md) · [whole-system-played.md](../research/notes/whole-system-played.md) · [whole-system-joined.md](../research/notes/whole-system-joined.md)
+
+### ADR-070
+
+**Moons have heights, throw shadows, and wear the maps of real ones, also those that a player throws** · 2026-12-24 · provisional · [record](../decisions/ADR-070.json)
+
+**Decision** Bodies without air have a shader of their own (shaders/cosmos-planet/src/moon.rs). It follows each line of sight to the ground as a map of heights has it, so mountains move the outline, and follows the way to the Sun from there for shadows. Maps have a layer of heights in 16 bits beside colours and slopes. Heights are measured for our Moon (LOLA) and Enceladus (Schenk and McKinnon 2024). For Mimas, Tethys, Dione, Rhea, Iapetus, Europa, Ganymede, Callisto and Triton a tool in this repository (examples/natural/shading.rs) reads them from light and shade in the pictures, with the great basins of the literature put in by hand; Io is left almost flat. Where the pictures are smeared or show no shadows the tool puts made-up craters of up to 2.4 degrees into the maps (examples/natural/craters.rs). What is finer than a map is made up in the shader: craters whose number goes with the inverse square of their size, by one density for each world, and roughness. Titan has no ground here but its haze (titan.rs). Jupiter's four, Iapetus and Triton have places by mean elements fitted to JPL Horizons. A moon that a player throws wears the face of a real one of about its size, chosen by its number, keeps one side to the planet, is lit by the Sun, the planet and the ring alone, and has a glowing scar for a while after a merger. A moon in the hand or under the pointer has a thin line around what is dark of it. The run knows nothing of any of it. The program says which part is real one click away. Since 25 December 2026 a body may have three axes (cosmos-reference/src/small.rs): the shader draws the line of sight out along them, and pointer, camera and what hides behind what use the same. All forty named bodies have a face. Pluto, Vesta and Ceres wear maps. The other 37 get ground made in the program when one flies there (planet_draw/made.rs): size, brightness, colour and, where it is known, the shape decide what one sees, the rest is made up, quiet, and named so on the card. Triton has made-up low hills where Voyager saw little or nothing.
+
+**Why** Zach asked on 24 December 2026 for moons with much more detail; the ones there were would not do. The moon in the hand was a grey ball with soft blotches, and it is what fills the picture. Real maps are the shortest way to ground that looks real, and they were free of terms at USGS and NASA. Heights and not only slopes, because the edge of a small moon and the shadows at its evening line are what one sees of its relief. Reading heights from the pictures, because no free map of measured ones could be taken for most of these moons: those of Mimas, Tethys, Dione and Rhea lie on a server that asks programs like ours to stay away. Pictures beside Cassini's own and numbers: research/notes/moons.md. The named small worlds were left as grey balls at first, and a player who went there took them for unfinished. Ground made in the program and not in files, because nothing of it is known: a file would cost megabytes and say no more. Maps may take 135 MB instead of 115 since then: Pluto, Vesta and Ceres are 18.7 MB, they are worlds that people know by their pictures, and Triton is the other place where our map was coarser than its source (research/notes/small-worlds.md).
+
+**Alternatives** One made-up moon for all throws: no terms, no download, and no face that one knows. Bump maps alone, as the planets have: smooth outlines and no shadows. For worlds without a map: a plain ball, which looks like a fault; or a real map of another world, which would be a lie. For bodies of two lobes: a waist dented into an egg, which looks like a peanut; or the real shape models, for which terms were clear for Eros, Itokawa, Lutetia and nearly so for Bennu: planned for 0.5. True geometry from meshes: many triangles far off and still too few close by. Heights in 8 bits: steps in every long shadow. Colour of the archive's maps as it is: infrared and ultraviolet made visible, green and violet moons. Sharper maps: Dione and Enceladus are there at 100 to 154 m a pixel, at some 40 MB each.
+
+**Limits** No accuracy claim. Relief read from light and shade is right in shape at best: where the way to the Sun is not clear in the mosaic it is smeared or runs in streaks, and it is made up to 1.25 times steeper in the shader by eye. Basins, densities of craters and bright steep walls are from memory or by eye. How far bright and dark differ on Europa, Ganymede and Callisto is raised by eye after Galileo's pictures. Which craters in the maps are made up cannot be told from the picture, only where they may be. Colours are natural by eye. How bright the ring is as a floor under a moon, the ice that lies up a moon's flanks in the ring, and how much light goes ahead at its edge against the Sun are by eye too. Jupiter's moons and Triton are blurred where they were only seen from afar, and Triton's north is made up. On 37 small worlds hardly a place is where it is in truth: only the largest craters of Mathilde, Eros, Ida and Gaspra, two seas and four blocks on Itokawa (which of them is Yoshinodai is our reading), a boulder and a crater on Bennu. Lobes of Eros, Ida, Itokawa, Toutatis, Donaldjohanson and Hektor are set by eye within the measured length. Arrokoth's red is drawn half way between what was measured and the published pictures. Eight worlds have the mean colour of their kind because none was found. How far bands of Uranus and Neptune stand out is raised to the power 1.8 and 2.6. Neptune has the spots and clouds of 1989, drawn from measured sizes, latitudes and darkness, on the bands of 2026; how bright its white clouds are is by eye. A thrown moon is many times larger beside its ring than the real one whose face it has. Enceladus has no jets, Io no plumes. Craters that were made up are the same everywhere on one world. A camera that comes closer than 1.2 percent of the radius over the highest ground is held there.
+
+**Revisit** When measured shapes of Mimas, Tethys, Dione and Rhea (Weirich and others 2025, PDS Small Bodies Node) have been fetched by hand: then nothing needs to be read from shade there. When bodies with lobes, whose ground is up to 0.7 radii off their axes (Arrokoth, Itokawa, Eros, Kleopatra, Hektor), show gaps or steps on a card: none were seen on 25 December 2026. When Phobos, Deimos, the moons of Uranus or Charon get faces. When a map of a made-up world can be had from an open archive. When a moon that fills 2560 x 1440 costs clearly more than 3 ms on an RTX 5060 Ti (Pallas took 3.01 on 25 December 2026). When all maps together would take more than 135 MB of the download (131 MB on 25 December 2026; the limit was 115 MB before).
+
+**Depends on** [ADR-056](#adr-056) · [ADR-059](#adr-059)
+
+**Evidence** [moons-results.txt](../research/notes/moons-results.txt) · [moons-results-2.txt](../research/notes/moons-results-2.txt) · [small-worlds-results.txt](../research/notes/small-worlds-results.txt) · [small-worlds-results-2.txt](../research/notes/small-worlds-results-2.txt) · [small-worlds-results-3.txt](../research/notes/small-worlds-results-3.txt) · [small-worlds-results-4.txt](../research/notes/small-worlds-results-4.txt)
+
+### ADR-071
+
+**The near Sun is drawn as helium's ultraviolet light, and an eruption is threads that never end in the air** · 2026-12-24 · provisional · [record](../decisions/ADR-071.json)
+
+**Decision** The grade "Extreme" of the Sun is modelled on pictures of NASA's Solar Dynamics Observatory at 304 angstrom, in the ember colours that NASA gives to that light. Everything that glows gives light of one hue (fire::ember), and how much of it reaches a pixel decides whether it is ember red, gold or white (fire::gild). An eruption is no volume any more: a rope of 21 bundles of threads, loops under it, and pieces whose ways the host works out with the star's true pull (crates/cosmos-viewer/src/sun_rope.rs, shaders/cosmos-sun/src/rope.rs). Both feet of every thread stay under the ground, a thread that tears runs out softly, and a piece is drawn only if it lands. There are three kinds: one that tears off, one that falls back and a jet. The edge of the disc is a fringe of blades of gas, up to 6,000 places of 48. The far Sun gives the same light, so that nothing changes on the way there. How active the Sun is can be chosen: Quiet, Usual, Very active, the last with the groups of spots of 8 August 2024. It stays when a world stands before it: what is nearer is drawn once over all samples, against the depth that the Sun has left and before the film (Extreme::picture_with, Before).
+
+**Why** The eruption of ADR-062 was gas in a box that a ray was marched through, and where the box or the march ended one saw a straight edge, which was to go. What is made of threads with their feet in the ground has no border to be cut at. Real pictures at 304 angstrom show such threads, and the measured pictures of three days have no dark edge of the disc, as light through a hydrogen filter would have. One hue for all light means that clouds in front of others never turn olive.
+
+**Alternatives** A larger box with soft borders: the gas thins towards a border that is still there, and costs more steps. A simulated eruption: none fits into a frame, and none would erupt where a player clicks. Films of the real Sun on the sphere: they show one side from one place, and nothing in them is seen from low down. Hydrogen red as before: the disc is flatter and darker at its edge, and the Sun should look as if it is at work. For worlds before the Sun: the older flat Sun, as until 25 December 2026, which showed just when a planet was thrown in; or the worlds in every sample, which draws them two or more times and writes their card buffers as often.
+
+**Limits** Decoration, as ADR-062: no number of it is a result. No eye sees this light. Which spots there are is made up but for the one side of 8 August 2024. The glow around the Sun is far too bright. Eruptions come more often than in truth in slow time. The far Sun is still shown by another curve than the near one, which makes its blue some 22 of 255 brighter; that ends with one camera for the whole game. Stars other than the Sun keep the colours of the hydrogen filter. Another star before the Sun still brings the older Sun back, since the camera can be set for one of the two only.
+
+**Revisit** When the game has one camera for everything. If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred. If something of an eruption is seen to end on a line.
+
+**Depends on** [ADR-055](#adr-055) · [ADR-062](#adr-062) · [ADR-068](#adr-068)
+
+**Used by** [ADR-072](#adr-072)
+
+### ADR-072
+
+**The Sun has a rhythm of its own: a list of flares with measured rates, sizes and light curves, from which all that flares and erupts follows** · 2026-12-25 · provisional · [record](../decisions/ADR-072.json)
+
+**Decision** Which flares and eruptions there are, over which spots, how large and how long, is a function of the star, a seed and the minute (crates/cosmos-viewer/src/sun_rhythm.rs). Each group of spots has a rate of its own that wanders over hours, sizes follow the measured power law, and times to the peak and from there to half are drawn by class. The three levels are named after what they follow: 2009, an average day of 2023, and 5 to 11 August 2024. One light curve for a flare drives the ribbons on the ground, the loops between them, which stand where the ribbons passed and cool in the same order, the loops of the region around it, and what it does to its surroundings before and after. Eruptions come out of flares by the shares that were counted for class C, M and X, and there is a second kind without a flare: a long cloud beside the spots that lifts off. Bundles of loops no longer swing by a sine: each is as good as steady, is heated now and then, and cools for half an hour; the host works that out once a picture, for the loops as drawn and for the light they give. Twelve flares and eruptions are drawn at a time, four of them with a rope. The ground is a map of how bright each place is in light of 304 angstrom, with as much contrast at each size as pictures of SDO have (paint::ground_fs), a bright knot between the two signs of each group, and changes about as slow as measured. Its patterns swing to and fro and are back where they were after the 36,000 minutes after which the card counts anew. The camera takes in more light close to the ground, by its height. The button and a click at the edge start one as before. Who comes to the Sun for the first time finds the most active level, at a minute chosen so that a large flare of the list begins within half a minute.
+
+**Why** A timer that started an eruption every half hour or two hours looked placed, and loops that all swung looked like a simmer: neither has calm or crowds. The real Sun has both (research/notes/sun-rhythm.md: SDO at 304 angstrom over days of three levels, and the lists of GOES flares). A pure function of the minute keeps going back in time, films, stills and saved places the same without anything being stored.
+
+**Alternatives** A store of energy that fills and empties: waits before a flare do not tell its size in the lists, so it would add a rule that the Sun does not show. The old ground, slowed down: its contrast was at the wrong sizes, twice too much at 3 Mm and two thirds of it at 80, so it stayed an even simmer. Copying the look of SDO to the last: the crossed fringes and the flat white of its flares come from the telescope and not from the Sun. Real light curves played back: they have one length, one place and one Sun. Regions that grow and fade over days: later, it changes the spots and with them the loops. The old timer with rarer eruptions: still one curve for all.
+
+**Limits** Decoration, as ADR-062 and ADR-071: no number of it is a result. Which group flares and when is made up. A lively seed can have a class X in a day and another none in a week. That one flare sets off another is left out. The light of the region rises less in our large flare than in the real one it was held against, and the numbers are in the note. Small things on quiet ground change more slowly in the first five minutes than in pictures of SDO, a part of which is noise of the camera. The Very active level follows the flares of class M and X: by the law of sizes it has some four times as many of class C as the lists, which miss many of them in bright light. Where the first arrival falls in time is chosen, and the game says so.
+
+**Revisit** If a Sun at the Usual level is found dull by those who play: its rate is a number in one place. If regions are to grow and fade. If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred.
+
+**Depends on** [ADR-062](#adr-062) · [ADR-068](#adr-068) · [ADR-071](#adr-071)
 
 ## Assumptions
 

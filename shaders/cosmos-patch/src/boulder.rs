@@ -43,8 +43,8 @@ pub fn boulder_vs(
     let b = a.cross(dir);
     let share = r / away;
     let c = corner(vertex) * (r / (1.0 - share * share).sqrt());
-    let at = view.eye.truncate() + to + a * c.x + b * c.y;
-    *out_pos = view.view_proj * at.extend(1.0);
+    let centre = view.eye.truncate() + to;
+    *out_pos = in_front(view, centre + a * c.x + b * c.y, centre, r);
 }
 
 /// Its shadow in the sun map of the whole patch: four instances.

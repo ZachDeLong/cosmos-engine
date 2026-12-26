@@ -1,0 +1,373 @@
+Raw output for research/notes/saturn-ring.md, 23 December 2026. Program names and the
+lines that only say "running" are left out.
+
+== 1. What the tool says (cargo run --example saturn_ring)
+What the formula makes of the dark side from the lit one and Cassini's star:
+                   thick  bright  dark side: Voyager 1  formula
+C ring              0.08    0.39             0.0184   0.0167
+C ring's rim        0.14    0.65             0.0353   0.0293
+B ring, inner       1.20    0.88             0.0045   0.0003
+B ring, middle      5.73    1.14             0.0003   0.0000
+B ring, outer       3.06    1.12             0.0017   0.0000
+Cassini Division    0.07    0.55             0.0244   0.0221
+Its rim             0.16    0.75             0.0393   0.0331
+A ring              0.63    0.80             0.0120   0.0048
+f395n: middle 764.3 853.4, 261.93 km a pixel, turned 56.77, open 25.79; 4.354e-4 a count, 2.8% apart
+f467m: middle 512.8 533.8, 261.98 km a pixel, turned 56.77, open 25.79; 7.081e-5 a count, 3.2% apart
+f502n: middle 764.1 853.7, 261.99 km a pixel, turned 56.77, open 25.79; 2.271e-4 a count, 3.3% apart
+f631n: middle 764.1 854.0, 262.02 km a pixel, turned 56.77, open 25.79; 2.465e-4 a count, 2.8% apart
+Hubble over Voyager: B ring 3.28, A ring 3.09, C ring 3.47; phase() has 3.24
+C ring             colour 1.19 1.08 0.92
+C ring's rim       colour 1.24 1.11 0.88
+B ring, inner      colour 1.24 1.11 0.87
+B ring, middle     colour 1.26 1.12 0.87
+B ring, outer      colour 1.23 1.10 0.88
+Cassini Division   colour 1.15 1.06 0.92
+Its rim            colour 1.16 1.07 0.91
+A ring             colour 1.20 1.09 0.88
+ring-again.bin: 204436 bytes, SHA-256 516ff68f7ff3d5c880fd2349af0c4d51a305923174dd8d519068dd4206117e67
+
+== 2. RTX 5060 Ti: first uses before the change. The first of these was the first start
+   of that program on this card, with its picture programs new as well
+turn 09:56:51
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  the card is there after 846 ms
+  pictures' programs 837 ms
+  the belt and the Sun 828 ms
+  its asteroids 269 ms
+  the first frames                 5.4 ms, then  285.2
+  again                            1.0 ms, then    1.1
+  star 1                         159.6 ms, then  372.8
+  star 2                         225.2 ms, then    1.1
+  star 3                         184.6 ms, then    0.9
+  star 4                         679.5 ms, then    7.1
+  back to the start               18.1 ms, then    2.9
+  Mercury                         72.1 ms, then    9.6
+  Saturn                           6.6 ms, then   17.1
+  Earth                           28.3 ms, then   21.0
+  Moon                             4.3 ms, then    5.1
+  Jupiter                          1.6 ms, then    1.4
+  Sun                              5.8 ms, then    2.5
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 6.67s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  the card is there after 884 ms
+  pictures' programs 37 ms
+  the belt and the Sun 48 ms
+  its asteroids 147 ms
+  the first frames                 2.0 ms, then  110.0
+  again                            1.1 ms, then    1.1
+  star 1                          52.2 ms, then   93.3
+  star 2                          44.5 ms, then    1.3
+  star 3                          79.7 ms, then    1.0
+  star 4                          91.2 ms, then    3.0
+  back to the start                8.5 ms, then    0.8
+  Mercury                          3.3 ms, then   10.5
+  Saturn                           1.1 ms, then    0.9
+  Earth                            3.3 ms, then    3.3
+  Moon                             4.7 ms, then    2.1
+  Jupiter                          1.0 ms, then    1.1
+  Sun                              4.5 ms, then    3.7
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 2.21s
+
+== 3. RTX 5060 Ti: after the change. Again the first is a first start: the driver goes by
+   the name of the file. "Without the cache on disk" made no difference: the variable is
+   not for Windows
+turn 10:03:44
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  the card is there after 1030 ms
+  pictures' programs 808 ms
+  the belt and the Sun 717 ms
+  its asteroids 3708 ms
+  the first frames         1.4 ms, then    1.9.
+  again                    1.0 ms, then    1.0.
+  star 1                   8.0 ms, then    2.1.
+  star 2                   8.1 ms, then    1.3.
+  star 3                  18.6 ms, then    1.2.
+  star 4                  18.4 ms, then    3.4.
+  back to the start       10.1 ms, then    1.1.
+  Mercury                  6.6 ms, then    6.3.
+  Saturn                   1.0 ms, then    0.8.
+  Earth                    3.3 ms, then    3.2.
+  Moon                     8.8 ms, then    2.0.
+  Jupiter                  1.0 ms, then    0.8.
+  Sun                      4.6 ms, then   10.1.
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 6.68s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  the card is there after 637 ms
+  pictures' programs 33 ms
+  the belt and the Sun 42 ms
+  its asteroids 942 ms
+  the first frames         0.9 ms, then    1.2.
+  again                    0.8 ms, then    0.8.
+  star 1                   6.7 ms, then    1.1.
+  star 2                   7.0 ms, then    0.9.
+  star 3                   7.9 ms, then    1.1.
+  star 4                   8.8 ms, then    3.8.
+  back to the start        8.4 ms, then    0.7.
+  Mercury                  3.1 ms, then   11.1.
+  Saturn                   1.1 ms, then    0.9.
+  Earth                    3.4 ms, then    3.3.
+  Moon                     4.6 ms, then    2.0.
+  Jupiter                  0.9 ms, then    0.8.
+  Sun                      4.5 ms, then    3.5.
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 1.96s
+== without the driver's cache on disk
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+  the card is there after 640 ms
+  pictures' programs 42 ms
+  the belt and the Sun 54 ms
+  its asteroids 968 ms
+  the first frames         1.0 ms, then    1.1.
+  again                    0.8 ms, then    0.7.
+  star 1                   6.7 ms, then    1.3.
+  star 2                   7.0 ms, then    1.0.
+  star 3                   8.0 ms, then    0.9.
+  star 4                   8.6 ms, then    3.5.
+  back to the start        8.4 ms, then    0.7.
+  Mercury                  3.1 ms, then   10.4.
+  Saturn                   1.0 ms, then    0.8.
+  Earth                    3.4 ms, then    3.2.
+  Moon                     4.7 ms, then    1.9.
+  Jupiter                  0.9 ms, then    0.8.
+  Sun                      4.4 ms, then    3.5.
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 2.01s
+test render::ring_draw::tests::frame_times_past_the_ring ... ignored, a measurement
+2064 pixels in the hole, 134646 beside it
+test render::ring_draw::tests::a_hole_in_the_map_is_a_hole_in_the_ring ... ok
+2.6 radii away: 136783 pixels hidden, 68.41 in its plane
+  -0.3 degrees over it: 34839.5 pixels hidden, off by 0.02%
+  -0.03 degrees over it: 3872.9 pixels hidden, off by 0.05%
+5 radii away: 51420 pixels hidden, 0.68 in its plane
+  -0.3 degrees over it: 2530.4 pixels hidden, off by 0.13%
+  -0.03 degrees over it: 332.6 pixels hidden, off by 0.12%
+14 radii away: 4189 pixels hidden, 0.00 in its plane
+  -0.3 degrees over it: 234.8 pixels hidden, off by 0.55%
+  -0.03 degrees over it: 26.4 pixels hidden, off by 0.37%
+test render::ring_draw::tests::from_the_side_it_is_a_line_and_then_nothing ... ok
+49 km a pixel, from 152451 to 105160
+Cassini Division, outer edge: off by 0.023 at most, outward true
+Encke gap, inner edge: off by 0.079 at most, outward false
+Encke gap, outer edge: off by 0.056 at most, outward true
+test render::ring_draw::tests::gaps_are_at_their_distance_in_the_picture ... ok
+Saturn 3 pixels: 2.49% of shimmer, 0.670 of the light from close by
+Saturn 6 pixels: 0.27% of shimmer, 0.876 of the light from close by
+Saturn 12 pixels: 0.21% of shimmer, 0.954 of the light from close by
+Saturn 30 pixels: 0.03% of shimmer, 1.006 of the light from close by
+test render::ring_draw::tests::from_afar_it_does_not_shimmer ... ok
+Saturn's shadow, 0: 29 edges, off by 0.17 pixels at most
+The ring's on Saturn, 0: 35760 places, off by 0.000, 0.035 at 95%
+Saturn's shadow, 1: 41 edges, off by 0.09 pixels at most
+The ring's on Saturn, 1: 29828 places, off by 0.001, 0.064 at 95%
+Saturn's shadow, 2: 45 edges, off by 0.20 pixels at most
+The ring's on Saturn, 2: 33879 places, off by 0.000, 0.067 at 95%
+Saturn's shadow, 3: 31 edges, off by 0.17 pixels at most
+The ring's on Saturn, 3: 35438 places, off by 0.000, 0.045 at 95%
+test render::ring_draw::tests::shadows_end_where_they_should ... ok
+5.6601563 at most
+test render::ring_draw::tests::no_place_is_without_a_number ... ok
+-20 over, 40 round: opacity off by 0.0036, 0.0730 at 95%; light by 0.011 of its mean, 0.130 at 95%
+-65 over, 80 round: opacity off by 0.0118, 0.0633 at 95%; light by 0.010 of its mean, 0.137 at 95%
+30 over, 60 round: opacity off by 0.0060, 0.0608 at 95%; light by 0.030 of its mean, 0.436 at 95%
+-7 over, 20 round: opacity off by 0.0007, 0.1454 at 95%; light by 0.008 of its mean, 0.154 at 95%
+test render::ring_draw::tests::light_and_opacity_are_those_of_the_formulas ... ok
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 204 filtered out; finished in 6.24s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+Saturn alone
+  the flight's end           median   0.20 ms, 95%   0.22, longest   0.27
+  past it to the night side  median   0.31 ms, 95%   0.34, longest   1.64
+  low over it, to Saturn     median   0.36 ms, 95%   0.39, longest   1.60
+  straight down on it        median   0.12 ms, 95%   0.14, longest   0.16
+Saturn and its ring
+  the flight's end           median   0.30 ms, 95%   0.33, longest   0.34
+  past it to the night side  median   0.48 ms, 95%   0.53, longest   1.80
+  low over it, to Saturn     median   0.58 ms, 95%   0.62, longest   0.65
+  straight down on it        median   0.28 ms, 95%   0.34, longest   0.38
+test render::ring_draw::tests::frame_times_past_the_ring ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 3.67s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1000000 asteroids, MadeUp(1000000), 1600 x 960
+  at the start         120 frames, median   0.70 ms, 95%   0.78, 99%   0.83, longest   1.24
+  to Saturn            420 frames, median   0.61 ms, 95%   0.88, 99%   0.95, longest   2.01
+  to Earth             420 frames, median   1.75 ms, 95%   2.99, 99%   3.45, longest   9.58
+  to Jupiter           420 frames, median   0.96 ms, 95%   2.44, 99%   3.05, longest   4.13
+  to the Sun           420 frames, median   1.82 ms, 95%   2.69, 99%   3.14, longest   4.87
+  among them           120 frames, median   1.82 ms, 95%   2.00, 99%   2.01, longest   2.05
+  with a star          300 frames, median   1.86 ms, 95%   2.17, 99%   2.55, longest  10.49
+  home                 200 frames, median   0.85 ms, 95%   2.03, 99%   2.18, longest   2.36
+  all                 2420 frames, median   0.89 ms, 95%   2.42, 99%   3.14, longest  10.49
+test belt_mode::tests::frame_times_of_a_flight ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 5.04s
+
+== 4. RTX 5060 Ti: all tests of the viewer. The one that failed compares the revision
+   built into the program with that of the checkout, and the program was a copy made
+   before the last commit. It passes when it is built and run in one go
+== all
+test render::stars::tests::the_sky_stands_right_over_the_ecliptic ... ok
+test sim::tests::the_revision_is_that_of_the_source ... FAILED
+assertion `left == right` failed
+  left: "v0.2.0-156-g829dbaf987cc"
+ right: "v0.2.0-157-gdd814b318142"
+test result: FAILED. 198 passed; 1 failed; 13 ignored; 0 measured; 0 filtered out; finished in 84.37s
+
+== 5. Built-in graphics, AMD Ryzen 7 9700X: the ring and the planets in the window
+test belt_mode::tests::planets::flights_to_saturn_end_where_the_ring_is_best ... Sun: the ring takes 88% of the width
+Jupiter: the ring takes 85% of the width
+Earth: the ring takes 84% of the width
+Neptune: the ring takes 88% of the width
+Titan: the ring takes 88% of the width
+Sun: the ring takes 86% of the width
+ok
+test belt_mode::tests::planets::the_ring_says_when_one_goes_through_it ... ok
+test camera::tests::ring_plane_inverts_the_projection ... ok
+test loading::tests::a_failure_leaves_the_ring_on_screen ...
+thread 'loading' (22244) panicked at crates\cosmos-viewer\src\loading.rs:588:27:
+for a test
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test loading::tests::a_large_replay_opens_beside_the_ring_on_screen ... ok
+test loading::tests::a_large_ring_is_made_beside_the_one_on_screen ... ok
+test loading::tests::stopping_leaves_the_ring_on_screen ... stopped after 101 ms
+ok
+test loading::tests::the_old_ring_makes_room ... ok
+test patch_draw::tests::the_ring_far_away_looks_like_all_its_particles ... 0.75 to 0.95: light [0.958, 0.960, 0.960], spread 0.179 (0.179 nearer), gaps 0.030 (0.031)
+1.05 to 1.35: light [0.969, 0.969, 0.968], spread 0.171 (0.179 nearer), gaps 0.005 (0.007)
+1.35 to 1.75: light [0.998, 1.000, 1.000], spread 0.166 (0.179 nearer), gaps 0.001 (0.002)
+1.75 to 2.2: light [1.044, 1.045, 1.043], spread 0.121 (0.179 nearer), gaps 0.003 (0.003)
+background in % by row from the horizon down: 100 100 100 100 100 100 100 100 100 100 100 100 100 100 96 92 88 85 82 79 73 67 63 56 51 44 37 32 25 21 15 9 6 4 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ok
+test render::ring_draw::tests::a_hole_in_the_map_is_a_hole_in_the_ring ... 2064 pixels in the hole, 134646 beside it
+ok
+test render::ring_draw::tests::frame_times_past_the_ring ... ignored, a measurement
+test render::ring_draw::tests::from_afar_it_does_not_shimmer ... Saturn 3 pixels: 2.53% of shimmer, 0.699 of the light from close by
+Saturn 6 pixels: 0.92% of shimmer, 0.901 of the light from close by
+Saturn 12 pixels: 0.30% of shimmer, 0.959 of the light from close by
+Saturn 30 pixels: 0.12% of shimmer, 1.006 of the light from close by
+ok
+test render::ring_draw::tests::from_the_side_it_is_a_line_and_then_nothing ... 2.6 radii away: 136740 pixels hidden, 66.80 in its plane
+  -0.3 degrees over it: 34749.7 pixels hidden, off by 0.02%
+  -0.03 degrees over it: 3798.7 pixels hidden, off by 0.06%
+5 radii away: 51335 pixels hidden, 0.67 in its plane
+  -0.3 degrees over it: 2509.1 pixels hidden, off by 0.11%
+  -0.03 degrees over it: 323.4 pixels hidden, off by 0.14%
+14 radii away: 4159 pixels hidden, 0.00 in its plane
+  -0.3 degrees over it: 228.5 pixels hidden, off by 0.44%
+  -0.03 degrees over it: 26.2 pixels hidden, off by 0.32%
+ok
+test render::ring_draw::tests::gaps_are_at_their_distance_in_the_picture ... 49 km a pixel, from 152451 to 105160
+Cassini Division, outer edge: off by 0.023 at most, outward true
+Encke gap, inner edge: off by 0.079 at most, outward false
+Encke gap, outer edge: off by 0.056 at most, outward true
+ok
+test render::ring_draw::tests::light_and_opacity_are_those_of_the_formulas ... -20 over, 40 round: opacity off by 0.0031, 0.0583 at 95%; light by 0.009 of its mean, 0.121 at 95%
+-65 over, 80 round: opacity off by 0.0111, 0.0614 at 95%; light by 0.009 of its mean, 0.128 at 95%
+30 over, 60 round: opacity off by 0.0052, 0.0567 at 95%; light by 0.026 of its mean, 0.428 at 95%
+-7 over, 20 round: opacity off by 0.0007, 0.1378 at 95%; light by 0.006 of its mean, 0.151 at 95%
+ok
+test render::ring_draw::tests::no_place_is_without_a_number ... 5.6289063 at most
+ok
+test render::ring_draw::tests::shadows_end_where_they_should ... Saturn's shadow, 0: 29 edges, off by 0.17 pixels at most
+The ring's on Saturn, 0: 35760 places, off by 0.000, 0.034 at 95%
+Saturn's shadow, 1: 41 edges, off by 0.09 pixels at most
+The ring's on Saturn, 1: 29828 places, off by 0.001, 0.065 at 95%
+Saturn's shadow, 2: 45 edges, off by 0.20 pixels at most
+The ring's on Saturn, 2: 33879 places, off by 0.000, 0.067 at 95%
+Saturn's shadow, 3: 31 edges, off by 0.17 pixels at most
+The ring's on Saturn, 3: 35438 places, off by 0.000, 0.043 at 95%
+ok
+test render::ring_map::tests::a_damaged_ring_is_refused ... ok
+test render::ring_map::tests::gaps_are_where_they_were_measured ... B ring, inner edge: 91974 km, 91975 in the books
+Cassini Division, inner edge: 117587 km, 117570 in the books
+Cassini Division, outer edge: 122058 km, 122050 in the books
+Encke gap, inner edge: 133424 km, 133423 in the books
+Encke gap, outer edge: 133745 km, 133745 in the books
+Keeler gap, inner edge: 136487 km, 136487 in the books
+Keeler gap, outer edge: 136522 km, 136522 in the books
+A ring, outer edge: 136765 km, 136770 in the books
+Maxwell gap, inner edge: 87346 km, 87343 in the books
+ok
+test render::ring_map::tests::particles_fill_the_map ... ok
+test render::ring_map::tests::smaller_sizes_are_as_open ... ok
+test render::ring_map::tests::the_formulas_are_what_thin_layers_do ... ok
+test render::ring_map::tests::the_map_has_the_same_gaps ... ok
+test result: ok. 22 passed; 0 failed; 1 ignored; 0 measured; 189 filtered out; finished in 49.31s
+test belt_mode::tests::planets::a_click_says_what_is_real ... ok
+test belt_mode::tests::planets::flights_to_saturn_end_where_the_ring_is_best ... Sun: the ring takes 88% of the width
+Jupiter: the ring takes 85% of the width
+Earth: the ring takes 84% of the width
+Neptune: the ring takes 88% of the width
+Titan: the ring takes 88% of the width
+Sun: the ring takes 86% of the width
+ok
+test belt_mode::tests::planets::pictures_low_over_the_ring ... ignored, to look at
+test belt_mode::tests::planets::pictures_of_a_flight_to_saturn ... ignored, to look at
+test belt_mode::tests::planets::pictures_of_the_planets ... ignored, to look at
+test belt_mode::tests::planets::saturn_says_what_is_real_and_shows_its_moons ... ok
+test belt_mode::tests::planets::the_ring_says_when_one_goes_through_it ... ok
+test belt_mode::tests::planets::the_wheel_comes_down_on_the_ring ... from -71877 km to -3.4 km over the ring
+ok
+test render::flight::tests::the_clock_slows_at_planets_only ... ok
+test result: ok. 6 passed; 0 failed; 3 ignored; 0 measured; 203 filtered out; finished in 8.21s
+
+== 6. Built-in graphics: what the ring costs
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+Saturn alone
+  the flight's end           median   1.40 ms, 95%   1.47, longest   1.49
+  past it to the night side  median   4.20 ms, 95%   4.52, longest   4.55
+  low over it, to Saturn     median   4.87 ms, 95%   5.11, longest   5.52
+  straight down on it        median   0.15 ms, 95%   0.18, longest   0.23
+Saturn and its ring
+  the flight's end           median   4.13 ms, 95%   4.37, longest   4.80
+  past it to the night side  median   9.28 ms, 95%  11.74, longest  13.42
+  low over it, to Saturn     median  11.92 ms, 95%  14.43, longest  14.72
+  straight down on it        median   6.88 ms, 95%   9.50, longest   9.92
+test render::ring_draw::tests::frame_times_past_the_ring ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 11.04s
+
+== 7. Built-in graphics: first uses before the change
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+  the card is there after 290 ms
+  pictures' programs 504 ms
+  the belt and the Sun 865 ms
+  its asteroids 279 ms
+  the first frames                17.3 ms, then  227.7
+  again                           10.3 ms, then    9.8
+  star 1                         142.8 ms, then  298.7
+  star 2                         139.3 ms, then   11.1
+  star 3                         169.2 ms, then    9.4
+  star 4                         314.3 ms, then   11.4
+  back to the start               18.4 ms, then    9.2
+  Mercury                         55.5 ms, then   21.2
+  Saturn                           9.2 ms, then    8.7
+  Earth                           69.5 ms, then   49.3
+  Moon                            24.2 ms, then   29.1
+  Jupiter                         13.2 ms, then    8.7
+  Sun                             29.6 ms, then   31.3
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 6.56s
+
+== 8. Built-in graphics: and after it
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+  the card is there after 298 ms
+  pictures' programs 51 ms
+  the belt and the Sun 102 ms
+  its asteroids 1310 ms
+  the first frames        16.5 ms, then   10.3.
+  again                    9.0 ms, then    9.1.
+  star 1                  15.8 ms, then    9.4.
+  star 2                  19.0 ms, then    9.1.
+  star 3                  14.0 ms, then    9.3.
+  star 4                  22.9 ms, then   12.0.
+  back to the start       17.3 ms, then    9.6.
+  Mercury                 54.0 ms, then   20.8. 0: 54
+  Saturn                   8.2 ms, then    9.2.
+  Earth                  122.9 ms, then   27.4. 0: 123, 9: 26, 10: 27
+  Moon                    22.3 ms, then   22.4.
+  Jupiter                 11.0 ms, then    8.4.
+  Sun                     28.7 ms, then   27.0. 0: 29, 2: 28, 4: 28, 5: 25, 6: 27, 8: 26
+test belt_mode::tests::first::what_comes_for_the_first_time ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 211 filtered out; finished in 4.01s

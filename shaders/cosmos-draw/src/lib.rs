@@ -15,6 +15,8 @@
 #![no_std]
 
 pub mod impact;
+pub mod saturn_ring;
+pub mod worlds;
 
 use spirv_std::glam::{vec2, vec4, Mat4, Vec2, Vec3, Vec4};
 use spirv_std::num_traits::Float;
@@ -293,7 +295,8 @@ pub fn light_fs(
 /// and is a little larger than the sphere, to hold its perspective outline and
 /// the planet's atmosphere. Depth is the quad's plane, through the centre. When
 /// that plane is not in front of the camera, a sphere that still reaches into
-/// view gets the whole image at depth 0, where the plane's depth ends too.
+/// view gets the whole image at depth 1, where the plane's depth ends too: depth is
+/// 1 close by and 0 at infinity.
 #[spirv(vertex)]
 pub fn disc_vs(
     #[spirv(vertex_index)] vertex_index: u32,
@@ -314,13 +317,13 @@ pub fn disc_vs(
         + (frame.right.truncate() * corner.x + frame.up.truncate() * corner.y) * d.w * grow;
     *out_pos = frame.view_proj * world.extend(1.0);
     let centre = frame.view_proj * d.truncate().extend(1.0);
-    if centre.z < 0.0 {
+    if centre.z > centre.w {
         // Whether the sphere and its glow reach into the cone around the image;
         // `wide` is the tangent of the cone's angle.
         let wide = vec2(frame.right.w, frame.up.w).length();
         let aside = (away * away - centre.w * centre.w).max(0.0).sqrt();
         if aside - centre.w * wide < 1.2 * d.w * (1.0 + wide * wide).sqrt() {
-            *out_pos = vec4(corner.x, corner.y, 0.0, 1.0);
+            *out_pos = vec4(corner.x, corner.y, 1.0, 1.0);
         }
     }
     *out_disc = d;
@@ -331,13 +334,13 @@ pub fn disc_vs(
 /// Where a ray passes a sphere: the unit normal where it enters, the distance
 /// of closest approach in radii (1e6 for a sphere that is not ahead), and the
 /// size of a pixel there in radii, never negative.
-struct Pass {
-    normal: Vec3,
-    miss: f32,
-    pixel: f32,
+pub(crate) struct Pass {
+    pub normal: Vec3,
+    pub miss: f32,
+    pub pixel: f32,
 }
 
-fn pass_sphere(frame: &Frame, dir: Vec3, disc: Vec4) -> Pass {
+pub(crate) fn pass_sphere(frame: &Frame, dir: Vec3, disc: Vec4) -> Pass {
     let to = disc.truncate() - frame.eye.truncate();
     let along = to.dot(dir);
     let miss = (to - dir * along).length() / disc.w;

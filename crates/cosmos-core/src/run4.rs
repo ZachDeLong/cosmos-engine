@@ -14,12 +14,14 @@
 //! ```text
 //! magic            8 bytes  "COSMOSRP"
 //! format version   u32      4 or 5
-//! ring kind        u32      1 = the standard ring; others are refused
-//! ring parameters  u32 length, bytes: empty for kind 1
+//! ring kind        u32      1 = the standard ring, 2 = Saturn's ring (ADR-063);
+//!                           others are refused
+//! ring parameters  u32 length, bytes: empty for kind 1. For kind 2 the checksum of the
+//!                           measurement that its particles are laid out by, a u64
 //! preset           u32 length, UTF-8: a name to show, never checked
-//! generator ver.   u32 ┐
+//! generator ver.   u32 ┐    the ring kind
 //! seed             u64 │
-//! tracers          u64 │ as in formats 1 to 3, for the standard ring
+//! tracers          u64 │ as in formats 1 to 3
 //! encounter factor f64 │
 //! dt               f64 │
 //! moon mass        f64 │
@@ -51,6 +53,10 @@
 //!                    5 add       tick u64, moon
 //!                    6 remove    tick u64, id u32
 //!                    7 ended     tick u64, id u32, how u8, into u32
+//!                    8 density   tick u64, optical depth f64: only with
+//!                                method 4. What splashes off a moon hits a
+//!                                ring of this depth (ADR-048), or with 0, as
+//!                                at the start, passes through it
 //! final tick       u64
 //! moons hash       u64      of the moons at the final tick. 0 without a
 //!                               hand-over: the exact orbit of one moon calls
@@ -80,6 +86,8 @@ use crate::replay::{
     CloseRule, Event, Header, Kernel, MAGIC, MAX_EVENTS, MAX_RECEIPT_FIELD, MassEdit, MoonMove,
     Reader, Receipt, Replay, ReplayError, check_reach, is_valid_mass,
 };
+use crate::saturn;
+use crate::scenario::RingKind;
 use crate::state::ForceModel;
 
 pub const FORMAT_VERSION_MOONS: u32 = 4;
@@ -90,7 +98,6 @@ pub const FORMAT_VERSION_METHOD: u32 = 5;
 pub const PREVIEW_METHOD: u32 = 2;
 /// Most moons at one time.
 pub const MAX_MOONS: usize = 8;
-const STANDARD_RING: u32 = 1;
 const MOON_METHOD: u32 = 2;
 /// Smallest encoded event: an advance.
 const MIN_EVENT_BYTES: u64 = 9;
@@ -200,7 +207,16 @@ pub enum MoonEvent {
         id: u32,
         how: End,
     },
+    /// What splashes off a solid moon hits a ring of this optical depth from now
+    /// on, or with 0 passes through it (ADR-048).
+    Density {
+        tick: u64,
+        depth: f64,
+    },
 }
+
+/// The highest optical depth of a ring that stops the spray.
+pub const MOST_DENSE: f64 = 1.5;
 
 /// What a record with several moons holds beyond the header, receipt, method
 /// and events.
@@ -255,6 +271,7 @@ impl MoonEvent {
             | Self::HandOver { tick, .. }
             | Self::Add { tick, .. }
             | Self::Remove { tick, .. }
+            | Self::Density { tick, .. }
             | Self::Ended { tick, .. } => tick,
         }
     }
@@ -273,6 +290,8 @@ pub(crate) struct Living {
     pub tick: u64,
     /// The tick of the last end in the present advance, if one may follow.
     last_end: Option<u64>,
+    /// The ring's optical depth for splashes.
+    pub density: f64,
 }
 
 impl Living {
@@ -283,6 +302,7 @@ impl Living {
             several: false,
             tick: 0,
             last_end: None,
+            density: 0.0,
         };
         if let Start::Moons(list) = start {
             new.several = true;
@@ -382,6 +402,17 @@ impl Living {
             Event::Moons(_) if !self.several => {
                 return bad("the moons do not pull on each other yet");
             }
+            Event::Moons(MoonEvent::Density { depth, .. }) => {
+                // Written in one way only: no -0, and nothing that changes nothing.
+                let fits = (0.0..=MOST_DENSE).contains(&depth) && depth.is_sign_positive();
+                if !fits {
+                    return bad("the ring cannot be that dense");
+                }
+                if depth.to_bits() == self.density.to_bits() {
+                    return Err(ReplayError::NoOpEdit { seq });
+                }
+                self.density = depth;
+            }
             Event::Moons(MoonEvent::Mass {
                 id, before, after, ..
             }) => {
@@ -454,8 +485,14 @@ pub(crate) fn encode(r: &Replay) -> Vec<u8> {
     let part = r.several().unwrap_or(&none);
     let mut out = Out(MAGIC.to_vec());
     out.u32(r.method().format_version());
-    out.u32(STANDARD_RING);
-    out.string("");
+    out.u32(h.generator_version);
+    match h.kind() {
+        Ok(RingKind::Saturn) => {
+            out.u32(8);
+            out.u64(saturn::check());
+        }
+        _ => out.u32(0),
+    }
     out.string(&part.preset);
     out.u32(h.generator_version);
     out.u64(h.seed);
@@ -484,7 +521,7 @@ pub(crate) fn encode(r: &Replay) -> Vec<u8> {
     out.0
 }
 
-fn checksum(bytes: &[u8]) -> u64 {
+pub(crate) fn checksum(bytes: &[u8]) -> u64 {
     let mut h = StableHasher::default();
     h.bytes(bytes);
     h.finish()
@@ -508,7 +545,13 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
     }
     r.bytes = bytes;
     let kind = r.u32()?;
-    if kind != STANDARD_RING || !r.string()?.is_empty() {
+    let long = r.u32()?;
+    let known = match RingKind::ALL.into_iter().find(|k| k.number() == kind) {
+        Some(RingKind::Standard) => long == 0,
+        Some(RingKind::Saturn) => long == 8 && r.u64()? == saturn::check(),
+        None => false,
+    };
+    if !known {
         return Err(ReplayError::HeaderMismatch("ring"));
     }
     let preset = r.string()?;
@@ -523,6 +566,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
         moon_mass: r.f64()?,
         initial_hash: r.u64()?,
     };
+    if header.generator_version != kind {
+        return Err(ReplayError::HeaderMismatch("ring"));
+    }
     let number = r.u32()?;
     if (version, number) == (FORMAT_VERSION_MOONS, PREVIEW_METHOD) {
         return Err(ReplayError::Preview);
@@ -607,27 +653,27 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Replay, ReplayError> {
     Ok(replay)
 }
 
-struct Out(Vec<u8>);
+pub(crate) struct Out(pub Vec<u8>);
 
 impl Out {
-    fn u32(&mut self, x: u32) {
+    pub fn u32(&mut self, x: u32) {
         self.0.extend_from_slice(&x.to_le_bytes());
     }
 
-    fn u64(&mut self, x: u64) {
+    pub fn u64(&mut self, x: u64) {
         self.0.extend_from_slice(&x.to_le_bytes());
     }
 
-    fn f64s(&mut self, v: &[f64]) {
+    pub fn f64s(&mut self, v: &[f64]) {
         v.iter().for_each(|x| self.u64(x.to_bits()));
     }
 
-    fn string(&mut self, s: &str) {
+    pub fn string(&mut self, s: &str) {
         self.u32(s.len() as u32);
         self.0.extend_from_slice(s.as_bytes());
     }
 
-    fn tag(&mut self, tag: u8, tick: u64) {
+    pub fn tag(&mut self, tag: u8, tick: u64) {
         self.0.push(tag);
         self.u64(tick);
     }
@@ -675,6 +721,10 @@ impl Out {
             Event::Moons(MoonEvent::Remove { tick, id }) => {
                 self.tag(6, tick);
                 self.u32(id);
+            }
+            Event::Moons(MoonEvent::Density { tick, depth }) => {
+                self.tag(8, tick);
+                self.f64s(&[depth]);
             }
             Event::Moons(MoonEvent::Ended { tick, id, how }) => {
                 self.tag(7, tick);
@@ -765,6 +815,10 @@ fn event(r: &mut Reader, several: bool) -> Result<Event, ReplayError> {
             };
             Event::Moons(MoonEvent::Ended { tick, id, how })
         }
+        8 => Event::Moons(MoonEvent::Density {
+            tick,
+            depth: r.f64()?,
+        }),
         code => {
             return Err(ReplayError::UnknownCode {
                 field: "event",
@@ -926,6 +980,34 @@ mod tests {
                 _ => ReplayError::UnsupportedMethod(method as u32),
             };
             assert_eq!(Replay::decode(&bad), Err(no));
+        }
+    }
+
+    /// The ring's density belongs to solid moons, comes after the hand-over, and is
+    /// written in one way only.
+    #[test]
+    fn a_density_needs_solid_moons() {
+        let (part, mut events) = sample();
+        let density = |tick, depth| Event::Moons(MoonEvent::Density { tick, depth });
+        let end: u64 = events
+            .iter()
+            .map(|e| if let Event::Advance(n) = e { *n } else { 0 })
+            .sum();
+        let before = events.clone();
+        events.extend([density(end, 0.1), Event::Advance(4), density(end + 4, 0.0)]);
+        let run = build(part.clone(), events.clone()).unwrap();
+        let solid = run.clone().with_method(TracerMethod::Solid).unwrap();
+        let bytes = solid.encode();
+        assert_eq!(Replay::decode(&bytes).unwrap(), solid);
+        for method in [TracerMethod::Kicks, TracerMethod::AboutMoons] {
+            assert!(run.clone().with_method(method).is_err());
+        }
+        // The first event has no hand-over before it.
+        assert!(build(part.clone(), vec![density(0, 0.1)]).is_err());
+        for depth in [f64::NAN, f64::INFINITY, -0.1, -0.0, 0.0, 1.51] {
+            let mut bad = before.clone();
+            bad.push(density(end, depth));
+            assert!(build(part.clone(), bad).is_err(), "{depth}");
         }
     }
 

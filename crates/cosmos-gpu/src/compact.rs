@@ -709,6 +709,8 @@ pub(crate) struct Compact {
     image: Mutex<Image>,
     /// Tracer-steps queued since the last submission: [`Self::queued`].
     work: AtomicU64,
+    /// The most that ever were in one (validation only).
+    pub most_work: AtomicU64,
     /// Stand-ins for the camera and image of a pass that does not draw.
     pub no_camera: Handle,
     pub no_image: Handle,
@@ -847,6 +849,7 @@ impl Compact {
             chunks,
             image: Mutex::default(),
             work: AtomicU64::new(0),
+            most_work: AtomicU64::new(0),
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         }
@@ -932,6 +935,7 @@ impl Compact {
     /// [`MOST_WORK`]. An ordinary frame stays below that.
     pub fn queued(&self, client: &Client, work: u64) {
         let work = work + self.work.fetch_add(work, Relaxed);
+        self.most_work.fetch_max(work, Relaxed);
         if work >= MOST_WORK {
             self.work.store(0, Relaxed);
             // A failure shows at the next read, as it would without this.
@@ -945,8 +949,9 @@ impl Compact {
     pub fn make_way(&self, client: &Client, work: u64, most: u64) {
         let waits = self.work.load(Relaxed);
         let full = waits > 0 && waits + work > most;
-        self.work
-            .store(if full { work } else { waits + work }, Relaxed);
+        let now = if full { work } else { waits + work };
+        self.work.store(now, Relaxed);
+        self.most_work.fetch_max(now, Relaxed);
         if full {
             // As in [`Self::queued`].
             let _ = client.flush();
@@ -1173,6 +1178,11 @@ impl Compact {
     /// The state was replaced: the image no longer shows it.
     pub fn forget_image(&self) {
         self.image().drawn = None;
+    }
+
+    /// Give up the image and what is drawn with it. The next one makes them again.
+    pub fn drop_image(&self) {
+        *self.image() = Image::default();
     }
 
     pub fn read_state(&self, client: &Client) -> Vec<[f32; 4]> {

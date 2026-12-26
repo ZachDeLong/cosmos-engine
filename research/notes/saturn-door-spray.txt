@@ -1,0 +1,373 @@
+Raw output for the mended spray in research/notes/saturn-door.md, 23 December 2026. Lines that only
+say that a program runs, or where it stopped, are left out.
+
+== 1. How far and how high a moon throws the ring's ice (scratch test, RTX, 10 million particles, a moon
+thrown in with 0.26 inwards). r and |z| in Saturn's radii at its equator, 60,268 km; z from the ring's plane
+day 5: n 10000000
+  r 1.2..2.27: 0.97819 of all; |z| 50% 0.0000 68% 0.0000 90% 0.0000 99% 0.0000 99.9% 0.0585
+  r 2.35..2.6: 0.00257 of all; |z| 50% 0.0380 68% 0.0582 90% 0.1044 99% 0.1803 99.9% 0.2338
+  r 2.6..3: 0.00466 of all; |z| 50% 0.0416 68% 0.0666 90% 0.1249 99% 0.2193 99.9% 0.3064
+  r 3..3.5: 0.00658 of all; |z| 50% 0.0479 68% 0.0791 90% 0.1518 99% 0.2645 99.9% 0.3395
+  r 3.5..4.5: 0.00464 of all; |z| 50% 0.0377 68% 0.0669 90% 0.1468 99% 0.2891 99.9% 0.3896
+  r 4.5..7: 0.00147 of all; |z| 50% 0.0422 68% 0.0766 90% 0.1686 99% 0.3167 99.9% 0.4013
+  r 7..30: 0.00000 of all; |z| 50% 0.0404 68% 0.0644 90% 0.1116 99% 0.1372 99.9% 0.1372
+day 60: n 10000000
+  r 1.2..2.27: 0.90452 of all; |z| 50% 0.0000 68% 0.0000 90% 0.0000 99% 0.0332 99.9% 0.1111
+  r 2.35..2.6: 0.01251 of all; |z| 50% 0.0294 68% 0.0459 90% 0.0887 99% 0.1631 99.9% 0.2221
+  r 2.6..3: 0.02186 of all; |z| 50% 0.0338 68% 0.0547 90% 0.1104 99% 0.2097 99.9% 0.2901
+  r 3..3.5: 0.02894 of all; |z| 50% 0.0371 68% 0.0610 90% 0.1249 99% 0.2506 99.9% 0.3413
+  r 3.5..4.5: 0.02058 of all; |z| 50% 0.0455 68% 0.0776 90% 0.1623 99% 0.3019 99.9% 0.3952
+  r 4.5..7: 0.00529 of all; |z| 50% 0.0476 68% 0.0868 90% 0.1801 99% 0.3226 99.9% 0.4135
+  r 7..30: 0.00001 of all; |z| 50% 0.0449 68% 0.0724 90% 0.1158 99% 0.1731 99.9% 0.1731
+day 600: n 10000000
+  r 1.2..2.27: 0.87345 of all; |z| 50% 0.0000 68% 0.0000 90% 0.0000 99% 0.0194 99.9% 0.0565
+  r 2.35..2.6: 0.02058 of all; |z| 50% 0.0106 68% 0.0178 90% 0.0368 99% 0.0950 99.9% 0.1669
+  r 2.6..3: 0.03335 of all; |z| 50% 0.0136 68% 0.0217 90% 0.0433 99% 0.1173 99.9% 0.2419
+  r 3..3.5: 0.04651 of all; |z| 50% 0.0163 68% 0.0262 90% 0.0536 99% 0.1478 99.9% 0.2899
+  r 3.5..4.5: 0.01780 of all; |z| 50% 0.0196 68% 0.0314 90% 0.0638 99% 0.1766 99.9% 0.3140
+  r 4.5..7: 0.00056 of all; |z| 50% 0.0427 68% 0.0793 90% 0.1709 99% 0.3060 99.9% 0.3981
+  r 7..30: 0.00000 of all; |z| 50% 0.0277 68% 0.0512 90% 0.0742 99% 0.1039 99.9% 0.1039
+
+== 1b. How many particles are beyond so many radii of Saturn, of all (the same)
+day 5: Some(2461447.6174933636); beyond 2.35 0.0199, 3 0.0127, 3.5 0.0061, 4 0.0033, 5 0.0006, 7 0.0000, 10 0.0000
+day 60: Some(2461502.5324786264); beyond 2.35 0.0892, 3 0.0549, 3.5 0.0259, 4 0.0118, 5 0.0022, 7 0.0000, 10 0.0000
+day 600: Some(2462042.5779474876); beyond 2.35 0.1188, 3 0.0649, 3.5 0.0184, 4 0.0019, 5 0.0003, 7 0.0000, 10 0.0000
+
+== 2. The three tests with the mend (at_the_door::a_thrown_particle_is_a_point, thrown_ice_has_no_edges_of_its_own,
+thrown_ice_is_not_there_twice), built-in graphics, 60ac712: all three pass
+170 from the Sun, 14 up, 100000 km²: 80 lit, 0 not, 0 beside
+170 from the Sun, 14 up, 200000 km²: 80 lit, 0 not, 0 beside
+150 from the Sun, 5 up, 100000 km²: 103 lit, 0 not, 0 beside
+150 from the Sun, 5 up, 200000 km²: 103 lit, 0 not, 0 beside
+175 from the Sun, -9 up, 100000 km²: 94 lit, 0 not, 0 beside
+175 from the Sun, -9 up, 200000 km²: 94 lit, 0 not, 0 beside
+120 from the Sun, -20 up, 100000 km²: 37 lit, 0 not, 0 beside
+120 from the Sun, -20 up, 200000 km²: 37 lit, 0 not, 0 beside
+60 from the Sun, 32 up, 100000 km²: 95 lit, 0 not, 0 beside
+60 from the Sun, 32 up, 200000 km²: 95 lit, 0 not, 0 beside
+80 from the Sun, -32 up, 100000 km²: 88 lit, 0 not, 0 beside
+80 from the Sun, -32 up, 200000 km²: 88 lit, 0 not, 0 beside
+30 from the Sun, 3 up, 100000 km²: 142 lit, 0 not, 0 beside
+30 from the Sun, 3 up, 200000 km²: 142 lit, 0 not, 0 beside
+170 from the Sun, 14 up: 0.005 from pixel to pixel, 1.00 over the F ring (91686 pairs)
+150 from the Sun, 5 up: 0.016 from pixel to pixel, 1.04 over the F ring (109124 pairs)
+175 from the Sun, -9 up: 0.015 from pixel to pixel, 0.98 over the F ring (107195 pairs)
+120 from the Sun, -20 up: 0.003 from pixel to pixel, 0.97 over the F ring (41355 pairs)
+60 from the Sun, 32 up: 0.003 from pixel to pixel, 1.01 over the F ring (104567 pairs)
+80 from the Sun, -32 up: 0.002 from pixel to pixel, 0.99 over the F ring (94273 pairs)
+30 from the Sun, 3 up: 0.032 from pixel to pixel, 1.02 over the F ring (146978 pairs)
+170 from the Sun, 14 up: [0.013488, 0.000000] and [0.014588, 0.000000]
+150 from the Sun, 5 up: [0.032223, 0.000000] and [0.032253, 0.000000]
+175 from the Sun, -9 up: [0.393972, 0.000000] and [0.427285, 0.000000]
+120 from the Sun, -20 up: [0.001570, 0.000000] and [0.000942, 0.000000]
+60 from the Sun, 32 up: [0.000021, 0.000000] and [0.000113, 0.000000]
+80 from the Sun, -32 up: [0.001273, 0.000000] and [0.000396, 0.000000]
+30 from the Sun, 3 up: [0.001032, 0.000000] and [0.001896, 0.000000]
+
+== 3. The same with the shader of f15f150: all three fail
+170 from the Sun, 14 up, 100000 km²: 80 lit, 0 not, 779 beside
+170 from the Sun, 14 up, 200000 km²: 80 lit, 0 not, 0 beside
+170 from the Sun, 14 up, 400000 km²: 80 lit, 0 not, 0 beside
+170 from the Sun, 14 up, 800000 km²: 80 lit, 0 not, 0 beside
+150 from the Sun, 5 up, 100000 km²: 103 lit, 0 not, 854 beside
+150 from the Sun, 5 up, 200000 km²: 103 lit, 0 not, 0 beside
+150 from the Sun, 5 up, 400000 km²: 103 lit, 0 not, 0 beside
+150 from the Sun, 5 up, 800000 km²: 103 lit, 0 not, 0 beside
+175 from the Sun, -9 up, 100000 km²: 94 lit, 0 not, 740 beside
+175 from the Sun, -9 up, 200000 km²: 94 lit, 0 not, 0 beside
+175 from the Sun, -9 up, 400000 km²: 94 lit, 0 not, 0 beside
+175 from the Sun, -9 up, 800000 km²: 94 lit, 0 not, 0 beside
+120 from the Sun, -20 up, 100000 km²: 37 lit, 0 not, 180 beside
+120 from the Sun, -20 up, 200000 km²: 37 lit, 0 not, 0 beside
+120 from the Sun, -20 up, 400000 km²: 37 lit, 0 not, 0 beside
+120 from the Sun, -20 up, 800000 km²: 37 lit, 0 not, 0 beside
+60 from the Sun, 32 up, 100000 km²: 95 lit, 0 not, 1120 beside
+60 from the Sun, 32 up, 200000 km²: 95 lit, 0 not, 0 beside
+60 from the Sun, 32 up, 400000 km²: 95 lit, 0 not, 0 beside
+60 from the Sun, 32 up, 800000 km²: 95 lit, 0 not, 0 beside
+80 from the Sun, -32 up, 100000 km²: 88 lit, 0 not, 1011 beside
+80 from the Sun, -32 up, 200000 km²: 88 lit, 0 not, 0 beside
+80 from the Sun, -32 up, 400000 km²: 88 lit, 0 not, 0 beside
+80 from the Sun, -32 up, 800000 km²: 88 lit, 0 not, 0 beside
+30 from the Sun, 3 up, 100000 km²: 142 lit, 0 not, 472 beside
+30 from the Sun, 3 up, 200000 km²: 142 lit, 0 not, 834 beside
+30 from the Sun, 3 up, 400000 km²: 142 lit, 0 not, 0 beside
+30 from the Sun, 3 up, 800000 km²: 142 lit, 0 not, 0 beside
+170 from the Sun, 14 up: 0.928 from pixel to pixel, 13.67 over the F ring (91686 pairs)
+150 from the Sun, 5 up: 0.928 from pixel to pixel, 14.26 over the F ring (109124 pairs)
+175 from the Sun, -9 up: 0.929 from pixel to pixel, 13.62 over the F ring (107195 pairs)
+120 from the Sun, -20 up: 0.002 from pixel to pixel, 1.12 over the F ring (41355 pairs)
+60 from the Sun, 32 up: 0.002 from pixel to pixel, 1.08 over the F ring (104567 pairs)
+80 from the Sun, -32 up: 0.002 from pixel to pixel, 1.00 over the F ring (94273 pairs)
+30 from the Sun, 3 up: 0.996 from pixel to pixel, 0.37 over the F ring (146978 pairs)
+170 from the Sun, 14 up: [0.013488, 0.000000] and [0.026824, 0.675140]
+170 from the Sun, 14 up: [0.013488, 0.000000] and [0.026824, 0.675140]
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 317 filtered out; finished in 7.37s
+
+== 4. What the test asks of every build (both_sides_of_the_door_look_the_same, RTX, 60ac712)
+ring 0 from 285000 km, 14.3 up: light 0.999, hides 0.998, alike 0.9955, edge 0.10
+ring 0 from 500000 km, 14.3 up: light 0.995, hides 0.996, alike 0.9984, edge 0.16
+ring 0 from 400000 km, 35 up: light 0.993, hides 0.993, alike 0.9989, edge 0.07
+ring 1 from 285000 km, 14.3 up: light 1.000, hides 0.997, alike 0.9952, edge 0.03
+ring 1 from 500000 km, 14.3 up: light 1.000, hides 0.996, alike 0.9933, edge 0.19
+ring 1 from 400000 km, 35 up: light 0.995, hides 0.984, alike 0.9958, edge 0.36
+ring 2 from 285000 km, 14.3 up: light 0.997, hides 0.996, alike 0.9904, edge 0.04
+ring 2 from 500000 km, 14.3 up: light 0.994, hides 0.992, alike 0.9945, edge 0.68
+ring 2 from 400000 km, 35 up: light 0.984, hides 0.982, alike 0.9946, edge 0.37
+ring 3 from 285000 km, 14.3 up: light 1.000, hides 0.997, alike 0.9952, edge 0.03
+ring 3 from 500000 km, 14.3 up: light 0.996, hides 0.994, alike 0.9977, edge 0.44
+ring 3 from 400000 km, 35 up: light 0.990, hides 0.983, alike 0.9986, edge 0.31
+ring 4 from 285000 km, 14.3 up: light 1.000, hides 0.998, alike 0.9951, edge 0.17
+ring 4 from 500000 km, 14.3 up: light 0.996, hides 0.997, alike 0.9975, edge 0.39
+ring 4 from 400000 km, 35 up: light 0.992, hides 0.984, alike 0.9988, edge 0.29
+
+== 5. Both sides of the door in numbers (seams_in_numbers, RTX, 60ac712)
+today 33 14.3 700000 grain 0: light 0.988, hides 0.990, alike 0.9972
+today 33 14.3 700000 grain 1: light 0.988, hides 0.990, alike 0.9972
+today 33 14.3 400000 grain 0: light 0.996, hides 0.996, alike 0.9983
+today 33 14.3 400000 grain 1: light 0.996, hides 0.996, alike 0.9983
+today 33 14.3 285000 grain 0: light 1.001, hides 0.998, alike 0.9989
+today 33 14.3 285000 grain 1: light 0.999, hides 0.998, alike 0.9955
+today 33 14.3 200000 grain 0: light 1.002, hides 1.001, alike 0.9977
+today 33 14.3 200000 grain 1: light 1.000, hides 1.001, alike 0.9959
+today 33 14.3 100000 grain 0: light 1.002, hides 1.002, alike 0.9959
+today 33 14.3 100000 grain 1: light 0.993, hides 1.002, alike 0.9672
+today 120 40 700000 grain 0: light 0.983, hides 0.990, alike 0.9970
+today 120 40 700000 grain 1: light 0.983, hides 0.990, alike 0.9970
+today 120 40 400000 grain 0: light 0.992, hides 0.992, alike 0.9989
+today 120 40 400000 grain 1: light 0.992, hides 0.992, alike 0.9989
+today 120 40 285000 grain 0: light 0.997, hides 0.995, alike 0.9995
+today 120 40 285000 grain 1: light 0.997, hides 0.995, alike 0.9995
+today 120 40 200000 grain 0: light 1.005, hides 0.998, alike 0.9991
+today 120 40 200000 grain 1: light 1.001, hides 0.998, alike 0.9934
+today 120 40 100000 grain 0: light 1.005, hides 0.989, alike 0.9968
+today 120 40 100000 grain 1: light 0.992, hides 0.989, alike 0.9644
+today 33 -14.3 700000 grain 0: light 0.984, hides 0.990, alike 0.9826
+today 33 -14.3 700000 grain 1: light 0.984, hides 0.990, alike 0.9826
+today 33 -14.3 400000 grain 0: light 0.991, hides 0.996, alike 0.9797
+today 33 -14.3 400000 grain 1: light 0.991, hides 0.996, alike 0.9797
+today 33 -14.3 285000 grain 0: light 1.015, hides 0.998, alike 0.9808
+today 33 -14.3 285000 grain 1: light 1.002, hides 0.998, alike 0.9641
+today 33 -14.3 200000 grain 0: light 1.016, hides 1.001, alike 0.9783
+today 33 -14.3 200000 grain 1: light 1.005, hides 1.001, alike 0.9738
+today 33 -14.3 100000 grain 0: light 1.009, hides 1.002, alike 0.9399
+today 33 -14.3 100000 grain 1: light 0.962, hides 1.002, alike 0.8632
+today 150 4 700000 grain 0: light 1.040, hides 1.038, alike 0.9930
+today 150 4 700000 grain 1: light 1.040, hides 1.038, alike 0.9930
+today 150 4 400000 grain 0: light 1.024, hides 1.020, alike 0.9964
+today 150 4 400000 grain 1: light 1.024, hides 1.020, alike 0.9964
+today 150 4 285000 grain 0: light 1.016, hides 1.009, alike 0.9970
+today 150 4 285000 grain 1: light 1.015, hides 1.009, alike 0.9970
+today 150 4 200000 grain 0: light 1.010, hides 1.006, alike 0.9951
+today 150 4 200000 grain 1: light 1.002, hides 1.006, alike 0.9803
+today 150 4 100000 grain 0: light 0.983, hides 0.994, alike 0.9902
+today 150 4 100000 grain 1: light 0.947, hides 0.994, alike 0.9319
+counted in 22.2498ms, all in 137.2468ms
+torn 0 33 14.3 700000: light 0.991, hides 0.994, alike 0.9969
+torn 0 33 14.3 400000: light 0.998, hides 0.994, alike 0.9982
+torn 0 33 14.3 285000: light 1.000, hides 0.997, alike 0.9951
+torn 0 33 14.3 200000: light 1.006, hides 0.969, alike 0.8206
+torn 0 120 40 700000: light 0.985, hides 0.975, alike 0.9875
+torn 0 120 40 400000: light 0.989, hides 0.981, alike 0.9979
+torn 0 120 40 285000: light 0.994, hides 0.982, alike 0.9994
+torn 0 120 40 200000: light 0.997, hides 0.971, alike 0.9982
+torn 0 33 -14.3 700000: light 1.005, hides 0.994, alike 0.9836
+torn 0 33 -14.3 400000: light 1.036, hides 0.994, alike 0.9816
+torn 0 33 -14.3 285000: light 1.025, hides 0.997, alike 0.9612
+torn 0 33 -14.3 200000: light 0.932, hides 0.968, alike 0.6380
+counted in 55.8101ms, all in 166.2531ms
+torn 1 33 14.3 700000: light 0.988, hides 0.986, alike 0.9678
+torn 1 33 14.3 400000: light 0.922, hides 0.954, alike 0.9509
+torn 1 33 14.3 285000: light 0.999, hides 0.996, alike 0.9945
+torn 1 33 14.3 200000: light 1.000, hides 0.966, alike 0.7951
+torn 1 120 40 700000: light 0.965, hides 0.969, alike 0.9917
+torn 1 120 40 400000: light 0.985, hides 0.977, alike 0.9968
+torn 1 120 40 285000: light 0.994, hides 0.982, alike 0.9987
+torn 1 120 40 200000: light 1.000, hides 0.972, alike 0.9981
+torn 1 33 -14.3 700000: light 0.987, hides 0.986, alike 0.8563
+torn 1 33 -14.3 400000: light 0.783, hides 0.953, alike 0.7472
+torn 1 33 -14.3 285000: light 1.020, hides 0.995, alike 0.9471
+torn 1 33 -14.3 200000: light 0.929, hides 0.965, alike 0.6217
+counted in 137.3863ms, all in 256.0744ms
+torn 2 33 14.3 700000: light 0.992, hides 0.997, alike 0.9868
+torn 2 33 14.3 400000: light 0.983, hides 0.987, alike 0.9856
+torn 2 33 14.3 285000: light 0.996, hides 0.996, alike 0.9905
+torn 2 33 14.3 200000: light 0.994, hides 0.966, alike 0.7592
+torn 2 120 40 700000: light 0.971, hides 0.977, alike 0.9902
+torn 2 120 40 400000: light 0.976, hides 0.980, alike 0.9913
+torn 2 120 40 285000: light 0.995, hides 0.982, alike 0.9992
+torn 2 120 40 200000: light 0.998, hides 0.972, alike 0.9984
+torn 2 33 -14.3 700000: light 0.852, hides 0.997, alike 0.8466
+torn 2 33 -14.3 400000: light 0.903, hides 0.988, alike 0.7783
+torn 2 33 -14.3 285000: light 0.999, hides 0.995, alike 0.8882
+torn 2 33 -14.3 200000: light 0.927, hides 0.966, alike 0.5661
+counted in 280.1888ms, all in 399.4959ms
+torn 3 33 14.3 700000: light 0.992, hides 0.998, alike 0.9964
+torn 3 33 14.3 400000: light 0.999, hides 0.996, alike 0.9979
+torn 3 33 14.3 285000: light 1.000, hides 0.998, alike 0.9952
+torn 3 33 14.3 200000: light 1.009, hides 0.970, alike 0.8155
+torn 3 120 40 700000: light 0.985, hides 0.979, alike 0.9964
+torn 3 120 40 400000: light 0.990, hides 0.982, alike 0.9988
+torn 3 120 40 285000: light 0.995, hides 0.983, alike 0.9995
+torn 3 120 40 200000: light 0.999, hides 0.974, alike 0.9979
+torn 3 33 -14.3 700000: light 0.988, hides 0.998, alike 0.9803
+torn 3 33 -14.3 400000: light 1.025, hides 0.996, alike 0.9809
+torn 3 33 -14.3 285000: light 1.023, hides 0.997, alike 0.9645
+torn 3 33 -14.3 200000: light 0.935, hides 0.968, alike 0.6447
+
+== 6. Twenty rings after a throw (twenty_torn_rings, RTX, 60ac712)
+ring 0, 0.3 turns after, 0.16% splashed, 400000 km, 14.3 up: light 0.997, hides 0.995, alike 0.9962
+ring 0, 0.3 turns after, 0.16% splashed, 600000 km, 14.3 up: light 0.993, hides 0.995, alike 0.9967
+ring 0, 0.3 turns after, 0.16% splashed, 400000 km, 40 up: light 0.990, hides 0.981, alike 0.9988
+ring 0, 0.3 turns after, 0.16% splashed, 600000 km, 40 up: light 0.984, hides 0.976, alike 0.9971
+ring 1, 1 turns after, 0.19% splashed, 400000 km, 14.3 up: light 1.001, hides 0.995, alike 0.9919
+ring 1, 1 turns after, 0.19% splashed, 600000 km, 14.3 up: light 0.966, hides 0.985, alike 0.9706
+ring 1, 1 turns after, 0.19% splashed, 400000 km, 40 up: light 0.989, hides 0.982, alike 0.9984
+ring 1, 1 turns after, 0.19% splashed, 600000 km, 40 up: light 0.981, hides 0.974, alike 0.9886
+ring 2, 3 turns after, 0.12% splashed, 400000 km, 14.3 up: light 0.993, hides 0.990, alike 0.9903
+ring 2, 3 turns after, 0.12% splashed, 600000 km, 14.3 up: light 0.994, hides 0.993, alike 0.9905
+ring 2, 3 turns after, 0.12% splashed, 400000 km, 40 up: light 0.972, hides 0.980, alike 0.9878
+ring 2, 3 turns after, 0.12% splashed, 600000 km, 40 up: light 0.975, hides 0.976, alike 0.9897
+ring 3, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.999, hides 0.996, alike 0.9979
+ring 3, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.996, hides 0.998, alike 0.9969
+ring 3, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.990, hides 0.982, alike 0.9988
+ring 3, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.988, hides 0.979, alike 0.9973
+ring 4, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.000, hides 0.999, alike 0.9977
+ring 4, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.999, hides 1.004, alike 0.9969
+ring 4, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.995, hides 0.987, alike 0.9988
+ring 4, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.991, hides 0.987, alike 0.9972
+ring 5, 0.3 turns after, 0.73% splashed, 400000 km, 14.3 up: light 1.002, hides 1.001, alike 0.9857
+ring 5, 0.3 turns after, 0.73% splashed, 600000 km, 14.3 up: light 1.002, hides 1.005, alike 0.9830
+ring 5, 0.3 turns after, 0.73% splashed, 400000 km, 40 up: light 0.989, hides 0.980, alike 0.9985
+ring 5, 0.3 turns after, 0.73% splashed, 600000 km, 40 up: light 0.984, hides 0.977, alike 0.9969
+ring 6, 1 turns after, 0.39% splashed, 400000 km, 14.3 up: light 0.985, hides 0.991, alike 0.9840
+ring 6, 1 turns after, 0.39% splashed, 600000 km, 14.3 up: light 0.917, hides 0.952, alike 0.9416
+ring 6, 1 turns after, 0.39% splashed, 400000 km, 40 up: light 0.988, hides 0.981, alike 0.9979
+ring 6, 1 turns after, 0.39% splashed, 600000 km, 40 up: light 0.970, hides 0.971, alike 0.9949
+ring 7, 3 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.998, hides 0.994, alike 0.9979
+ring 7, 3 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.993, hides 0.994, alike 0.9970
+ring 7, 3 turns after, 0.00% splashed, 400000 km, 40 up: light 0.990, hides 0.982, alike 0.9986
+ring 7, 3 turns after, 0.00% splashed, 600000 km, 40 up: light 0.985, hides 0.978, alike 0.9973
+ring 8, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.998, hides 0.999, alike 0.9979
+ring 8, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.999, hides 1.005, alike 0.9964
+ring 8, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.991, hides 0.984, alike 0.9989
+ring 8, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.987, hides 0.982, alike 0.9972
+ring 9, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 0.998, hides 0.997, alike 0.9980
+ring 9, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.994, hides 0.999, alike 0.9971
+ring 9, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.992, hides 0.985, alike 0.9986
+ring 9, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.988, hides 0.983, alike 0.9972
+ring 10, 0.3 turns after, 0.35% splashed, 400000 km, 14.3 up: light 1.000, hides 1.002, alike 0.9951
+ring 10, 0.3 turns after, 0.35% splashed, 600000 km, 14.3 up: light 0.999, hides 1.003, alike 0.9919
+ring 10, 0.3 turns after, 0.35% splashed, 400000 km, 40 up: light 0.989, hides 0.980, alike 0.9987
+ring 10, 0.3 turns after, 0.35% splashed, 600000 km, 40 up: light 0.985, hides 0.977, alike 0.9973
+ring 11, 1 turns after, 0.45% splashed, 400000 km, 14.3 up: light 0.942, hides 0.976, alike 0.9389
+ring 11, 1 turns after, 0.45% splashed, 600000 km, 14.3 up: light 0.972, hides 0.969, alike 0.9529
+ring 11, 1 turns after, 0.45% splashed, 400000 km, 40 up: light 0.990, hides 0.981, alike 0.9986
+ring 11, 1 turns after, 0.45% splashed, 600000 km, 40 up: light 0.967, hides 0.964, alike 0.9943
+ring 12, 3 turns after, 0.49% splashed, 400000 km, 14.3 up: light 0.997, hides 0.992, alike 0.9864
+ring 12, 3 turns after, 0.49% splashed, 600000 km, 14.3 up: light 0.934, hides 0.976, alike 0.9373
+ring 12, 3 turns after, 0.49% splashed, 400000 km, 40 up: light 0.986, hides 0.980, alike 0.9972
+ring 12, 3 turns after, 0.49% splashed, 600000 km, 40 up: light 0.974, hides 0.975, alike 0.9911
+ring 13, 10 turns after, 0.78% splashed, 400000 km, 14.3 up: light 0.982, hides 0.988, alike 0.9676
+ring 13, 10 turns after, 0.78% splashed, 600000 km, 14.3 up: light 1.025, hides 1.009, alike 0.9368
+ring 13, 10 turns after, 0.78% splashed, 400000 km, 40 up: light 0.984, hides 0.980, alike 0.9965
+ring 13, 10 turns after, 0.78% splashed, 600000 km, 40 up: light 0.948, hides 0.972, alike 0.9752
+ring 14, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.003, hides 1.004, alike 0.9976
+ring 14, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 1.006, hides 1.012, alike 0.9967
+ring 14, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.992, hides 0.986, alike 0.9981
+ring 14, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.995, hides 0.989, alike 0.9975
+ring 15, 0.3 turns after, 0.17% splashed, 400000 km, 14.3 up: light 0.998, hides 0.995, alike 0.9980
+ring 15, 0.3 turns after, 0.17% splashed, 600000 km, 14.3 up: light 0.992, hides 0.994, alike 0.9967
+ring 15, 0.3 turns after, 0.17% splashed, 400000 km, 40 up: light 0.990, hides 0.981, alike 0.9987
+ring 15, 0.3 turns after, 0.17% splashed, 600000 km, 40 up: light 0.985, hides 0.977, alike 0.9973
+ring 16, 1 turns after, 0.25% splashed, 400000 km, 14.3 up: light 0.953, hides 0.969, alike 0.9604
+ring 16, 1 turns after, 0.25% splashed, 600000 km, 14.3 up: light 0.982, hides 0.980, alike 0.9675
+ring 16, 1 turns after, 0.25% splashed, 400000 km, 40 up: light 0.987, hides 0.980, alike 0.9985
+ring 16, 1 turns after, 0.25% splashed, 600000 km, 40 up: light 0.971, hides 0.969, alike 0.9955
+ring 17, 3 turns after, 0.26% splashed, 400000 km, 14.3 up: light 0.999, hides 0.993, alike 0.9871
+ring 17, 3 turns after, 0.26% splashed, 600000 km, 14.3 up: light 0.960, hides 0.982, alike 0.9672
+ring 17, 3 turns after, 0.26% splashed, 400000 km, 40 up: light 0.989, hides 0.981, alike 0.9986
+ring 17, 3 turns after, 0.26% splashed, 600000 km, 40 up: light 0.975, hides 0.974, alike 0.9919
+ring 18, 10 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.000, hides 0.998, alike 0.9979
+ring 18, 10 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.998, hides 1.002, alike 0.9966
+ring 18, 10 turns after, 0.00% splashed, 400000 km, 40 up: light 0.992, hides 0.983, alike 0.9990
+ring 18, 10 turns after, 0.00% splashed, 600000 km, 40 up: light 0.987, hides 0.979, alike 0.9974
+ring 19, 30 turns after, 0.00% splashed, 400000 km, 14.3 up: light 1.001, hides 1.000, alike 0.9977
+ring 19, 30 turns after, 0.00% splashed, 600000 km, 14.3 up: light 0.996, hides 1.003, alike 0.9962
+ring 19, 30 turns after, 0.00% splashed, 400000 km, 40 up: light 0.993, hides 0.984, alike 0.9987
+ring 19, 30 turns after, 0.00% splashed, 600000 km, 40 up: light 0.989, hides 0.983, alike 0.9972
+56 of 80 keep to both
+0.3 turns: 14 of 16, light off by up to 0.016, alike from 0.9830
+1 turns: 5 of 16, light off by up to 0.083, alike from 0.9389
+3 turns: 8 of 16, light off by up to 0.066, alike from 0.9373
+10 turns: 13 of 16, light off by up to 0.052, alike from 0.9368
+30 turns: 16 of 16, light off by up to 0.012, alike from 0.9962
+
+== 7. What it costs, before and after in turns (what_the_door_costs, RTX, while another program used the card too:
+to be compared with each other, not with the note's table)
+before the mend (f15f150), run 1:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.2 s)     338 frames, median   1.78 ms, 95%  14.11, longest  80.90
+  the first one inside                     1 frames, median   2.94 ms, 95%   2.94, longest   2.94
+  as it turns                             30 frames, median   3.95 ms, 95%   5.85, longest   7.20
+  inside, time stands still              120 frames, median   2.17 ms, 95%   3.04, longest   4.46
+  inside, time runs                      240 frames, median   4.00 ms, 95%   6.96, longest   8.51
+  inside, after a throw                  600 frames, median   4.19 ms, 95%   7.11, longest   9.48
+  counting the particles: 12.6 ms
+  on the way out (0.17 s in all)          64 frames, median   2.28 ms, 95%   4.11, longest   5.61
+after (60ac712), run 1:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.2 s)     331 frames, median   1.86 ms, 95%  13.92, longest  81.43
+  the first one inside                     1 frames, median   3.00 ms, 95%   3.00, longest   3.00
+  as it turns                             30 frames, median   4.06 ms, 95%   5.58, longest   8.23
+  inside, time stands still              120 frames, median   1.87 ms, 95%   2.60, longest   3.83
+  inside, time runs                      240 frames, median   3.96 ms, 95%   6.93, longest   8.95
+  inside, after a throw                  600 frames, median   4.19 ms, 95%   7.18, longest   9.25
+  counting the particles: 12.6 ms
+  on the way out (0.22 s in all)          90 frames, median   2.32 ms, 95%   3.83, longest   4.33
+before the mend (f15f150), run 2:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.2 s)     336 frames, median   1.79 ms, 95%  13.47, longest  82.57
+  the first one inside                     1 frames, median   2.28 ms, 95%   2.28, longest   2.28
+  as it turns                             30 frames, median   3.92 ms, 95%   6.96, longest   8.57
+  inside, time stands still              120 frames, median   2.17 ms, 95%   3.76, longest   4.07
+  inside, time runs                      240 frames, median   4.38 ms, 95%   7.28, longest   9.87
+  inside, after a throw                  600 frames, median   4.43 ms, 95%   7.52, longest  10.82
+  counting the particles: 11.3 ms
+  on the way out (0.18 s in all)          63 frames, median   2.66 ms, 95%   4.74, longest   5.34
+after (60ac712), run 2:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.2 s)     341 frames, median   1.81 ms, 95%  13.89, longest  82.61
+  the first one inside                     1 frames, median   3.47 ms, 95%   3.47, longest   3.47
+  as it turns                             30 frames, median   3.57 ms, 95%   5.80, longest   8.85
+  inside, time stands still              120 frames, median   1.69 ms, 95%   2.65, longest   3.81
+  inside, time runs                      240 frames, median   3.93 ms, 95%   6.80, longest   8.50
+  inside, after a throw                  600 frames, median   4.19 ms, 95%   7.26, longest   9.48
+  counting the particles: 11.8 ms
+  on the way out (0.21 s in all)          90 frames, median   2.09 ms, 95%   3.56, longest   4.62
+before the mend (f15f150), run 3:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.2 s)     331 frames, median   1.80 ms, 95%  13.08, longest  82.64
+  the first one inside                     1 frames, median   1.85 ms, 95%   1.85, longest   1.85
+  as it turns                             30 frames, median   3.84 ms, 95%   7.13, longest   8.28
+  inside, time stands still              120 frames, median   2.19 ms, 95%   3.80, longest   4.08
+  inside, time runs                      240 frames, median   4.27 ms, 95%   6.97, longest   8.30
+  inside, after a throw                  600 frames, median   4.15 ms, 95%   7.16, longest   9.22
+  counting the particles: 12.4 ms
+  on the way out (0.16 s in all)          63 frames, median   2.35 ms, 95%   4.11, longest   5.00
+after (60ac712), run 3:
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 particles, 1000000 asteroids, 1600 x 960
+  on the way, the ring loads (1.4 s)     331 frames, median   2.02 ms, 95%  13.68, longest  82.40
+  the first one inside                     1 frames, median   2.89 ms, 95%   2.89, longest   2.89
+  as it turns                             30 frames, median   4.06 ms, 95%   6.53, longest   8.37
+  inside, time stands still              120 frames, median   2.08 ms, 95%   3.55, longest   4.75
+  inside, time runs                      240 frames, median   3.82 ms, 95%   7.15, longest   8.65
+  inside, after a throw                  600 frames, median   4.35 ms, 95%   7.45, longest  10.62
+  counting the particles: 13.9 ms
+  on the way out (0.22 s in all)          92 frames, median   2.24 ms, 95%   3.69, longest   4.67

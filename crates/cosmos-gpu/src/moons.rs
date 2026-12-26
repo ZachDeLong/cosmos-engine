@@ -398,6 +398,9 @@ pub(crate) struct Start {
     pub edits: usize,
     /// Step with [`crate::near`]'s kernel.
     pub near: bool,
+    /// The ring's optical depth for what splashes off solid moons, or 0 if that
+    /// passes through ([`crate::contacts`]).
+    pub depth: f64,
 }
 
 /// Bytes uploaded to step `batches` with `moons` moons.

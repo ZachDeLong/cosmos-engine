@@ -1,0 +1,98 @@
+The second part of the output behind orbit-kernel.md, 22 December 2026, the same PC. Steps go down to a 64th of
+the long one from here on, unless stated. The timings here replace those in the first part.
+
+$ belt_card time N 7      (one turn, nothing else on the card; earlier runs beside another program took up to twice as long)
+1000000 home     0+draw 0.25 ms (0.2539 ns)  1 0.21 ms (0.2110 ns)  1+draw 0.32 ms (0.3216 ns)  16 1.02 ms (0.0637 ns)  64 3.74 ms (0.0585 ns)
+  1000000 thrown   0+draw 0.29 ms (0.2878 ns)  1 0.20 ms (0.1965 ns)  1+draw 0.33 ms (0.3327 ns)  16 1.07 ms (0.0666 ns)  64 4.07 ms (0.0635 ns)
+  1000000 star     0+draw 0.26 ms (0.2570 ns)  1 0.20 ms (0.2015 ns)  1+draw 0.41 ms (0.4104 ns)  16 2.69 ms (0.1680 ns)  64 11.18 ms (0.1747 ns)
+ 10000000 home     0+draw 1.48 ms (0.1477 ns)  1 1.62 ms (0.1624 ns)  1+draw 1.94 ms (0.1941 ns)  16 9.15 ms (0.0572 ns)  64 39.10 ms (0.0611 ns)
+ 10000000 thrown   0+draw 1.33 ms (0.1328 ns)  1 1.59 ms (0.1594 ns)  1+draw 2.02 ms (0.2025 ns)  16 9.38 ms (0.0586 ns)  64 42.25 ms (0.0660 ns)
+ 10000000 star     0+draw 1.44 ms (0.1440 ns)  1 1.65 ms (0.1653 ns)  1+draw 2.12 ms (0.2124 ns)  16 26.11 ms (0.1632 ns)  64 118.62 ms (0.1853 ns)
+ 50000000 home     0+draw 6.19 ms (0.1238 ns)  1 7.46 ms (0.1492 ns)  1+draw 8.98 ms (0.1795 ns)  16 49.19 ms (0.0615 ns)  64 194.62 ms (0.0608 ns)
+ 50000000 thrown   0+draw 8.06 ms (0.1612 ns)  1 15.25 ms (0.3050 ns)  1+draw 9.75 ms (0.1950 ns)  16 50.75 ms (0.0634 ns)  64 210.43 ms (0.0658 ns)
+ 50000000 star     0+draw 8.12 ms (0.1624 ns)  1 15.16 ms (0.3032 ns)  1+draw 9.79 ms (0.1957 ns)  16 138.60 ms (0.1732 ns)  64 590.80 ms (0.1846 ns)
+
+$ belt_close n=10000 threads=1 star-near star-far-long star-near-long
+star-near: 10000 for 12 years in 376 steps, body 0 closest at 2.6 au; one share is good to 0.50 points, a ring to 11.7 %
+  f32       gone  37.13 %  with it  11.89 %  gone or far  86.69 %  worst ring   4.3 %  thick 0.4880 au  within 0.01/0.1 au of the reference  14.8/ 81.5 %  failed 0
+  card      gone  37.13 %  with it  11.88 %  gone or far  86.69 %  worst ring   4.3 %  thick 0.4880 au  within 0.01/0.1 au of the reference  14.9/ 81.5 %  failed 0
+  f64       gone  37.13 %  with it  11.89 %  gone or far  86.69 %  worst ring   4.3 %  thick 0.4879 au  within 0.01/0.1 au of the reference  14.8/ 81.5 %  failed 0
+  reference gone  37.12 %  with it  11.81 %  gone or far  86.66 %  worst ring   0.0 %  thick 0.4755 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  28 s
+star-far-long: 10000 for 200 years in 4439 steps, body 0 closest at 5.8 au; one share is good to 0.50 points, a ring to 14.7 %
+  f32       gone   0.71 %  with it  15.33 %  gone or far  34.44 %  worst ring  14.0 %  thick 0.4095 au  within 0.01/0.1 au of the reference   7.0/ 19.3 %  failed 0
+  card      gone   0.70 %  with it  15.30 %  gone or far  34.28 %  worst ring  12.2 %  thick 0.4105 au  within 0.01/0.1 au of the reference   7.0/ 18.6 %  failed 0
+  f64       gone   0.68 %  with it  15.35 %  gone or far  34.45 %  worst ring  12.5 %  thick 0.4092 au  within 0.01/0.1 au of the reference   7.1/ 19.3 %  failed 0
+  reference gone   0.67 %  with it  15.30 %  gone or far  34.06 %  worst ring   0.0 %  thick 0.4074 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  291 s
+star-near-long: 10000 for 200 years in 8892 steps, body 0 closest at 2.6 au; one share is good to 0.50 points, a ring to 8.7 %
+  f32       gone  37.03 %  with it  14.06 %  gone or far  87.04 %  worst ring   0.0 %  thick 0.6130 au  within 0.01/0.1 au of the reference   2.0/  8.7 %  failed 0
+  card      gone  37.04 %  with it  14.03 %  gone or far  86.95 %  worst ring  11.0 %  thick 0.6165 au  within 0.01/0.1 au of the reference   2.0/  8.3 %  failed 0
+  f64       gone  37.03 %  with it  14.07 %  gone or far  86.89 %  worst ring   8.1 %  thick 0.6145 au  within 0.01/0.1 au of the reference   2.0/  8.6 %  failed 0
+  reference gone  36.97 %  with it  14.10 %  gone or far  86.83 %  worst ring   0.0 %  thick 0.5888 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  589 s
+
+$ belt_card picture FOLDER 10000000      (never less than a quarter of the long step)
+chunk 0: 8000000 made
+chunk 1: 2000000 made
+year 0: 0 steps and a picture in 578 ms
+year 3.4: 21 steps and a picture in 273 ms
+year 5: 27 steps and a picture in 61 ms
+year 6.2: 27 steps and a picture in 73 ms
+year 8: 41 steps and a picture in 97 ms
+year 13: 113 steps and a picture in 280 ms
+10000000: on orbits 5204840, leaving 3501980, about the star 1290663, about a planet 2517, lost 0
+
+$ belt_card outside FOLDER 20000; orbit-kernel-rebound.py FOLDER 1      (never less than a quarter of the long step)
+REBOUND 5.2.5 IAS15 | card / REBOUND
+home     gone   0.00 /   0.00  with it   0.00 /   0.00  gone or far   0.00 /   0.00 %  worst ring  0.8 % (chance  7.2)  place off by 2.0e-03 (half) 8.1e-03 au (90%)  bodies off by 1e-11 au  185 s
+star-0   gone   0.09 /   0.09  with it   7.62 /   7.62  gone or far  30.45 /  30.43 %  worst ring  3.7 % (chance  7.4)  place off by 1.8e-02 (half) 5.2e-02 au (90%)  bodies off by 6e-12 au  23 s
+star-1   gone   0.01 /   0.01  with it   0.00 /   0.00  gone or far   6.32 /   6.29 %  worst ring  1.7 % (chance 12.0)  place off by 9.9e-03 (half) 2.2e-02 au (90%)  bodies off by 2e-13 au  14 s
+star-2   gone  17.38 /  18.68  with it  35.94 /  34.42  gone or far  85.35 /  86.52 %  worst ring  0.0 % (chance  0.0)  place off by 5.2e+00 (half) 8.4e+00 au (90%)  bodies off by 8e-12 au  150 s
+star-3   gone   3.35 /   3.33  with it  14.75 /  14.78  gone or far  50.66 /  50.62 %  worst ring  4.7 % (chance 17.3)  place off by 3.4e-02 (half) 1.2e-01 au (90%)  bodies off by 1e-12 au  19 s
+star-4   gone  13.93 /  13.82  with it   0.00 /   0.00  gone or far  56.34 /  56.33 %  worst ring  4.5 % (chance  9.2)  place off by 2.4e-02 (half) 3.8e-01 au (90%)  bodies off by 1e-12 au  42 s
+star-5   gone   1.41 /   1.41  with it   0.00 /   0.00  gone or far  27.79 /  27.75 %  worst ring  1.4 % (chance 11.4)  place off by 1.4e-02 (half) 4.2e-02 au (90%)  bodies off by 2e-12 au  28 s
+star-6   gone   0.09 /   0.09  with it  13.02 /  13.01  gone or far  32.30 /  32.27 %  worst ring  2.8 % (chance 18.6)  place off by 2.1e-02 (half) 8.9e-02 au (90%)  bodies off by 5e-13 au  33 s
+star-7   gone  30.93 /  30.94  with it  16.80 /  16.81  gone or far  85.47 /  85.44 %  worst ring  0.0 % (chance  0.0)  place off by 8.2e-02 (half) 1.2e+00 au (90%)  bodies off by 6e-12 au  73 s
+star-8   gone   8.93 /   8.90  with it  17.21 /  17.23  gone or far  57.09 /  57.06 %  worst ring  4.2 % (chance 21.7)  place off by 2.7e-02 (half) 9.4e-02 au (90%)  bodies off by 4e-13 au  53 s
+star-9   gone   0.07 /   0.07  with it   0.00 /   0.00  gone or far   4.95 /   4.94 %  worst ring  1.9 % (chance 14.9)  place off by 2.3e-02 (half) 5.1e-02 au (90%)  bodies off by 4e-13 au  19 s
+thrown   gone   0.04 /   0.03  with it   0.00 /   0.00  gone or far  14.02 /  13.89 %  worst ring  7.0 % (chance 20.2)  place off by 8.5e-01 (half) 6.3e+00 au (90%)  bodies off by 2e-11 au  243 s
+
+real	14m40.948s
+user	0m0.015s
+sys	0m0.015s
+
+The same for the two closest stars
+REBOUND 5.2.5 IAS15 | card / REBOUND
+star-2   gone  18.67 /  18.67  with it  34.44 /  34.43  gone or far  86.56 /  86.52 %  worst ring  0.0 % (chance  0.0)  place off by 4.5e-02 (half) 2.3e-01 au (90%)  bodies off by 2e-12 au  150 s
+star-7   gone  30.92 /  30.95  with it  16.84 /  16.80  gone or far  85.48 /  85.44 %  worst ring  0.0 % (chance  0.0)  place off by 8.8e-02 (half) 3.2e-01 au (90%)  bodies off by 2e-12 au  66 s
+
+$ belt_card long FILE 1000000 YEARS      (all of them, and the first 16,000)
+30022 years, 1000000: left  98.5 %  3:1 0.908±0.003  5:2 0.971±0.003  7:3 1.002±0.003  2:1 0.751±0.002  size moved, middle: -1.2e-4
+    30022 years, 16000: left  98.5 %  3:1 0.926±0.021  5:2 0.959±0.022  7:3 1.003±0.022  2:1 0.735±0.019  size moved, middle: -1.2e-4
+  14 s
+   100012 years, 1000000: left  96.9 %  3:1 0.830±0.003  5:2 0.917±0.003  7:3 1.001±0.003  2:1 0.745±0.002  size moved, middle: -1.3e-4
+   100012 years, 16000: left  97.0 %  3:1 0.840±0.020  5:2 0.916±0.021  7:3 1.005±0.022  2:1 0.744±0.019  size moved, middle: -1.2e-4
+  34 s
+   300036 years, 1000000: left  94.7 %  3:1 0.734±0.002  5:2 0.849±0.003  7:3 0.999±0.003  2:1 0.734±0.002  size moved, middle: -1.2e-4
+   300036 years, 16000: left  94.6 %  3:1 0.728±0.019  5:2 0.844±0.021  7:3 1.007±0.022  2:1 0.693±0.018  size moved, middle: -1.1e-4
+  110 s
+   500060 years, 1000000: left  93.9 %  3:1 0.706±0.002  5:2 0.823±0.003  7:3 0.997±0.003  2:1 0.726±0.002  size moved, middle: -1.2e-4
+   500060 years, 16000: left  93.9 %  3:1 0.708±0.019  5:2 0.822±0.020  7:3 0.997±0.022  2:1 0.709±0.019  size moved, middle: -1.0e-4
+  103 s
+   750180 years, 1000000: left  93.3 %  3:1 0.692±0.002  5:2 0.806±0.003  7:3 0.994±0.003  2:1 0.711±0.002  size moved, middle: -1.1e-4
+   750180 years, 16000: left  93.3 %  3:1 0.696±0.019  5:2 0.804±0.020  7:3 0.998±0.022  2:1 0.673±0.018  size moved, middle: -9.4e-5
+  109 s
+  1000120 years, 1000000: left  92.9 %  3:1 0.685±0.002  5:2 0.798±0.003  7:3 0.990±0.003  2:1 0.703±0.002  size moved, middle: -1.1e-4
+  1000120 years, 16000: left  92.9 %  3:1 0.690±0.019  5:2 0.799±0.020  7:3 0.988±0.022  2:1 0.695±0.019  size moved, middle: -1.1e-4
+  111 s
+
+$ cargo test --release -p cosmos-gpu --test belt -- --nocapture --test-threads=1
+running 3 tests
+test bodies_come_and_go ... ok
+test near_f64_after_a_star ... off by 8.8e-5 au (half), 9.7e-4 (95%)
+ok
+test the_same_bits_in_any_batches_drawn_or_not ... on orbits 10054, about the star 1958, free 7956
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.08s

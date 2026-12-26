@@ -1,0 +1,18 @@
+{
+  "id": "ADR-068",
+  "title": "The Sun of a flight becomes the grade \"Extreme\" close by, in the same camera, and has its own time there",
+  "date": "2026-12-24",
+  "status": "provisional",
+  "summary": "Who flies to the Sun among the planets sees the grade \"Extreme\" (ADR-062) without asking for it. There is no second place and no second camera: from a disc of 0.07 to 0.16 of the image's height, today's Sun and that one are drawn for the same view and the same minute, and one is laid over the other (crates/cosmos-viewer/src/sun_near.rs). Both use the same painted maps and the same spots. Planets and stars behind the Sun are drawn before it, the asteroids are not. While the Sun is all of the picture the planets and asteroids wait, unless a thrown star is on its way, and the Sun has a time of its own, from real time to eight minutes a second. An eruption comes by the button, by a click at the edge, or by itself. A graphics card of its own begins with the finest maps and is judged by how long its pictures take; graphics built into a processor keep today's Sun. From the ring a button, To the planets, leads to where the flight begins, so no option on the command line is needed.",
+  "rationale": "The same camera is what makes size and place fit without any work, and the way back is that of every other body. Laying one picture over the other also hides that their exposure differs a little. Measuring the card once at the start gave a coarse Sun on a fast card whenever something else was running, 4 to 78 ms for the same work, so that number is not asked any more on such cards. Years a second and an eruption of half an hour cannot be watched on one clock.",
+  "alternatives": "The window of --sun opened over the planets, as the door at Saturn does: a second camera whose view, controls and way back would have to be matched with the flight's. Only the grade \"Extreme\" at every distance: its gas costs milliseconds for a dot, and the belt could not be seen beside it. One clock for all: the planets would stand still for whoever came to see a star fall, or an eruption would last a millionth of a second.",
+  "limits": "Decoration, as ADR-055 and ADR-062. The asteroids fade out near the Sun. What stands before the Sun, such as a thrown star, brings back today's Sun until it is gone, because the near one leaves no depth behind. One eruption at a time. The surface's maps are painted for the present minute, and at more than some four minutes a second they lag behind the eruption.",
+  "revisit": "If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred. When a star falls into the Sun in detail: then the near one needs depth.",
+  "depends_on": [
+    "ADR-054",
+    "ADR-055",
+    "ADR-062"
+  ],
+  "evidence": [],
+  "commits": []
+}

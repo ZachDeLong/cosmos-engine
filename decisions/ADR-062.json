@@ -1,0 +1,16 @@
+{
+  "id": "ADR-062",
+  "title": "A grade above the others for the Sun: gas that is stepped through, and a film drawn with the same shaders",
+  "date": "2026-12-23",
+  "status": "provisional",
+  "summary": "The grade \"Extreme\" of the star (key X in --sun, off by default) has shaders of its own for everything except what is painted ahead: shaders/cosmos-sun/src/extreme.rs and camera.rs, crates/cosmos-viewer/src/sun_extreme.rs. Clouds, jets and an eruption are one volume that a line of sight steps through. It is long steps where nothing is, because six pictures around the star say how far the nearest cloud is, and an eruption knows its own shape. They hide each other and what is behind them, and are lit from below and by the loops, which are up to 24 lights that also shine on the ground. Loops are strips as before, 2.25 times as many, with gas that flows and drops that fall. A picture is drawn once or twice in a window and 14 times in a film, each time from another place in the pixel and another moment while the shutter is open. Exposure, light that spreads and the curve from light to colour are a pass of their own. The film mode (--sun-film) draws shots, which are functions of the second, in pieces of a second that can be gone on with, into ffmpeg.",
+  "rationale": "The other grades are done, measured and liked. Shaders beside them leave their pictures the same to the last bit. A volume is what gives clouds a front and a back when one flies past, which sheets do not. Stepping is only affordable with the pictures of distances: most lines of sight pass nothing. Several samples as several pictures need no code of their own for each part, and give a film the blur of motion for nothing. A film in pieces fits into short turns on a shared card. Measurements and pictures: research/notes/sun-extreme.md.",
+  "alternatives": "More sheets for each cloud: cheap, but seen from their end they are lines again. A volume of texels around each cloud: 100 MB and more for threads this fine, and nothing in it moves. Samples of earlier frames used again (temporal antialiasing): smears drops that fall and threads that turn, and the same time would no longer give the same picture. Finer noise, 192 to 320 texels a side instead of 128: looked the same and cost half as much again or more. The eruption as a simulation of particles: a real one has fields, which we do not have.",
+  "limits": "Decoration, as ADR-055. An eruption is a shape that grows after a formula, not a solution of anything. Jets and threads are a few times thicker than real ones, because a pixel is. In a window gas has a quarter of the pixels and one or two samples, so it is softer than in a film. No Wolf-Rayet star. A star costs some 60 MB of graphics memory more.",
+  "revisit": "If a frame takes more than 10 ms at 1440p on an RTX 5060 Ti. If the grade should become the usual one. When a simulated field exists that loops and eruptions could follow.",
+  "depends_on": [
+    "ADR-055"
+  ],
+  "evidence": [],
+  "commits": []
+}

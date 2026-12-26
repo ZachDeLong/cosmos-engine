@@ -13,13 +13,14 @@
 //! (ADR-046) it takes steps about the moons, in f64 ([`near::control`]).
 
 use crate::comparison::closest_approach;
-use crate::moons::{Moon, MoonTracers, Moons};
+use crate::moons::{Moon, MoonTracers, Moons, PLANET_DISC};
 use crate::near::{self, Rows};
 use crate::wh::{TwoBody, WhTracers};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, ENCOUNTER_HILL_FACTOR, Event, MoonMove, Replay};
 use cosmos_core::run4::{MoonEvent, MoonState, Start, TracerMethod};
-use cosmos_core::scenario::Scenario;
+use cosmos_core::saturn;
+use cosmos_core::scenario::{RingKind, Scenario};
 use cosmos_core::session::RingBackend;
 
 /// The f64 reference ring as a session backend.
@@ -39,9 +40,20 @@ pub struct CpuRing {
     step: u64,
     ended: Vec<MoonEvent>,
     method: TracerMethod,
+    /// Radius of the planet, for moons that come down on it.
+    planet: f64,
 }
 
 impl CpuRing {
+    /// The planet of this kind of ring is the one that moons fall on.
+    pub fn be_of(mut self, kind: RingKind) -> Self {
+        self.planet = match kind {
+            RingKind::Standard => PLANET_DISC,
+            RingKind::Saturn => saturn::DISC,
+        };
+        self
+    }
+
     pub fn new(sc: &Scenario, dt: f64) -> Result<Self, String> {
         let wh = WhTracers::new(&sc.state, &sc.force, dt).map_err(|e| format!("{e:?}"))?;
         if wh.perturber.is_none() {
@@ -58,6 +70,7 @@ impl CpuRing {
             step: 0,
             ended: Vec::new(),
             method: TracerMethod::Kicks,
+            planet: PLANET_DISC,
         })
     }
 
@@ -67,7 +80,8 @@ impl CpuRing {
 
     fn hand_over(&mut self, moons: Vec<Moon>) {
         let gm = self.wh.perturber.expect("a moon").gm_central;
-        let moons = Moons::new(gm, self.wh.dt, moons);
+        let mut moons = Moons::new(gm, self.wh.dt, moons);
+        moons.discs.planet = self.planet;
         let (r, v) = (self.wh.r.clone(), self.wh.v.clone());
         let mut new = MoonTracers::new(moons, r, v);
         (new.about, new.solid) = (self.about(), self.method == TracerMethod::Solid);
@@ -171,6 +185,12 @@ impl RingBackend for CpuRing {
         if let MoonEvent::HandOver { first, .. } = e {
             self.hand_over(vec![first.into()]);
             return Ok(());
+        }
+        if let MoonEvent::Density { depth, .. } = e
+            && *depth > 0.0
+        {
+            // See crate::contacts for that, on its own.
+            return Err("in f64 splashed ice passes through the ring".into());
         }
         let t = self.several.as_mut().ok_or("only one moon so far")?;
         t.moons.change(e)?;

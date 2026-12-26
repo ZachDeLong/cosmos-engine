@@ -21,7 +21,7 @@ use far::Far;
 #[path = "../../../shaders/cosmos-patch/src/ids.rs"]
 mod ids;
 
-/// SPIR-V built from `shaders/cosmos-patch` (see README.md, GPU).
+/// SPIR-V built from `shaders/cosmos-patch` (see docs/DEVELOPING.md, GPU).
 pub const PATCH_SPV: &[u8] = include_bytes!("../shaders/cosmos_patch.spv");
 /// Particle radii in one of the camera's units, so that [`Camera`]'s limits
 /// reach from a few particles to a few patches.
@@ -681,10 +681,7 @@ fn plan(
 impl PatchDraw {
     pub fn new(ctx: &GpuContext, surface: wgpu::TextureFormat) -> Self {
         let device = &ctx.device;
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("cosmos-patch (rust-gpu)"),
-            source: wgpu::util::make_spirv(PATCH_SPV),
-        });
+        let module = cosmos_gpu::render::rust_shader(device, "cosmos-patch (rust-gpu)", PATCH_SPV);
         let make = |label, size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -967,7 +964,8 @@ impl PatchDraw {
         ]);
         let mut frame = words(&frame);
         let mut whole = vec![[n, scene.shown.m, sun_used, near.texels]];
-        whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, 0]));
+        let top = (scene.top + 2.0 * radius).ceil() as u32;
+        whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, top]));
         frame.extend(whole.as_flattened().iter().flat_map(|k| k.to_le_bytes()));
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
 
@@ -2088,6 +2086,106 @@ mod tests {
             }
             assert_eq!(close, 2);
             drop(data);
+        }
+    }
+
+    /// Card time of a frame at fixed places, part by part, and the pictures in
+    /// `COSMOS_OUT`, to compare builds: `cargo test -p cosmos-viewer --release
+    /// ice_at_fixed_places -- --ignored --nocapture`. `COSMOS_SIZE` is its height.
+    #[test]
+    #[ignore = "a measurement"]
+    fn ice_at_fixed_places() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let number = |name: &str, or: usize| {
+            let set = std::env::var(name).ok().and_then(|v| v.parse().ok());
+            set.unwrap_or(or)
+        };
+        let high = number("COSMOS_SIZE", 1440) as u32;
+        let (n, size) = (number("COSMOS_COUNT", 60_000), (high * 16 / 9, high));
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
+        let mut draw = PatchDraw::new(ctx, format);
+        let mut patch = clumped(ctx, n, 900);
+        patch.show_boulder(Some(cosmos_gpu::patch::boulder::Boulder {
+            pos: [40.0, 25.0, 8.0],
+            vel: [0.0; 3],
+            radius: 20.0,
+        }));
+        let shown = patch.shown(&ctx.client, 0.0);
+        let to = make_texture(&ctx.device, "out", size, 1, format);
+        let view = to.create_view(&Default::default());
+        let mut time = GpuTime::new(&ctx.device, &ctx.queue);
+        for (name, yaw, pitch, distance) in [
+            ("home", 0.52, 0.25, 2.0),
+            ("low", 2.0, 0.03, 0.8),
+            ("near", 0.52, 0.35, 0.25),
+            ("over", 0.52, 1.5, 3.0),
+            ("far", 4.0, 0.4, 14.0),
+        ] {
+            let mut camera = Camera::new();
+            camera.now = Pose {
+                target: Vec3::ZERO,
+                yaw,
+                pitch,
+                distance,
+            };
+            let scene = Scene {
+                shown: &shown,
+                particles: n,
+                size: patch.setup().size,
+                camera: &camera,
+                home: [0; 2],
+                distance: 1.6,
+                exposure: 1.0,
+                height: 1.8,
+                clumps: 40.0,
+                top: HEIGHT,
+                share: 1.0,
+            };
+            let mut frames = Vec::new();
+            for _ in 0..90 {
+                let mut enc = ctx.device.create_command_encoder(&Default::default());
+                draw.encode(ctx, &mut backdrop, &mut enc, &view, size, &scene, &mut time);
+                time.end(&mut enc);
+                ctx.queue.submit([enc.finish()]);
+                time.after_submit();
+                let done = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+                done.expect("poll");
+                frames.push(time.take());
+            }
+            let of = |ms: &mut Vec<f64>, share: f64| {
+                ms.sort_by(f64::total_cmp);
+                ms[((ms.len() - 1) as f64 * share) as usize]
+            };
+            let frames = &frames[30..];
+            let mut all: Vec<f64> = (frames.iter())
+                .map(|f| f.iter().map(|p| p.1).sum())
+                .collect();
+            let parts: Vec<String> = (frames[0].iter().enumerate())
+                .map(|(k, p)| {
+                    let mut ms = frames.iter().map(|f| f[k].1).collect();
+                    format!("{} {:.2}", p.0, of(&mut ms, 0.5))
+                })
+                .collect();
+            println!(
+                "{name} at {high}: {:.2}, 99th {:.2}: {}",
+                of(&mut all, 0.5),
+                of(&mut all, 0.99),
+                parts.join(", ")
+            );
+            if let Some(out) = std::env::var_os("COSMOS_OUT") {
+                let ([color, _], row) = frame(ctx, &mut draw, &mut backdrop, size, &scene);
+                let mut bytes = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
+                for line in color.chunks(row).take(size.1 as usize) {
+                    let pixels = line.as_chunks::<4>().0[..size.0 as usize].iter();
+                    bytes.extend(pixels.flat_map(|p| [p[0], p[1], p[2]]));
+                }
+                let out = std::path::PathBuf::from(out);
+                std::fs::create_dir_all(&out).expect("folder");
+                std::fs::write(out.join(format!("{name}.ppm")), bytes).expect("picture");
+            }
         }
     }
 }

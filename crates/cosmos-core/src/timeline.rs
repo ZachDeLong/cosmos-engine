@@ -56,6 +56,8 @@ fn change(masses: &mut Vec<(u32, f64)>, e: &MoonEvent) -> (f64, f64) {
             let mass = at(masses, id).map_or(0.0, |k| masses[k].1);
             (mass, mass)
         }
+        // Not about a moon.
+        MoonEvent::Density { .. } => (0.0, 0.0),
         MoonEvent::Remove { id, .. } => (at(masses, id).map_or(0.0, |k| masses.remove(k).1), 0.0),
         MoonEvent::Ended { id, how, .. } => {
             let mass = at(masses, id).map_or(0.0, |k| masses.remove(k).1);
@@ -154,6 +156,8 @@ impl Timeline {
                 Event::Moons(m @ MoonEvent::HandOver { .. }) => {
                     _ = change(&mut self.masses, &m);
                 }
+                // The slider for it is no moment to go back to.
+                Event::Moons(MoonEvent::Density { .. }) => {}
                 Event::Moons(m) => {
                     let (before, after) = change(&mut self.masses, &m);
                     let ended = matches!(m, MoonEvent::Ended { .. });

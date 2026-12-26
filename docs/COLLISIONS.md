@@ -38,7 +38,11 @@ Speeds assume the middle of our ring is 100,000 km from Saturn, where orbits run
 
 ## 3. Next: splashed ice that hits the ring, near the impact
 
-*Design only, 22 December 2026. Nothing of this is built. Zach decides.*
+*Design, 22 December 2026. Zach chose option 2, the second switch, on the same day.*
+
+> **The f64 version is built,** on orbits and with the moon's gravity: [what came out](../research/notes/splash-contacts.md). The picture below holds. Its numbers were a little low: 61, 89 and 93% of the spray hit the ring at the three densities. About 20 short steps to one of the ring's are enough, not 22 to 73.
+>
+> **The kernel is built too:** [how it does and what it costs](../research/notes/splash-contacts-gpu.md), and [why the first version did not always repeat](../research/notes/spray-repeats.md), [how that was checked](../research/notes/spray-rounding.md) and [what went wrong in old rings](../research/notes/spray-old-rings.md). It differs from the plan below in one thing. The zone always has its full size, because a run must not depend on how fast a computer is. Where 5 ms are not enough, time slows down instead.
 
 **In short.** In slow motion it fits in 5 ms a frame at 50M. At normal speed only a thin ring does. And it makes the explosion **smaller**. In a scratch trial most of the spray ran into the ring right in front of the moon. It piled up in a thin bright bow and two glowing rims along the lane.
 

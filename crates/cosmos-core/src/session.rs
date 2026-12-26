@@ -32,7 +32,7 @@
 //! budget from wall time; the session never reads a clock.
 
 use crate::replay::{
-    Action, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
+    Action, Event, Header, MoonMove, Player, Receipt, Recorder, Replay, ReplayError, check_limit,
     check_reach, is_valid_mass,
 };
 use crate::run4::{MoonEvent, MoonState, Start, TracerMethod, hash_moons};
@@ -41,7 +41,7 @@ use std::fmt;
 use std::sync::Arc;
 
 mod rewind;
-pub use rewind::Later;
+pub use rewind::{Later, Then};
 
 /// A ring simulation the session can step and edit.
 pub trait RingBackend {
@@ -606,6 +606,14 @@ impl<B: RingBackend> Session<B> {
         Ok(())
     }
 
+    /// The number that the next moon will get, if one can be put in now.
+    pub fn next_moon(&self) -> u32 {
+        match &self.state {
+            State::Recording(rec) => rec.next_moon(),
+            _ => 0,
+        }
+    }
+
     /// Add a moon at `pos` on the circular orbit there with `push` added, as
     /// [`Session::throw_moon`] does. Returns its number.
     pub fn add_moon(
@@ -615,14 +623,49 @@ impl<B: RingBackend> Session<B> {
         push: [f64; 2],
     ) -> Result<u32, SessionError<B::Error>> {
         let tick = self.tick();
-        let id = match &self.state {
-            State::Recording(rec) => rec.next_moon(),
-            _ => 0,
-        };
+        let id = self.next_moon();
         let vel = MoonMove::thrown(tick, pos, push, mass).vel;
         let moon = MoonState { id, mass, pos, vel };
         self.change_moons(&[MoonEvent::Add { tick, moon }])?;
         Ok(id)
+    }
+
+    /// The ring's optical depth for what splashes off solid moons, or 0 if that
+    /// passes through it.
+    pub fn density(&self) -> f64 {
+        match &self.state {
+            State::Recording(rec) => rec.density(),
+            State::Playback { player, .. } => {
+                let happened = &player.replay().events()[..player.position().0];
+                let last = happened.iter().rev().find_map(|e| match e {
+                    Event::Moons(MoonEvent::Density { depth, .. }) => Some(*depth),
+                    _ => None,
+                });
+                last.unwrap_or(0.0)
+            }
+            State::Unrecorded { .. } => 0.0,
+        }
+    }
+
+    /// Let what splashes off solid moons hit a ring of the optical depth `depth`
+    /// from now on, or with 0 pass through it (ADR-048). Only once a solid moon
+    /// has been thrown. Returns whether that changes anything.
+    pub fn set_density(&mut self, depth: f64) -> Result<bool, SessionError<B::Error>> {
+        let tick = self.tick();
+        let refuse = |why| Err(ReplayError::InvalidMove { seq: tick, why }.into());
+        if !self.is_solid() {
+            return refuse("only what splashes off a solid moon can hit the ring");
+        }
+        if matches!(&self.state, State::Recording(rec) if !rec.has_several()) {
+            return refuse("no moon has been thrown yet");
+        }
+        // One way to write 0.
+        let depth = depth + 0.0;
+        if depth.to_bits() == self.density().to_bits() {
+            return Ok(false);
+        }
+        self.change_moons(&[MoonEvent::Density { tick, depth }])?;
+        Ok(true)
     }
 
     /// Take moon `id` out of the run.
@@ -918,6 +961,12 @@ impl<B: RingBackend> Session<B> {
             State::Playback { .. } => Some(&mut self.backend),
             _ => None,
         }
+    }
+
+    /// The backend, for whoever puts all of it aside while nobody looks and brings it
+    /// back as it was before anything else is done here.
+    pub fn waiting_backend_mut(&mut self) -> &mut B {
+        &mut self.backend
     }
 
     /// Playback only: let `restore` put the backend back into the state it

@@ -1,0 +1,22 @@
+{
+  "id": "ADR-067",
+  "title": "Controls of the sandbox: a hand that takes things from the bottom of the picture, calm time, and undo by replaying the record",
+  "date": "2026-12-24",
+  "status": "provisional",
+  "summary": "Stages 1 and 2 of the controls that Zach tried as a mock-up, for the ring and Saturn's ring by its door. A proposal until Zach has played it. (1) Panels are closed at first; around the picture stand the name with what is real, time and undo, three moons to drag out, and the line of time. (2) One hand (`hand.rs`) takes a moon from the ring or from the bottom. Let go still it gets a round orbit, on the move it flies, over the bottom it is put away. One small module (`hand::limits`) knows where a moon may be let go and how it may fly. (3) Time is calm: the outer moon goes round in 16 seconds instead of 2, slower where the hand comes near a moon, and while something is held time glides to the end of the present step and waits there. This is for the clock of the window alone and never enters a record. (4) Undo keeps, for each deed, the record of the run up to that moment. To take it back the run returns to its start copy or a kept moment and replays that record, through the way that going back in time has had (ADR-041). The bits, the record and the saved file are those from before the deed. Redo keeps the later record in the same way. (5) A click on a moon opens a card beside it with its weight in words, its size, Go there, Push, Copy and Put away; an arrow at the moon is pulled to push it, on top of the aim that the right button had (ADR-053), and the new way is seen before it is let go. A size takes effect in the picture at once and enters the record once, when the slider is let go. (6) The old panels are called Numbers and keep their words. Outside them the note about accuracy stays, and what it opens says the same without the words of a laboratory. (7) Start again, another number of particles, another start and an opened file keep the run they take the place of as its record, and undo makes it anew from that.",
+  "rationale": "Zach found the present controls bad and the mock-up easy. Every run already replays to the bit, so undo needs no new state on the card, no new kernel and no new format, and it cannot be nearly right. Moon changes happen only between steps; a step lasts a third of a second at the calm speed, so a moon that is let go in the middle of one would jump if time did not first go on to its end.",
+  "alternatives": "Undo as a change of its own in the record (put the moon back): the ring would keep what the moon has done to it, and saved files would need a new kind of event. Keeping a copy of the ring for each deed: memory for every one of them. Undo that only goes back in time, as Ctrl + Z did: the deed is still there and happens again. Pausing at once when a moon is taken: it jumps by up to a step when it is let go. The limits of a throw in the way the hand moves, as before: stage by stage they would be in more places. For a size: an edit in the record for each frame of the slider, which fills files with sixty changes a second. For Start again: a question before it, which has to be answered each time, or keeping the old ring on the card, for which large rings have no room.",
+  "limits": "No accuracy claim, and no change to physics, kernels or formats. Undo takes as long as going back in time does, and a long run at a high speed with many particles may need a moment. Of the runs that a new one took the place of the last four are kept, in the ring and in Saturn's ring each, and only until the window closes; bringing a long one back means playing all of it again. A moon cannot be given a name: saved files have no room for one. The deeds are forgotten when the window closes; the saved file has what happened, not what was undone. At most 25 deeds, or fewer if their records are long.",
+  "revisit": "When Zach has played it. When wider throws come (branch claude/free-throws): then `hand::limits` changes and nothing else in the hand. When the same hand serves the planets, the ice up close and the Sun.",
+  "depends_on": [
+    "ADR-037",
+    "ADR-038",
+    "ADR-041",
+    "ADR-063"
+  ],
+  "evidence": [
+    "research/notes/controls.md",
+    "research/notes/controls-2.md"
+  ],
+  "commits": []
+}

@@ -1,0 +1,154 @@
+Made with crates/cosmos-viewer/examples/known_belt.rs, 9781a2c, 23 December 2026
+
+== make MPCORB.DAT 2026-12-23
+1602935 orbits, 0 lines that are none, SHA-256 78f4780eb23863c67f745599683e0cbc3642c1875bf701da1284bce811ed0198
+1462378 are good enough; left out: {NoClass: 1795, Class(7): 44436, Class(8): 45767, Class(9): 34090, Lost: 14469}
+brought to 23 December 2026 in 11.4s
+half the step moves 29248 of them by 0.542 km (half), 2.0 km (99%), 410 km (most)
+unpacked in 1.08s
+rounding moves them by 5380 km (half), 13208 km (99%), 1847333 km (most)
+1462378 asteroids, 1462139 of them packed and 0 lost on the way; 14809373 bytes, 10.13 each; checksum e3f641babdc3ecdd
+
+== check against JPL Horizons (km)
+name, class, then km from JPL: elements, brought, in the file, then by day
+2025 QM58, 0, 673, 671, 7439, 10301, 37524, 57766, 270900
+2018 GT39, 0, 602107, 1084454, 1086192, 1482215, 1701038, 1199003, 2180128
+(143618) 2003 GQ28, 0, 122, 148, 4626, 8701, 11815, 22209, 51858
+(216778) 2006 QG25, 0, 29, 31, 7251, 7878, 7643, 13852, 41900
+(212964) 2009 BZ75, 0, 18, 42, 4824, 6552, 4719, 10943, 109729
+(246911) 1998 QY96, 0, 124, 68, 1295, 1501, 11946, 18184, 253818
+(351019) 2003 RK20, 0, 55, 75, 4839, 7990, 8439, 20615, 98930
+(575595) 2011 UP178, 0, 57, 57, 3403, 3414, 4296, 36478, 105245
+2019 TV17, 1, 959, 754, 3711, 3250, 2238, 12949, 23625
+2004 RY131, 1, 52, 113, 4875, 7320, 23064, 74303, 175900
+2023 ST64, 1, 201, 196, 2589, 4588, 4819, 4009, 12030
+2019 WR28, 2, 9236, 6202, 8061, 5988, 3597, 6070, 100598
+2011 AM111, 2, 363, 439, 4903, 4834, 7525, 39679, 141561
+2021 MK21, 3, 6437, 8427, 9949, 8512, 8641, 22996, 33191
+2026 RL54, 3, 9997711, 9121645, 9122826, 16823702, 32360229, 51948266, 148452169
+2013 RX167, 4, 1794, 1083, 4915, 2202, 3723, 7517, 53070
+2014 VH2, 4, 62117, 35260, 30206, 17846, 75782, 208137, 4359774
+2025 UM124, 5, 13870, 19906, 16001, 23183, 17736, 16973, 132343
+2026 RQ98, 5, 107562, 221958, 221618, 1145339, 2197457, 4274094, 11549153
+2026 RC38, 5, 825, 920, 4133, 4108, 24462, 13911, 3102364
+2026 FM12, 6, 9489, 21990, 23027, 90357, 213635, 504488, 1713614
+2022 QV58, 6, 6681, 11096, 10017, 23700, 20717, 31457, 71575
+2025 OV877, 6, 3, 31, 1403, 3639, 2719, 6098, 20517
+2025 HZ85, 6, 43, 47, 4938, 3521, 7050, 36612, 119971
+(1) Ceres, 0, 57, 50, 7877, 1520, 14779, 13141, 93282
+(2) Pallas, 0, 104, 141, 7872, 5540, 11752, 32446, 170026
+(4) Vesta, 0, 29, 70, 7318, 3595, 7607, 3617, 16666
+(433) Eros, 0, 31, 40, 3776, 2531, 27386, 50809, 1857858
+(624) Hektor, 0, 210, 236, 20353, 19991, 12467, 9765, 234825
+(2060) Chiron, 0, 596, 597, 28550, 29856, 29988, 24860, 36528
+(99942) Apophis, 0, 13, 83, 1877, 3884, 287747301, 90808212, 269212935
+(101955) Bennu, 0, 355, 337, 4091, 8212, 288511, 2017536, 26651899
+(134340) Pluto, 0, 2266, 2848, 72243, 82238, 90548, 102630, 146027
+(90377) Sedna, 5, 4372, 4422, 4422, 35579, 34617, 38745, 24630
+The ones drawn by lot: half / 90% / most
+0 elements: 825 / 107562 / 9997711 km, 24
+1 brought: 754 / 221958 / 9121645 km, 24
+2 file: 4938 / 221618 / 9122826 km, 24
+3 after    1 years: 7878 / 1145339 / 16823702 km, 24
+3 after    5 years: 11815 / 1701038 / 32360229 km, 24
+3 after   10 years: 22996 / 1199003 / 51948266 km, 24
+3 after   30 years: 119971 / 4359774 / 148452169 km, 24
+
+== cargo test --release -p cosmos-reference --test known_belt -- --nocapture --test-threads=1
+running 4 tests
+test jupiters_companions_stand_ahead_and_behind ... ahead (9399, 62.24929456401043), behind (5738, 61.52130480122395), elsewhere 7
+ok
+test named_ones_are_where_jpl_has_them ... 1: 1559 km
+2: 1223 km
+4: 1251 km
+433: 228 km
+624: 1747 km
+99942: 716 km
+101955: 534 km
+134340: 10143 km
+ok
+test the_gaps_are_there ... 3:1 at 2.502 au: 218, beside it [11861, 20793]
+5:2 at 2.825 au: 711, beside it [15987, 6612]
+7:3 at 2.958 au: 3230, beside it [4972, 11696]
+2:1 at 3.279 au: 158, beside it [14657, 400]
+ok
+test there_are_as_many_as_are_said ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.85s
+
+== one turn on the RTX, tests and frame times
+turn 06:01:45
+d7177a4
+NVIDIA GeForce RTX 5060 Ti, 621.47
+running 3 tests
+60004 asteroids, 208 steps, 0x56fc19a24bd80ddf
+test a_run_of_known_asteroids_repeats_to_the_bit ... ok
+km off, half and 99%: (455.8596374806829, 698.5826244670795) after 60 steps, (9345.973242555994, 145941.03950761416) after a star
+test the_processor_and_the_card_agree ... ok
+1462378 asteroids, 208 steps, 0xd5b49a998411c741
+test the_real_belt_repeats_to_the_bit ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.18s
+06:01:53
+belt: exit 0
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.54s
+belt_run: exit 0
+test result: ok. 3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 14.91s
+06:02:15
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1462338 asteroids, Known, 1600 x 960
+  at the start         120 frames, median   2.17 ms, 95%   7.74, 99%   9.13, longest  16.85
+  to Saturn            420 frames, median   0.92 ms, 95%   1.31, 99%   1.72, longest 312.44
+  to Earth             420 frames, median   3.15 ms, 95%  10.46, 99%  17.07, longest  24.68
+  to Jupiter           420 frames, median   1.53 ms, 95%   3.41, 99%   5.04, longest  12.56
+  to the Sun           420 frames, median   2.88 ms, 95%   5.30, 99%   6.81, longest  15.36
+  among them           120 frames, median   3.73 ms, 95%   7.71, 99%  13.76, longest  18.06
+  with a star          300 frames, median   3.24 ms, 95%  10.39, 99%  26.66, longest 694.94
+  home                 200 frames, median   1.79 ms, 95%   3.74, 99%   5.12, longest 269.35
+  all                 2420 frames, median   2.26 ms, 95%   6.83, 99%  14.88, longest 694.94
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 189 filtered out; finished in 14.28s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+10000000 asteroids, MadeUp(10000000), 1600 x 960
+  at the start         120 frames, median   2.11 ms, 95%   3.05, 99%   3.49, longest   5.77
+  to Saturn            420 frames, median   1.87 ms, 95%   2.97, 99%   4.67, longest  78.98
+  to Earth             420 frames, median   3.56 ms, 95%   9.72, 99%  15.76, longest  27.02
+  to Jupiter           420 frames, median   3.42 ms, 95%  10.63, 99%  29.92, longest  47.15
+  to the Sun           420 frames, median   3.21 ms, 95%   4.90, 99%   6.36, longest   8.54
+  among them           120 frames, median   3.23 ms, 95%   4.40, 99%   5.00, longest   6.88
+  with a star          300 frames, median   3.75 ms, 95%   7.15, 99%   9.63, longest 260.77
+  home                 200 frames, median   3.36 ms, 95%   6.53, 99%   9.27, longest  89.12
+  all                 2420 frames, median   3.15 ms, 95%   7.10, 99%  13.92, longest 260.77
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 189 filtered out; finished in 13.33s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+50000000 asteroids, MadeUp(50000000), 1600 x 960
+  at the start         120 frames, median  10.27 ms, 95%  16.89, 99%  26.39, longest  26.76
+  to Saturn            420 frames, median   7.34 ms, 95%  14.46, 99%  22.03, longest  96.03
+  to Earth             420 frames, median   9.47 ms, 95%  22.44, 99%  35.73, longest  55.70
+  to Jupiter           420 frames, median   8.84 ms, 95%  19.12, 99%  30.16, longest  58.49
+  to the Sun           420 frames, median   9.29 ms, 95%  15.60, 99%  19.11, longest  33.52
+  among them           120 frames, median   9.19 ms, 95%  16.41, 99%  19.12, longest  30.62
+  with a star          300 frames, median  12.87 ms, 95%  32.58, 99%  73.18, longest 244.60
+  home                 200 frames, median  17.73 ms, 95%  36.88, 99%  60.60, longest 113.56
+  all                 2420 frames, median   9.52 ms, 95%  25.75, 99%  38.36, longest 244.60
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 189 filtered out; finished in 40.06s
+06:03:25
+window: exit 101
+test belt_mode::tests::the_mass_slider_changes_nothing_by_itself ... FAILED
+test result: FAILED. 43 passed; 1 failed; 9 ignored; 0 measured; 137 filtered out; finished in 137.21s
+thread 'belt_mode::tests::the_mass_slider_changes_nothing_by_itself' (26872) panicked at crates\cosmos-viewer\src\belt_mode\tests.rs:749:5:
+43
+done 06:05:46
+
+== a second turn, at f3356c3
+turn 06:28:25
+f3356c3
+NVIDIA GeForce RTX 5060 Ti, 621.47
+running 1 test
+noise in 5.9 ms
+test flight_suns::tests::a_busy_card_is_measured_again ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 189 filtered out; finished in 10.50s
+window: exit 0
+test result: ok. 61 passed; 0 failed; 9 ignored; 0 measured; 120 filtered out; finished in 96.27s
+61
+done 06:30:16
+
+== the window's tests on the built-in graphics, at bf5d906
+test result: ok. 44 passed; 0 failed; 9 ignored; 0 measured; 137 filtered out; finished in 821.85s

@@ -1,0 +1,218 @@
+Raw output for research/notes/planet-maps.md, 23 December 2026.
+Program names and the lines that only say "running" are left out.
+
+== 1. RTX 5060 Ti, 05:40 to 05:43. The build of 05:35: what planets are drawn with
+   on this card is that of 03b677b, but not yet all fixes of the flight. The limit
+   for shimmer was 1.2% for all sizes then ==
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+Mercury
+  while its map comes         593 frames, median   0.76 ms, 95%   3.63, longest  24.11
+  past it                     300 frames, median   0.67 ms, 95%   1.53, longest   4.68
+  its map came in 0.71 s; 63 MB of sharp maps on the card
+Venus
+  while its map comes         140 frames, median   0.93 ms, 95%   2.70, longest   4.63
+  past it                     300 frames, median   0.59 ms, 95%   1.57, longest   3.73
+  its map came in 0.16 s; 71 MB of sharp maps on the card
+Earth
+  while its map comes         336 frames, median   1.37 ms, 95%   3.68, longest   6.98
+  past it                     300 frames, median   0.56 ms, 95%   0.99, longest   1.74
+  its map came in 0.57 s; 159 MB of sharp maps on the card
+Moon
+  while its map comes         781 frames, median   0.64 ms, 95%   1.57, longest   9.76
+  past it                     300 frames, median   0.44 ms, 95%   1.00, longest   1.86
+  its map came in 0.63 s; 151 MB of sharp maps on the card
+Mars
+  while its map comes         305 frames, median   1.29 ms, 95%   5.38, longest  23.34
+  past it                     300 frames, median   0.98 ms, 95%   3.34, longest   7.65
+  its map came in 0.61 s; 127 MB of sharp maps on the card
+Jupiter
+  while its map comes          83 frames, median   0.97 ms, 95%   4.35, longest  13.12
+  past it                     300 frames, median   0.87 ms, 95%   3.18, longest   7.60
+  its map came in 0.14 s; 135 MB of sharp maps on the card
+Saturn
+  while its map comes          47 frames, median   0.99 ms, 95%   2.67, longest   5.01
+  past it                     300 frames, median   0.56 ms, 95%   1.98, longest   5.55
+  its map came in 0.06 s; 73 MB of sharp maps on the card
+Uranus
+  while its map comes          10 frames, median   0.65 ms, 95%   1.86, longest   1.96
+  past it                     300 frames, median   0.40 ms, 95%   0.87, longest   1.93
+  its map came in 0.01 s; 74 MB of sharp maps on the card
+Neptune
+  while its map comes           8 frames, median   0.77 ms, 95%   1.89, longest   2.42
+  past it                     300 frames, median   0.43 ms, 95%   0.68, longest   2.60
+  its map came in 0.01 s; 10 MB of sharp maps on the card
+test render::planet_draw::tests::frame_times_past_each_planet ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; finished in 7.20s
+
+05:40:51
+
+test render::planet_draw::tests::frame_times_past_each_planet ... ignored, a measurement
+test render::planet_draw::tests::olympus_mons_is_where_it_should_be ... ok
+test render::planet_draw::tests::tycho_is_where_it_should_be ... ok
+test render::planet_draw::tests::greenwich_is_where_it_should_be ... ok
+the spot is at -23.7, 312 from 31 places
+test render::planet_draw::tests::the_great_red_spot_has_its_latitude ... ok
+test render::planet_draw::tests::a_bad_file_leaves_the_small_map ... ok
+Earth, 9 pixels: 1.82%
+
+thread 'render::planet_draw::tests::from_afar_nothing_shimmers' (38356) panicked at crates\cosmos-viewer\src\planet_draw\tests.rs:444:13:
+Earth at 9 pixels: 0.018162019233831428
+test render::planet_draw::tests::from_afar_nothing_shimmers ... FAILED
+0.25 pixels at most, where the radius is some 200
+test render::planet_draw::tests::a_place_on_a_map_is_where_it_should_be ... ok
+test render::planet_draw::tests::no_place_is_without_a_number has been running for over 60 seconds
+test render::planet_draw::tests::the_lit_side_faces_the_sun has been running for over 60 seconds
+test render::planet_draw::tests::no_place_is_without_a_number ... ok
+test render::planet_draw::tests::the_lit_side_faces_the_sun ... ok
+
+failures:
+
+failures:
+    render::planet_draw::tests::from_afar_nothing_shimmers
+
+test result: FAILED. 8 passed; 1 failed; 1 ignored; 0 measured; 171 filtered out; finished in 75.61s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1 million, 1600 x 960
+  at the start         120 frames, median   1.52 ms, 95%   5.81, 99%   8.37, longest  27.93
+  to Saturn            420 frames, median   1.15 ms, 95%   5.81, 99%  23.87, longest 319.49
+  to Earth             420 frames, median   1.67 ms, 95%   7.67, 99%  15.48, longest  62.58
+  to the Sun           420 frames, median   1.52 ms, 95%   3.92, 99%   9.02, longest  29.75
+  among them           120 frames, median   1.27 ms, 95%   1.86, 99%   3.40, longest   4.74
+  with a star          300 frames, median   1.37 ms, 95%   4.42, 99%  14.11, longest 653.71
+  home                 200 frames, median   1.21 ms, 95%   2.39, 99%   3.98, longest 300.60
+  all                 2000 frames, median   1.37 ms, 95%   5.04, 99%  15.48, longest 653.71
+test belt_mode::tests::frame_times_of_a_flight ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; finished in 13.45s
+
+== 2. Built-in AMD graphics, tests of commit 03b677b ==
+test render::planet_draw::tests::frame_times_past_each_planet ... ignored, a measurement
+test render::planet_map::tests::how_long_a_map_takes ... ignored, a measurement
+Jupiter: 1.00 of 255 off, 10 at most
+Earth: 1.06 of 255 off, 28 at most
+test render::planet_draw::tests::tycho_is_where_it_should_be ... ok
+test render::planet_map::tests::the_cube_has_no_wrong_turn ... ok
+Moon: 0.69 of 255 off, 4 at most
+test render::planet_draw::tests::olympus_mons_is_where_it_should_be ... ok
+test render::planet_map::tests::a_damaged_file_is_refused ... ok
+Mercury: 0.73 of 255 off, 5 at most
+test render::planet_map::tests::compression_keeps_the_picture ... ok
+test render::planet_draw::tests::greenwich_is_where_it_should_be ... ok
+test render::planet_map::tests::the_small_maps_are_whole ... ok
+the spot is at -23.6, 312 from 35 places
+test render::planet_draw::tests::the_great_red_spot_has_its_latitude ... ok
+test patch_draw::tests::the_middle_of_the_planet_leaves_no_hole ... ok
+test render::planet_draw::tests::a_bad_file_leaves_the_small_map ... ok
+test render::planet_draw::tests::the_lit_side_faces_the_sun ... ok
+0.25 pixels at most, where the radius is some 200
+test render::planet_draw::tests::a_place_on_a_map_is_where_it_should_be ... ok
+Earth, 9 pixels: 1.81%
+Earth, 25 pixels: 0.43%
+Earth, 70 pixels: 0.11%
+Moon, 9 pixels: 0.41%
+Moon, 25 pixels: 0.11%
+Moon, 70 pixels: 0.02%
+Mars, 9 pixels: 2.36%
+Mars, 25 pixels: 0.46%
+Mars, 70 pixels: 0.09%
+Jupiter, 9 pixels: 0.15%
+Jupiter, 25 pixels: 0.04%
+Jupiter, 70 pixels: 0.03%
+Mercury, 9 pixels: 0.82%
+Mercury, 25 pixels: 0.16%
+Mercury, 70 pixels: 0.03%
+test render::planet_draw::tests::from_afar_nothing_shimmers ... ok
+test render::planet_draw::tests::no_place_is_without_a_number has been running for over 60 seconds
+test render::planet_draw::tests::no_place_is_without_a_number ... ok
+test result: ok. 14 passed; 0 failed; 2 ignored; 0 measured; 168 filtered out; finished in 84.64s
+
+== 3. Built-in AMD graphics, times of the build merged at 05:41, others using the card ==
+AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+Mercury
+  while its map comes          97 frames, median   6.71 ms, 95%  14.51, longest  30.18
+  past it                     300 frames, median   4.19 ms, 95%   7.08, longest   9.57
+Venus
+  while its map comes          21 frames, median   8.36 ms, 95%  12.47, longest  13.42
+  past it                     300 frames, median   5.03 ms, 95%  10.21, longest  12.70
+Earth
+  while its map comes          23 frames, median  14.22 ms, 95%  28.12, longest 162.36
+  past it                     300 frames, median   7.46 ms, 95%  13.65, longest  20.09
+Moon
+  while its map comes          63 frames, median   7.31 ms, 95%  11.99, longest 156.17
+  past it                     300 frames, median   7.01 ms, 95%  13.63, longest  25.67
+Mars
+  while its map comes          38 frames, median  18.15 ms, 95%  56.04, longest 171.00
+  past it                     300 frames, median   9.07 ms, 95%  24.23, longest  50.99
+Jupiter
+  while its map comes          17 frames, median   9.14 ms, 95%  15.03, longest  18.67
+  past it                     300 frames, median   5.29 ms, 95%  12.12, longest  36.27
+Saturn
+  while its map comes          11 frames, median   8.24 ms, 95%  10.39, longest  11.99
+  past it                     300 frames, median   7.56 ms, 95%  50.12, longest  89.17
+Uranus
+  while its map comes           9 frames, median  16.01 ms, 95%  35.74, longest  40.64
+  past it                     300 frames, median   6.70 ms, 95%  92.50, longest 104.95
+Neptune
+  while its map comes           3 frames, median   7.42 ms, 95%   7.42, longest   8.44
+  past it                     300 frames, median   7.96 ms, 95% 101.14, longest 108.90
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 182 filtered out; finished in 36.58s
+
+== 4. Ten starts of the window on built-in AMD graphics, commit 03b677b,
+   --belt 200000 --belt-at 1:fly=earth, 06:02 to 06:06 ==
+start 1 at 06:02:06: exit 0, 47 fps at the end, 0 lines "surface: ..."
+start 2 at 06:02:20: exit 0, 54 fps at the end, 0 lines "surface: ..."
+start 3 at 06:02:30: exit 0, 22 fps at the end, 0 lines "surface: ..."
+start 4 at 06:02:50: exit 0, 39 fps at the end, 0 lines "surface: ..."
+start 5 at 06:03:06: exit 0, 33 fps at the end, 0 lines "surface: ..."
+start 6 at 06:03:21: exit 0, 30 fps at the end, 0 lines "surface: ..."
+start 7 at 06:03:50: exit 0, 19 fps at the end, 0 lines "surface: ..."
+start 8 at 06:04:23: exit 0, 6 fps at the end, 0 lines "surface: ..."
+start 9 at 06:05:30: exit 0, 63 fps at the end, 0 lines "surface: ..."
+start 10 at 06:05:39: exit 0, 43 fps at the end, 0 lines "surface: ..."
+
+== 5. Maps read and made ready with 4 threads, commit 03b677b ==
+Mercury 885 ms, Venus 216, Earth 697, Moon 837, Mars 796, Jupiter 209, Saturn 39,
+Uranus 35, Neptune 29, reading the file included (7 to 39 ms)
+
+== 6. Package, commit 03b677b with a changed checklist ==
+cosmos-engine-0.2.0-windows-x64.zip 53,030,625 bytes
+SHA-256 d11efaa1d12a170fd05c83f583c4fc515a067784a00736d4f65d1f3a3b8d54bf
+
+== 7. Mercury again, claude/v04: the left edge from each file, heights in half
+   metres. Sections 1 to 6 are of the old map, which is as large on the card ==
+Mercury
+  Colour, 2048 pixels a face, quality 74: 4.12 MB
+  slopes: half below 0.019, cut at 0.366
+  Slopes, 2048 pixels a face, quality 56: 3.84 MB
+  mercury.map: 7960411 bytes, SHA-256 acb0e1bfa36ac10ca3d63e210b8cfe9bbed8004dd07ed115ce7a1ef671402964
+The other eight: the same bytes as in assets/maps.sha256 before.
+planets-small.bin: 1478367 bytes
+The basin test with the old small map, stopped at its first basin:
+Rachmaninoff: its rim is -505 m over its middle
+With the new one:
+Rachmaninoff: its rim is 4820 m over its middle
+Beethoven: its rim is 1558 m over its middle
+Tolstoj: its rim is 1700 m over its middle
+
+== 8. Frames in which a map comes in, 1920 x 1080, AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler)),
+   claude/v04. Up to 2 MB a frame, large faces in rows ==
+Mercury          103 frames, median   6.42 ms, 95%   6.94, longest   7.01
+Venus             14 frames, median   7.82 ms, 95%   8.10, longest   8.16
+Earth             54 frames, median  11.41 ms, 95%  11.99, longest  23.26
+Moon              71 frames, median   6.60 ms, 95%   7.06, longest  12.63
+Mars              56 frames, median   7.84 ms, 95%   8.40, longest  13.78
+Jupiter           17 frames, median   6.02 ms, 95%   6.37, longest   6.48
+Saturn             4 frames, median   6.30 ms, 95%   6.51, longest   6.63
+Uranus             2 frames, median   6.04 ms, 95%   6.04, longest   6.23
+Neptune            2 frames, median   6.02 ms, 95%   6.02, longest   6.23
+The same build, with whole faces of up to 4 MB as before:
+Mercury           97 frames, median   6.34 ms, 95%   7.26, longest   9.25
+Venus             16 frames, median   7.84 ms, 95%   8.32, longest   8.59
+Earth             47 frames, median  11.78 ms, 95%  13.39, longest  21.28
+Moon              92 frames, median   6.61 ms, 95%   8.11, longest  14.69
+Mars              67 frames, median   7.83 ms, 95%   9.75, longest  15.78
+Jupiter           23 frames, median   6.33 ms, 95%   6.95, longest   7.47
+Saturn             6 frames, median   6.57 ms, 95%   6.82, longest   7.07
+Uranus             3 frames, median   6.24 ms, 95%   6.24, longest   6.91
+Neptune            3 frames, median   6.24 ms, 95%   6.24, longest   6.44

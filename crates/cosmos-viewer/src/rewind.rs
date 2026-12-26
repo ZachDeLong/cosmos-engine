@@ -6,11 +6,12 @@
 //! The run replays its own record for this, so it saves and replays as if what
 //! was dropped had never been ([`cosmos_core::session::Session::look_back`]).
 
-use crate::hud::{ACCENT, Actions, DIM, Display, WARN, marker_text};
+use crate::frame::{INK, PRESS};
+use crate::hud::{Actions, DIM, Display, WARN, marker_text};
 use crate::presets::{PRESETS, Throw};
 use crate::sim::{Clock, MoonChange};
 use cosmos_core::replay::{CloseRule, MOVE_R_MAX, MOVE_R_MIN, MoonMove, is_valid_mass};
-use cosmos_core::run4::MAX_MOONS;
+use cosmos_core::run4::{MAX_MOONS, MoonEvent};
 use cosmos_core::session::{Later, Mode};
 use cosmos_core::timeline::{Marker, Timeline};
 use cosmos_gpu::ring_session::{SeekCandidates, default_candidates};
@@ -156,15 +157,17 @@ impl Clock {
         self.pending_gm.is_none_or(|gm| weighs(id, gm)) && self.pending_moons.iter().all(takes)
     }
 
-    /// Drop what came after, or keep it if the change was refused.
-    pub(crate) fn went_on(&mut self, on: Option<WentOn>) {
+    /// Drop what came after, or keep it if the change was refused. Whether it was dropped.
+    pub(crate) fn went_on(&mut self, on: Option<WentOn>) -> bool {
         let Some(on) = on else {
-            return;
+            return false;
         };
-        match self.run.take_back(on.later) {
+        let same = self.run.take_back(on.later);
+        match same {
             true => (self.owed, self.throw) = (on.owed, on.throw),
             false => self.drop_later(),
         }
+        !same
     }
 
     pub(crate) fn drop_later(&mut self) {
@@ -259,6 +262,11 @@ fn buttons_and_track(
     d: &mut Display,
     act: &mut Actions,
 ) {
+    let undo = d.front.can_undo(clock);
+    let undo = undo.map(|words| format!("Take back: {words}. Or press Ctrl + Z."));
+    let button = ui.add_enabled(undo.is_some(), egui::Button::new("Undo"));
+    let button = button.on_hover_text(undo.unwrap_or_default());
+    act.undo |= button.clicked();
     let button = ui.add_enabled(back.is_some(), egui::Button::new("Back 5 s"));
     if button
         .on_hover_text("Left arrow. Right arrow goes ahead.")
@@ -290,82 +298,121 @@ fn buttons_and_track(
         ui.label(RichText::new(text).monospace());
         let size = egui::vec2(ui.available_width(), 26.0);
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
-        track(ui, rect, resp, clock, tl, d, act);
+        let mark = |m: &Marker| Mark {
+            tick: m.tick,
+            before: m.tick.saturating_sub(1),
+            text: marker_text(m),
+            ended: matches!(m.moons, Some(MoonEvent::Ended { .. })),
+        };
+        let line = Line {
+            now: tick,
+            end,
+            marks: tl.markers.iter().map(mark).collect(),
+        };
+        let say = |tick| format!("{} periods", periods(clock, tick));
+        if let Some(tick) = line.show(ui, rect, resp, &mut d.scrub, say) {
+            act.seek = Some(tick);
+        }
     });
 }
 
-fn track(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    resp: egui::Response,
-    clock: &Clock,
-    tl: &Timeline,
-    d: &mut Display,
-    act: &mut Actions,
-) {
-    let (left, width) = (rect.left() + 8.0, rect.width() - 16.0);
-    let end = tl.final_tick.max(1) as f64;
-    let x_of = |tick: u64| left + width * (tick as f64 / end) as f32;
-    let y = rect.center().y + 4.0;
-    let p = ui.painter_at(rect);
-    let line = |from: f32, to: f32, color| {
-        let ends = [egui::pos2(from, y), egui::pos2(to, y)];
-        p.line_segment(ends, egui::Stroke::new(3.0, color));
-    };
-    let now = x_of(clock.run.tick());
-    line(left, left + width, Color32::from_rgb(52, 58, 70));
-    line(left, now, ACCENT);
-    for m in &tl.markers {
-        let x = x_of(m.tick);
-        let corners = [(0.0, -4.0), (-5.0, -13.0), (5.0, -13.0)];
-        let corners = corners.map(|(dx, dy)| egui::pos2(x + dx, y + dy));
-        let shape = egui::Shape::convex_polygon(corners.to_vec(), WARN, egui::Stroke::NONE);
-        p.add(shape);
-    }
-    p.circle_filled(egui::pos2(now, y), 6.0, ACCENT);
+/// Something that was done, on the line.
+pub struct Mark {
+    pub tick: u64,
+    /// It happened by itself: moons met, or one is gone.
+    pub ended: bool,
+    /// Where to go to do it another way.
+    pub before: u64,
+    pub text: String,
+}
 
-    // A click takes the mark it is meant for. A drag passes marks, and has to get
-    // to the moments right after them too.
-    let drags = resp.dragged() || resp.drag_stopped();
-    let reach = if drags { 2.5 } else { 7.0 };
-    let target = |x: f32| {
-        let (share, reach) = ((x - left) / width, reach / width);
-        place_at(&tl.markers, tl.final_tick, share, reach)
-    };
-    if let Some(pos) = resp.interact_pointer_pos() {
-        d.scrub = Some(target(pos.x).0);
-    }
-    if let Some(k) = d.scrub {
-        let ends = [egui::pos2(x_of(k), y - 9.0), egui::pos2(x_of(k), y + 9.0)];
-        p.line_segment(ends, egui::Stroke::new(2.0, Color32::WHITE));
-    }
-    if resp.drag_stopped() || resp.clicked() {
-        act.seek = d.scrub.take();
-    }
-    if let Some(pos) = resp.hover_pos().or(resp.interact_pointer_pos()) {
-        let (tick, change) = target(pos.x);
-        let mut text = format!("{} periods", periods(clock, tick));
-        if let Some(m) = change {
-            text = format!("Just before: {}", marker_text(m));
+/// The line of a timeline that a player drags along, for a ring or a belt.
+pub struct Line {
+    pub now: u64,
+    pub end: u64,
+    pub marks: Vec<Mark>,
+}
+
+impl Line {
+    /// Draw it in `rect`. Returns where to go when the pointer lets go. `scrub`:
+    /// where it is until then. `say`: a tick, as a player counts.
+    pub fn show(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        resp: egui::Response,
+        scrub: &mut Option<u64>,
+        say: impl Fn(u64) -> String,
+    ) -> Option<u64> {
+        let (left, width) = (rect.left() + 8.0, rect.width() - 16.0);
+        let end = self.end.max(1) as f64;
+        let x_of = |tick: u64| left + width * (tick as f64 / end) as f32;
+        let y = rect.center().y + 4.0;
+        let p = ui.painter_at(rect);
+        let line = |from: f32, to: f32, color| {
+            let ends = [egui::pos2(from, y), egui::pos2(to, y)];
+            p.line_segment(ends, egui::Stroke::new(3.0, color));
+        };
+        let now = x_of(self.now);
+        line(left, left + width, Color32::from_rgb(56, 56, 58));
+        line(left, now, PRESS);
+        for m in &self.marks {
+            let at = egui::pos2(x_of(m.tick), y - 9.0);
+            match m.ended {
+                true => p.circle_stroke(at, 3.2, egui::Stroke::new(1.8, INK)),
+                false => p.circle_filled(at, 4.0, INK),
+            };
         }
-        resp.on_hover_ui(|ui| {
-            ui.label(text);
-            ui.label(RichText::new("Drag to go back.").color(DIM));
-        });
+        let size = if resp.hovered() || resp.dragged() {
+            9.0
+        } else {
+            7.5
+        };
+        p.circle_filled(egui::pos2(now, y), size, PRESS);
+
+        // A click takes the mark it is meant for. A drag passes marks, and has to get
+        // to the moments right after them too.
+        let drags = resp.dragged() || resp.drag_stopped();
+        let reach = if drags { 2.5 } else { 7.0 };
+        let target = |x: f32| {
+            let (share, reach) = ((x - left) / width, reach / width);
+            place_at(&self.marks, self.end, share, reach)
+        };
+        if let Some(pos) = resp.interact_pointer_pos() {
+            *scrub = Some(target(pos.x).0);
+        }
+        if let Some(k) = *scrub {
+            let ends = [egui::pos2(x_of(k), y - 9.0), egui::pos2(x_of(k), y + 9.0)];
+            p.line_segment(ends, egui::Stroke::new(2.0, Color32::WHITE));
+        }
+        let done = resp.drag_stopped() || resp.clicked();
+        let to = if done { scrub.take() } else { None };
+        if let Some(pos) = resp.hover_pos().or(resp.interact_pointer_pos()) {
+            let (tick, change) = target(pos.x);
+            let text = match change {
+                Some(m) => format!("Just before: {}", m.text),
+                None => say(tick),
+            };
+            resp.on_hover_ui(|ui| {
+                ui.label(text);
+                ui.label(RichText::new("Drag to go back.").color(DIM));
+            });
+        }
+        to
     }
 }
 
 /// The step at `share` of the bar, or if a change is within `reach` of that the one
 /// before it, so that it can be made another way, and the change. The two ends of
 /// the bar are the ends of the run, whatever has changed there.
-fn place_at(marks: &[Marker], end: u64, share: f32, reach: f32) -> (u64, Option<&Marker>) {
+fn place_at(marks: &[Mark], end: u64, share: f32, reach: f32) -> (u64, Option<&Mark>) {
     if share >= 1.0 {
         return (end, None);
     }
-    let away = |m: &&Marker| (m.tick as f32 / end.max(1) as f32 - share).abs();
+    let away = |m: &&Mark| (m.tick as f32 / end.max(1) as f32 - share).abs();
     let near = marks.iter().filter(|m| away(m) < reach);
     if let Some(m) = near.min_by(|a, b| away(a).total_cmp(&away(b))) {
-        return (m.tick.saturating_sub(1), Some(m));
+        return (m.before, Some(m));
     }
     ((share.max(0.0) as f64 * end as f64).round() as u64, None)
 }
@@ -1050,14 +1097,18 @@ mod tests {
             }
             frame(&mut c, vec![button(to, false)]).0
         };
-        let (left, middle) = (rect.left() + 400.0, rect.center().x);
+        let (left, middle) = (rect.left() + 460.0, rect.center().x);
         assert_eq!(drag(middle, 5.0), Some(0));
         let end = drag(left, rect.right() - 90.0).unwrap();
         let some = drag(middle, left).unwrap();
         assert!((950..=1000).contains(&end) && (100..400).contains(&some));
-        // The button is the first thing on the bar.
-        let button = rect.left() + 40.0;
-        assert_eq!(drag(button, button), Some(1000 - 98));
+        // The button is the second thing on the bar, after undo.
+        let button = rect.left() + 110.0;
+        assert_eq!(
+            drag(button, button),
+            Some(1000 - 12),
+            "5 s at the usual speed"
+        );
         // Somewhere the pointer meets the throw at step 500, and no further than
         // that from it the bar is free.
         let near = (0..60).filter_map(|k| drag(left, middle - 60.0 + 4.0 * k as f32));
@@ -1151,14 +1202,11 @@ mod tests {
     /// moments between them.
     #[test]
     fn marks_do_not_hold_the_bar() {
-        let marks = [200, 210, 995].map(|tick| Marker {
+        let marks = [200, 210, 995].map(|tick| Mark {
             tick,
-            epoch: 1,
-            before: 1e-5,
-            after: 1e-5,
-            moved_to: Some(0.7),
-            thrown: None,
-            moons: None,
+            before: tick - 1,
+            text: String::new(),
+            ended: false,
         });
         // A bar of 1000 points: a point to a step.
         let to = |x: f32, reach: f32| place_at(&marks, 1000, x / 1000.0, reach / 1000.0).0;

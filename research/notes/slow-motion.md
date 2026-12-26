@@ -41,6 +41,8 @@ A million particles, 0.03 periods a second, 60 frames a second, 1920 × 1080: a 
 
 **Ten million,** one thrown moon, ten times closer: 0.02 pixels with a solid moon and 0.5 without.
 
+**With the ring stopping the spray** (off by default) particles that nothing hits jump by up to 0.1 pixels ten times closer at a million with one moon, 0.7 with a heavy one, and 8 at ten million; only one in a thousand is above 0.005. For those that are hit, see the end of this page.
+
 ## Cost
 
 RTX 5060 Ti, 1920 × 1080, starting view, median of 30 frames in ms, from the first command to an idle card. Sprites and the rest of the picture come on top, as before.
@@ -63,7 +65,7 @@ At 10 million the card was in use by others now and then: the least times are 1.
 
 **The viewer** in slow motion with a moon thrown into the ring, on a screen with 360 frames a second: 1 and 10 million keep up with it (2.8 ms, the longest frame 3.5). 50 million take 7.7 ms with a solid moon and 6.3 without (median), the longest frame 10.9 and 13.5. 100 million with eight moons take the quick way, because the exact one would need 21.9 ms instead of 9.4. That was on this fast card; a slow one was only played through in tests, with made-up times.
 
-**What replays cost.** While a replay is slower than its recorded batches there are two rings: 24 bytes a particle more, 28 with solid moons, so 1.2 to 1.4 GB at 50 million. Every step is taken twice, once by the copy and once in the batch. The copy then starts again from there. When it is given back, one frame takes longer, about 25 ms for each GB ([loading](../../docs/LOADING.md#limits)).
+**What replays cost.** While a replay is slower than its recorded batches there are two rings: 24 bytes a particle more, 28 with solid moons, so 1.2 to 1.4 GB at 50 million, and 0.3 GB more where the ring stops the spray. Every step is taken twice, once by the copy and once in the batch. The copy then starts again from there. When it is given back, one frame takes longer, about 25 ms for each GB ([loading](../../docs/LOADING.md#limits)).
 
 A replay of batches of eight steps, one moon, median ms as above. Without the copy a solid moon waits for the end of the batch, and other rings are drawn the quick way:
 
@@ -81,6 +83,7 @@ A replay of batches of eight steps, one moon, median ms as above. Without the co
 ## What is left
 
 - A particle that a solid moon hits turns within one frame. That is the splash itself.
+- **Where the ring stops the spray** (off by default), a particle goes straight on until the short step in which something hits it is over. Then it jumps by up to 0.05 orbits, 18 pixels in the starting view. There are 8 to 96 short steps in a step.
 - **Replays of old batches without solid moons.** A batch rounds otherwise than its steps one by one. Next to a moon that grows fast: when a batch of eight steps is over, 2 to 60 of 60,000 particles are up to 0.02 orbits from where the copy had them. All others are within 0.00001.
 - **On a card that is too slow for it** the jumps are what they were.
 - A replay whose recorded batches are longer than 16 steps still stands still and then jumps. That takes a run recorded at more than about 24 periods a second and played slowly.
@@ -92,23 +95,30 @@ A replay of batches of eight steps, one moon, median ms as above. Without the co
 
 `slow_motion N`, `slow_motion cost N...` and `slow_motion patch` ([source](../../crates/cosmos-gpu/examples/slow_motion.rs)). "Before" is the same program with the code of 67645e1. Pictures: [slow-motion.py](slow-motion.py). Tests: [slow_motion.rs](../../crates/cosmos-gpu/tests/slow_motion.rs) for the jump, the tint, the bits of a run however it is drawn, and replays; in the viewer's `way.rs`, `sim.rs` and `clip.rs` for when to draw which way, for the second copy and for clips. The sums of `solid_sums` over the state, the warnings and the tilts of long runs at 1 and 3 million are those of the old code.
 
-## When the switch for the spray comes
+## Together with the switch for the spray
 
-This branch is slow motion without the switch with which the ring stops the spray (ADR-048), because a rare fault in that is not understood yet: now and then a replay at 50 million differs from its run in a few particles. The same work together with the switch, and tested with it, is claude/smooth at b2baf0b. Slow motion itself does not need the switch, but these lines of it have to come back with it. Without them a replay may be drawn on a copy that knows nothing of the density, or that takes more memory than was asked for.
+Slow motion was first merged without the switch with which the ring stops the spray (ADR-048), because runs with that did not always repeat. [That is mended](spray-repeats.md). The two meet in these places:
 
-**[`ring.rs`](../../crates/cosmos-gpu/src/ring.rs)**
+- **The copy that goes ahead** has the ring's density too. A new density makes the old picture and the old copy useless, and the copy asks for the room that the spray needs.
+- **The spray flies on the copy** if there is one, and to where a frame shows it before the other particles are placed. Otherwise the time for placing them would count the short steps.
+- **Whoever is in the square around the moon** is drawn from there and not a second time from the ring.
 
-- `state_of`, and with it `Placed` and `Ahead::of`: the density's bits as a third part. Otherwise a new density leaves an old picture and an old copy.
-- `kind` and `Ahead::kind`: `self.density > 0.0`. The copy needs other buffers then.
-- `twin`: `density: self.density`. `become_like`: `self.density = of.density`, before anything is copied, because it decides which buffers `changing` lists.
-- `put`, which `restore` and `become_like` share: `contacts.restored()` with a density and `contacts.all_old(client)` without, at the end. It takes the client for that.
-- `ahead_bytes`: half a byte a particle and 64 more for solid moons, and `contacts::memory(self.n, self.dt)` with a density.
-- `fly_to`: `self.within(tau)` first, then `self.further_on(..)`, so that the spray flies on the copy too.
+In the tests ([slow_motion.rs](../../crates/cosmos-gpu/tests/slow_motion.rs)) solid moons with a density of 0.3 are a fourth way to step a ring. Two limits are wider there: particles that the spray hits jump by up to 0.05 orbits, because they go straight on until the short step in which it happens is over, and those that leave the square take the tint then.
 
-**[`solid.rs`](../../crates/cosmos-gpu/src/solid.rs)**: `if !away` around `add_light` in `wh_solid` and around the drawing in `show_solid`, with `tint` and no longer `mark`.
+**How even is it?** Frames of the viewer while the moon is in the ring, 1920 × 1080, RTX 5060 Ti, one run each, in ms. A frame that takes much longer than the ones around it shows as a small jerk, if the screen could have shown another picture in that time. A screen with 60 pictures a second has 16.7 ms for each.
 
-**[`main.rs`](../../crates/cosmos-viewer/src/main.rs)**: `self.fly()` before `self.place_particles()`, or the time for placing the particles counts the short steps of the spray.
+| Particles, density | Speed | Most frames | Those with a step | Above 16.7 ms, each second |
+|---|---|---:|---:|---:|
+| 25 million, 0.1 | Slow motion | 4.6 | 7.6 | 0 |
+| | 1 period/s | 5.6 | 8.5 | 1 |
+| 50 million, passes through | Slow motion | 7.6 | 10.2 | 0 |
+| | 1 period/s | 7.7 | 10.2 | 0 |
+| 50 million, 0.1 | Slow motion | 8.4 | 15.0 | 0.4 |
+| | 1 period/s | 11.6 | 18.2 | 15 |
+| 50 million, 0.5 | Slow motion | 8.5 | 15.5 | 0.4 |
+| | 1 period/s | 12.1 | 16.3 | 8 |
+| 50 million, 0.5, heaviest moon | Slow motion | 10.0 | 26.4 | 6 |
 
-**[`sim.rs`](../../crates/cosmos-viewer/src/sim.rs)**: `held` adds `spray_bytes()` to what the copy takes.
+So with the switch on, 50 million particles are uneven at normal speed, and with the heaviest moon in slow motion too. These are numbers. Nobody has compared them side by side on a screen.
 
-**Tests:** in [`slow_motion.rs`](../../crates/cosmos-gpu/tests/slow_motion.rs) solid moons with a density of 0.3 as a fourth way in `METHODS`, a call of `fly_to` before every picture, who is fresh among the words that are compared, and the memory of the copy with a density of 1. Two limits are wider there: particles that the spray hits jump by up to 0.05 orbits, because they go straight on until the short step in which it happens is over, and those that leave the zone take the tint then.
+**Single long frames** of 25 to 55 ms came in the first half second after the start, also without the switch: every twentieth frame then compiles a kernel, until the background has them all. In 6 runs with a throw 4,000 frames after the start there was none after frame 161 ([output](spray-rounding-results.txt)). One frame of 345 ms, seen once with the switch on from the start, did not come again. I think it is the switch's kernels, which are compiled together in one frame if it is turned on before the background is done. Since then the window waits for the background before it takes them ([Kernels](../../docs/LOADING.md#kernels)); that was timed without a window only.

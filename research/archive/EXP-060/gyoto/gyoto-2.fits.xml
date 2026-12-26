@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Scenery>
+  <Metric kind="KerrBL"><Spin>0.998</Spin></Metric>
+  <Screen>
+    <Time unit="geometrical_time">0</Time>
+    <Distance unit="geometrical">100</Distance>
+    <Inclination unit="degree">85</Inclination>
+    <PALN unit="degree">180</PALN>
+    <Argument unit="degree">-90</Argument>
+    <FieldOfView unit="radian">0.5</FieldOfView>
+    <Resolution>64</Resolution>
+    <ObserverKind>ZAMO</ObserverKind>
+  </Screen>
+  <Astrobj kind="PageThorneDisk">
+    <InnerRadius>1.2369706551751847</InnerRadius><OuterRadius>30</OuterRadius>
+  </Astrobj>
+  <MinimumTime>-1000000</MinimumTime>
+  <Quantities>Redshift EmissionTime ImpactCoords</Quantities>
+</Scenery>

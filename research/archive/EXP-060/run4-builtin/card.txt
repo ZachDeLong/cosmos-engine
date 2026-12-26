@@ -1,0 +1,1 @@
+AMD Radeon(TM) Graphics · AMD proprietary driver 25.10.36 (AMD proprietary shader compiler)

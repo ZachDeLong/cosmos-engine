@@ -246,7 +246,7 @@ pub fn copy_words(src: &[u32], dst: &mut [u32], len: u32) {
 
 /// `lowbias32` from skeeto/hash-prospector (Chris Wellons, Unlicense).
 #[cube]
-fn mix_a(x: u32) -> u32 {
+pub(crate) fn mix_a(x: u32) -> u32 {
     let mut v = x;
     v ^= v >> 16u32;
     v *= 0x7feb352du32;
@@ -258,7 +258,7 @@ fn mix_a(x: u32) -> u32 {
 
 /// `triple32` from skeeto/hash-prospector (Chris Wellons, Unlicense).
 #[cube]
-fn mix_b(x: u32) -> u32 {
+pub(crate) fn mix_b(x: u32) -> u32 {
     let mut v = x;
     v ^= v >> 17u32;
     v *= 0xed5ad4bbu32;

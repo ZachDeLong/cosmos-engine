@@ -7,7 +7,8 @@
 //! no longer part of the run, which saves and replays as if it had never been.
 
 use super::{Frame, RingBackend, Session, SessionError, State, apply_grouped, check_actions};
-use crate::replay::{Event, Player, Recorder};
+use crate::replay::{Event, Player, Receipt, Recorder, Replay};
+use crate::run4::MoonState;
 use std::sync::Arc;
 
 /// What came after the boundary a run went on from, for [`Session::take_back`].
@@ -16,7 +17,116 @@ pub struct Later {
     recorder: Box<Recorder>,
 }
 
+/// A live run as it was at one moment, with all that had been recorded by then, for
+/// [`Session::return_to`].
+pub struct Then {
+    kept: Kept,
+    tick: u64,
+}
+
+enum Kept {
+    /// The run has only gone on from there: its first so many events, and the moons at
+    /// that moment.
+    Start {
+        events: usize,
+        moons: Option<Vec<MoonState>>,
+    },
+    /// What came after that moment is to be dropped, or something before it: all of it.
+    Whole {
+        replay: Arc<Replay>,
+        recorder: Box<Recorder>,
+    },
+}
+
+impl Then {
+    /// Steps since the start.
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    /// How many events it keeps for itself.
+    pub fn holds(&self) -> usize {
+        match &self.kept {
+            Kept::Start { .. } => 0,
+            Kept::Whole { recorder, .. } => recorder.events().len(),
+        }
+    }
+}
+
 impl<B: RingBackend> Session<B> {
+    /// This moment of a live run, before something is done to it. `None` for any other.
+    /// It holds for as long as the run only goes on from here, or is returned to it.
+    pub fn now(&self) -> Option<Then> {
+        let State::Recording(rec) = &self.state else {
+            return self.all_of_it();
+        };
+        let kept = Kept::Start {
+            events: rec.events().len(),
+            moons: self.backend.moons(),
+        };
+        let tick = rec.tick();
+        Some(Then { kept, tick })
+    }
+
+    /// The same with a copy of the whole record, so that it holds whatever becomes of
+    /// this run.
+    pub fn all_of_it(&self) -> Option<Then> {
+        let (replay, recorder) = match (&self.state, &self.aside) {
+            (State::Recording(rec), _) => (Arc::new(self.recorded(rec)), rec.clone()),
+            (State::Playback { player, .. }, Some(rec)) => {
+                (Arc::clone(player.replay()), rec.clone())
+            }
+            _ => return None,
+        };
+        let (kept, tick) = (Kept::Whole { replay, recorder }, self.tick());
+        Some(Then { kept, tick })
+    }
+
+    /// Be the run that was `then` again, whatever has been recorded since. It stands at
+    /// its start and looks back, and seeks to [`Then::tick`] from there. An error in the
+    /// backend's copy of the start changes nothing.
+    pub fn return_to(&mut self, then: &Then) -> Result<(), SessionError<B::Error>> {
+        self.check_running()?;
+        let (replay, recorder) = match &then.kept {
+            Kept::Whole { replay, recorder } => (Arc::clone(replay), recorder.clone()),
+            Kept::Start { events, moons } => {
+                let now = match (&self.state, &self.aside) {
+                    (State::Recording(rec), _) | (State::Playback { .. }, Some(rec)) => rec,
+                    _ => return Err(SessionError::NotPlayback),
+                };
+                if *events > now.events().len() {
+                    return Err(SessionError::NotPlayback);
+                }
+                let recorder = Box::new(now.cut(*events)?);
+                let mut replay = recorder.replay();
+                if let Some(moons) = moons {
+                    replay.set_final_moons(moons);
+                }
+                (Arc::new(replay), recorder)
+            }
+        };
+        let method = recorder.method();
+        let changed = self.method() != method;
+        if !self
+            .backend
+            .restore_start()
+            .map_err(SessionError::Backend)?
+        {
+            return Err(SessionError::Backend("no copy of the start is kept".into()));
+        }
+        if changed && let Err(e) = self.backend.set_method(method) {
+            self.halted = Some(format!("going back failed: {e}"));
+            return Err(SessionError::Backend(e));
+        }
+        self.state = State::Playback {
+            tick: 0,
+            moon_mass: replay.header().moon_mass,
+            player: Player::unchecked(replay),
+        };
+        self.aside = Some(recorder);
+        Ok(())
+    }
+
     /// Look back in this live run. It stays where it is, at the end of its own
     /// record, and can now seek in it.
     pub fn look_back(&mut self) -> Result<(), SessionError<B::Error>> {
@@ -35,6 +145,20 @@ impl<B: RingBackend> Session<B> {
         };
         if let State::Recording(rec) = std::mem::replace(&mut self.state, back) {
             self.aside = Some(rec);
+        }
+        Ok(())
+    }
+
+    /// Take a run from a file over as one's own: it looks back from now on, wherever it is
+    /// in its record, and goes on like a live run from the end or from anywhere else.
+    pub fn take_over(&mut self, receipt: Receipt) -> Result<(), SessionError<B::Error>> {
+        self.check_running()?;
+        let State::Playback { player, .. } = &self.state else {
+            return Err(SessionError::NotPlayback);
+        };
+        if self.aside.is_none() {
+            let whole = Recorder::of(player.replay(), receipt)?;
+            self.aside = Some(Box::new(whole));
         }
         Ok(())
     }
@@ -117,8 +241,8 @@ impl<B: RingBackend> Session<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::replay::{Header, MassEdit, MoonMove, Receipt, Replay};
-    use crate::run4::{MoonEvent, MoonState};
+    use crate::replay::{Header, MassEdit, MoonMove};
+    use crate::run4::MoonEvent;
     use crate::session::Mode;
 
     /// Keeps what was done to it, as its state.
@@ -317,6 +441,65 @@ mod tests {
         s.frame(1).unwrap();
         assert!(!s.take_back(later));
         assert_eq!((s.mode(), s.tick()), (Mode::Recording, 3));
+    }
+
+    /// What was done is taken back, and done again: each time the record, the state and
+    /// the file are those of a run in which nothing else had ever happened.
+    #[test]
+    fn what_was_done_is_taken_back_and_done_again() {
+        let seek = |s: &mut Session<Log>, then: &Then| {
+            s.return_to(then).unwrap();
+            assert_eq!((s.mode(), s.tick()), (Mode::LookingBack, 0));
+            while !s.seek_done(then.tick()) {
+                s.seek_toward_capped(then.tick(), 3, 0, 2).unwrap();
+            }
+            assert_eq!(s.tick(), then.tick());
+            if s.is_finished() {
+                s.go_on().unwrap();
+            }
+        };
+        let look = |s: &Session<Log>| {
+            let b = s.backend();
+            (b.done.clone(), b.moons.clone(), s.encode().unwrap())
+        };
+        // The last thing that was done, back and forth, and then all of them.
+        let mut s = live();
+        let mut before = Vec::new();
+        for k in 0..12 {
+            before.push((s.now().unwrap(), look(&s)));
+            act(&mut s, k);
+        }
+        assert_eq!(before.iter().map(|b| b.0.holds()).sum::<usize>(), 0);
+        let mut after = Vec::new();
+        for (then, was) in before.iter().rev() {
+            after.push((s.all_of_it().unwrap(), look(&s)));
+            seek(&mut s, then);
+            assert!(look(&s) == *was);
+            assert_eq!(s.mode(), Mode::Recording);
+            // Time went on before the next one.
+            s.frame(3).unwrap();
+        }
+        for (then, was) in after.iter().rev() {
+            assert!(then.holds() > 0);
+            seek(&mut s, then);
+            // The three steps that came before the next was taken back are in it.
+            assert_eq!(look(&s), *was);
+        }
+        // One that was done after going back: what it dropped is there again.
+        let (end, stop) = (s.tick(), s.seek_landing(12));
+        let whole = look(&s).2;
+        back_to(&mut s, stop);
+        let then = s.now().unwrap();
+        s.go_on().unwrap();
+        s.throw_moon_of(0, [0.6, 0.1], [0.0; 2]).unwrap();
+        s.frame(40).unwrap();
+        seek(&mut s, &then);
+        assert_eq!((s.mode(), s.tick()), (Mode::LookingBack, stop));
+        assert!(look(&s).2 == whole && end > stop);
+        // Nothing of the kind in a run from a file.
+        let mut file = Session::open(&whole, |_, _| Ok(Log::default())).unwrap();
+        assert!(file.now().is_none() && file.all_of_it().is_none());
+        assert!(file.return_to(&before[3].0).is_err());
     }
 
     #[test]

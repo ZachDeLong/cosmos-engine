@@ -39,7 +39,8 @@
 //! format version   u32      1 if the run never moves the moon, else 3
 //!                           (2 in files written before ADR-038). Since
 //!                           ADR-046 a new run that moves it is in version 5
-//! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true)
+//! generator ver.   u32      1 = ring_fixture(tracers, seed, with_moon = true).
+//!                           2, Saturn's ring, is in formats 4 and 5 only
 //! seed             u64
 //! tracers          u64
 //! units            u8       1 = N-body (G = 1)
@@ -82,7 +83,7 @@
 use crate::hash::{StableHasher, state_hash};
 use crate::run4::{self, FORMAT_VERSION_METHOD, FORMAT_VERSION_MOONS};
 use crate::run4::{Living, MoonEvent, MoonState, Several, Start, TracerMethod};
-use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, Scenario, ring_fixture};
+use crate::scenario::{RING_MOON_MASS, RING_PLANET_MASS, RingKind, Scenario, ring_of_kind};
 use crate::state::{ForceModel, Softening};
 use crate::units::Units;
 use std::fmt;
@@ -111,7 +112,7 @@ pub const THROW_E_MAX: f64 = 0.3;
 /// Rounding allowed in a recorded move's radius, velocity and orbit.
 const MOVE_TOLERANCE: f64 = 1e-9;
 /// Fixture generator version: the standard ring with a moon from
-/// [`ring_fixture`].
+/// [`crate::scenario::ring_fixture`]. Saturn's ring has [`RingKind::number`].
 pub const GENERATOR_VERSION: u32 = 1;
 /// Steps per orbit at the ring's inner edge.
 pub const STEPS_PER_INNER_ORBIT: f64 = 16.0;
@@ -238,17 +239,48 @@ impl Header {
     /// Like [`Header::ring`], and also return the generated fixture so a
     /// caller that simulates it does not generate it twice.
     pub fn ring_scenario(seed: u64, tracers: u64) -> Result<(Header, Scenario), ReplayError> {
+        Self::scenario_of(RingKind::Standard, seed, tracers)
+    }
+
+    /// The same for a ring of this kind.
+    pub fn scenario_of(
+        kind: RingKind,
+        seed: u64,
+        tracers: u64,
+    ) -> Result<(Header, Scenario), ReplayError> {
         check_tracers(tracers)?;
-        let sc = ring_fixture(tracers as usize, seed, true);
-        let header = Self::of(seed, tracers, &sc, state_hash(&sc.state));
+        let sc = ring_of_kind(kind, tracers as usize, seed);
+        let header = Self::of(kind, seed, tracers, &sc, state_hash(&sc.state));
         Ok((header, sc))
+    }
+
+    /// Which ring this is.
+    pub fn kind(&self) -> Result<RingKind, ReplayError> {
+        let known = RingKind::ALL.into_iter();
+        let mut same = known.filter(|k| k.number() == self.generator_version);
+        same.next()
+            .ok_or(ReplayError::UnsupportedGenerator(self.generator_version))
+    }
+
+    /// Refuse a ring that formats 1 to 3 do not know.
+    fn is_standard(&self) -> Result<(), ReplayError> {
+        match self.kind()? {
+            RingKind::Standard => Ok(()),
+            other => Err(ReplayError::UnsupportedGenerator(other.number())),
+        }
     }
 
     /// What [`Header::ring_scenario`] says about the ring of `tracers` with
     /// this frame ([`crate::blocks::frame`], or a whole ring) and hash.
-    pub fn of(seed: u64, tracers: u64, frame: &Scenario, initial_hash: u64) -> Header {
+    pub fn of(
+        kind: RingKind,
+        seed: u64,
+        tracers: u64,
+        frame: &Scenario,
+        initial_hash: u64,
+    ) -> Header {
         Header {
-            generator_version: GENERATOR_VERSION,
+            generator_version: kind.number(),
             seed,
             tracers,
             force: frame.force,
@@ -262,9 +294,7 @@ impl Header {
 
     /// Cheap checks that need no fixture generation.
     pub fn validate(&self) -> Result<(), ReplayError> {
-        if self.generator_version != GENERATOR_VERSION {
-            return Err(ReplayError::UnsupportedGenerator(self.generator_version));
-        }
+        self.kind()?;
         check_tracers(self.tracers)?;
         if self.force != ForceModel::NEWTON_NBODY {
             return Err(ReplayError::HeaderMismatch("force model"));
@@ -286,15 +316,19 @@ impl Header {
     /// this before handing out any action.
     pub fn scenario(&self) -> Result<Scenario, ReplayError> {
         self.validate()?;
-        let sc = ring_fixture(self.tracers as usize, self.seed, true);
+        let kind = self.kind()?;
+        let sc = ring_of_kind(kind, self.tracers as usize, self.seed);
         let hash = state_hash(&sc.state);
-        self.check(&Self::of(self.seed, self.tracers, &sc, hash))?;
+        self.check(&Self::of(kind, self.seed, self.tracers, &sc, hash))?;
         Ok(sc)
     }
 
     /// Whether the ring just `made` from this seed and count is the recorded
     /// one: initial hash, timestep and moon mass must match bit for bit.
     pub fn check(&self, made: &Header) -> Result<(), ReplayError> {
+        if made.generator_version != self.generator_version {
+            return Err(ReplayError::UnsupportedGenerator(self.generator_version));
+        }
         if (made.seed, made.tracers) != (self.seed, self.tracers) {
             return Err(ReplayError::HeaderMismatch("seed or tracer count"));
         }
@@ -544,6 +578,8 @@ pub enum ReplayError {
         needed: usize,
     },
     BadMagic,
+    /// The file is a run of the asteroid belt ([`crate::belt_run`]).
+    Belt,
     /// The file's checksum is not that of its contents.
     Damaged,
     UnsupportedVersion(u32),
@@ -642,6 +678,10 @@ impl fmt::Display for ReplayError {
                 "replay ends early: {needed} more bytes needed at byte {offset}"
             ),
             BadMagic => write!(f, "not a Cosmos replay (bad magic bytes)"),
+            Belt => write!(
+                f,
+                "this is a saved asteroid belt, not a ring. Open it in the asteroid belt"
+            ),
             Damaged => write!(
                 f,
                 "the file is damaged or cut short: its checksum does not match"
@@ -867,6 +907,7 @@ pub struct Replay {
 impl Replay {
     /// Validate and assemble a record.
     pub fn new(header: Header, events: Vec<Event>, receipt: Receipt) -> Result<Self, ReplayError> {
+        header.is_standard()?;
         validate_receipt(&receipt)?;
         let final_tick = validate_events(&header, &events)?;
         Ok(Self {
@@ -910,6 +951,10 @@ impl Replay {
         let thrown_alone = self.several.is_none() || self.moves().next().is_some();
         if method == TracerMethod::Solid && thrown_alone {
             return Err(ReplayError::HeaderMismatch("list of moons"));
+        }
+        let dense = |e: &Event| matches!(e, Event::Moons(MoonEvent::Density { .. }));
+        if method != TracerMethod::Solid && self.events.iter().any(dense) {
+            return Err(ReplayError::HeaderMismatch("density of the ring"));
         }
         if method != TracerMethod::Kicks {
             if self.several.is_none() && !self.moves().next().is_some_and(marks) {
@@ -1106,7 +1151,11 @@ impl Replay {
     /// [`Replay::scenario`] before simulating to check the initial hash.
     pub fn decode(bytes: &[u8]) -> Result<Self, ReplayError> {
         let mut r = Reader { bytes, pos: 0 };
-        if r.take(MAGIC.len())? != MAGIC {
+        let magic = r.take(MAGIC.len())?;
+        if magic == crate::belt_run::MAGIC {
+            return Err(ReplayError::Belt);
+        }
+        if magic != MAGIC {
             return Err(ReplayError::BadMagic);
         }
         let version = r.u32()?;
@@ -1415,6 +1464,11 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn new(header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
+        header.is_standard()?;
+        Self::begin(header, receipt)
+    }
+
+    fn begin(header: Header, receipt: Receipt) -> Result<Self, ReplayError> {
         header.validate()?;
         validate_receipt(&receipt)?;
         Ok(Self {
@@ -1440,7 +1494,7 @@ impl Recorder {
         preset: &str,
         moons: Vec<MoonState>,
     ) -> Result<Self, ReplayError> {
-        let mut rec = Self::new(header, receipt)?;
+        let mut rec = Self::begin(header, receipt)?;
         rec.start = Start::Moons(moons);
         rec.moons = Living::new(&header, &rec.start)?;
         rec.preset = preset.into();
@@ -1477,6 +1531,11 @@ impl Recorder {
     pub fn uses_method(&self) -> bool {
         let moved = |e: &Event| matches!(e, Event::Move(_));
         self.moons.several || self.events.iter().any(moved)
+    }
+
+    /// The ring's optical depth for what splashes off solid moons.
+    pub fn density(&self) -> f64 {
+        self.moons.density
     }
 
     /// How many moons there are.
@@ -1556,6 +1615,19 @@ impl Recorder {
 
     pub fn events(&self) -> &[Event] {
         &self.events
+    }
+
+    /// The recorder of a run that `replay` is a file of, at its end. `receipt`: where it
+    /// goes on.
+    pub(crate) fn of(replay: &Replay, receipt: Receipt) -> Result<Self, ReplayError> {
+        let start = replay.several().map_or(&Start::Ring, |s| &s.start);
+        let mut whole = Self::begin(replay.header, receipt)?;
+        whole.moons = Living::new(&replay.header, start)?;
+        whole.start = start.clone();
+        whole.preset = replay.several().map_or("", |s| &s.preset).into();
+        whole.method = replay.method;
+        whole.events.clone_from(&replay.events);
+        whole.cut(replay.events.len())
     }
 
     /// This recorder as it was after its first `events` events.

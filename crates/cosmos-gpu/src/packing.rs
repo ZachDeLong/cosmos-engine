@@ -161,10 +161,16 @@ fn spacing(x: f32) -> f64 {
 /// from `low` to `high`, with the units that hold every v_c from `slow` and
 /// every h from `short` exactly.
 fn table(tracer: [f32; 3], low: f32, high: f32, slow: f32, short: f32) -> Vec<u32> {
-    let base = low.to_bits();
+    let (mut base, last) = (low.to_bits(), high.to_bits());
     // Radii are told apart by their bits, which grow evenly up to each power
     // of two.
-    let shift = (32 - (high.to_bits() - base).leading_zeros()).max(9) - 8;
+    let mut shift = (32 - (last - base).leading_zeros()).max(9) - 8;
+    if base >> 23 != last >> 23 {
+        // Saturn's ring goes over one, 0.5: there a piece has to end.
+        let even = |shift: u32| base & !((1 << shift) - 1);
+        shift += ((last - even(shift)) >> shift >= PIECES as u32) as u32;
+        base = even(shift);
+    }
     let (unit_h, unit_v) = (spacing(short), spacing(slow));
     let [r, vc, h] = tracer.map(f64::from);
     let (vc, h) = (vc * r.sqrt(), h * r * r.sqrt());
@@ -279,10 +285,11 @@ mod tests {
     use super::*;
     use crate::wh::polar_init;
     use cosmos_core::replay::Header;
+    use cosmos_core::scenario::RingKind;
     use cosmos_reference::wh::WhTracers;
 
-    fn ring(seed: u64, n: u64) -> (Vec<f32>, Vec<u32>) {
-        let (h, sc) = Header::ring_scenario(seed, n).unwrap();
+    fn ring(kind: RingKind, seed: u64, n: u64) -> (Vec<f32>, Vec<u32>) {
+        let (h, sc) = Header::scenario_of(kind, seed, n).unwrap();
         let wh = WhTracers::new(&sc.state, &sc.force, h.dt).unwrap();
         let (_, params, clock) = polar_init(&wh, h.dt).unwrap();
         (params, clock)
@@ -301,8 +308,10 @@ mod tests {
 
     #[test]
     fn packed_orbits_come_back_bit_for_bit() {
-        for (seed, n) in [(12, 1_000_001), (7, 3), (8, 1)] {
-            let (params, clock) = ring(seed, n);
+        let sizes = [(12, 1_000_001), (7, 3), (8, 1)];
+        let all = RingKind::ALL.map(|kind| sizes.map(|s| (kind, s)));
+        for (kind, (seed, n)) in all.into_iter().flatten() {
+            let (params, clock) = ring(kind, seed, n);
             let (two, t) = pack(&params, &clock).expect("a ring packs");
             assert_eq!((two.len(), t.len()), words(n as usize));
             for i in 0..n as usize {
@@ -320,7 +329,7 @@ mod tests {
     /// into the table.
     #[test]
     fn orbits_that_do_not_fit_are_refused() {
-        let (params, clock) = ring(12, 1000);
+        let (params, clock) = ring(RingKind::Standard, 12, 1000);
         for k in 0..3 {
             let mut other = params.clone();
             other[4 * 500 + k] *= 1.001;

@@ -5,13 +5,18 @@
 # Works from a clean checkout with the Rust toolchain and the Visual Studio C++
 # build tools. The first run also installs cargo-about under target\package.
 # Nothing is published, and target\release is not touched.
+#
+# -Label candidate-1 puts that into the zip's name: nobody takes it for the release.
+# -Out FOLDER puts it all somewhere else. The planets' maps and the known asteroids
+# are taken from COSMOS_MAPS and COSMOS_ASTEROID_FILE if these are set.
+param([string]$Label = '', [string]$Out = '')
 
 $ErrorActionPreference = 'Stop'
 $AboutVersion = '0.9.3'
 $Target = 'x86_64-pc-windows-msvc'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
-$Out = Join-Path $Root 'target\package'
+if (-not $Out) { $Out = Join-Path $Root 'target\package' }
 $Build = Join-Path $Out 'build'
 New-Item -ItemType Directory -Force $Out | Out-Null
 
@@ -25,7 +30,7 @@ function Invoke-Checked([string]$What, [scriptblock]$Command) {
 function Read-Text([string]$Path) { [IO.File]::ReadAllText($Path) }
 
 $Version = [regex]::Match((Read-Text "$Root\Cargo.toml"), '(?m)^version = "([^"]+)"').Groups[1].Value
-$Name = "cosmos-engine-$Version-windows-x64"
+$Name = "cosmos-engine-$Version$(if ($Label) { "-$Label" })-windows-x64"
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
 $Sysroot = (& rustc --print sysroot).Trim()
 
@@ -111,8 +116,9 @@ Add @"
 THIRD-PARTY NOTICES
 
 Cosmos Engine itself is under the MIT License (LICENSE.txt), except its star
-data (section 6). It contains the open-source software and fonts listed here,
-each under its own licence.
+data, its pictures of the planets and Saturn's ring, its table of what the eye sees
+(sections 6 to 8) and its asteroids (KNOWN-ASTEROIDS.txt). It contains the
+open-source software and fonts listed here, each under its own licence.
 
 1. Mozilla Public License 2.0: buildid
 2. Fonts
@@ -120,11 +126,14 @@ each under its own licence.
 4. Copyright, author and notice files that crates ship beside their licence
 5. Authors of crates that ship no licence file
 6. Star data
+7. Pictures of the planets
+8. Colours of light
+9. Sines and logarithms
 
 The Rust standard library's notices are in RUST-LIBRARY-NOTICES.html.
 A crate's source code is at https://crates.io/crates/<name>/<version>.
-wgpu-hal has one change on top, which is described with its source code in
-third_party of https://github.com/ZachDeLong/cosmos-engine.
+wgpu-hal and cubecl-wgpu have one change each on top, which are described with
+their source code in third_party of https://github.com/ZachDeLong/cosmos-engine.
 
 $rule
 1. MOZILLA PUBLIC LICENSE 2.0
@@ -173,15 +182,46 @@ foreach ($id in $noText.Keys | Sort-Object) {
 Add "`n$rule`n6. STAR DATA`n$rule"
 Add "`nStar data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991),`nvia VizieR, CDS Strasbourg.`n`nThe program contains the positions, magnitudes and colours of 9,096 stars from`nthis catalogue. The MIT License does not cover them. The catalogue states no`nlicence."
 
+# --- The planets' maps --------------------------------------------------------
+# Made by examples\planet_maps.rs (docs\PLANET-MAPS.md) and not kept in the
+# repository: from COSMOS_MAPS, or from where the tool usually puts them. Only the
+# very files that the repository lists are taken.
+$Maps = if ($env:COSMOS_MAPS) { $env:COSMOS_MAPS } else { Join-Path $Root 'target\data\maps-ready' }
+$listed = Get-Content 'crates\cosmos-viewer\assets\maps.sha256' | Where-Object { $_ } | ForEach-Object {
+    $sum, $file = $_ -split '\s+', 2
+    $path = Join-Path $Maps $file
+    if (-not (Test-Path $path)) { throw "no map $path. docs\PLANET-MAPS.md says how to make it." }
+    $is = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
+    if ($is -ne $sum) { throw "$path is not the map that the repository lists: its SHA-256 is $is, expected $sum" }
+    $path
+}
+Add "`n$rule`n7. PICTURES OF THE PLANETS`n$rule`n"
+Add (Read-Text (Join-Path $Root 'crates\cosmos-viewer\assets\MAPS.txt'))
+
+Add "`n$rule`n8. COLOURS OF LIGHT`n$rule"
+Add "`nInternational Commission on Illumination (CIE), 2019: Colour-matching functions`nof the CIE 1931 standard colorimetric observer, doi:10.25039/CIE.DS.xvudnb9b,`nhttps://doi.org/10.25039/CIE.DS.xvudnb9b`n`nThe program contains a table made from it, for the light around the black hole.`nChanged: every fifth line, from 380 to 780 nm, zeros at the end of a number`nremoved. The MIT License does not cover the table. The CIE gives its data under`nthe Creative Commons Attribution-ShareAlike 4.0 International licence, without`nany warranty, and the table stays under that licence; the rest of the program`nkeeps its own:`nhttps://creativecommons.org/licenses/by-sa/4.0/`nThe table by itself is crates/cosmos-viewer/assets/cie-1931.csv of`nhttps://github.com/ZachDeLong/cosmos-engine."
+
+Add "`n$rule`n9. SINES AND LOGARITHMS`n$rule"
+Add "`nThe numbers in the polynomials for sine, cosine, logarithm, exponential and arc`ntangent (crates/cosmos-core/src/detmath.rs) are those of FreeBSD's msun:`n`nCopyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.`n`nDeveloped at SunPro, a Sun Microsystems, Inc. business.`nPermission to use, copy, modify, and distribute this software is freely granted,`nprovided that this notice is preserved."
+
 # --- The zip ----------------------------------------------------------------
 $Stage = Join-Path $Out $Name
 $Zip = "$Stage.zip"
 foreach ($old in $Stage, $Zip) { if (Test-Path $old) { Remove-Item -Recurse -Force $old } }
 New-Item -ItemType Directory $Stage | Out-Null
 Copy-Item $Exe (Join-Path $Stage 'cosmos-engine.exe')
+# The known asteroids are not in the repo: crates\cosmos-viewer\assets\ASTEROIDS.md
+# says how to make them. The Minor Planet Center's text has to go with them.
+$Asteroids = if ($env:COSMOS_ASTEROID_FILE) { $env:COSMOS_ASTEROID_FILE } else { Join-Path $Root 'target\data\mpc\known-asteroids.bin' }
+$Expected = [regex]::Match((Read-Text (Join-Path $Root 'crates\cosmos-viewer\assets\ASTEROIDS.md')), '`([0-9a-f]{64})` known-asteroids').Groups[1].Value
+if (-not (Test-Path $Asteroids)) { throw "$Asteroids is missing" }
+if ((Get-FileHash $Asteroids -Algorithm SHA256).Hash.ToLower() -ne $Expected) { throw "$Asteroids is not the file of ASTEROIDS.md, SHA-256 $Expected" }
+Copy-Item $Asteroids $Stage
+New-Item -ItemType Directory (Join-Path $Stage 'maps') | Out-Null
+$listed | ForEach-Object { Copy-Item $_ (Join-Path $Stage 'maps') }
 # Text files open in Notepad with a double click.
 $utf8 = New-Object Text.UTF8Encoding $true
-foreach ($pair in @(@('LICENSE', 'LICENSE.txt'), @('docs\PLAYING.md', 'PLAYING.txt'))) {
+foreach ($pair in @(@('LICENSE', 'LICENSE.txt'), @('docs\PLAYING.md', 'PLAYING.txt'), @('packaging\KNOWN-ASTEROIDS.txt', 'KNOWN-ASTEROIDS.txt'))) {
     $body = (Read-Text (Join-Path $Root $pair[0])).Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $Stage $pair[1]), $body, $utf8)
 }
@@ -192,8 +232,9 @@ Copy-Item (Join-Path $Sysroot 'share\doc\rust\COPYRIGHT-library.html') (Join-Pat
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::Open($Zip, 'Create')
 try {
-    foreach ($file in Get-ChildItem $Stage -File) {
-        $entry = "$(Split-Path $Stage -Leaf)/$($file.Name)"
+    foreach ($file in Get-ChildItem $Stage -File -Recurse) {
+        $inside = $file.FullName.Substring($Stage.Length).Replace('\', '/')
+        $entry = "$(Split-Path $Stage -Leaf)$inside"
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry)
     }
 } finally { $archive.Dispose() }

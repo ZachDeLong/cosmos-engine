@@ -1,0 +1,108 @@
+Going back, saving and replay for the belt: raw output, 22 December 2026
+Exploratory. NVIDIA RTX 5060 Ti, driver 621.47, Windows 11. ADR-052, belt-replay.md.
+
+1. THE PLANETS' PATH (crates/cosmos-reference/tests/belt_path.rs, no graphics card)
+6,000 steps, 3,104 of them shorter than the long one. The same in debug and release:
+start 0xefba672fb64bef0a, path 0x169052e36d8ea20a
+First 100,000 asteroids of block 3: 0x451894dda965c70d
+How often the platform's functions differ in the last bit from ours, of a million values each:
+sine 151,102, cosine 180,468, logarithm 71,180, exponential 95,204
+
+2. THE SAME BITS (crates/cosmos-gpu/tests/belt_run.rs)
+Hash of all asteroids after a star thrown in, made heavier, Jupiter moved, the star taken out; found live,
+replayed from the file, in a new process, and after going back and forth with 1 and with 3 moments kept:
+100000: 211 steps, 0x6452f811b7c3743a
+1000003: 211 steps, 0x45e93891feafacb6
+10000000: 211 steps, 0x925f5af23564c400
+
+3. WHAT IT COSTS (crates/cosmos-gpu/examples/belt_back.rs at 325f7dd, "belt_back N" for N million)
+A star of half a Sun thrown in year 10, the run ends in year 40. Every call is waited for. The first calls
+include the making of kernels. "In use" is what the driver says; other programs were running.
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+
+1000000 asteroids, made in 0.3 s
+a moment in new memory 19.5 ms, in old [0.3, 0.3, 0.3] ms
+belt 0.05 GB (28 bytes each are 0.03, counted 0.03); room for 24 moments; hash and first moment 17 ms
+56 steps to the throw in 133 ms, 236 after it in 162 ms; 1 moments kept, 0.07 GB in use for them; longest call 141 ms, and 0 when one was kept
+hash 0.3 ms
+  from step 292 to    56:      4 ms, 56 steps from what was kept
+  from step 56 to   292:     38 ms, 236 steps from what was kept
+  from step 292 to   264:     36 ms, 264 steps from what was kept
+  from step 264 to   179:     22 ms, 179 steps from what was kept
+  from step 179 to    83:      6 ms, 83 steps from what was kept
+  from step 83 to    45:      3 ms, 45 steps from what was kept
+  from step 45 to     0:      0 ms, 0 steps from what was kept
+  from step 0 to   286:     42 ms, 286 steps from what was kept
+  from step 286 to   292:      1 ms, 6 steps from what was kept
+the same bits at the end
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+
+10000000 asteroids, made in 1.5 s
+a moment in new memory 10.9 ms, in old [1.6, 1.7, 1.5] ms
+belt 0.39 GB (28 bytes each are 0.28, counted 0.34); room for 20 moments; hash and first moment 11 ms
+56 steps to the throw in 60 ms, 236 after it in 423 ms; 2 moments kept, 0.68 GB in use for them; longest call 36 ms, and 0 when one was kept
+hash 1.2 ms
+  from step 292 to    56:      3 ms, 0 steps from what was kept
+  from step 56 to   292:    408 ms, 236 steps from what was kept
+  from step 292 to   264:    359 ms, 208 steps from what was kept
+  from step 264 to   179:    199 ms, 123 steps from what was kept
+  from step 179 to    83:     27 ms, 27 steps from what was kept
+  from step 83 to    45:     29 ms, 45 steps from what was kept
+  from step 45 to     0:      2 ms, 0 steps from what was kept
+  from step 0 to   286:    399 ms, 230 steps from what was kept
+  from step 286 to   292:     12 ms, 6 steps from what was kept
+the same bits at the end
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+
+50000000 asteroids, made in 7.2 s
+a moment in new memory 43.3 ms, in old [15.6, 15.3, 15.4] ms
+belt 1.73 GB (28 bytes each are 1.40, counted 1.70); room for 4 moments; hash and first moment 51 ms
+56 steps to the throw in 253 ms, 236 after it in 2264 ms; 4 moments kept, 6.72 GB in use for them; longest call 43 ms, and 34 when one was kept
+hash 5.4 ms
+  from step 292 to    56:     13 ms, 0 steps from what was kept
+  from step 56 to   292:    732 ms, 76 steps from what was kept
+  from step 292 to   264:    465 ms, 48 steps from what was kept
+  from step 264 to   179:    416 ms, 43 steps from what was kept
+  from step 179 to    83:    144 ms, 27 steps from what was kept
+  from step 83 to    45:    157 ms, 45 steps from what was kept
+  from step 45 to     0:      8 ms, 0 steps from what was kept
+  from step 0 to   286:    677 ms, 70 steps from what was kept
+  from step 286 to   292:     58 ms, 6 steps from what was kept
+the same bits at the end
+
+An earlier run of this program did not wait for each call, and showed 0.43 s for the call that kept a
+moment at 50 million. That was the backlog of steps, not the keeping.
+
+4. ALL TESTS OF THE WORKSPACE THAT NEED THE CARD, one program at a time, at 325f7dd
+cosmos-bench unittests src/main.rs            17 passed 0 failed 0 ignored  24.35 s
+cosmos-bench tests/replay_fresh.rs             2 passed 0 failed 0 ignored  49.16 s
+cosmos-bench tests/replay_pair.rs              4 passed 0 failed 0 ignored  40.33 s
+cosmos-gpu unittests src/lib.rs               13 passed 0 failed 0 ignored   0.12 s
+cosmos-gpu tests/belt.rs                       3 passed 0 failed 0 ignored   1.67 s
+cosmos-gpu tests/belt_run.rs                   3 passed 0 failed 2 ignored   5.83 s
+cosmos-gpu tests/compact.rs                    7 passed 0 failed 2 ignored   1.08 s
+cosmos-gpu tests/encounter_sync.rs             1 passed 0 failed 0 ignored   0.63 s
+cosmos-gpu tests/feasibility.rs                2 passed 0 failed 0 ignored   0.65 s
+cosmos-gpu tests/lab.rs                        3 passed 0 failed 0 ignored   0.88 s
+cosmos-gpu tests/limit_guards.rs               5 passed 0 failed 0 ignored   0.66 s
+cosmos-gpu tests/limit_skip_draw.rs            1 passed 0 failed 0 ignored   0.75 s
+cosmos-gpu tests/loading.rs                    4 passed 0 failed 1 ignored   2.04 s
+cosmos-gpu tests/moon_move.rs                  8 passed 0 failed 0 ignored   5.93 s
+cosmos-gpu tests/moons.rs                      6 passed 0 failed 2 ignored   5.77 s
+cosmos-gpu tests/patch.rs                     16 passed 0 failed 0 ignored   1.64 s
+cosmos-gpu tests/patch_mesh.rs                 3 passed 0 failed 0 ignored   6.12 s
+cosmos-gpu tests/profile.rs                    7 passed 0 failed 0 ignored   1.16 s
+cosmos-gpu tests/reencode.rs                   3 passed 0 failed 0 ignored   0.00 s
+cosmos-gpu tests/replay_modes.rs               4 passed 0 failed 0 ignored   1.14 s
+cosmos-gpu tests/rewind.rs                     3 passed 0 failed 0 ignored   4.65 s
+cosmos-gpu tests/ring.rs                       3 passed 0 failed 0 ignored   0.66 s
+cosmos-gpu tests/session.rs                    6 passed 0 failed 0 ignored   0.71 s
+cosmos-gpu tests/wh.rs                         3 passed 0 failed 0 ignored   0.64 s
+cosmos-gpu tests/wh_x.rs                       4 passed 0 failed 0 ignored   1.46 s
+cosmos-viewer unittests src/main.rs          109 passed 1 failed 0 ignored  26.29 s
+cosmos-viewer tests/clip.rs                    1 passed 0 failed 0 ignored   8.52 s
+cosmos-viewer tests/startup.rs                 1 passed 0 failed 0 ignored   1.36 s
+The one failure is the_revision_is_that_of_the_source: it compares the program with git, and efbc63c was
+committed after that program was built. It passed with the program built at efbc63c.
+cosmos-core and cosmos-reference, no card, at efbc63c: 204 passed, 0 failed.
+The forged files in them: 200,000, of which 88379 taken as valid runs and 111621 refused.

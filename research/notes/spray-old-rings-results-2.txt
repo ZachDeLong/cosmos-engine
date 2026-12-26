@@ -1,0 +1,480 @@
+# RTX 5060 Ti, driver 621.47, Vulkan, release builds, 23 December 2026, unless another card is named.
+# branch claude/spray-next. Lines cut at 230 characters.
+
+# 1. The old-ring comparison all in f64 (a reviewer's program), seeds 5 to 10, 1 million, 1,100 steps and on to the next hit, density 0.5
+# "flat" is what the test used to start from: the velocities that are written for the colours
+step 1102: 294422 of 1000000 hit before, 77 s
+as the test: flat velocities, its choice   : 54496 in the zone, splashed only 3907, knocked on 5619, both 2535: 39.4% (of 175802 followed)
+true velocities, the test's choice         : 54438 in the zone, splashed only 3981, knocked on 4418, both 2302: 36.6% (of 175802 followed)
+flat velocities, chosen on real orbits     : 54921 in the zone, splashed only 3909, knocked on 5639, both 2535: 39.3% (of 187330 followed)
+true velocities, chosen on real orbits     : 54861 in the zone, splashed only 3982, knocked on 4429, both 2303: 36.6% (of 187331 followed)
+step 1102: 294101 of 1000000 hit before, 17 s
+as the test: flat velocities, its choice   : 54303 in the zone, splashed only 4044, knocked on 5637, both 2404: 37.3% (of 176258 followed)
+true velocities, the test's choice         : 54314 in the zone, splashed only 4081, knocked on 4433, both 2254: 35.6% (of 176258 followed)
+flat velocities, chosen on real orbits     : 54687 in the zone, splashed only 4049, knocked on 5642, both 2404: 37.3% (of 187803 followed)
+true velocities, chosen on real orbits     : 54698 in the zone, splashed only 4085, knocked on 4438, both 2255: 35.6% (of 187803 followed)
+step 1102: 294790 of 1000000 hit before, 16 s
+as the test: flat velocities, its choice   : 54385 in the zone, splashed only 3971, knocked on 5916, both 2433: 38.0% (of 176025 followed)
+true velocities, the test's choice         : 54325 in the zone, splashed only 4022, knocked on 4592, both 2259: 36.0% (of 176025 followed)
+flat velocities, chosen on real orbits     : 54818 in the zone, splashed only 3973, knocked on 5917, both 2433: 38.0% (of 187523 followed)
+true velocities, chosen on real orbits     : 54758 in the zone, splashed only 4024, knocked on 4592, both 2259: 36.0% (of 187528 followed)
+step 1102: 294217 of 1000000 hit before, 16 s
+as the test: flat velocities, its choice   : 53559 in the zone, splashed only 3956, knocked on 6118, both 2464: 38.4% (of 174925 followed)
+true velocities, the test's choice         : 53533 in the zone, splashed only 4071, knocked on 4324, both 2280: 35.9% (of 174925 followed)
+flat velocities, chosen on real orbits     : 53999 in the zone, splashed only 3959, knocked on 6125, both 2464: 38.4% (of 186271 followed)
+true velocities, chosen on real orbits     : 53974 in the zone, splashed only 4074, knocked on 4339, both 2280: 35.9% (of 186267 followed)
+step 1102: 294118 of 1000000 hit before, 16 s
+as the test: flat velocities, its choice   : 53724 in the zone, splashed only 4017, knocked on 5969, both 2477: 38.1% (of 175886 followed)
+true velocities, the test's choice         : 53657 in the zone, splashed only 4072, knocked on 4495, both 2328: 36.4% (of 175886 followed)
+flat velocities, chosen on real orbits     : 54176 in the zone, splashed only 4019, knocked on 5985, both 2477: 38.1% (of 187222 followed)
+true velocities, chosen on real orbits     : 54109 in the zone, splashed only 4074, knocked on 4500, both 2328: 36.4% (of 187218 followed)
+step 1102: 294382 of 1000000 hit before, 17 s
+as the test: flat velocities, its choice   : 53508 in the zone, splashed only 3984, knocked on 6242, both 2301: 36.6% (of 175543 followed)
+true velocities, the test's choice         : 53451 in the zone, splashed only 3987, knocked on 4317, both 2163: 35.2% (of 175543 followed)
+flat velocities, chosen on real orbits     : 53919 in the zone, splashed only 3988, knocked on 6254, both 2301: 36.6% (of 186819 followed)
+true velocities, chosen on real orbits     : 53866 in the zone, splashed only 3992, knocked on 4319, both 2163: 35.1% (of 186822 followed)
+
+# 2. The tests of this comparison with the old velocities and with those of the state and the tilts; each side counted by its own places (80b9266)
+== before: velocities from out_vel
+test an_old_ring_is_read_as_it_flies ... 140919 never hit: half within 1.5e-7, 99.9% within 1.2e-6
+58845 hit before: half within 1.9e-3, 99.9% within 2.1e-2
+thread 'an_old_ring_is_read_as_it_flies' (40652) panicked at crates\cosmos-gpu\tests\contacts.rs:217:9:
+hit before: 0.020750766351607663
+test the_spray_hits_an_old_ring_as_in_f64 ... mass 1e-4, depth 0.5, from step 1102: 54836 in the zone (65148 of 192512 places), f64 [4136, 5358, 2319] 35.9%, card [4027, 4157, 2260] 35.9%, the same for 89.32%
+mass 1e-4, depth 0.5, from step 1102: 54578 in the zone (64788 of 192512 places), f64 [4028, 5904, 2341] 36.8%, card [4079, 4470, 2212] 35.2%, the same for 88.46%
+mass 1e-4, depth 0.5, from step 1102: 54584 in the zone (64707 of 192512 places), f64 [4039, 5437, 2413] 37.4%, card [4083, 4434, 2216] 35.2%, the same for 88.99%
+mass 1e-4, depth 0.5, from step 1102: 53839 in the zone (64055 of 192512 places), f64 [4062, 5793, 2315] 36.3%, card [4010, 4302, 2234] 35.8%, the same for 88.40%
+mass 1e-4, depth 0.5, from step 1102: 54248 in the zone (64714 of 192512 places), f64 [4062, 5836, 2476] 37.9%, card [4075, 4549, 2290] 36.0%, the same for 88.11%
+mass 1e-4, depth 0.5, from step 1102: 54069 in the zone (64414 of 192512 places), f64 [4029, 6162, 2291] 36.2%, card [4047, 4515, 2136] 34.5%, the same for 88.52%
+mass 1e-4, depth 0.5, from step 1102: 54298 in the zone (64562 of 192512 places), f64 [3998, 5510, 2290] 36.4%, card [3985, 4306, 2169] 35.2%, the same for 89.22%
+mass 1e-4, depth 0.5, from step 1102: 54509 in the zone (64691 of 192512 places), f64 [4087, 5694, 2331] 36.3%, card [4036, 4780, 2222] 35.5%, the same for 88.77%
+in f64 exactly: the card has -2.2% splashed and -22.3% knocked on
+thread 'the_spray_hits_an_old_ring_as_in_f64' (20620) panicked at crates\cosmos-gpu\tests\contacts.rs:350:9:
+[-2.2180135501884135, -22.28082461592331]
+test the_spray_hits_the_ring_as_in_f64 ... mass 1e-5, depth 0.1, from step 0: 23902 in the zone (30485 of 49152 places), f64 [1999, 1025, 3920] 66.2%, card [2031, 945, 3932] 65.9%, the same for 86.69%
+mass 1e-5, depth 0.5, from step 0: 24713 in the zone (31175 of 49152 places), f64 [476, 2531, 5533] 92.1%, card [481, 2427, 5494] 91.9%, the same for 91.25%
+mass 1e-5, depth 1.5, from step 0: 24802 in the zone (31203 of 49152 places), f64 [301, 2806, 5672] 95.0%, card [334, 2741, 5617] 94.4%, the same for 91.78%
+mass 3e-4, depth 0.5, from step 0: 94012 in the zone (106988 of 249856 places), f64 [1646, 8955, 17686] 91.5%, card [1603, 8827, 17659] 91.7%, the same for 91.68%
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 13 filtered out; finished in 19.51s
+== after
+test an_old_ring_is_hit_where_it_is ... step 1102: angles from -182.75224 to 71.51702
+test an_old_ring_is_read_as_it_flies ... 140919 never hit: half within 1.5e-7, 99.9% within 1.2e-6
+58845 hit before: half within 1.2e-6, 99.9% within 4.3e-5
+test the_spray_hits_an_old_ring_as_in_f64 ... mass 1e-4, depth 0.5, from step 1102: 54816 in the zone (65148 of 192512 places), f64 [4044, 4317, 2313] 36.4%, card [4027, 4157, 2260] 35.9%, the same for 92.62%
+mass 1e-4, depth 0.5, from step 1102: 54599 in the zone (64788 of 192512 places), f64 [4094, 4468, 2237] 35.3%, card [4079, 4470, 2212] 35.2%, the same for 92.08%
+mass 1e-4, depth 0.5, from step 1102: 54578 in the zone (64707 of 192512 places), f64 [4068, 4550, 2285] 36.0%, card [4083, 4434, 2216] 35.2%, the same for 91.94%
+mass 1e-4, depth 0.5, from step 1102: 53824 in the zone (64055 of 192512 places), f64 [4102, 4383, 2175] 34.7%, card [4010, 4302, 2234] 35.8%, the same for 91.85%
+mass 1e-4, depth 0.5, from step 1102: 54248 in the zone (64714 of 192512 places), f64 [4110, 4610, 2341] 36.3%, card [4075, 4549, 2290] 36.0%, the same for 91.80%
+mass 1e-4, depth 0.5, from step 1102: 54067 in the zone (64414 of 192512 places), f64 [4070, 4507, 2155] 34.6%, card [4047, 4515, 2136] 34.5%, the same for 92.17%
+mass 1e-4, depth 0.5, from step 1102: 54293 in the zone (64562 of 192512 places), f64 [4061, 4280, 2150] 34.6%, card [3985, 4306, 2169] 35.2%, the same for 92.45%
+mass 1e-4, depth 0.5, from step 1102: 54460 in the zone (64691 of 192512 places), f64 [4112, 4658, 2243] 35.3%, card [4036, 4780, 2222] 35.5%, the same for 91.82%
+in f64 exactly: the card has -0.9% splashed and -0.7% knocked on
+mass 1e-4, depth 0.5, from step 1102: 54801 in the zone (65148 of 192512 places), f64 [4032, 4104, 2265] 36.0%, card [4027, 4157, 2260] 35.9%, the same for 94.16%
+mass 1e-4, depth 0.5, from step 1102: 54582 in the zone (64788 of 192512 places), f64 [4054, 4618, 2190] 35.1%, card [4079, 4470, 2212] 35.2%, the same for 93.54%
+mass 1e-4, depth 0.5, from step 1102: 54568 in the zone (64707 of 192512 places), f64 [4030, 4478, 2246] 35.8%, card [4083, 4434, 2216] 35.2%, the same for 93.59%
+mass 1e-4, depth 0.5, from step 1102: 53849 in the zone (64055 of 192512 places), f64 [4050, 4239, 2180] 35.0%, card [4010, 4302, 2234] 35.8%, the same for 93.35%
+mass 1e-4, depth 0.5, from step 1102: 54260 in the zone (64714 of 192512 places), f64 [4102, 4640, 2267] 35.6%, card [4075, 4549, 2290] 36.0%, the same for 93.38%
+mass 1e-4, depth 0.5, from step 1102: 54077 in the zone (64414 of 192512 places), f64 [4074, 4313, 2152] 34.6%, card [4047, 4515, 2136] 34.5%, the same for 93.98%
+mass 1e-4, depth 0.5, from step 1102: 54288 in the zone (64562 of 192512 places), f64 [3926, 4431, 2205] 36.0%, card [3985, 4306, 2169] 35.2%, the same for 93.86%
+mass 1e-4, depth 0.5, from step 1102: 54460 in the zone (64691 of 192512 places), f64 [4034, 4776, 2215] 35.4%, card [4036, 4780, 2222] 35.5%, the same for 93.64%
+in f64 as the ring: the card has +0.1% splashed and -0.2% knocked on
+test the_spray_hits_the_ring_as_in_f64 ... mass 1e-5, depth 0.1, from step 0: 23908 in the zone (30485 of 49152 places), f64 [1992, 983, 3950] 66.5%, card [2031, 945, 3932] 65.9%, the same for 86.86%
+mass 1e-5, depth 0.5, from step 0: 24711 in the zone (31175 of 49152 places), f64 [471, 2539, 5528] 92.1%, card [481, 2427, 5494] 91.9%, the same for 91.23%
+mass 1e-5, depth 1.5, from step 0: 24810 in the zone (31203 of 49152 places), f64 [285, 2807, 5680] 95.2%, card [334, 2741, 5617] 94.4%, the same for 91.93%
+mass 3e-4, depth 0.5, from step 0: 94012 in the zone (106988 of 249856 places), f64 [1656, 8971, 17665] 91.4%, card [1603, 8827, 17659] 91.7%, the same for 91.66%
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 33.37s
+
+# 3. The old-ring comparison as it was counted before, card only where f64 has a particle near the moon: seeds 5 to 10
+# pure: f64. as the ring: untouched ice takes the ring's own whole steps. whole steps: the same, with what pulls it out of its plane. wrong: from the old velocities. [splashed only, knocked on, both]
+gm 1e-4 seed 5 step 1110 parts 8
+   pure          f64 [4044, 4317, 2313] 36.4% card [4051, 4165, 2232] 35.5% [[42924, 6, 1206, 6], [63, 3461, 1
+   as the ring   f64 [4032, 4104, 2265] 36.0% card [4042, 4168, 2251] 35.8% [[43358, 2, 1036, 4], [4, 3551, 10
+   whole steps   f64 [4100, 4362, 2234] 35.3% card [4048, 4166, 2241] 35.6% [[42994, 7, 1112, 3], [52, 3504, 9
+   wrong         f64 [4136, 5358, 2319] 35.9% card [4076, 4166, 2201] 35.1% [[41774, 65, 1156, 28], [232, 3104
+gm 1e-4 seed 6 step 1110 parts 8
+   pure          f64 [4094, 4468, 2237] 35.3% card [4096, 4454, 2163] 34.6% [[42431, 5, 1360, 4], [94, 3441, 1
+   as the ring   f64 [4054, 4618, 2190] 35.1% card [4083, 4461, 2159] 34.6% [[42672, 3, 1043, 2], [7, 3566, 10
+   whole steps   f64 [4106, 4549, 2198] 34.9% card [4090, 4458, 2144] 34.4% [[42484, 10, 1222, 2], [82, 3494, 
+   wrong         f64 [4028, 5904, 2341] 36.8% card [4120, 4447, 2112] 33.9% [[40962, 57, 1269, 17], [228, 3085
+gm 1e-4 seed 7 step 1110 parts 8
+   pure          f64 [4068, 4550, 2285] 36.0% card [4095, 4433, 2192] 34.9% [[42306, 10, 1351, 8], [66, 3457, 
+   as the ring   f64 [4030, 4478, 2246] 35.8% card [4094, 4434, 2203] 35.0% [[42712, 4, 1092, 6], [3, 3567, 97
+   whole steps   f64 [4090, 4488, 2219] 35.2% card [4091, 4430, 2192] 34.9% [[42398, 9, 1347, 7], [59, 3498, 1
+   wrong         f64 [4039, 5437, 2413] 37.4% card [4113, 4421, 2166] 34.5% [[41312, 73, 1286, 24], [195, 3073
+gm 1e-4 seed 8 step 1110 parts 8
+   pure          f64 [4102, 4383, 2175] 34.7% card [4024, 4277, 2201] 35.4% [[41756, 5, 1392, 11], [76, 3443, 
+   as the ring   f64 [4050, 4239, 2180] 35.0% card [4016, 4301, 2207] 35.5% [[42161, 1, 1212, 6], [9, 3552, 99
+   whole steps   f64 [4109, 4373, 2177] 34.6% card [4024, 4273, 2207] 35.4% [[41847, 4, 1313, 7], [65, 3502, 1
+   wrong         f64 [4062, 5793, 2315] 36.3% card [4022, 4251, 2187] 35.2% [[40394, 57, 1192, 26], [209, 3068
+gm 1e-4 seed 9 step 1110 parts 8
+   pure          f64 [4110, 4610, 2341] 36.3% card [4096, 4543, 2254] 35.5% [[41811, 9, 1364, 3], [75, 3445, 1
+   as the ring   f64 [4102, 4640, 2267] 35.6% card [4089, 4552, 2268] 35.7% [[42132, 10, 1105, 4], [9, 3603, 9
+   whole steps   f64 [4140, 4659, 2293] 35.6% card [4091, 4546, 2273] 35.7% [[41894, 13, 1259, 4], [69, 3525, 
+   wrong         f64 [4062, 5836, 2476] 37.9% card [4109, 4500, 2223] 35.1% [[40458, 72, 1317, 27], [212, 3068
+gm 1e-4 seed 10 step 1110 parts 8
+   pure          f64 [4070, 4507, 2155] 34.6% card [4057, 4496, 2122] 34.3% [[41930, 12, 1389, 4], [63, 3489, 
+   as the ring   f64 [4074, 4313, 2152] 34.6% card [4059, 4507, 2121] 34.3% [[42385, 9, 1143, 1], [4, 3631, 10
+   whole steps   f64 [4096, 4358, 2171] 34.6% card [4055, 4497, 2121] 34.3% [[42106, 11, 1321, 2], [54, 3519, 
+   wrong         f64 [4029, 6162, 2291] 36.2% card [4088, 4488, 2063] 33.5% [[40416, 67, 1082, 22], [214, 3082
+
+# 4. Card less f64, mean over seeds 5 to 16, sd of one ring and standard error; "true": untouched ice as in the ring's own kernel. Counted before each by f64's places
+ZZ mass 1e-5 depth 0.1 as_ring false: card less f64 -0.76 sd 1.62 se 0.47; knocked -3.6%
+ZZ mass 1e-5 depth 0.1 as_ring true: card less f64 -1.03 sd 1.43 se 0.41; knocked -4.0%
+ZZ mass 1e-5 depth 0.5 as_ring false: card less f64 -0.14 sd 0.47 se 0.14; knocked -2.7%
+ZZ mass 1e-5 depth 0.5 as_ring true: card less f64 0.01 sd 0.41 se 0.12; knocked -0.2%
+ZZ mass 1e-5 depth 1.5 as_ring false: card less f64 -0.22 sd 0.52 se 0.15; knocked -1.4%
+ZZ mass 1e-5 depth 1.5 as_ring true: card less f64 -0.03 sd 0.40 se 0.12; knocked -1.0%
+ZZ mass 1e-4 depth 0.1 as_ring false: card less f64 -1.19 sd 0.65 se 0.19; knocked -1.8%
+ZZ mass 1e-4 depth 0.1 as_ring true: card less f64 -0.90 sd 0.57 se 0.16; knocked -0.3%
+ZZ mass 1e-4 depth 0.5 as_ring false: card less f64 -0.44 sd 0.24 se 0.07; knocked -0.3%
+ZZ mass 1e-4 depth 0.5 as_ring true: card less f64 -0.32 sd 0.28 se 0.08; knocked 1.7%
+ZZ mass 3e-4 depth 0.5 as_ring false: card less f64 -0.32 sd 0.18 se 0.05; knocked -0.5%
+ZZ mass 3e-4 depth 0.5 as_ring true: card less f64 -0.35 sd 0.21 se 0.06; knocked 0.4%
+# and each by its own places
+ZZ mass 1e-5 depth 0.1 from 0 as_ring false: card less f64: share 0.31 sd 1.57 se 0.45; knocked % 1.02 sd 4.91 se 1.42; splashed % 0.41 sd 0.88 se 0.25
+ZZ mass 1e-5 depth 0.1 from 0 as_ring true: card less f64: share -0.04 sd 1.43 se 0.41; knocked % -0.04 sd 3.92 se 1.13; splashed % 0.07 sd 0.77 se 0.22
+ZZ mass 1e-5 depth 0.5 from 0 as_ring false: card less f64: share 0.09 sd 0.51 se 0.15; knocked % -1.40 sd 4.17 se 1.20; splashed % -0.23 sd 0.68 se 0.20
+ZZ mass 1e-5 depth 0.5 from 0 as_ring true: card less f64: share 0.22 sd 0.48 se 0.14; knocked % 1.18 sd 4.07 se 1.18; splashed % -0.25 sd 0.74 se 0.21
+ZZ mass 1e-5 depth 1.5 from 0 as_ring false: card less f64: share -0.10 sd 0.51 se 0.15; knocked % 0.07 sd 4.25 se 1.23; splashed % 0.04 sd 0.68 se 0.20
+ZZ mass 1e-5 depth 1.5 from 0 as_ring true: card less f64: share 0.07 sd 0.41 se 0.12; knocked % -0.55 sd 2.45 se 0.71; splashed % -0.17 sd 0.64 se 0.19
+ZZ mass 1e-4 depth 0.1 from 0 as_ring false: card less f64: share -0.07 sd 0.65 se 0.19; knocked % -0.42 sd 3.19 se 0.92; splashed % 0.09 sd 0.38 se 0.11
+ZZ mass 1e-4 depth 0.1 from 0 as_ring true: card less f64: share 0.09 sd 0.53 se 0.15; knocked % 0.57 sd 2.36 se 0.68; splashed % 0.07 sd 0.46 se 0.13
+ZZ mass 1e-4 depth 0.5 from 0 as_ring false: card less f64: share -0.07 sd 0.23 se 0.07; knocked % -0.00 sd 2.29 se 0.66; splashed % -0.15 sd 0.24 se 0.07
+ZZ mass 1e-4 depth 0.5 from 0 as_ring true: card less f64: share -0.02 sd 0.25 se 0.07; knocked % 1.92 sd 2.16 se 0.62; splashed % -0.18 sd 0.37 se 0.11
+ZZ mass 3e-4 depth 0.5 from 0 as_ring false: card less f64: share 0.01 sd 0.19 se 0.05; knocked % -0.23 sd 1.13 se 0.33; splashed % -0.18 sd 0.26 se 0.08
+ZZ mass 3e-4 depth 0.5 from 0 as_ring true: card less f64: share -0.11 sd 0.20 se 0.06; knocked % 0.55 sd 1.56 se 0.45; splashed % -0.15 sd 0.34 se 0.10
+ZZ mass 1e-4 depth 0.5 from 1100 as_ring false: card less f64: share -0.00 sd 0.65 se 0.19; knocked % -0.11 sd 2.22 se 0.64; splashed % -1.00 sd 0.38 se 0.11
+ZZ mass 1e-4 depth 0.5 from 1100 as_ring true: card less f64: share -0.04 sd 0.53 se 0.15; knocked % 0.25 sd 2.38 se 0.69; splashed % 0.08 sd 0.37 se 0.11
+# the twelve old rings of the last two lines
+mass 1e-4, depth 0.5, from step 1102: 54816 in the zone (65148 of 192512 places), f64 [4044, 4317, 2313] 36.4%, card [4027, 4157, 2260] 35.9%, the same for 92.62%
+mass 1e-4, depth 0.5, from step 1102: 54599 in the zone (64788 of 192512 places), f64 [4094, 4468, 2237] 35.3%, card [4079, 4470, 2212] 35.2%, the same for 92.08%
+mass 1e-4, depth 0.5, from step 1102: 54578 in the zone (64707 of 192512 places), f64 [4068, 4550, 2285] 36.0%, card [4083, 4434, 2216] 35.2%, the same for 91.94%
+mass 1e-4, depth 0.5, from step 1102: 53824 in the zone (64055 of 192512 places), f64 [4102, 4383, 2175] 34.7%, card [4010, 4302, 2234] 35.8%, the same for 91.85%
+mass 1e-4, depth 0.5, from step 1102: 54248 in the zone (64714 of 192512 places), f64 [4110, 4610, 2341] 36.3%, card [4075, 4549, 2290] 36.0%, the same for 91.80%
+mass 1e-4, depth 0.5, from step 1102: 54067 in the zone (64414 of 192512 places), f64 [4070, 4507, 2155] 34.6%, card [4047, 4515, 2136] 34.5%, the same for 92.17%
+mass 1e-4, depth 0.5, from step 1102: 54293 in the zone (64562 of 192512 places), f64 [4061, 4280, 2150] 34.6%, card [3985, 4306, 2169] 35.2%, the same for 92.45%
+mass 1e-4, depth 0.5, from step 1102: 54460 in the zone (64691 of 192512 places), f64 [4112, 4658, 2243] 35.3%, card [4036, 4780, 2222] 35.5%, the same for 91.82%
+mass 1e-4, depth 0.5, from step 1102: 54397 in the zone (64770 of 192512 places), f64 [4238, 4839, 2166] 33.8%, card [4173, 4744, 2182] 34.3%, the same for 91.76%
+mass 1e-4, depth 0.5, from step 1102: 54517 in the zone (64800 of 192512 places), f64 [4139, 4363, 2121] 33.9%, card [4137, 4518, 2040] 33.0%, the same for 91.97%
+mass 1e-4, depth 0.5, from step 1102: 54498 in the zone (64884 of 192512 places), f64 [4127, 4322, 2171] 34.5%, card [4011, 4407, 2182] 35.2%, the same for 92.39%
+mass 1e-4, depth 0.5, from step 1102: 54112 in the zone (64387 of 192512 places), f64 [4026, 4424, 2186] 35.2%, card [4034, 4475, 2132] 34.6%, the same for 92.22%
+mass 1e-4, depth 0.5, from step 1102: 54801 in the zone (65148 of 192512 places), f64 [4032, 4104, 2265] 36.0%, card [4027, 4157, 2260] 35.9%, the same for 94.16%
+mass 1e-4, depth 0.5, from step 1102: 54582 in the zone (64788 of 192512 places), f64 [4054, 4618, 2190] 35.1%, card [4079, 4470, 2212] 35.2%, the same for 93.54%
+mass 1e-4, depth 0.5, from step 1102: 54568 in the zone (64707 of 192512 places), f64 [4030, 4478, 2246] 35.8%, card [4083, 4434, 2216] 35.2%, the same for 93.59%
+mass 1e-4, depth 0.5, from step 1102: 53849 in the zone (64055 of 192512 places), f64 [4050, 4239, 2180] 35.0%, card [4010, 4302, 2234] 35.8%, the same for 93.35%
+mass 1e-4, depth 0.5, from step 1102: 54260 in the zone (64714 of 192512 places), f64 [4102, 4640, 2267] 35.6%, card [4075, 4549, 2290] 36.0%, the same for 93.38%
+mass 1e-4, depth 0.5, from step 1102: 54077 in the zone (64414 of 192512 places), f64 [4074, 4313, 2152] 34.6%, card [4047, 4515, 2136] 34.5%, the same for 93.98%
+mass 1e-4, depth 0.5, from step 1102: 54288 in the zone (64562 of 192512 places), f64 [3926, 4431, 2205] 36.0%, card [3985, 4306, 2169] 35.2%, the same for 93.86%
+mass 1e-4, depth 0.5, from step 1102: 54460 in the zone (64691 of 192512 places), f64 [4034, 4776, 2215] 35.4%, card [4036, 4780, 2222] 35.5%, the same for 93.64%
+mass 1e-4, depth 0.5, from step 1102: 54395 in the zone (64770 of 192512 places), f64 [4144, 4575, 2191] 34.6%, card [4173, 4744, 2182] 34.3%, the same for 93.58%
+mass 1e-4, depth 0.5, from step 1102: 54508 in the zone (64800 of 192512 places), f64 [4077, 4493, 2103] 34.0%, card [4137, 4518, 2040] 33.0%, the same for 93.52%
+mass 1e-4, depth 0.5, from step 1102: 54489 in the zone (64884 of 192512 places), f64 [4046, 4399, 2155] 34.8%, card [4011, 4407, 2182] 35.2%, the same for 93.81%
+mass 1e-4, depth 0.5, from step 1102: 54105 in the zone (64387 of 192512 places), f64 [4062, 4474, 2114] 34.2%, card [4034, 4475, 2132] 34.6%, the same for 93.75%
+
+# 5. The kernels without the switch: WGSL of `ring_rounding kernels 0.3 untouched moved-old kicks- about- solid-`, ee60d0f against this branch
+123 123 kernels; distinct 115 115
+only first: Counter() only second: Counter()
+in both 123
+the 100 checksums at the end are the same
+
+# 6. ring_rounding with the new kernels. kept: as it is. loose: LOOSE=1. Each case is a process of its own
+turn 12:25:14
+kept  spray plain: 0 of 4175 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 2.0 s on, +37.9% and +5.4% slower than the usual 6935 us, then +4.8% and +32.4%; in the end +17.9%
+kept      something else used the card for 33% of the time: run it again to be sure
+loose  spray plain: 10 of 1528 otherwise in 20 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 0b06711975087776
+loose      44bbfc6e4fc923aa from 7.95 s, rounds [[616, 623]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]; place: words [11, 11, 12, 0], by 1, 2 to 15 and more units [5, 24, 5]; speed: word
+loose      afd22a4ae77039ad from 8.10 s, rounds [[624, 624]]: 2 particles; state: words [2, 2, 2, 2], by 1, 2 to 15 and more units [1, 1, 6]; place: words [2, 2, 2, 0], by 1, 2 to 15 and more units [0, 4, 2]; speed: words [2, 2, 0
+loose      f94453d98fb4ccde from 7.89 s, rounds [[615, 615]]: 11 particles; state: words [8, 11, 10, 3], by 1, 2 to 15 and more units [0, 13, 19]; place: words [6, 6, 7, 0], by 1, 2 to 15 and more units [5, 12, 2]; speed: words [1
+loose      other versions tried from 8.3 s on, +32.9% and +16.8% slower than the usual 8163 us, then +12.8% and +7.0%; in the end +1.5%
+loose      something else used the card for 20% of the time: run it again to be sure
+kept  spray large: 0 of 4637 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 50.3 s on, +22.6% and +8.8% slower than the usual 6867 us, then +34.5% and +48.7%; in the end +45.3%
+kept      something else used the card for 21% of the time: run it again to be sure
+loose  spray large: 13 of 2084 otherwise in 20 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      144141f2d93813b0 from 3.69 s, rounds [[296, 296]]: 11 particles; state: words [8, 11, 10, 3], by 1, 2 to 15 and more units [0, 13, 19]
+loose      16491143cd354b01 from 3.75 s, rounds [[297, 307]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      7564f3f9110f42e4 from 3.90 s, rounds [[308, 308]]: 2 particles; state: words [2, 2, 2, 2], by 1, 2 to 15 and more units [1, 1, 6]
+loose      other versions tried from 15.5 s on, +14.6% and +3.3% slower than the usual 5260 us, then +2.7% and +36.2%; in the end +26.7%
+loose      something else used the card for 25% of the time: run it again to be sure
+kept  spray large drawn: 0 of 4758 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 46.6 s on, +125.2% and +12.9% slower than the usual 9955 us, no second round; in the end -12.2%
+kept      something else used the card for 25% of the time: run it again to be sure
+loose  spray large drawn: 12 of 1793 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 4.03 s, rounds [[348, 357]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      27fd8cbf15b58596 from 3.99 s, rounds [[347, 347]]: 15 particles; state: words [12, 15, 14, 4], by 1, 2 to 15 and more units [1, 20, 24]
+loose      9e93cbbcc0267a2f from 4.18 s, rounds [[358, 358]]: 15 particles; state: words [13, 15, 14, 5], by 1, 2 to 15 and more units [2, 18, 27]
+loose      other versions tried from 16.9 s on, +81.8% and +10.2% slower than the usual 6016 us, then +43.3% and +47.9%; in the end +30.4%
+loose      something else used the card for 14% of the time: run it again to be sure
+kept  spray large drawn-finely: 0 of 6082 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 5.3 s on, +111.0% and +69.0% slower than the usual 6701 us, no second round; in the end +10.5%
+kept      something else used the card for 29% of the time: run it again to be sure
+loose  spray large drawn-finely: 13 of 1801 otherwise in 20 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 24e50e36eb678673
+loose      16491143cd354b01 from 4.17 s, rounds [[348, 358]]: 17 particles; state: words [14, 17, 16, 6], by 1, 2 to 15 and more units [2, 21, 30]
+loose      27fd8cbf15b58596 from 4.13 s, rounds [[347, 347]]: 15 particles; state: words [12, 15, 14, 4], by 1, 2 to 15 and more units [1, 20, 24]
+loose      7564f3f9110f42e4 from 4.33 s, rounds [[359, 359]]: 2 particles; state: words [2, 2, 2, 2], by 1, 2 to 15 and more units [1, 1, 6]
+loose      other versions tried from 10.6 s on, +20.2% and +13.9% slower than the usual 7094 us, then +0.1% and +31.9%; in the end +20.9%
+loose      something else used the card for 13% of the time: run it again to be sure
+done 12:30:51
+turn 13:20:20
+kept  spray plain: 0 of 3016 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 45.4 s on, +18.2% and -7.9% slower than the usual 9400 us, then +55.1% and +109.1%; in the end +18.7%
+kept      something else used the card for 30% of the time: run it again to be sure
+kept  spray large: 0 of 5116 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 25.1 s on, +47.4% and +9.6% slower than the usual 8260 us, then +17.8% and +34.3%; in the end +2.0%
+kept      something else used the card for 20% of the time: run it again to be sure
+kept  spray large drawn: 0 of 5334 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 55.3 s on, +24.7% and -2.7% slower than the usual 9001 us, then +7.9% and +85.9%; in the end +5.0%
+kept      something else used the card for 21% of the time: run it again to be sure
+kept  spray large drawn-finely: 0 of 3679 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 6.6 s on, +109.5% and +22.6% slower than the usual 10345 us, then +2.5% and +16.0%; in the end +3.1%
+kept      something else used the card for 14% of the time: run it again to be sure
+done 13:24:30
+kept  turn 14:00:24
+kept  spray plain: 0 of 2856 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 28.0 s on, +116.5% and +51.3% slower than the usual 11653 us, then +23.7% and +30.5%; in the end +3.2%
+kept      something else used the card for 28% of the time: run it again to be sure
+kept  done 14:01:27
+turn 14:03:29
+kept  spray plain: 0 of 3559 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 6.5 s on, +219.4% and +141.8% slower than the usual 8231 us, then +35.3% and +13.9%; in the end +54.6%
+kept      something else used the card for 28% of the time: run it again to be sure
+kept  spray large: 0 of 5100 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 43.9 s on, +21.7% and +3.3% slower than the usual 7121 us, then +73.2% and +118.4%; in the end +48.3%
+kept      something else used the card for 40% of the time: run it again to be sure
+kept  spray large drawn: 0 of 5761 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 52.7 s on, +12.3% and -0.2% slower than the usual 6875 us, then +22.0% and +67.2%; in the end +28.6%
+kept      something else used the card for 35% of the time: run it again to be sure
+kept  spray large drawn-finely: 0 of 6254 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 17.7 s on, +32.5% and +2.3% slower than the usual 7113 us, then -0.6% and +48.2%; in the end -12.8%
+kept      something else used the card for 31% of the time: run it again to be sure
+kept  spray plain: 0 of 6117 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first a06a07c44b332042
+kept      other versions tried from 57.0 s on, +45.3% and -3.2% slower than the usual 7235 us, then +31.3% and +65.7%; in the end +53.8%
+kept      something else used the card for 27% of the time: run it again to be sure
+kept  spray large: 0 of 5569 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 25.7 s on, +56.6% and +10.1% slower than the usual 7331 us, then +23.8% and +48.2%; in the end +65.1%
+kept      something else used the card for 28% of the time: run it again to be sure
+kept  spray large drawn: 0 of 3280 otherwise in 60 s from 0 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 34.2 s on, +83.9% and +80.0% slower than the usual 6859 us, then +5.3% and +45.8%; in the end +61.7%
+kept      something else used the card for 29% of the time: run it again to be sure
+kept  spray large drawn-finely: 0 of 1969 otherwise in 60 s from 1 s on (step 1104, 463774 met a moon, 463774 marked, 295139 hit, 0 lost, 0 loose, 228271 far out, moons [0.0001]), first 2bca0f1d3dc57cd5
+kept      other versions tried from 56.7 s on, +50.2% and +39.3% slower than the usual 6432 us, then +4.0% and +44.3%; in the end -3.4%
+kept      something else used the card for 25% of the time: run it again to be sure
+done 14:11:54
+# the built-in graphics, 20 s each; and the kernels before (rr-merged) and after every sum was kept, 5 s each
+kept  AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+kept  spray plain: 0 of 58 otherwise in 20 s from 3 s on (step 1104, 463772 met a moon, 463772 marked, 295151 hit, 0 lost, 0 loose, 228297 far out, moons [0.0001]), first 42c6e506acbbf660
+kept      no trial of another version seen
+loose  AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+loose  spray plain: 0 of 54 otherwise in 20 s from 3 s on (step 1104, 463772 met a moon, 463772 marked, 295151 hit, 0 lost, 0 loose, 228297 far out, moons [0.0001]), first 780540fd81175b8c
+loose      no trial of another version seen
+kept  AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+kept  spray large: 0 of 58 otherwise in 20 s from 2 s on (step 1104, 463772 met a moon, 463772 marked, 295151 hit, 0 lost, 0 loose, 228297 far out, moons [0.0001]), first 05c22cce3a0c2d21
+kept      no trial of another version seen
+loose  AMD Radeon(TM) Graphics (Vulkan, driver AMD proprietary driver 25.10.36 (AMD proprietary shader compiler))
+loose  spray large: 0 of 123 otherwise in 20 s from 2 s on (step 1104, 463772 met a moon, 463772 marked, 295151 hit, 0 lost, 0 loose, 228297 far out, moons [0.0001]), first be986784247df945
+loose      no trial of another version seen
+rr-merged: spray plain: 0 of 17 otherwise first 42c6e506acbbf660 
+ring_rounding-final: spray plain: 0 of 22 otherwise first 42c6e506acbbf660 
+rr-merged: spray large: 0 of 25 otherwise first 05c22cce3a0c2d21 
+ring_rounding-final: spray large: 0 of 25 otherwise first 05c22cce3a0c2d21 
+
+# 7. run 90000 1000000 spray FILE, and replay FILE in a new process
+turn 13:12:33
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+part 0, 1 moons, at the end 1, step 15000, 5 s, no trial of another version seen
+part 1, 1 moons, at the end 1, step 30000, 13 s, other versions tried from 9.9 s on, +11.8% and +4.7% slower than the usual 352 us, no second round; in the end +0.3%
+part 2, 1 moons, at the end 1, step 45000, 12 s, no trial of another version seen
+part 3, 1 moons, at the end 1, step 60000, 13 s, no trial of another version seen
+part 4, 1 moons, at the end 1, step 75000, 4 s, no trial of another version seen
+part 5, 1 moons, at the end 1, step 90000, 13 s, no trial of another version seen
+live: 1000000 particles, 90000 steps in 45000 frames, 61 s; 595283 marked, 116 lost
+played: 0 of 200 places differ, 51 s
+sought: 0 of 200 places differ, 44 s
+played again: 0 of 200 places differ, 57 s
+sought again: 0 of 200 places differ, 48 s
+NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+played: 0 of 200 places differ, 51 s
+sought: 0 of 200 places differ, 50 s
+played again: 0 of 200 places differ, 47 s
+sought again: 0 of 200 places differ, 50 s
+done 13:20:19
+
+# 8. Tracer-steps in one submission: the test with the limit at 3 million, before and after
+before: 20579456 at most, plain ring (then it failed)
+2998848 tracer-steps in one submission at most, None
+2982464 tracer-steps in one submission at most, Some(400000)
+# contacts_cost, 13 steps in one call, before the short steps kept to the limit, after, and before again
+#### before
+== 1000000 0.5 1e-5
+13 steps in one call: 14.1 ms, at most 14.9
+== 10000000 0.5 1e-5
+13 steps in one call: 45.6 ms, at most 164.8
+== 50000000 0.5 1e-5
+13 steps in one call: 263.7 ms, at most 268.6
+== 50000000 0.5 3e-4
+13 steps in one call: 650.6 ms, at most 651.2
+#### after
+== 1000000 0.5 1e-5
+13 steps in one call: 14.0 ms, at most 14.6
+== 10000000 0.5 1e-5
+13 steps in one call: 45.7 ms, at most 173.9
+== 50000000 0.5 1e-5
+13 steps in one call: 264.1 ms, at most 268.7
+== 50000000 0.5 3e-4
+13 steps in one call: 651.9 ms, at most 652.2
+#### before
+== 1000000 0.5 1e-5
+13 steps in one call: 14.1 ms, at most 15.0
+== 10000000 0.5 1e-5
+13 steps in one call: 45.8 ms, at most 68.4
+== 50000000 0.5 1e-5
+13 steps in one call: 263.9 ms, at most 268.7
+== 50000000 0.5 3e-4
+13 steps in one call: 650.9 ms, at most 651.4
+#### after
+== 1000000 0.5 1e-5
+13 steps in one call: 13.9 ms, at most 14.7
+== 10000000 0.5 1e-5
+13 steps in one call: 45.9 ms, at most 63.9
+== 50000000 0.5 1e-5
+13 steps in one call: 264.2 ms, at most 268.8
+== 50000000 0.5 3e-4
+13 steps in one call: 652.0 ms, at most 652.5
+# with every sum kept ("pinned") and before ("after")
+after 10000000 0.5 1e-5: 13 steps in one call: 47.4 ms, at most 89.3
+after 50000000 0.5 1e-5: 13 steps in one call: 278.3 ms, at most 309.9
+pinned 10000000 0.5 1e-5: 13 steps in one call: 48.6 ms, at most 71.5
+pinned 50000000 0.5 1e-5: 13 steps in one call: 287.6 ms, at most 314.2
+after 10000000 0.5 1e-5: 13 steps in one call: 49.4 ms, at most 73.9
+after 50000000 0.5 1e-5: 13 steps in one call: 294.2 ms, at most 307.6
+pinned 10000000 0.5 1e-5: 13 steps in one call: 48.1 ms, at most 80.1
+pinned 50000000 0.5 1e-5: 13 steps in one call: 300.2 ms, at most 329.3
+after 10000000 0.5 1e-5: 13 steps in one call: 52.1 ms, at most 91.7
+after 50000000 0.5 1e-5: 13 steps in one call: 305.6 ms, at most 313.9
+pinned 10000000 0.5 1e-5: 13 steps in one call: 52.8 ms, at most 87.3
+pinned 50000000 0.5 1e-5: 13 steps in one call: 302.8 ms, at most 312.3
+# the graphics built into a Ryzen 7 9700X (VK_LOADER_DRIVERS_SELECT=*amd*), contacts_cost 5000000 0.5 3e-4
+step 2: [450255, 448619] of 1253376 places, 8 short steps, each 1.984, picture 87.49, a frame with the ring's step 68.53
+step 5: [603208, 601572] of 1208320 places, 8 short steps, each 6.589, picture 87.13, a frame with the ring's step 74.06
+step 8: [591759, 590164] of 1204224 places, 8 short steps, each 10.427, picture 86.84, a frame with the ring's step 78.98
+step 11: [424037, 422338] of 1249280 places, 8 short steps, each 7.333, picture 86.15, a frame with the ring's step 73.27
+13 steps in one call: 1463.9 ms, at most 1485.1
+
+# 9. Compiling the kernels, ms for each call that the window makes in a frame, on a busy computer. "dense": for the switch. A new build has new names for its kernels, so the driver has not seen them
+# in the window alone
+first run of this build
+large false dense false moons 1: ms 342 184
+large false dense false moons 2: ms 181 194
+large false dense true moons 1: ms 525 186 191
+large false dense true moons 2: ms 0 218 212
+large true dense false moons 1: ms 398 210 227 72 177
+large true dense false moons 2: ms 473 261 257 70 199
+large true dense true moons 1: ms 265 401 236 238 76 193
+large true dense true moons 2: ms 0 447 248 262 73 205
+again
+large false dense true moons 1: ms 128 34 31
+large true dense true moons 1: ms 60 58 41 34 15 36
+kernels in a rehearsal before: 260, over after 43.34 s on a new build and 8.32 s again
+# in the background first
+a new build, in the background first
+large false: one moon known after 1.04 s
+large false: all known after 4.29 s
+large false dense true moons 1: ms 93 23 22
+large false dense true moons 2: ms 0 26 35
+large true: one moon known after 1.72 s
+large true: all known after 16.08 s
+large true dense true moons 1: ms 70 92 49 50 18 41
+large true dense true moons 2: ms 0 77 55 49 17 46
+again
+large false: one moon known after 0.31 s
+large false: all known after 1.29 s
+large false dense true moons 1: ms 122 27 27
+large true: one moon known after 0.41 s
+large true: all known after 4.05 s
+large true dense true moons 1: ms 88 84 53 49 18 45
+kernels in a rehearsal now: 175, for the spray 31 (plain) and 77 (large, beside those that the plain ones had)
+
+# 10. The whole suite, COSMOS_REQUIRE_GPU=1, one test at a time, and the large replays
+### cargo test --release -p cosmos-core
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+### cargo test --release -p cosmos-reference
+test result: ok. 95 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 7.60s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+### gpu cargo test --release -p cosmos-bench
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 40.08s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 66.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.02s
+### gpu cargo test --release -p cosmos-gpu --lib
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+### gpu cargo test --release -p cosmos-gpu --test boulder
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.93s
+### gpu cargo test --release -p cosmos-gpu --test compact
+test result: ok. 7 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.68s
+### gpu cargo test --release -p cosmos-gpu --test contacts
+test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 85.59s
+### gpu cargo test --release -p cosmos-gpu --test encounter_sync
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.74s
+### gpu cargo test --release -p cosmos-gpu --test feasibility
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+### gpu cargo test --release -p cosmos-gpu --test kernel_text
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.44s
+### gpu cargo test --release -p cosmos-gpu --test lab
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+### gpu cargo test --release -p cosmos-gpu --test limit_guards
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+### gpu cargo test --release -p cosmos-gpu --test limit_skip_draw
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+### gpu cargo test --release -p cosmos-gpu --test loading
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 27.62s
+### gpu cargo test --release -p cosmos-gpu --test moon_move
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.35s
+### gpu cargo test --release -p cosmos-gpu --test moons
+test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 29.69s
+### gpu cargo test --release -p cosmos-gpu --test near
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.67s
+### gpu cargo test --release -p cosmos-gpu --test patch
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.95s
+### gpu cargo test --release -p cosmos-gpu --test patch_mesh
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.48s
+### gpu cargo test --release -p cosmos-gpu --test profile
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+### gpu cargo test --release -p cosmos-gpu --test reencode
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+### gpu cargo test --release -p cosmos-gpu --test replay_modes
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.44s
+### gpu cargo test --release -p cosmos-gpu --test rewind
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.69s
+### gpu cargo test --release -p cosmos-gpu --test ring
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+### gpu cargo test --release -p cosmos-gpu --test session
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+### gpu cargo test --release -p cosmos-gpu --test slow_motion
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.25s
+### gpu cargo test --release -p cosmos-gpu --test solid
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 16.91s
+### gpu cargo test --release -p cosmos-gpu --test wh
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+### gpu cargo test --release -p cosmos-gpu --test wh_x
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.41s
+### gpu cargo test --release -p cosmos-gpu --doc
+### gpu cargo test --release -p cosmos-viewer
+test result: ok. 180 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 53.24s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.97s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.48s
+### contacts large_runs_with_a_density_play_back_to_the_same_words
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 229.30s
+### solid large_runs_with_solid_moons_play_back_to_the_same_words
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 107.25s
+### moons large_runs_with_several_moons_play_back_to_the_same_words
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 543.08s
+### compact ten_million_tracers_equal_the_plain_ring_bit_for_bit
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 10.38s
+### compact fifty_million_tracers_replay_and_seek_to_the_same_words
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 73.72s
+### loading fifty_million_are_the_same_to_the_last_bit
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 13.88s

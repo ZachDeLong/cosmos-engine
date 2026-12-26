@@ -69,6 +69,31 @@ pub fn disc_radius(gm: f64) -> f64 {
     MOON_DISC * disc_scale(gm)
 }
 
+/// When bodies touch, and when one has escaped. The ring's moons merge at the
+/// discs they are drawn as; planets have their own sizes, and a star that has
+/// passed the Sun is still followed ([`crate::belt`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Discs {
+    /// Radius of the body in the middle.
+    pub planet: f64,
+    /// Of a moon as heavy as the ring's own.
+    pub moon: f64,
+    /// An unbound moon farther out than this has escaped.
+    pub escape: f64,
+}
+
+impl Discs {
+    pub const RING: Self = Self {
+        planet: PLANET_DISC,
+        moon: MOON_DISC,
+        escape: ESCAPE_RADIUS,
+    };
+
+    fn of(&self, gm: f64) -> f64 {
+        self.moon * disc_scale(gm)
+    }
+}
+
 /// Whether a moon's Hill radius is wider than its disc somewhere in the ring.
 /// What comes that near a solid one has then not always hit it, and the kick it
 /// gets is wrong. The disc stops growing with the mass, so this is so for three
@@ -259,13 +284,13 @@ impl Impact {
         }
     }
 
-    fn on_planet(m: Moon, at: f64) -> Self {
+    fn on_planet(m: Moon, at: f64, disc: f64) -> Self {
         let normal = m.r / m.r.norm();
         Self {
             id: m.id,
             into: None,
-            pos: normal * PLANET_DISC,
-            r: normal * PLANET_DISC,
+            pos: normal * disc,
+            r: normal * disc,
             v: Vec3::ZERO,
             normal,
             speed: m.v,
@@ -298,6 +323,13 @@ pub struct Moons {
     pub list: Vec<Moon>,
     /// The last [`IMPACT_STEPS`] steps' impacts, oldest first.
     pub impacts: Vec<Impact>,
+    pub discs: Discs,
+    /// How many parts of a step may be tried before it is given up. Counted, not
+    /// timed, so whether a run gets stuck follows from the run alone. A ring
+    /// has no limit.
+    pub most_tries: u32,
+    /// A step was given up, and these moons are somewhere in the middle of it.
+    pub stuck: bool,
 }
 
 impl Moons {
@@ -308,6 +340,9 @@ impl Moons {
             dt,
             list,
             impacts: Vec::new(),
+            discs: Discs::RING,
+            most_tries: u32::MAX,
+            stuck: false,
         }
     }
 
@@ -346,7 +381,7 @@ impl Moons {
                 self.get(id).ok_or(GONE)?;
                 self.list.retain(|m| m.id != id);
             }
-            MoonEvent::Ended { .. } => {}
+            MoonEvent::Ended { .. } | MoonEvent::Density { .. } => {}
         }
         Ok(())
     }
@@ -504,7 +539,13 @@ impl Moons {
         self.collide(self.list.clone(), Part::START, &mut ended);
         // Parts of the step, always a power of two, so these sums are exact.
         let (mut done, mut part) = (0.0f64, self.first_part());
+        let mut tries = 0;
         while done < stop && !self.list.is_empty() {
+            if tries == self.most_tries {
+                self.stuck = true;
+                return ended;
+            }
+            tries += 1;
             let h = self.dt * part;
             let Some(change) = self.attempt(h, part <= SMALLEST) else {
                 part *= 0.5;
@@ -535,7 +576,7 @@ impl Moons {
         self.list.retain(|m| {
             let mu = self.gm_central + m.gm;
             let d = m.r.norm();
-            let gone = d > ESCAPE_RADIUS && m.v.norm2() >= 2.0 * mu / d;
+            let gone = d > self.discs.escape && m.v.norm2() >= 2.0 * mu / d;
             if gone {
                 ended.push(Ended {
                     id: m.id,
@@ -562,7 +603,8 @@ impl Moons {
             let when = part.from + part.size * at;
             let (a, fate) = (there(i), Fate::HitPlanet);
             let Some(j) = j else {
-                self.impacts.push(Impact::on_planet(a, when));
+                self.impacts
+                    .push(Impact::on_planet(a, when, self.discs.planet));
                 let id = a.id;
                 ended.push(Ended { id, fate });
                 self.list.remove(i);
@@ -609,13 +651,14 @@ impl Moons {
         };
         let still = |x: &Moon| (x.r, x.v);
         for (i, a) in self.list.iter().enumerate() {
-            let reach = disc_radius(a.gm);
+            let reach = self.discs.of(a.gm);
             let ends = [still(&before[i]), still(a)];
-            take(contact(ends, part.h, PLANET_DISC + reach, from), i, None);
+            let touch = self.discs.planet + reach;
+            take(contact(ends, part.h, touch, from), i, None);
             for (j, b) in self.list.iter().enumerate().skip(i + 1) {
                 let apart = |x: &Moon, y: &Moon| (y.r - x.r, y.v - x.v);
                 let ends = [apart(&before[i], &before[j]), apart(a, b)];
-                let touch = reach + disc_radius(b.gm);
+                let touch = reach + self.discs.of(b.gm);
                 take(contact(ends, part.h, touch, from), i, Some(j));
             }
         }

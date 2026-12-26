@@ -7,15 +7,17 @@
 //! list [WORD...]                 the names of the kernels
 //! kernels SECONDS [WORD...]      all of them, or those whose name has a WORD (or ends
 //!                                with it: 'solid-1 large$'), each for so long at most
-//! run STEPS TRACERS solid|about FILE    a long live run, replayed, and saved
+//! run STEPS TRACERS solid|about|spray FILE    a long live run, replayed, and saved
 //! replay FILE                    that run again, in this process
 //!
 //! For a release, and for a new driver: what a player meets first, a run, and that
 //! run in a new process. About 25 minutes.
 //!
-//! kernels 60 solid-1 solid-2 solid-3 about-1 untouched
+//! kernels 60 solid-1 solid-2 solid-3 about-1 untouched spray
 //! run 500000 1000000 solid ring.run
 //! replay ring.run
+//! run 60000 1000000 spray spray.run
+//! replay spray.run
 //! ```
 //!
 //! **What is wanted:** `0 of ... otherwise` with `other versions tried from ...`
@@ -45,12 +47,16 @@
 //! `RAW=FILE` writes down every call: its number, result, microseconds, seconds. `pace
 //! FILE...` tells what such files say.
 //! `FPS=60` makes only so many calls a second, as a window does.
+//! `LOOSE=1` is a control for `spray`: the same kernels without what fixes how they
+//! round. They must come out otherwise after some seconds, or a clean result without
+//! this says little.
 //!
 //! **`run`.** A run as in the window: a step or a few in each frame, each drawn. Six
 //! equal parts: the moon left alone, a throw, two moons, eight, another throw, two.
 //! It is replayed as it is played back and as it is sought, twice each, and compared
 //! at 200 places. `replay` does that in a new process. Each part should last 20 s,
-//! so that the driver tries its versions.
+//! so that the driver tries its versions. `spray` throws one moon in every part, at
+//! a ring that stops what splashes off it, each time as dense as another.
 
 use cosmos_core::Vec3;
 use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header, MoonMove, Receipt, Replay};
@@ -59,6 +65,7 @@ use cosmos_core::scenario::Scenario;
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::{CHUNK, View};
+use cosmos_gpu::contacts::plan;
 use cosmos_gpu::ring_session::{GpuRing, GpuRingError, SeekCandidates};
 use cosmos_reference::moons::Moon;
 use std::collections::BTreeMap;
@@ -90,6 +97,8 @@ enum By {
     MovedByKicks,
     /// So many moons, by a method.
     Moons(TracerMethod, usize),
+    /// One solid moon in a ring that stops the spray, in the middle of a hit.
+    Spray,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -110,6 +119,7 @@ impl Case {
             By::Moons(TracerMethod::Kicks, k) => format!("kicks-{k}"),
             By::Moons(TracerMethod::AboutMoons, k) => format!("about-{k}"),
             By::Moons(TracerMethod::Solid, k) => format!("solid-{k}"),
+            By::Spray => "spray".into(),
         };
         let form = if self.large { "large" } else { "plain" };
         let seek = if self.seek { " seek" } else { "" };
@@ -159,6 +169,19 @@ impl Case {
                     all.push(one(true, Draw::Fine));
                 }
             }
+        }
+        for (large, draw) in [
+            (false, Draw::No),
+            (true, Draw::No),
+            (true, Draw::Quick),
+            (true, Draw::Fine),
+        ] {
+            all.push(Case {
+                by: By::Spray,
+                large,
+                draw,
+                seek: false,
+            });
         }
         all
     }
@@ -222,6 +245,23 @@ fn begin(ctx: &GpuContext, sc: &Scenario, dt: f64, case: Case) -> GpuRing {
             let throw = MoonMove::thrown(ring.sim.step, [0.95, 0.0], [-0.28, 0.0], mass);
             ring.move_moon(&throw).expect("a throw");
             (0..SETTLE).for_each(|_| ring.advance(1).expect("steps"));
+        }
+        By::Spray => {
+            ring.set_method(TracerMethod::Solid).expect("a method");
+            ring.start_moons(&moons(1)).expect("a moon");
+            // An old ring, through which the moon has often gone.
+            ring.advance(1_100).expect("steps");
+            let hits = |ring: &GpuRing| plan(ring.sim.moons().expect("moons")).is_some();
+            while hits(&ring) {
+                ring.advance(1).expect("steps");
+            }
+            ring.sim.set_density(0.3).expect("a density");
+            // Until it has been in the ring for two steps.
+            while !hits(&ring) {
+                ring.advance(1).expect("steps");
+            }
+            ring.advance(2).expect("steps");
+            assert!(hits(&ring), "it is through already");
         }
         By::Moons(method, k) => {
             ring.set_method(method).expect("a method");
@@ -631,6 +671,16 @@ fn sum(s: &Session<GpuRing>) -> u64 {
 /// The parts of [`live`], equally long.
 const PARTS: u64 = 6;
 
+/// The same for a ring that stops the spray: a throw, and another density.
+fn spray(s: &mut Session<GpuRing>, part: u64) {
+    let turn = 0.17 * part as f64 * std::f64::consts::TAU;
+    let (y, x) = turn.sin_cos();
+    let throw = s.throw_moon_of(0, [0.95 * x, 0.95 * y], [-0.28 * x, -0.28 * y]);
+    throw.expect("a throw");
+    let depth = [0.3, 1.2, 0.1, 0.0, 0.5][part as usize - 1];
+    s.set_density(depth).expect("a density");
+}
+
 /// What a player does at the start of a part.
 fn act(s: &mut Session<GpuRing>, part: u64) {
     let still = [0.0, 0.0];
@@ -679,19 +729,25 @@ fn see(s: &Session<GpuRing>, finely: bool) {
 }
 
 /// A live run of `steps` steps, and its sums.
-fn live(ctx: &GpuContext, steps: u64, n: u64, method: TracerMethod) -> (Vec<u8>, Sums) {
+fn live(ctx: &GpuContext, steps: u64, n: u64, what: &str) -> (Vec<u8>, Sums) {
     let (header, sc) = Header::ring_scenario(501, n).expect("a ring");
     let ring = GpuRing::for_record(ctx, &header, &sc).expect("a ring");
     drop(sc);
     let mut s = Session::record(ring, header, Receipt::default()).expect("a run");
+    let method = match what {
+        "solid" | "spray" => TracerMethod::Solid,
+        _ => TracerMethod::AboutMoons,
+    };
     s.use_method(method).expect("a method");
     let client = ctx.client.clone();
     let (each, every) = (steps / PARTS, steps / 200);
     let (mut sums, mut frame, mut next) = (Vec::new(), 0u64, every);
     let begun = Instant::now();
     for part in 0..PARTS {
-        if part > 0 {
-            act(&mut s, part);
+        match part {
+            0 => {}
+            _ if what == "spray" => spray(&mut s, part),
+            _ => act(&mut s, part),
         }
         let had = s.moons().map_or(1, |m| m.len());
         let (t, mut pace) = (Instant::now(), Pace::default());
@@ -782,6 +838,10 @@ fn wanted(words: &[String]) -> Vec<Case> {
 }
 
 fn main() {
+    if std::env::var_os("LOOSE").is_some() {
+        cosmos_gpu::contacts::LOOSE.store(true, std::sync::atomic::Ordering::Relaxed);
+        println!("the spray's kernels are loose");
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let what: Vec<&str> = args.iter().map(String::as_str).collect();
     let new = || {
@@ -808,14 +868,10 @@ fn main() {
         ["list", ..] => wanted(&args[1..])
             .iter()
             .for_each(|c| println!("{}", c.name())),
-        ["run", steps, n, method, file] => {
-            let method = match *method {
-                "solid" => TracerMethod::Solid,
-                _ => TracerMethod::AboutMoons,
-            };
+        ["run", steps, n, how, file] => {
             let number = |s: &str| s.parse().expect("a number");
             let ctx = new();
-            let (bytes, sums) = live(&ctx, number(steps), number(n), method);
+            let (bytes, sums) = live(&ctx, number(steps), number(n), how);
             std::fs::write(file, &bytes).expect("written");
             let lines: String = sums
                 .iter()

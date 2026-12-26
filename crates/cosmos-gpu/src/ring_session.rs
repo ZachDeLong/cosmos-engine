@@ -18,7 +18,7 @@ use crate::wh_x::XCfg;
 use cosmos_core::Vec3;
 use cosmos_core::replay::{Header, Kernel, MoonMove};
 use cosmos_core::run4::{MoonEvent, MoonState, TracerMethod};
-use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, Scenario};
+use cosmos_core::scenario::{RING_MOON_A, RING_PLANET_MASS, RingKind, Scenario};
 use cosmos_core::session::{RingBackend, Session};
 use cosmos_reference::moons::Moon;
 use std::fmt;
@@ -265,10 +265,29 @@ pub fn solid_memory(n: u64) -> u64 {
     8 * n
 }
 
+/// Device bytes that a ring in the compact form needs with solid moons, whatever its
+/// size, its picture and the room to make it included.
+pub fn compact_need(n: u64) -> u64 {
+    n * (LARGE_RING_EACH + 8) + LARGE_RING_SPARE
+}
+
 /// Refuse solid moons for a ring of `n` tracers that is there already, if the
 /// device has no room for what they add.
 pub fn check_solid_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> {
-    let need = solid_memory(n);
+    has_room(ctx, solid_memory(n), "for solid moons")
+}
+
+/// Refuse to let a large ring of `n` tracers with a time step `dt` stop what
+/// splashes off solid moons, if the device has no room for that.
+pub fn check_spray_memory(ctx: &GpuContext, n: u64, dt: f64) -> Result<(), GpuRingError> {
+    let need = match n > LARGE_RING as u64 {
+        true => crate::contacts::memory(n as usize, dt),
+        false => 0,
+    };
+    has_room(ctx, need, "for a ring that stops the spray")
+}
+
+fn has_room(ctx: &GpuContext, need: u64, what: &str) -> Result<(), GpuRingError> {
     if need == 0 {
         return Ok(());
     }
@@ -278,7 +297,7 @@ pub fn check_solid_memory(ctx: &GpuContext, n: u64) -> Result<(), GpuRingError> 
         return Ok(());
     }
     Err(GpuRingError(format!(
-        "not enough graphics memory for solid moons: {:.1} GB more is needed",
+        "not enough graphics memory {what}: {:.1} GB more is needed",
         need as f64 / 1e9
     )))
 }
@@ -741,6 +760,14 @@ impl GpuRing {
         true
     }
 
+    /// See [`RingSim::with_buffers`], with the saved start.
+    pub(crate) fn with_buffers<R>(
+        &mut self,
+        does: impl FnOnce(Vec<&mut cubecl::server::Handle>) -> R,
+    ) -> R {
+        self.sim.with_buffers(self.tick0.as_mut(), does)
+    }
+
     /// Device bytes held by the tick-0 snapshot (B).
     pub fn snapshot_bytes(&self) -> u64 {
         self.tick0.as_ref().map_or(0, |_| self.sim.snapshot_bytes())
@@ -763,14 +790,17 @@ impl GpuRing {
         sc: &Scenario,
         c: SeekCandidates,
     ) -> Result<Self, GpuRingError> {
-        match header.kernel {
-            Kernel::WhPolar => {
-                Ok(
-                    Self::new(ctx, sc, header.dt, header.encounter_hill_factor, None)?
-                        .with_candidates(c),
-                )
+        let kind = header.kind().map_err(|e| GpuRingError(e.to_string()))?;
+        let (dt, factor) = (header.dt, header.encounter_hill_factor);
+        let mut ring = match (header.kernel, kind) {
+            (Kernel::WhPolar, RingKind::Standard) => Self::new(ctx, sc, dt, factor, None)?,
+            // Always in the form that is drawn from counters.
+            (Kernel::WhPolar, RingKind::Saturn) => {
+                Self::compact(ctx, sc, dt, factor, compact::CHUNK)?
             }
-        }
+        };
+        ring.sim.be_of(kind);
+        Ok(ring.with_candidates(c))
     }
 
     /// The bytes stepping `batches` should upload, by the analytic model.
@@ -813,10 +843,13 @@ impl RingBackend for GpuRing {
         // EXP-050: the ring refuses before any dispatch; counters move only
         // after success.
         let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(&[steps]));
+        let before = self.sim.upload_bytes;
         self.sim
             .try_advance(&self.client, steps)
             .map_err(|e| GpuRingError(format!("advance: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
+            // A ring that stops the spray takes its steps in other groups.
+            Some(_) if self.sim.density() > 0.0 => self.sim.upload_bytes - before,
             Some(bytes) => bytes,
             None => self.uploads(start, &[steps], ReplayMode::default()),
         };
@@ -827,10 +860,13 @@ impl RingBackend for GpuRing {
         // EXP-050: the whole request is validated before any batch runs or
         // any counter moves.
         let (start, moons) = (self.sim.step, self.sim.moon_upload_bytes(batches));
+        let before = self.sim.upload_bytes;
         self.sim
             .try_advance_batches(&self.client, batches, self.mode, ends_frame)
             .map_err(|e| GpuRingError(format!("advance_batches: {e:?}")))?;
         self.analytic_upload_bytes += match moons {
+            // A ring that stops the spray takes its steps in other groups.
+            Some(_) if self.sim.density() > 0.0 => self.sim.upload_bytes - before,
             Some(bytes) => bytes,
             None => self.uploads(start, batches, self.mode),
         };
@@ -916,6 +952,10 @@ impl RingBackend for GpuRing {
     fn moon_event(&mut self, e: &MoonEvent) -> Result<(), GpuRingError> {
         if let MoonEvent::HandOver { first, .. } = e {
             return self.hand_over(vec![first.into()]);
+        }
+        if let MoonEvent::Density { depth, .. } = e {
+            let set = self.sim.set_density(*depth);
+            return set.map_err(|e| GpuRingError(format!("density: {e:?}")));
         }
         Ok(self.sim.change_moons(e)?)
     }

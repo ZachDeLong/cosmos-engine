@@ -8,6 +8,9 @@
 //! * [`ring_session`] — the ring as a recorded or replayed session backend.
 //! * [`loading`], [`rehearsal`] — large rings made and their kernels compiled
 //!   beside a running one (docs/LOADING.md).
+//! * [`belt`] — the asteroids of the solar system (ADR-051).
+//! * [`belt_run`] — a run of the belt that is saved, replayed and gone back in
+//!   (ADR-052).
 //! * `between` — where every particle is within a step, for slow motion.
 //! * [`moons`] — a ring with several moons (ADR-040, docs/SEVERAL-MOONS.md).
 //! * [`wh`] — Wisdom–Holman ring tracers in f32, Cartesian and polar-residual.
@@ -17,8 +20,12 @@
 //!
 //! The CPU f64 reference in `cosmos-reference` stays the ground truth.
 
+pub mod asleep;
+pub mod belt;
+pub mod belt_run;
 mod between;
 pub mod compact;
+pub mod contacts;
 pub mod context;
 pub mod kernels;
 pub mod lab;
@@ -37,6 +44,7 @@ pub mod render;
 pub mod replay_kernel;
 pub mod report;
 pub mod ring;
+pub mod ring_count;
 pub mod ring_session;
 pub mod solid;
 pub mod wh;

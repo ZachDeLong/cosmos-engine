@@ -1,0 +1,92 @@
+The output behind orbit-kernel.md, 22 December 2026, one PC with a Ryzen 7 9700X and an RTX 5060 Ti.
+
+$ belt_close n=200000 threads=3 star-far star-near dragged
+star-far: 200000 for 12 years in 181 steps, body 0 closest at 5.8 au; one share is good to 0.11 points, a ring to 4.1 %
+  f32       gone   0.87 %  with it  12.29 %  gone or far  27.64 %  worst ring   0.7 %  thick 0.3431 au  within 0.01/0.1 au of the reference  60.6/ 96.9 %  failed 0
+  card      gone   0.87 %  with it  12.29 %  gone or far  27.64 %  worst ring   0.7 %  thick 0.3431 au  within 0.01/0.1 au of the reference  60.7/ 96.9 %  failed 0
+  f64       gone   0.87 %  with it  12.29 %  gone or far  27.64 %  worst ring   0.7 %  thick 0.3431 au  within 0.01/0.1 au of the reference  60.6/ 96.9 %  failed 0
+  reference gone   0.87 %  with it  12.29 %  gone or far  27.65 %  worst ring   0.0 %  thick 0.3427 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  88 s
+star-near: 200000 for 12 years in 209 steps, body 0 closest at 2.6 au; one share is good to 0.11 points, a ring to 3.1 %
+  f32       gone  36.80 %  with it  11.61 %  gone or far  86.05 %  worst ring   0.5 %  thick 0.4859 au  within 0.01/0.1 au of the reference  21.6/ 75.8 %  failed 0
+  card      gone  36.80 %  with it  11.62 %  gone or far  86.05 %  worst ring   0.5 %  thick 0.4859 au  within 0.01/0.1 au of the reference  21.2/ 75.8 %  failed 0
+  f64       gone  36.80 %  with it  11.61 %  gone or far  86.05 %  worst ring   0.5 %  thick 0.4859 au  within 0.01/0.1 au of the reference  21.6/ 75.8 %  failed 0
+  reference gone  36.83 %  with it  11.56 %  gone or far  86.03 %  worst ring   0.0 %  thick 0.4847 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  111 s
+dragged: 200000 for 237 years in 1344 steps, body 0 closest at 3.1 au; one share is good to 0.11 points, a ring to 3.3 %
+  f32       gone   0.00 %  with it   0.00 %  gone or far  16.45 %  worst ring   1.8 %  thick 0.2854 au  within 0.01/0.1 au of the reference  31.3/ 42.8 %  failed 0
+  card      gone   0.00 %  with it   0.00 %  gone or far  16.46 %  worst ring   2.3 %  thick 0.2852 au  within 0.01/0.1 au of the reference  31.3/ 42.8 %  failed 0
+  f64       gone   0.00 %  with it   0.00 %  gone or far  16.50 %  worst ring   1.6 %  thick 0.2857 au  within 0.01/0.1 au of the reference  31.3/ 42.8 %  failed 0
+  reference gone   0.00 %  with it   0.00 %  gone or far  16.43 %  worst ring   0.0 %  thick 0.2858 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  888 s
+
+$ belt_close n=60000 threads=3 thrown thrown-x3
+thrown: 60000 for 237 years in 5374 steps, body 0 closest at 2.5 au; one share is good to 0.20 points, a ring to 7.0 %
+  f32       gone   0.04 %  with it   0.00 %  gone or far  13.60 %  worst ring   4.3 %  thick 0.3385 au  within 0.01/0.1 au of the reference  31.8/ 39.8 %  failed 0
+  card      gone   0.04 %  with it   0.00 %  gone or far  13.71 %  worst ring   4.5 %  thick 0.3383 au  within 0.01/0.1 au of the reference  31.8/ 39.7 %  failed 0
+  f64       gone   0.05 %  with it   0.00 %  gone or far  13.59 %  worst ring   3.3 %  thick 0.3378 au  within 0.01/0.1 au of the reference  31.9/ 39.8 %  failed 0
+  reference gone   0.03 %  with it   0.00 %  gone or far  13.67 %  worst ring   0.0 %  thick 0.3388 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  448 s
+thrown-x3: 60000 for 237 years in 5374 steps, body 0 closest at 2.5 au; one share is good to 0.20 points, a ring to 6.7 %
+  f32       gone   0.56 %  with it   0.01 %  gone or far  37.56 %  worst ring   4.6 %  thick 0.4466 au  within 0.01/0.1 au of the reference  14.8/ 19.2 %  failed 0
+  card      gone   0.55 %  with it   0.01 %  gone or far  37.59 %  worst ring   6.9 %  thick 0.4437 au  within 0.01/0.1 au of the reference  14.8/ 19.2 %  failed 0
+  f64       gone   0.56 %  with it   0.00 %  gone or far  37.45 %  worst ring   8.6 %  thick 0.4445 au  within 0.01/0.1 au of the reference  14.9/ 19.2 %  failed 0
+  reference gone   0.60 %  with it   0.00 %  gone or far  37.58 %  worst ring   0.0 %  thick 0.4464 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  479 s
+
+$ belt_close n=60000 threads=3 parts=1 star-far star-near      (the long step all the time)
+star-far: 60000 for 12 years in 68 steps, body 0 closest at 5.8 au; one share is good to 0.20 points, a ring to 6.4 %
+  f32       gone   0.77 %  with it  12.27 %  gone or far  27.43 %  worst ring   1.9 %  thick 0.3449 au  within 0.01/0.1 au of the reference  67.9/ 85.8 %  failed 0
+  card      gone   0.77 %  with it  12.27 %  gone or far  27.43 %  worst ring   1.9 %  thick 0.3449 au  within 0.01/0.1 au of the reference  67.9/ 85.7 %  failed 0
+  f64       gone   0.77 %  with it  12.27 %  gone or far  27.43 %  worst ring   1.9 %  thick 0.3449 au  within 0.01/0.1 au of the reference  67.9/ 85.8 %  failed 0
+  reference gone   0.78 %  with it  12.31 %  gone or far  27.48 %  worst ring   0.0 %  thick 0.3455 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  16 s
+star-near: 60000 for 12 years in 68 steps, body 0 closest at 2.6 au; one share is good to 0.20 points, a ring to 7.3 %
+  f32       gone  36.86 %  with it  11.94 %  gone or far  86.00 %  worst ring   4.7 %  thick 0.4989 au  within 0.01/0.1 au of the reference  17.7/ 52.3 %  failed 0
+  card      gone  36.86 %  with it  11.94 %  gone or far  86.00 %  worst ring   4.7 %  thick 0.4989 au  within 0.01/0.1 au of the reference  17.8/ 52.3 %  failed 0
+  f64       gone  36.86 %  with it  11.94 %  gone or far  86.00 %  worst ring   4.7 %  thick 0.4989 au  within 0.01/0.1 au of the reference  17.6/ 52.3 %  failed 0
+  reference gone  36.96 %  with it  11.54 %  gone or far  86.23 %  worst ring   0.0 %  thick 0.4847 au  within 0.01/0.1 au of the reference 100.0/100.0 %  failed 0
+  24 s
+
+$ belt_long n=300 mass=0 threads=3 years=1000,176000      (nothing pulls: nothing may move)
+1000 years,     1 s
+  f32  left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: 1.6e-12, from -1.2e-9 to 1.1e-9
+  card left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: 1.6e-12, from -1.2e-9 to 1.1e-9
+  f64  left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: -1.1e-14, from -1.0e-13 to 1.0e-13
+   176000 years,    86 s
+  f32  left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: 1.6e-12, from -1.2e-9 to 1.1e-9
+  card left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: 1.6e-12, from -1.2e-9 to 1.1e-9
+  f64  left 100.0 %  3:1 1.000±0.167  5:2 1.000±0.152  7:3 1.000±0.167  2:1 1.000±0.169  size moved: -4.6e-13, from -5.9e-12 to 9.5e-13
+
+$ belt_card rounding
+NVIDIA GeForce RTX 5060 Ti (Vulkan, 621.47)
+units in the last place against the exact value; -0.5 to 0.5 is correctly rounded
+x / y       from  -1.98 to  1.98, on average +0.0445, as a CPU  71.3 %
+1 / y       from  -0.97 to  0.97, on average +0.0382, as a CPU  86.5 %
+sqrt x      from  -0.94 to  0.87, on average -0.1406, as a CPU  83.1 %
+x y         from  -0.50 to  0.50, on average -0.0001, as a CPU 100.0 %
+x + y       from  -0.50 to  0.50, on average +0.0001, as a CPU 100.0 %
+x y + c     from   0.00 to  0.00, on average +0.0000, as a CPU 100.0 %, 0 though it is not: 0.0 %
+u32 to f32  from  -0.50 to  0.50, on average +0.0003, as a CPU 100.0 %
+i32 to f32  from  -0.50 to  0.50, on average +0.0004, as a CPU 100.0 %
+round       from   0.00 to  0.00, on average +0.0000, as a CPU 100.0 %
+f32 to i32  from   0.00 to  0.00, on average +0.0000, as a CPU 100.0 %
+
+$ belt_card check 10000
+home: 10000 for 600 steps; the same bits in other batches: true; lost 0; on orbits, free, about a body [10000, 0, 0]
+  card      off f64 by 3.1e-5 / 4.5e-5 / 5.4e-5 au (half, 95%, 99%)
+  CPU, f32  off f64 by 2.7e-5 / 3.8e-5 / 4.5e-5 au (half, 95%, 99%)
+star: 10000 for 209 steps; the same bits in other batches: true; lost 0; on orbits, free, about a body [4820, 3904, 1276]
+  card      off f64 by 7.9e-5 / 7.0e-4 / 1.4e-3 au (half, 95%, 99%)
+  CPU, f32  off f64 by 5.4e-5 / 3.3e-4 / 8.2e-4 au (half, 95%, 99%)
+thrown: 10000 for 600 steps; the same bits in other batches: true; lost 0; on orbits, free, about a body [9978, 1, 21]
+  card      off f64 by 6.6e-6 / 1.1e-4 / 7.9e-4 au (half, 95%, 99%)
+  CPU, f32  off f64 by 5.6e-6 / 9.8e-5 / 7.2e-4 au (half, 95%, 99%)
+
+$ belt_card time 1000000 7; belt_card time 10000000 7      (three CPU threads busy with other runs)
+1000000 home     0+draw 0.49 ms (0.4909 ns)  1 1.51 ms (1.5116 ns)  1+draw 1.56 ms (1.5647 ns)  16 1.31 ms (0.0819 ns)  64 8.43 ms (0.1317 ns)
+  1000000 thrown   0+draw 2.63 ms (2.6341 ns)  1 0.94 ms (0.9424 ns)  1+draw 7.25 ms (7.2500 ns)  16 8.68 ms (0.5428 ns)  64 10.92 ms (0.1706 ns)
+  1000000 star     0+draw 2.08 ms (2.0773 ns)  1 11.66 ms (11.6595 ns)  1+draw 0.73 ms (0.7270 ns)  16 2.93 ms (0.1832 ns)  64 12.12 ms (0.1894 ns)
+ 10000000 home     0+draw 1.43 ms (0.1425 ns)  1 1.65 ms (0.1645 ns)  1+draw 2.32 ms (0.2322 ns)  16 9.12 ms (0.0570 ns)  64 39.11 ms (0.0611 ns)
+ 10000000 thrown   0+draw 1.65 ms (0.1654 ns)  1 1.76 ms (0.1761 ns)  1+draw 2.47 ms (0.2474 ns)  16 10.86 ms (0.0679 ns)  64 43.04 ms (0.0672 ns)
+ 10000000 star     0+draw 1.40 ms (0.1405 ns)  1 1.66 ms (0.1661 ns)  1+draw 2.15 ms (0.2146 ns)  16 28.52 ms (0.1783 ns)  64 117.72 ms (0.1839 ns)

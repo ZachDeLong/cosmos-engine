@@ -45,11 +45,11 @@ pub mod boulder;
 use boulder::{Body, Boulder, Moves, PARTS_OF_STEP, ShownBoulder};
 
 /// Threads per cube in every kernel here.
-const CUBE: u32 = 256;
+pub(crate) const CUBE: u32 = 256;
 /// Threads per cube, and particles staged at a time, in [`gravity`].
 const TILE: u32 = 128;
 /// Entries one cube sums in [`reduce`] and [`scan`].
-const BLOCK: u32 = 1024;
+pub(crate) const BLOCK: u32 = 1024;
 const EACH: u32 = BLOCK / CUBE;
 /// Cells are this wide or a little wider. One diameter is 2. The rest covers
 /// rounding of a cell number, so touching particles are never two cells apart.
@@ -227,7 +227,7 @@ fn gravity(
 
 /// `sums[b]` = total of block `b` of `from`.
 #[cube(launch)]
-fn reduce(from: &[u32], sums: &mut [u32], len: u32) {
+pub(crate) fn reduce(from: &[u32], sums: &mut [u32], len: u32) {
     let total = Shared::<[Atomic<u32>]>::new_slice(1usize);
     if UNIT_POS == 0u32 {
         total[0].store(0u32);
@@ -250,7 +250,13 @@ fn reduce(from: &[u32], sums: &mut [u32], len: u32) {
 /// `into[k]` = total of `from` before `k`, given the totals before each block
 /// in `base` (ignored unless `based`). Leaves `from` zero for the next step.
 #[cube(launch)]
-fn scan(from: &mut [u32], base: &[u32], into: &mut [u32], len: u32, #[comptime] based: bool) {
+pub(crate) fn scan(
+    from: &mut [u32],
+    base: &[u32],
+    into: &mut [u32],
+    len: u32,
+    #[comptime] based: bool,
+) {
     let mut sh = Shared::<[u32]>::new_slice(CUBE as usize);
     let lane = UNIT_POS;
     let first = ABSOLUTE_POS as u32 * EACH;

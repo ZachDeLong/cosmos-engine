@@ -1,0 +1,70 @@
+Raw output for research/notes/moons.md, 24 December 2026. Shots: examples/moon_look.rs.
+
+== 1. Times to draw, in ms, middle of --times pictures
+RTX 5060 Ti 2560x1440
+mimas-half 0.75 ms
+mimas-full 2.64 ms
+mimas-low 2.04 ms
+rhea-low 2.35 ms
+moon-low 2.77 ms
+callisto-low 2.37 ms
+in the ring
+film 0.30 ms
+hand 0.47 ms
+near 1.07 ms
+
+Built-in AMD graphics, 1600x960, 100 pictures; the last three stand in the ring
+mimas-half 10.69 ms
+mimas-full 27.00 ms
+mimas-low 21.24 ms
+rhea-low 22.86 ms
+moon-low 26.68 ms
+callisto-low 22.75 ms
+film 6.97 ms
+hand 10.28 ms
+near 18.61 ms
+
+The shots (name moon lat lon far sun_lat sun_lon fov tilt turn)
+mimas-half Mimas -11 212 6 2 160 24.2 0 0
+mimas-full Mimas -11 212 3 2 160 24.2 0 0
+mimas-low Mimas 10 215 1.12 0 145 55 62 80
+rhea-low Rhea 20 100 1.06 0 30 55 65 -60
+moon-low Moon -40 -10 1.05 0 60 55 62 0
+callisto-low Callisto 15 305 1.15 0 235 55 50 0
+With --in-ring:
+film Enceladus 14 300 9 -9 130 50 0 0
+hand Mimas 10 230 7 9 180 30 0 0
+near Mimas 10 230 3 9 330 40 0 0
+
+== 2. Places: fits to 5,004 of JPL Horizons each, 1950 to 2099, a fifth kept back
+io rate 3.5515522628600884 coherence 0.9999826060392953
+  worst 0.026 deg rms 0.012
+  size 421765.7 at 0.3481454 by 3.55155231639 oval 0.0041275 closest [0.856298, -471.42362] tilt 0.0006267 rises [4.547600, -84.66862] lean [2.655e-05, 3.059e-05] waves [-1.102497522e-04  1.299795950e-02  4.150769966e+00]
+europa rate 1.7693227223949877 coherence 0.9999134453053612
+  worst 0.096 deg rms 0.041
+  size 671060.8 at 3.7438341 by 1.76932272064 oval 0.0092999 closest [3.997948, -471.42342] tilt 0.0081240 rises [3.211020, -20.80040] lean [0.0001411, 0.000247] waves [9.487842175e-04 1.301612252e-02 3.896005066e+00]
+ganymede rate 0.8782079526572665 coherence 0.9999965965931129
+  worst 0.290 deg rms 0.155
+  size 1070427.8 at 3.8708868 by 0.878207922536 oval 0.0006105 closest [0.855078, -471.42541] tilt 0.0033357 rises [0.964419, -4.46967] lean [0.000568, 0.001095] waves [-4.178441710e-05  1.341030049e-02  3.373981191e+00]
+callisto rate 0.37648621126690035 coherence 0.9999459509174025
+  worst 0.057 deg rms 0.022
+  size 1882708.0 at 1.4131733 by 0.376486244279 oval 0.0073351 closest [6.178070, 1.15198] tilt 0.0057460 rises [5.197583, -0.77884] lean [0.006673, 0.005689] waves [-0.000559242  0.001450058  0.34538901 ]
+iapetus rate 0.07920227194639927 coherence 0.9990729677204219
+  worst 0.900 deg rms 0.378
+  size 3551580.5 at 1.5562640 by 0.0792021134984 oval 0.0284324 closest [4.192106, 0.17113] tilt 0.2625525 rises [4.784650, -0.06494] lean [-0.0004804, 0.09695] waves [1.170255573e-03 5.929207133e-04 2.347951177e+00]
+triton rate 1.06914095656955 coherence 0.9995951612288778
+  worst 0.022 deg rms 0.007
+  size 354758.8 at 4.2010462 by 1.06914108863 oval 0.0001266 closest [4.524145, 0.72069] tilt 0.3939009 rises [0.038633, -0.91060] lean [-0.0006548, -0.001609] waves [1.535554348e-05 8.526529557e-04 2.210085175e-01]
+
+== 3. Cassini's PIA12570 laid on the DLR's map of Mimas
+52 stretches: median miss 0.6 degrees, nine tenths below 1.46.
+The page of the picture gives 158 W as its middle; 212 E fits. Not explained.
+
+== 4. Colour maps against the USGS's grey ones, best turn
+Mimas 4 degrees, Tethys 0.25, Iapetus 0.25, Rhea none. Dione and Enceladus: not measured.
+
+== 5. Tests of the viewer, Linux, RTX 4090, 24 December 2026, 22:26
+439 passed, 29 left out (measurements and pictures), 2 failed:
+  patch_mode::boulder::tests::time_goes_on_evenly_while_steps_change
+  sun::extreme::tests::the_same_time_gives_the_same_picture (apart by 0.0234375)
+Both fail on that card without this work too, at the same line and with the same number.

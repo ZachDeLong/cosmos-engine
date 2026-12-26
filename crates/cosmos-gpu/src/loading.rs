@@ -26,7 +26,7 @@ use cosmos_core::Vec3;
 use cosmos_core::blocks::{self, Chain, Links, Row, Scan};
 use cosmos_core::replay::{Header, check_tracers};
 use cosmos_core::rng::Rng;
-use cosmos_core::scenario::Scenario;
+use cosmos_core::scenario::{RingKind, Scenario};
 use cubecl::prelude::CubeElement;
 use cubecl_environment::stream::StreamId;
 use std::collections::{BTreeMap, VecDeque};
@@ -95,12 +95,13 @@ impl Progress {
         }
     }
 
-    pub(crate) fn start(&self, all: u64) {
+    /// `all` is still to be done.
+    pub fn start(&self, all: u64) {
         self.done.store(0, Relaxed);
         self.all.store(all, Relaxed);
     }
 
-    pub(crate) fn add(&self, n: u64) {
+    pub fn add(&self, n: u64) {
         self.done.fetch_add(n, Relaxed);
     }
 }
@@ -116,15 +117,27 @@ pub fn threads() -> usize {
 pub const THREAD: &str = "loading";
 
 pub(crate) fn named() -> std::thread::Builder {
-    std::thread::Builder::new().name(THREAD.into())
+    named_as(THREAD)
+}
+
+fn named_as(name: &str) -> std::thread::Builder {
+    std::thread::Builder::new().name(name.into())
 }
 
 /// Do `work` on a thread of its own. CubeCL then runs its kernels in one order
 /// with those of the thread that calls this, and in the same memory. Otherwise
 /// each thread has a stream of its own.
 pub fn spawn<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    spawn_as(THREAD, work)
+}
+
+/// [`spawn`] under another name, for work that the program cannot go on without.
+pub fn spawn_as<T: Send + 'static>(
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> JoinHandle<T> {
     let stream = StreamId::current();
-    let thread = named().spawn(move || stream.executes(work));
+    let thread = named_as(name).spawn(move || stream.executes(work));
     thread.expect("a thread")
 }
 
@@ -155,12 +168,24 @@ pub fn ring(
     tracers: u64,
     progress: &Progress,
 ) -> Result<(Header, GpuRing), Stopped> {
-    ring_in(ctx, seed, tracers, CHUNK, threads(), progress)
+    ring_of(ctx, RingKind::Standard, seed, tracers, progress)
 }
 
-/// [`ring`] in chunks of `chunk` tracers and with this many threads.
+/// The same for a ring of this kind.
+pub fn ring_of(
+    ctx: &GpuContext,
+    kind: RingKind,
+    seed: u64,
+    tracers: u64,
+    progress: &Progress,
+) -> Result<(Header, GpuRing), Stopped> {
+    ring_in(ctx, kind, seed, tracers, CHUNK, threads(), progress)
+}
+
+/// [`ring_of`] in chunks of `chunk` tracers and with this many threads.
 pub fn ring_in(
     ctx: &GpuContext,
+    kind: RingKind,
     seed: u64,
     tracers: u64,
     chunk: usize,
@@ -169,8 +194,8 @@ pub fn ring_in(
 ) -> Result<(Header, GpuRing), Stopped> {
     check_tracers(tracers)?;
     let n = tracers as usize;
-    let frame = blocks::frame(n, seed);
-    let dt = Header::of(seed, tracers, &frame, 0).dt;
+    let frame = blocks::frame(kind, n, seed);
+    let dt = Header::of(kind, seed, tracers, &frame, 0).dt;
     let chunks: Vec<Chunk> = (0..n.div_ceil(chunk))
         .map(|k| Chunk::empty(&ctx.client, chunk.min(n - k * chunk)))
         .collect();
@@ -182,6 +207,7 @@ pub fn ring_in(
         queued: Mutex::default(),
     };
     let job = Job {
+        kind,
         planet: (frame.state.massive.pos[0], frame.state.massive.vel[0]),
         gm: frame.force.g() * frame.state.massive.mass[0],
         dt,
@@ -205,8 +231,9 @@ pub fn ring_in(
         return Err(why);
     }
     uploads.finish();
-    let header = Header::of(seed, tracers, &frame, shared.chain.hash());
-    let ring = GpuRing::of_chunks(ctx, &frame, dt, header.encounter_hill_factor, chunks)?;
+    let header = Header::of(kind, seed, tracers, &frame, shared.chain.hash());
+    let mut ring = GpuRing::of_chunks(ctx, &frame, dt, header.encounter_hill_factor, chunks)?;
+    ring.sim.be_of(kind);
     Ok((header, ring))
 }
 
@@ -466,6 +493,7 @@ impl Shared {
 }
 
 struct Job<'a> {
+    kind: RingKind,
     planet: (Vec3, Vec3),
     gm: f64,
     dt: f64,
@@ -539,7 +567,7 @@ impl Job<'_> {
             }
             Task::Make(place, start, tracers) => {
                 let mut rows = vec![[0.0; 4]; tracers];
-                blocks::fill(start, self.planet, &mut rows);
+                blocks::fill(self.kind, start, self.planet, &mut rows);
                 let orbits = self.encode(place, &rows, room)?;
                 let links = Links::low(place.first, &rows);
                 let span = Span::of(orbits.iter().map(|o| o.0)).expect("no block is empty");

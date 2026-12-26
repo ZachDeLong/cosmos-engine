@@ -280,6 +280,21 @@ pub struct Capture {
     pub row: u32,
 }
 
+/// `--no-panels`: pictures of a place without panels, words and names.
+static PANELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn hide_panels() {
+    PANELS.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What of the panels is painted: all of it, unless they are hidden.
+pub fn panels<T>(shapes: Vec<T>) -> Vec<T> {
+    match PANELS.load(std::sync::atomic::Ordering::Relaxed) {
+        true => shapes,
+        false => vec![],
+    }
+}
+
 /// Copy a picture, such as the presented frame (scene + HUD), into a mappable
 /// buffer.
 pub fn encode_capture(

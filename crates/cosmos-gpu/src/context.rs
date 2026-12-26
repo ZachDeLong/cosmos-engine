@@ -72,6 +72,55 @@ async fn open(instance: wgpu::Instance, adapter: wgpu::Adapter) -> Result<WgpuSe
     })
 }
 
+/// [`GpuContext::free_memory`] for whoever has only the device, such as a thread that
+/// makes something for the picture.
+pub fn free_memory_of(device: &wgpu::Device, want: u64) -> Option<u64> {
+    // SAFETY: as in `free_memory`.
+    #[allow(unsafe_code)]
+    unsafe {
+        let device = device.as_hal::<wgpu::hal::api::Vulkan>()?;
+        let (instance, card) = (device.shared_instance(), device.raw_physical_device());
+        let all = instance.raw_instance();
+        let all = all.enumerate_device_extension_properties(card).ok()?;
+        all.iter()
+            .any(|e| e.extension_name_as_c_str() == Ok(ash::ext::memory_budget::NAME))
+            .then(|| free(instance, card, want))?
+    }
+}
+
+/// `COSMOS_CARD_GB=4`: no more memory than a card of 4 GB has, to try that on a larger
+/// one.
+fn as_if() -> u64 {
+    static GB: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let gb = GB.get_or_init(|| std::env::var("COSMOS_CARD_GB").ok()?.parse().ok());
+    gb.map_or(u64::MAX, |gb| (gb * (1u64 << 30) as f64) as u64)
+}
+
+/// # Safety
+/// `card` is one of `instance`'s, and knows `VK_EXT_memory_budget`.
+#[allow(unsafe_code)]
+unsafe fn free(
+    instance: &wgpu::hal::vulkan::InstanceShared,
+    card: vk::PhysicalDevice,
+    want: u64,
+) -> Option<u64> {
+    if instance.instance_api_version() < vk::API_VERSION_1_1 {
+        return None;
+    }
+    let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+    let mut all = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+    let raw = instance.raw_instance();
+    // SAFETY: the caller's promise.
+    unsafe { raw.get_physical_device_memory_properties2(card, &mut all) };
+    let heaps = all.memory_properties;
+    let own = |k: &usize| heaps.memory_heaps[*k].flags & vk::MemoryHeapFlags::DEVICE_LOCAL;
+    let k = (0..heaps.memory_heap_count as usize)
+        .filter(|k| !own(k).is_empty())
+        .max_by_key(|&k| heaps.memory_heaps[k].size)?;
+    let most = budget.heap_budget[k].min(as_if()) / 100 * 95;
+    Some(most.saturating_sub(budget.heap_usage[k]).min(want))
+}
+
 impl GpuContext {
     /// Headless context on the high-performance adapter. Prefers Vulkan, the
     /// backend Phase 0B is validated on.
@@ -136,28 +185,19 @@ impl GpuContext {
         // SAFETY: the driver is only asked, and nothing of wgpu's is changed or
         // kept. The question is one that this driver knows.
         #[allow(unsafe_code)]
-        let (heaps, budget) = unsafe {
+        unsafe {
             let adapter = self.adapter.as_hal::<wgpu::hal::api::Vulkan>()?;
-            let instance = adapter.shared_instance();
             let known = adapter.physical_device_capabilities();
-            if instance.instance_api_version() < vk::API_VERSION_1_1
-                || !known.supports_extension(ash::ext::memory_budget::NAME)
-            {
-                return None;
-            }
-            let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
-            let mut all = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
-            let card = adapter.raw_physical_device();
-            let raw = instance.raw_instance();
-            raw.get_physical_device_memory_properties2(card, &mut all);
-            (all.memory_properties, budget)
-        };
-        let own = |k: &usize| heaps.memory_heaps[*k].flags & vk::MemoryHeapFlags::DEVICE_LOCAL;
-        let k = (0..heaps.memory_heap_count as usize)
-            .filter(|k| !own(k).is_empty())
-            .max_by_key(|&k| heaps.memory_heaps[k].size)?;
-        let most = budget.heap_budget[k] / 100 * 95;
-        Some(most.saturating_sub(budget.heap_usage[k]).min(want))
+            known
+                .supports_extension(ash::ext::memory_budget::NAME)
+                .then(|| {
+                    free(
+                        adapter.shared_instance(),
+                        adapter.raw_physical_device(),
+                        want,
+                    )
+                })?
+        }
     }
 
     /// Whether kernels may use native f64 (`SHADER_F64`).

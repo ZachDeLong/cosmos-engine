@@ -4,10 +4,11 @@
 //! Skip without a GPU unless `COSMOS_REQUIRE_GPU=1`.
 
 use cosmos_core::replay::Header;
+use cosmos_core::scenario::RingKind;
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{self, Progress, Stopped};
-use cosmos_gpu::rehearsal::Rehearsal;
+use cosmos_gpu::rehearsal::{Aside, Rehearsal, SprayRehearsal};
 use cosmos_gpu::ring_session::{GpuRing, memory_held};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -44,7 +45,8 @@ fn the_ring_is_the_same_to_the_last_bit() {
         let factor = header.encounter_hill_factor;
         let old = GpuRing::compact(ctx, &sc, header.dt, factor, chunk).unwrap();
         let progress = Progress::default();
-        let (made, new) = loading::ring_in(ctx, seed, n, chunk, threads, &progress).unwrap();
+        let (made, new) =
+            loading::ring_in(ctx, RingKind::Standard, seed, n, chunk, threads, &progress).unwrap();
         assert_eq!(made, header, "{n} tracers in {chunk}s");
         let words = |r: &GpuRing| r.sim.read_device(&ctx.client).expect("a large ring");
         assert!(words(&old) == words(&new), "{n} tracers in {chunk}s");
@@ -89,12 +91,21 @@ fn a_ring_can_be_cancelled() {
             }
             progress.cancel();
         });
-        loading::ring_in(ctx, 12, 20_000_000, 8_000_000, 4, &progress)
+        loading::ring_in(
+            ctx,
+            RingKind::Standard,
+            12,
+            20_000_000,
+            8_000_000,
+            4,
+            &progress,
+        )
     });
     assert_eq!(stopped.err(), Some(Stopped::Cancelled));
     assert!(progress.share() < 0.9, "{}", progress.share());
     let progress = Progress::default();
-    let (header, _) = loading::ring_in(ctx, 12, 50_000, 20_000, 4, &progress).unwrap();
+    let (header, _) =
+        loading::ring_in(ctx, RingKind::Standard, 12, 50_000, 20_000, 4, &progress).unwrap();
     assert_eq!(header, Header::ring(12, 50_000).unwrap());
 }
 
@@ -105,20 +116,24 @@ fn a_rehearsal_leaves_a_running_ring_alone() {
     let Some((ctx, _turn)) = turn() else { return };
     let ring = || {
         let progress = Progress::default();
-        let made = loading::ring_in(ctx, 12, 50_000, 20_000, 4, &progress);
+        let made = loading::ring_in(ctx, RingKind::Standard, 12, 50_000, 20_000, 4, &progress);
         made.unwrap().1
     };
     let words = |r: &GpuRing| r.sim.read_device(&ctx.client).expect("a large ring");
+    let aside = Aside::default();
     for whole in [false, true] {
-        let rehearsal = Rehearsal::start(ctx);
+        let rehearsal = Rehearsal::start(ctx, &aside);
+        // At the same time and on the same device.
+        let spray = SprayRehearsal::start(ctx, &aside, true);
         let (mut beside, mut steps) = (ring(), 0);
-        while !(rehearsal.is_over() || !whole && steps == 5) {
+        let over = || rehearsal.is_over() && spray.moons() > 1;
+        while !(over() || !whole && steps == 5) {
             beside.advance(2).unwrap();
             steps += 1;
         }
         rehearsal.wait(false);
         rehearsal.wait(true);
-        drop(rehearsal);
+        drop((rehearsal, spray));
         let mut alone = ring();
         for _ in 0..steps {
             alone.advance(2).unwrap();

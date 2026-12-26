@@ -1,0 +1,146 @@
+Going back, saving and replay for the belt, second part: raw output, 22 and 23 December 2026
+Exploratory. NVIDIA RTX 5060 Ti, driver 621.47, Windows 11. ADR-052, belt-replay.md.
+
+A CORRECTION to belt-replay-results.txt, part 2. It says that the runs went back "with 1 and with 3 moments
+kept". They did not: at 100,000 and 1,000,003 asteroids 211 steps were too few for a second moment, so all went
+back to the start. At cacc351 the tests keep moments 40 steps apart, check that at least three of seven places
+are reached from a moment in the middle, and repeat it with one step in a submission and with all in one. The
+hashes are the same as before: 0x6452f811b7c3743a, 0x45e93891feafacb6 and, for 10 million, 0x925f5af23564c400.
+
+1. THE SAME STEPS AGAIN AND AGAIN (crates/cosmos-gpu/examples/belt_rounding.rs, the kernel of cacc351)
+1 million asteroids. "Otherwise" counts repeats whose result is not that of the first.
+7 bodies, Steps: 279 of 4000 otherwise (509466 on orbits, 98261 about the star, 390227 free), 5 s
+    3d85638c85551c62, repeats [[2977, 3255]]: 8883 asteroids, 8876 of them on orbits; words off by 1, by 2 to 15, by more: [9815, 254, 13]
+7 bodies, StepsAndPicture: 221 of 4000 otherwise (509466 on orbits, 98261 about the star, 390227 free), 7 s
+    3d85638c85551c62, repeats [[970, 1190]]: 8883 asteroids, 8876 of them on orbits; words off by 1, by 2 to 15, by more: [9815, 254, 13]
+7 bodies, Change: 0 of 4000 otherwise (509466 on orbits, 98261 about the star, 390227 free), 2 s
+8 bodies, Steps: 268 of 4000 otherwise (509466 on orbits, 98260 about the star, 390229 free), 6 s
+    8d60592c77ff2879, repeats [[2717, 2984]]: 8956 asteroids, 8949 of them on orbits; words off by 1, by 2 to 15, by more: [9917, 268, 18]
+8 bodies, StepsAndPicture: 209 of 4000 otherwise (509466 on orbits, 98260 about the star, 390229 free), 8 s
+    8d60592c77ff2879, repeats [[892, 1100]]: 8956 asteroids, 8949 of them on orbits; words off by 1, by 2 to 15, by more: [9917, 268, 18]
+8 bodies, Change: 0 of 4000 otherwise (509466 on orbits, 98260 about the star, 390229 free), 2 s
+1 bodies, Steps: 0 of 4000 otherwise (509044 on orbits, 101941 about the star, 389015 free), 3 s
+1 bodies, StepsAndPicture: 341 of 4000 otherwise (509044 on orbits, 101941 about the star, 389015 free), 4 s
+    799ab16e6d233da6, repeats [[1460, 1800]]: 4090 asteroids, 4087 of them on orbits; words off by 1, by 2 to 15, by more: [4394, 86, 5]
+1 bodies, Change: 0 of 4000 otherwise (509044 on orbits, 101941 about the star, 389015 free), 2 s
+2 bodies, Steps: 0 of 4000 otherwise (508007 on orbits, 102628 about the star, 387289 free), 4 s
+2 bodies, StepsAndPicture: 318 of 4000 otherwise (508007 on orbits, 102628 about the star, 387289 free), 5 s
+    bfa73fc30a1c0999, repeats [[1348, 1665]]: 4047 asteroids, 4042 of them on orbits; words off by 1, by 2 to 15, by more: [4328, 93, 19]
+2 bodies, Change: 0 of 4000 otherwise (508007 on orbits, 102628 about the star, 387289 free), 2 s
+4 bodies, Steps: 343 of 4000 otherwise (509469 on orbits, 98262 about the star, 390225 free), 4 s
+    3096f03296bf6276, repeats [[3597, 3939]]: 8956 asteroids, 8953 of them on orbits; words off by 1, by 2 to 15, by more: [9813, 289, 16]
+4 bodies, StepsAndPicture: 278 of 4000 otherwise (509469 on orbits, 98262 about the star, 390225 free), 6 s
+    3096f03296bf6276, repeats [[1188, 1465]]: 8956 asteroids, 8953 of them on orbits; words off by 1, by 2 to 15, by more: [9813, 289, 16]
+4 bodies, Change: 0 of 4000 otherwise (509469 on orbits, 98262 about the star, 390225 free), 2 s
+5 bodies, Steps: 324 of 4000 otherwise (509466 on orbits, 98263 about the star, 390227 free), 5 s
+    73e80e83d525b755, repeats [[3429, 3752]]: 8920 asteroids, 8915 of them on orbits; words off by 1, by 2 to 15, by more: [9781, 275, 13]
+5 bodies, StepsAndPicture: 265 of 4000 otherwise (509466 on orbits, 98263 about the star, 390227 free), 6 s
+    73e80e83d525b755, repeats [[1144, 1408]]: 8920 asteroids, 8915 of them on orbits; words off by 1, by 2 to 15, by more: [9781, 275, 13]
+5 bodies, Change: 0 of 4000 otherwise (509466 on orbits, 98263 about the star, 390227 free), 2 s
+3 bodies, Steps: 364 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 8 s
+    51ac54550999c096, repeats [[3935, 4298]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, StepsAndPicture: 297 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 10 s
+    51ac54550999c096, repeats [[1363, 1659]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, Change: 0 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 3 s
+3 bodies, Steps: 365 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 8 s
+    51ac54550999c096, repeats [[3929, 4293]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, StepsAndPicture: 297 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 10 s
+    51ac54550999c096, repeats [[1388, 1684]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, Change: 925 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 3 s
+    4f1d3a4c1dbca70d, repeats [[5275, 6199]]: 1327 asteroids, 1327 of them on orbits; words off by 1, by 2 to 15, by more: [1376, 9, 1]
+3 bodies, Steps: 365 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 8 s
+    51ac54550999c096, repeats [[3925, 4289]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, StepsAndPicture: 299 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 10 s
+    51ac54550999c096, repeats [[1339, 1637]]: 8923 asteroids, 8913 of them on orbits; words off by 1, by 2 to 15, by more: [9830, 278, 20]
+3 bodies, Change: 930 of 8000 otherwise (509467 on orbits, 98263 about the star, 390226 free), 3 s
+    4f1d3a4c1dbca70d, repeats [[4860, 5789]]: 1327 asteroids, 1327 of them on orbits; words off by 1, by 2 to 15, by more: [1376, 9, 1]
+6 bodies, Steps: 3480 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 10 s
+    fad7aa70208fbfae, repeats [[3090, 3394], [4825, 7999]]: 8827 asteroids, 8814 of them on orbits; words off by 1, by 2 to 15, by more: [9698, 280, 22]
+6 bodies, StepsAndPicture: 237 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 13 s
+    fad7aa70208fbfae, repeats [[996, 1232]]: 8827 asteroids, 8814 of them on orbits; words off by 1, by 2 to 15, by more: [9698, 280, 22]
+6 bodies, Change: 0 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 3 s
+6 bodies, Steps: 3540 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 10 s
+    fad7aa70208fbfae, repeats [[3139, 3442], [4764, 7999]]: 8827 asteroids, 8814 of them on orbits; words off by 1, by 2 to 15, by more: [9698, 280, 22]
+6 bodies, StepsAndPicture: 5916 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 13 s
+    fad7aa70208fbfae, repeats [[1043, 1282], [2324, 7999]]: 8827 asteroids, 8814 of them on orbits; words off by 1, by 2 to 15, by more: [9698, 280, 22]
+6 bodies, Change: 930 of 8000 otherwise (509466 on orbits, 98261 about the star, 390228 free), 3 s
+    8d8177c0a879566a, repeats [[3880, 4809]]: 1268 asteroids, 1268 of them on orbits; words off by 1, by 2 to 15, by more: [1307, 6, 1]
+
+2. WHOLE RUNS, three times from one start, 3 bodies
+run 1: 60000 steps in 11.0 s, the same as the first for 60000, then it is over
+run 2: 60000 steps in 10.7 s, the same as the first for 38500, then another
+run 3: 60000 steps in 10.7 s, the same as the first for 38500, then another
+
+3. PINNED, A TRIAL (claude/belt-pins-trial)
+Only products pinned. The card was shared with other work during the runs.
+3 bodies, Steps: 279 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 10 s
+    aff40aca4f544084, repeats [[4933, 5211]]: 7845 asteroids, 7842 of them on orbits; words off by 1, by 2 to 15, by more: [8737, 260, 21]
+3 bodies, StepsAndPicture: 215 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 14 s
+    aff40aca4f544084, repeats [[3820, 4034]]: 7845 asteroids, 7842 of them on orbits; words off by 1, by 2 to 15, by more: [8737, 260, 21]
+3 bodies, Change: 0 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 4 s
+run 1: 60000 steps in 25.8 s, the same as the first for 60000, then it is over
+run 2: 60000 steps in 34.0 s, the same as the first for 60000, then it is over
+run 3: 60000 steps in 26.3 s, the same as the first for 60000, then it is over
+Products and sums pinned, 96a0f1a.
+3 bodies, Steps: 275 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 11 s
+    aff40aca4f544084, repeats [[4681, 4955]]: 7845 asteroids, 7842 of them on orbits; words off by 1, by 2 to 15, by more: [8737, 260, 21]
+3 bodies, StepsAndPicture: 208 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 15 s
+    aff40aca4f544084, repeats [[4643, 4850]]: 7845 asteroids, 7842 of them on orbits; words off by 1, by 2 to 15, by more: [8737, 260, 21]
+3 bodies, Change: 0 of 8000 otherwise (509468 on orbits, 98260 about the star, 390228 free), 3 s
+run 1: 60000 steps in 16.6 s, the same as the first for 60000, then it is over
+run 2: 60000 steps in 16.5 s, the same as the first for 15700, then another
+run 3: 60000 steps in 16.1 s, the same as the first for 15700, then another
+
+
+4. FUSING ON THE PROCESSOR (fusing_shows_in_what_is_stored)
+at home: 3.7% of 50000 orbits and 0.0% of 0 places and speeds differ
+a star about: 98.0% of 16568 orbits and 98.3% of 33432 places and speeds differ
+
+5. WHAT IT COSTS at cacc351, with submissions that follow measured time (belt_back)
+1000000 asteroids, made in 0.3 s
+a moment in new memory 20.1 ms, in old [0.3, 0.2, 0.2] ms
+belt 0.05 GB (28 bytes each are 0.03, counted 0.03); room for 24 moments; hash and first moment 16 ms
+56 steps to the throw in 109 ms, 236 after it in 154 ms; 1 moments kept, 0.07 GB in use for them; longest call 133 ms, and 0 when one was kept
+hash 1.0 ms
+  from step 292 to    56:      4 ms, 56 steps from what was kept
+  from step 56 to   292:     40 ms, 236 steps from what was kept
+  from step 292 to   264:     38 ms, 264 steps from what was kept
+  from step 264 to   179:     23 ms, 179 steps from what was kept
+  from step 179 to    83:      6 ms, 83 steps from what was kept
+  from step 83 to    45:      3 ms, 45 steps from what was kept
+  from step 45 to     0:      0 ms, 0 steps from what was kept
+  from step 0 to   286:     43 ms, 286 steps from what was kept
+  from step 286 to   292:      1 ms, 6 steps from what was kept
+the same bits at the end
+
+10000000 asteroids, made in 1.5 s
+a moment in new memory 11.3 ms, in old [1.6, 1.6, 1.5] ms
+belt 0.39 GB (28 bytes each are 0.28, counted 0.34); room for 20 moments; hash and first moment 10 ms
+56 steps to the throw in 60 ms, 236 after it in 426 ms; 2 moments kept, 0.68 GB in use for them; longest call 35 ms, and 0 when one was kept
+hash 1.2 ms
+  from step 292 to    56:      3 ms, 0 steps from what was kept
+  from step 56 to   292:    417 ms, 236 steps from what was kept
+  from step 292 to   264:    359 ms, 208 steps from what was kept
+  from step 264 to   179:    199 ms, 123 steps from what was kept
+  from step 179 to    83:     27 ms, 27 steps from what was kept
+  from step 83 to    45:     29 ms, 45 steps from what was kept
+  from step 45 to     0:      2 ms, 0 steps from what was kept
+  from step 0 to   286:    399 ms, 230 steps from what was kept
+  from step 286 to   292:     12 ms, 6 steps from what was kept
+the same bits at the end
+
+50000000 asteroids, made in 7.3 s
+a moment in new memory 30.9 ms, in old [8.5, 7.6, 7.4] ms
+belt 1.73 GB (28 bytes each are 1.40, counted 1.70); room for 4 moments; hash and first moment 34 ms
+56 steps to the throw in 331 ms, 236 after it in 2270 ms; 4 moments kept, 6.72 GB in use for them; longest call 39 ms, and 33 when one was kept
+hash 5.5 ms
+  from step 292 to    56:     13 ms, 0 steps from what was kept
+  from step 56 to   292:    731 ms, 76 steps from what was kept
+  from step 292 to   264:    467 ms, 48 steps from what was kept
+  from step 264 to   179:    416 ms, 43 steps from what was kept
+  from step 179 to    83:    142 ms, 27 steps from what was kept
+  from step 83 to    45:    156 ms, 45 steps from what was kept
+  from step 45 to     0:      8 ms, 0 steps from what was kept
+  from step 0 to   286:    675 ms, 70 steps from what was kept
+  from step 286 to   292:     57 ms, 6 steps from what was kept
+the same bits at the end

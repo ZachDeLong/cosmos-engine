@@ -66,6 +66,8 @@ Making that second device costs one frame of about 40 ms, once.
 
 Solid moons have kernels of their own. When the new ring comes, the driver knows those for one moon, and the window compiles them one a frame. So the ring's first nine frames took 15 to 120 ms on a busy computer, and the first throw does not stall: it cost one frame of 15 to 17 ms in four runs at 50 million, where a usual one took 6. Adding a second solid moon there takes three or four frames of up to 120 ms.
 
+A ring that stops the spray needs 21 more for one moon, and 85 for any number of moons. Nobody pays for them while that switch is off. Once it is on, the second device compiles them, those for one moon first, and the window takes its own when the driver knows them: a frame of about 0.1 s, and then up to nine of 20 to 90 ms on a busy computer. The first time on a computer these would take 0.3 to 0.5 s and up to 0.4 s without that. The second device then needs 1 to 2 s for one moon and 16 s for all. If a moon hits the ring before it is done, the window compiles what is missing.
+
 ## What stays as it was
 
 - Rings up to 1 million are made at once, as before. That takes up to 0.3 s.

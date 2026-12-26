@@ -1,0 +1,151 @@
+The flight, step 1 of docs/FLIGHT.md. 23 December 2026, claude/flight.
+
+Tests of the window, the flight, the renderer and the stars on an RTX 5060 Ti,
+driver 621.47, with nothing else on the card (02:34):
+  cargo test --release -p cosmos-viewer: filters belt_mode flight render sun
+
+turn 02:34:49
+running 67 tests
+test belt_mode::flying::tests::asteroids_come_out_of_the_light_one_by_one ... ok
+test belt_mode::tests::a_flight_changes_no_bit_of_the_run ... 757 frames without and 2439 with flights
+ok
+test belt_mode::tests::a_jump_to_the_end_of_a_file_is_compared_too ... ok
+test belt_mode::tests::a_run_without_a_date_still_opens ... ok
+test belt_mode::tests::a_script_is_read_and_checked ... ok
+test belt_mode::tests::a_stars_glow_has_no_edge ... ok
+test belt_mode::tests::a_throw_has_the_speed_of_a_star ... ok
+test belt_mode::tests::asteroids_near_the_camera_do_not_shake ... 0.081 pixels off, 0.063 from one frame to the next
+ok
+test belt_mode::tests::bodies_are_drawn_where_f64_has_them ... 0.089 pixels at most
+ok
+test belt_mode::tests::every_asteroid_in_view_is_drawn ... ok
+test belt_mode::tests::frame_times_of_a_flight ... ignored, a measurement
+test belt_mode::tests::going_back_without_a_kept_moment ... ok
+test belt_mode::tests::pictures_from_the_middle_of_the_belt ... ignored, to look at
+test belt_mode::tests::pictures_of_a_flight ... ignored, to look at
+test belt_mode::tests::pictures_of_the_window ... ignored, to look at
+test belt_mode::tests::the_bar_goes_where_it_is_dragged ... ok
+test belt_mode::tests::the_cards_memory_is_given_back ... 15.19 GB free, 8.21 with the belt and 24 moments
+14.39 with one
+15.18 after leaving
+ok
+test belt_mode::tests::the_hand_throws_a_star ... ok
+test belt_mode::tests::the_mass_slider_changes_nothing_by_itself ... ok
+test belt_mode::tests::the_star_is_thrown_from_a_planet ... ok
+test belt_mode::tests::throw_go_back_throw_again_save_and_open ... ok
+test belt_mode::tests::two_stars_thrown_at_once_stay_two ... ok
+test belt_mode::tests::what_is_let_go_stays_in_the_hand ... ok
+test belt_mode::tests::whole_frames_live_through_every_new_belt ... ok
+test flight_suns::tests::a_heavier_star_is_larger_and_hotter ... ok
+test flight_suns::tests::every_card_settles_on_a_share ... ok
+test flight_suns::tests::only_a_dot_is_worked_out_in_a_part_of_the_image ... ok
+test patch_draw::tests::the_finer_sun_map_covers_what_is_close ... ok
+test render::flight::tests::a_body_that_is_gone_leaves_the_camera_where_it_is ... ok
+test render::flight::tests::dragging_turns_and_looks_around ... ok
+test render::flight::tests::flights_go_everywhere_without_a_jump ... (2.71840025279356, 0.026041373304172, 0.000616312211019302, 391)
+ok
+test render::flight::tests::one_can_think_again_on_the_way ... ok
+test render::flight::tests::saturn_is_four_seconds_away ... ok
+test render::flight::tests::the_card_puts_everything_where_f64_does ... 0.0012922169979998018 pixels
+ok
+test render::flight::tests::the_clock_slows_at_planets_only ... ok
+test render::flight::tests::the_pointer_finds_bodies ... ok
+test render::flight::tests::the_way_back ... ok
+test render::flight::tests::the_wheel_goes_to_what_is_under_the_pointer ... ok
+test render::impact::tests::a_graze_looks_different_from_a_head_on_hit ... ok
+test render::impact::tests::a_picture_depends_on_the_simulated_time_alone ... ok
+test render::impact::tests::odd_impacts_can_be_drawn ... ok
+test render::impact::tests::the_flash_comes_with_the_merger ... ok
+test render::stars::tests::delta_octantis_is_over_saturns_south_pole ... ok
+test render::stars::tests::light_and_colour_are_as_documented ... ok
+test render::stars::tests::the_sky_is_not_mirrored ... ok
+test render::stars::tests::the_sky_stands_right_over_the_ecliptic ... ok
+test render::stars::tests::the_table_is_the_one_the_catalogue_gives ... ok
+test render::stars::tests::the_turn_matches_the_pole_and_the_viewers_sun ... ok
+test render::tests::a_sphere_is_drawn_exactly_where_it_is_seen ... ok
+test render::tests::the_eye_comes_from_the_projection ... ok
+test render::tests::the_mark_stands_out_in_every_theme ... ok
+test sun::tests::a_slow_camera_sees_no_shimmer ... high 2.35: usual 0.00058, worst 0.0336 at 20 9
+high 0.6: usual 0.00137, worst 0.0122 at 18 13
+high 0.12: usual 0.00069, worst 0.0061 at 16 8
+high 0.085: usual 0.00028, worst 0.0034 at 23 14
+ok
+test sun::tests::a_star_has_a_place_among_other_things ... ok
+test sun::tests::colours_follow_the_temperature ... ok
+test sun::tests::flares_come_and_go ... ok
+test sun::tests::grains_are_as_large_and_as_lively_as_measured ... grains: light varies by 0.137, middle one 1.06 Mm wide, likeness 0.62 after 5 minutes, 0.14 after 20
+ok
+test sun::tests::loops_come_down_again ... ok
+test sun::tests::nothing_is_painted_in_a_rush ... ok
+test sun::tests::nothing_pops ... high 2.35: usual 0.000100, most 0.000107 at Some(4)
+high 0.085: usual 0.000203, most 0.000218 at Some(61)
+high 0.5: usual 0.000443, most 0.000459 at Some(62)
+high 3: usual 0.000222, most 0.000235 at Some(156)
+ok
+test sun::tests::spots_are_as_dark_as_their_temperature ... spot: 0.150 of the light around it, 0.13 wanted
+spot: 0.257 of the light around it, 0.22 wanted
+ok
+test sun::tests::the_edge_is_as_dark_as_measured ... edge: at most 0.036 from Allen
+ok
+test sun::tests::the_same_time_gives_the_same_picture ... ok
+test sun::tests::two_stars_share_a_scene ... ok
+test sun_mode::tests::a_drag_moves_the_ground_with_the_pointer ... ok
+test sun_mode::tests::a_frame_without_a_window ... noise in 5.7 ms: Grade { map: 2048, grains: 2048, map_every: 1.0, grains_every: 0.5, share: 1.0, slant: 8, loops: 1.0, sheets: 6, tiles: 60 }
+ok
+test sun_mode::tests::a_plan_is_read_and_checked ... ok
+test sun_mode::tests::the_flight_is_smooth ... ok
+test result: ok. 63 passed; 0 failed; 4 ignored; 0 measured; 90 filtered out; finished in 25.04s
+done 02:35:15
+exit 0
+
+Frame times of one fixed flight (02:51), the same build, 1600 x 960, each frame
+from the start of its work on the processor until the card is done with it, with
+the card idle before it:
+  cargo test --release -p cosmos-viewer frame_times -- --ignored --nocapture
+
+turn 02:51:28
+running 1 test
+test belt_mode::tests::frame_times_of_a_flight ... NVIDIA GeForce RTX 5060 Ti (Vulkan, driver NVIDIA 621.47)
+1 million, 1600 x 960
+  at the start         120 frames, median   0.61 ms, 95%   0.71, 99%   0.74, longest   0.93
+  to Saturn            420 frames, median   0.52 ms, 95%   0.66, 99%   0.75, longest  31.06
+  to Earth             420 frames, median   1.61 ms, 95%   2.89, 99%   3.10, longest   4.81
+  to the Sun           420 frames, median   1.81 ms, 95%   2.51, 99%   2.99, longest   3.29
+  among them           120 frames, median   1.80 ms, 95%   2.12, 99%   2.32, longest   2.59
+  with a star          300 frames, median   1.77 ms, 95%   2.33, 99%   4.40, longest  70.15
+  home                 200 frames, median   0.65 ms, 95%   1.99, 99%   2.05, longest  38.89
+  all                 2000 frames, median   1.02 ms, 95%   2.42, 99%   3.02, longest  70.15
+10 million, 1600 x 960
+  at the start         120 frames, median   1.88 ms, 95%   2.72, 99%   2.74, longest   3.01
+  to Saturn            420 frames, median   1.51 ms, 95%   1.91, 99%   2.64, longest   3.55
+  to Earth             420 frames, median   2.70 ms, 95%   4.02, 99%   4.42, longest   6.61
+  to the Sun           420 frames, median   2.93 ms, 95%   3.78, 99%   4.33, longest   6.55
+  among them           120 frames, median   2.75 ms, 95%   3.83, 99%   3.94, longest   4.12
+  with a star          300 frames, median   2.97 ms, 95%   5.96, 99%   6.50, longest   9.95
+  home                 200 frames, median   2.94 ms, 95%   6.15, 99%   6.35, longest   6.50
+  all                 2000 frames, median   2.77 ms, 95%   4.35, 99%   6.20, longest   9.95
+50 million, 1600 x 960
+  at the start         120 frames, median   8.02 ms, 95%  12.38, 99%  12.61, longest  13.56
+  to Saturn            420 frames, median   6.72 ms, 95%   7.99, 99%   8.85, longest  15.55
+  to Earth             420 frames, median   7.98 ms, 95%   9.30, 99%   9.59, longest  10.41
+  to the Sun           420 frames, median   8.19 ms, 95%   9.15, 99%  12.70, longest  13.90
+  among them           120 frames, median   8.12 ms, 95%  13.32, 99%  13.48, longest  13.72
+  with a star          300 frames, median   8.97 ms, 95%  25.55, 99%  26.88, longest  30.02
+  home                 200 frames, median  13.01 ms, 95%  27.39, 99%  27.75, longest  43.63
+  all                 2000 frames, median   8.12 ms, 95%  14.63, 99%  26.73, longest  43.63
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 156 filtered out; finished in 34.90s
+done 02:52:04
+exit 0
+
+The same with 1 million on the graphics built into a Ryzen 7 9700X (01:47, a
+build in which the first frame also waited for the 60 before it):
+
+  at the start         120 frames, median  16.53 ms, 95%  18.59, 99%  18.89, longest 749.26
+  to Saturn            420 frames, median  10.11 ms, 95%  15.76, 99%  16.93, longest  48.65
+  to Earth             420 frames, median  16.68 ms, 95%  23.96, 99%  25.59, longest  26.12
+  to the Sun           420 frames, median  17.90 ms, 95%  23.98, 99%  24.87, longest  28.67
+  among them           120 frames, median  13.52 ms, 95%  16.78, 99%  18.43, longest  18.89
+  with a star          300 frames, median  14.75 ms, 95%  29.87, 99%  35.03, longest  90.45
+  home                 200 frames, median  18.43 ms, 95%  24.88, 99%  25.83, longest  60.37
+  all                 2000 frames, median  15.88 ms, 95%  23.98, 99%  29.41, longest 749.26

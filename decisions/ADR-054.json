@@ -1,0 +1,19 @@
+{
+  "id": "ADR-054",
+  "title": "A flight's place is a body and an offset in f64, and all pictures share one reversed depth buffer",
+  "date": "2026-12-22",
+  "status": "provisional",
+  "summary": "The camera of the solar system belongs to a body and moves with it. Its place is that body and an offset, in f64, and the graphics card is only told what is measured from the camera: bodies as places from the eye, asteroids by taking the eye from each before it is projected. A flight's speed follows the distance to what is near: a tenth of the way ahead is left after each second. A run can start on a real day; the giants are its bodies, where JPL's table has them, and Mercury to Mars and the Moon are drawn from the table and pull at nothing. Time slows by itself near a planet, to no faster than a moon at the camera's distance goes round in 12 seconds, and as soon as one sets out for it. None of this is in a run's record. Depth is 1 close by and 0 at infinity in every picture, as the ring patch had it, and a place draws into a pass that is opened for it instead of owning the window.",
+  "rationale": "An f32 is good to 285 km at Neptune, so a camera there would shake. Taken from the eye first, the f32 projection was within 0.002 pixels of f64 for every body, what the card drew within 0.09, and an asteroid 7.8 million km away within 0.1. Reversed 32-bit depth keeps its digits from 100 m to infinity, so nothing has to be cut into ranges. The kernel takes eight bodies and the player needs some for stars, so only the four giants are in the run; the inner planets change the belt less than a step of 65 days can follow. The clock has to slow at the start of a flight and not only on arrival, or Mercury would go round the Sun a dozen times on the way and the view with it. The record already had no speeds in it (ADR-052), so the same run gives the same bits however one flies; a test flies through one and compares. Opening one pass for all places is what a ring at Saturn beside the belt will need.",
+  "alternatives": "The camera's place in f32 with the world moved now and then: jumps, and two places at once. Doubles on the card: slow or missing on many. Two draws for near and far with a depth range each: more passes, and a seam. Stopping the clock at a planet: from Saturn, Jupiter visibly moves. Slowing it everywhere near the Sun too: one could not wait there for a star. All nine planets in the run: no room for stars. Stepping the inner planets on the processor as weightless bodies, so that a star moves them too: possible later at some 0.04 ms a year of run, but going back would need their state as well. Hiding asteroids behind a planet in the kernel, as the ring does: not needed, because no asteroid that could be told from others is ever between the camera and a disc.",
+  "limits": "No accuracy claim. Mercury to Mars and the Moon stay on their table orbits whatever is thrown, and the Moon is a mean ellipse, off by up to 2 degrees. After 2050 the orbits keep the shape the table gives them then. The giants start on the table's ellipse, off by up to 10 arc minutes by JPL's own account. Colours are plain and by eye. An asteroid's own place is good to some 100 km, so one nearer than about 200,000 km would move in steps. The belt's years are 0.1% longer than real ones, so its bar counts dates by a unit of its own. Seen from inside, asteroids are dimmed by a rule made for looks.",
+  "revisit": "When the real belt and the maps come in. When the ring at Saturn opens in place (step 4 of docs/FLIGHT.md), which adds a second place in one picture and one owner for graphics memory. When someone throws a star at Earth and wonders why it stays.",
+  "depends_on": [
+    "ADR-051",
+    "ADR-052"
+  ],
+  "evidence": [
+    "research/notes/flight-build-results.txt"
+  ],
+  "commits": []
+}

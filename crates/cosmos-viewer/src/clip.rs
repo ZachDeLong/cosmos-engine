@@ -243,6 +243,21 @@ fn step_before(events: &[Event], place: usize) -> u64 {
     if events.len() > place { before } else { tick }
 }
 
+/// Send the run back to where it can still get to when exactly `place` of its events had
+/// happened.
+fn go_before(clock: &mut Clock, ctx: &GpuContext, place: usize) -> Result<(), String> {
+    let events = clock.run.events();
+    let from = step_before(events, place);
+    let steps = |e: &Event| matches!(e, Event::Advance(_));
+    let at_once = events.iter().position(steps).unwrap_or(events.len());
+    clock.request_seek(ctx, from)?;
+    if place < at_once {
+        // Before what was changed at the very start there is no step to seek to.
+        clock.wait_at_the_start()?;
+    }
+    Ok(())
+}
+
 /// Turns pictures into a file, on its own thread.
 struct Encoder {
     /// `None` once it has them all.
@@ -487,7 +502,7 @@ impl Clips {
     }
 
     /// Say what became of the last clip.
-    pub fn show_note(&mut self, ctx: &egui::Context) {
+    pub fn show_note(&mut self, ctx: &egui::Context, up: f32) {
         let Some((end, left)) = &mut self.note else {
             return;
         };
@@ -495,7 +510,7 @@ impl Clips {
         let mut close = *left <= 0.0;
         egui::Area::new(egui::Id::unique("clip"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -130.0])
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -up])
             .show(ctx, |ui| {
                 let frame = egui::Frame::new()
                     .fill(Color32::from_rgb(10, 12, 16))
@@ -575,6 +590,9 @@ impl Gfx {
         if self.loader.is_loading() {
             return Err("Wait until the new ring is there.".into());
         }
+        if self.door.is_turning() {
+            return Err("Wait until the ring has changed over.".into());
+        }
         let clock = &mut self.clock;
         let measured = self.bench.is_some() || self.enc.is_some() || self.qualify.is_some();
         if matches!(clock.run.mode(), Mode::Unrecorded(_)) || measured {
@@ -592,9 +610,8 @@ impl Gfx {
         let was = Was::of(clock);
         let chosen = pictures(clock, &self.ctx, &self.clips.seen);
         let (shots, coming) = chosen.inspect_err(|_| was.draw_so(clock))?;
-        let (events, place) = (clock.run.events(), clock.run.place());
+        let place = clock.run.place();
         let first = shots.first().map_or(place, |s| s.place);
-        let from = step_before(events, first);
         if !clock.is_playback()
             && let Err(e) = clock.run.look_back()
         {
@@ -604,7 +621,7 @@ impl Gfx {
         clock.paused = true;
         // Unless the run is just where the first picture is.
         if place != first
-            && let Err(e) = clock.request_seek(&self.ctx, from)
+            && let Err(e) = go_before(clock, &self.ctx, first)
         {
             clock.paused = was.paused;
             was.draw_so(clock);
@@ -651,7 +668,11 @@ impl Gfx {
             renderer: Renderer::new(device, &self.ctx.queue, FORMAT),
             view: picture.create_view(&Default::default()),
             picture,
-            camera: Camera { ..self.camera },
+            // No buttons are in the way there.
+            camera: Camera {
+                lift: 0.0,
+                ..self.camera
+            },
             follow: None,
             words,
             words_renderer: egui_wgpu::Renderer::new(device, FORMAT, Default::default()),
@@ -780,7 +801,7 @@ impl Gfx {
         // For an old run it counts the particles near a moon, so once a second.
         if s.next.is_multiple_of(FPS as usize) {
             let sim = self.clock.sim();
-            s.warning = sim.close_rule().map(|rule| {
+            s.warning = hud::rule_to_tell(&self.clock).map(|rule| {
                 let sum = sim.summary(&self.ctx.client);
                 let how = Default::default();
                 let (said, _) = hud::moved_text(&sum, rule, sim.n, sim.moons().is_some(), how);
@@ -790,13 +811,25 @@ impl Gfx {
         s.next += 1;
 
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
-        std::mem::swap(&mut self.renderer, &mut s.renderer);
+        // At Saturn the window's own renderer has the planet's maps already.
+        let tone = self
+            .door
+            .is_inside()
+            .then(|| self.renderer.draw_into(&self.ctx.device, FORMAT));
+        if tone.is_none() {
+            std::mem::swap(&mut self.renderer, &mut s.renderer);
+        }
         std::mem::swap(&mut self.camera, &mut s.camera);
+        // The line around a moon under the pointer is none of the clip's business.
+        (self.outline, self.door.outline) = Default::default();
         self.clock.owed = shot.tau;
         self.orbit_edits = usize::MAX;
         self.update_orbit();
         let shared = self.draw_scene(&mut enc, &s.view, SIZE, s.points, shot.tau);
-        std::mem::swap(&mut self.renderer, &mut s.renderer);
+        match tone {
+            Some(tone) => self.renderer.draw_as_before(tone),
+            None => std::mem::swap(&mut self.renderer, &mut s.renderer),
+        }
         std::mem::swap(&mut self.camera, &mut s.camera);
         if s.warning.is_some() {
             s.write_warning(&self.ctx.device, &self.ctx.queue, &mut enc);
@@ -815,6 +848,7 @@ impl Gfx {
         );
         self.ctx.queue.submit([enc.finish()]);
         s.renderer.after_submit();
+        self.after_saturn();
         drop(shared);
         let ready = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&ready);
@@ -1314,6 +1348,53 @@ mod tests {
         }
     }
 
+    /// "only a replayed run can seek", if a moon was thrown before the first step: the ring
+    /// may be on the screen for a while until then, as while a kernel is made.
+    #[test]
+    fn a_clip_of_a_moon_thrown_at_the_very_start() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        for steps in [0, 40] {
+            let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+            let (camera, mut history) = (Camera::new(), History::default());
+            (0..60).for_each(|_| history.add(1.0 / 60.0, &c, &camera));
+            let still = c.sim().shown_moons(0.0);
+            let (id, pos, push) = (0, [0.8, 0.0], [0.0; 2]);
+            c.pending_moons.push(MoonChange::Throw { id, pos, push });
+            for k in 0..=steps {
+                c.plan(1.0 / 60.0);
+                c.step((k > 0) as u64);
+                assert!(c.error.is_none(), "{:?}", c.error);
+                history.add(1.0 / 60.0, &c, &camera);
+            }
+            let sum = |c: &Clock| c.sim().checksum_live(c.run.backend().client());
+            let (tick, end, thrown) = (c.run.tick(), sum(&c), c.sim().shown_moons(0.0));
+            assert_eq!(tick, steps);
+
+            let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
+            assert_eq!((shots[0].place, shots[0].tick), (0, 0));
+            c.run.look_back().unwrap();
+            go_before(&mut c, gpu, shots[0].place).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            for (k, s) in shots.iter().enumerate() {
+                c.run.replay_to(s.place).unwrap();
+                assert_eq!(c.run.tick(), s.tick);
+                let is_still = c.sim().shown_moons(0.0) == still;
+                assert_eq!(is_still, s.place == 0, "picture {k}");
+            }
+            c.request_seek(gpu, tick).unwrap();
+            while c.seeking() {
+                c.step(0);
+            }
+            assert_eq!((c.run.tick(), sum(&c)), (tick, end), "as it was");
+            assert_eq!(c.sim().shown_moons(0.0), thrown);
+            assert!(!c.looking_back());
+        }
+    }
+
     /// Everything a clip does to a run, without drawing: the pictures are the
     /// frames that were shown, also of a throw and two moons that meet, and then
     /// the run is as it was, to the last bit.
@@ -1350,9 +1431,8 @@ mod tests {
 
         let shots = what_was_seen(&history.0, c.dt(), c.most_ahead());
         assert_eq!(shots.len(), 599);
-        let from = step_before(c.run.events(), shots[0].place);
         c.run.look_back().unwrap();
-        c.request_seek(gpu, from).unwrap();
+        go_before(&mut c, gpu, shots[0].place).unwrap();
         while c.seeking() {
             c.step(0);
         }

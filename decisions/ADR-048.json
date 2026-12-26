@@ -1,0 +1,26 @@
+{
+  "id": "ADR-048",
+  "title": "A ring that stops the spray: splashed ice can hit the ring near a solid moon",
+  "date": "2026-12-22",
+  "status": "provisional",
+  "summary": "With a second switch next to solid moons (ADR-043), off by default, what has just splashed off a thrown moon can hit the ring on its way. A slider sets the ring's optical depth, 0.05 to 1.5, and starts thin at 0.1. In a square of four disc radii to each side of the moon, which moves with it, each step of the ring is cut into 8 to 96 short ones, so that the ring flows about a tenth of a disc radius past the moon in each. The particles there are sorted into cells of a twentieth of a disc radius, and pairs meet by chance, as in methods for thin gases. Two that meet keep their common motion and fly apart in any direction with 30% of the speed between them. The square works in crates/cosmos-gpu/src/contacts.rs, from the ring's state at a step alone, so that a run repeats whether its short steps are worked out a few in every frame or all at once in a seek. The kernels of the short steps are written in single operations that are kept as they are, because Nvidia's driver changed its mind how to round while the program ran, and a run came out differently now and then. A test reads their text for what compilers are known to rearrange. The short steps keep to the limit for one submission that solid moons have (ADR-043). Particles that nothing has touched keep the words that the ring's own kernel gives them, so the square has no edge to see. The density goes into the run file as event 8 of format 5, only with method 4 and once a moon has been thrown. A frame spends about 5 ms on this, going by the graphics card's own clock; if that is not enough, simulated time slows down and the panel says so. With a second moon over the ring the spray passes through, and from 3 moon periods a second up a live run turns it off, which its record keeps. A ring without room for it goes without, and the next one tries again. Runs without the switch, their kernels, wh_polar and the default solver are unchanged. The switch's own kernels are compiled only once it is on.",
+  "rationale": "In the first version of solid moons the spray flies through the ring, which in a dense ring is far from what would happen, and Zach chose the switch on 22 December 2026 after seeing a trial (docs/COLLISIONS.md, section 3). Chance in cells needs no touching spheres, which at 50 million particles would be hundreds of times smaller than the moon and jump over each other in a step. An f64 version of the same rule on real orbits came first (research/notes/splash-contacts.md), and the kernel gives the same share of spray that hits within 1 point at three densities and with the heaviest moon. In an old ring, over twelve of them, it is the same within 0.2 points (research/notes/spray-old-rings.md); the moon is hit by 1% fewer particles there, because the ring's own kernel leaves out what pulls ice down onto it.",
+  "alternatives": "Leave it: the biggest explosion, and still the default. Touching spheres as in the ring patch: too small at 50 million. Contacts across the whole ring: about 40 ms a step. A smaller square where the time does not suffice: the result would then depend on how fast a computer is, and a run would not repeat. Slower time changes nothing in the run. Counting spray from earlier hits too: it is all over the ring, and the whole square would light up.",
+  "limits": "No accuracy claim. Not offered in Saturn's own ring behind the door: the square has room for an even ring, and one slider for the density would not be what Cassini measured. The rule is invented: real ice would shatter and partly turn to vapour. The ring's thickness, a 25th of the disc's radius, is far more than a real one's, and hides how thin the real bow in front of the moon would be. Spray that has left the square and comes down later passes through the ring. The moon is not slowed down. If there is a third more ice in the square than in an even ring, the ring does not stop the spray in that step. In a ring of 50 million frames are uneven at one moon period a second or more, and with the heaviest moon in slow motion too (research/notes/slow-motion.md). Slower graphics cards have not been tried; there time will run very slowly while a moon is in a large ring. That runs repeat was tested on one Nvidia card with one driver, and only for some minutes on built-in AMD graphics; nothing in WGSL promises it for others.",
+  "revisit": "When Zach has tried it: the numbers of the rule are in crates/cosmos-reference/src/contacts.rs. If two moons at a time should do this, or spray that comes down later should join the ring.",
+  "depends_on": [
+    "ADR-043"
+  ],
+  "evidence": [
+    "research/notes/splash-contacts.md",
+    "research/notes/splash-contacts-gpu.md",
+    "research/notes/spray-repeats.md",
+    "research/notes/spray-rounding.md",
+    "research/notes/spray-rounding-results.txt",
+    "research/notes/spray-old-rings.md",
+    "research/notes/spray-old-rings-results.txt",
+    "research/notes/spray-old-rings-results-2.txt",
+    "research/notes/one-game.md"
+  ],
+  "commits": []
+}

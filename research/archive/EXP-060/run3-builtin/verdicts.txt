@@ -1,0 +1,71 @@
+R1   pass  reference: change of what stays the same along a ray: 1.2e-08 (pass 1e-07, close 1e-06)
+R2   pass  reference: pixels moved by a hundred times looser steps: 2.47e-06 (pass 0.001, close 0.01)
+          f64-short: 15000 rays, 0 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 1.8e-06 / 2.6e-05 / 1.2e-03, shift 2.7e-11 / 9.6e-10 / 6.3e-08, radius 7.0e-10 / 5.7e-09 / 2.3e-07, time 1.5e-08 / 1.2e-07 / 3.0e-06, slant 2.5e-10 / 1.7e-09 / 5.8e-08
+          f64: 15000 rays, 0 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 1.9e-03 / 1.9e-02 / 1.8e+00, shift 5.1e-08 / 1.7e-06 / 4.4e-05, radius 1.3e-06 / 9.2e-06 / 1.4e-04, time 2.4e-05 / 2.1e-04 / 1.8e-03, slant 4.2e-07 / 3.0e-06 / 3.6e-05
+          f32: 15000 rays, 0 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 1.9e-03 / 2.9e-02 / 1.5e+01, shift 8.3e-08 / 1.7e-06 / 4.4e-05, radius 1.3e-06 / 9.0e-06 / 7.8e-05, time 2.4e-05 / 2.1e-04 / 1.1e-03, slant 4.3e-07 / 3.1e-06 / 2.8e-05
+B1   pass  equations: pixels off with short steps in f64, 99%: 2.6e-05 (pass 0.001, close 0.01)
+          card: 9600 rays, 0 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 1.8e-03 / 2.3e-02 / 2.5e-01, shift 9.4e-08 / 1.7e-06 / 2.1e-05, radius 1.4e-06 / 9.2e-06 / 3.3e-04, time 2.6e-05 / 2.2e-04 / 4.6e-03, slant 4.0e-07 / 3.3e-06 / 6.4e-05
+B2   pass  card: rays that end elsewhere and are not at an edge: 0 (pass 0, close 2)
+B3   pass  card: pixels off, median: 0.00184 (pass 0.05, close 0.1)
+B4   pass  card: pixels off, 99%: 0.0227 (pass 0.5, close 1)
+B5   pass  card: shift off, 99%: 1.73e-06 (pass 0.0025, close 0.005)
+B6   pass  card: time off, 99%: 0.000222 (pass 0.1, close 0.5)
+          falling eye, f32: 2400 rays, 1 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 5.4e-03 / 2.3e-01 / 3.0e+00, shift 4.1e-08 / 1.0e-05 / 7.0e-05, radius 6.1e-06 / 3.7e-04 / 6.3e-04, time 7.0e-05 / 1.0e+06 / 1.0e+06, slant 8.2e-07 / 1.5e-04 / 2.7e-04
+          falling eye, f64: 2400 rays, 1 end elsewhere (0 of them not at an edge); median / 99% / most: pixels 5.4e-03 / 2.4e-01 / 2.9e+00, shift 2.2e-16 / 1.0e-05 / 1.0e-04, radius 7.2e-06 / 4.8e-04 / 5.2e-04, time 7.6e-05 / 1.0e+06 / 1.0e+06, slant 1.0e-06 / 1.5e-04 / 2.2e-04
+B7   pass  falling eye: its place off: 0.000166 (pass 0.001, close 0.01)
+          20 falls to 0.44 to 53.51 of the horizon's radius, reference drift 3.5e-11
+B8   pass  falling eye: rays that end elsewhere and are not at an edge: 0 (pass 0, close 2)
+B9   pass  falling eye: pixels off, 95%: 0.0695 (pass 0.5, close 1)
+S1   pass  shadow: farthest wrong pixel from Bardeen's outline, 48 pictures: 0.0008 (pass 0.71, close 1)
+S2   pass  shadow: radius of its area, share off: 4.43e-05 (pass 0.001, close 0.003)
+          50 wrong pixels of 69,120,000
+C1   pass  circle of light, both ways, f32: 5.27e-08 (pass 0.0001, close 0.001)
+C2   pass  circle of light, both ways, f64: 3.33e-15 (pass 1e-06, close 1e-05)
+C3   pass  last stable circle, both ways, against the metric: 5.22e-12 (pass 1e-06, close 1e-05)
+C4   pass  bending, f32: angle, or ten times the share of l: 4.01e-05 (pass 5e-05, close 0.0002)
+C5   pass  bending, f64 with short steps: angle: 1.81e-07 (pass 1e-06, close 1e-05)
+H1   pass  heat against the integral of Page and Thorne: 1.17e-10 (pass 0.001, close 0.01)
+          spin 0: 0.0572 is bound (0.0572 in Thorne 1974), 0.0569 gets away (0.057)
+          spin 0.9978: 0.3181 is bound (0.318 in Thorne 1974), 0.3016 gets away (0.302)
+          spin 0.9982: 0.3241 is bound (0.324 in Thorne 1974), 0.3085 gets away (0.308)
+H2   pass  efficiency without what is swallowed: 0.000149 (pass 0.0006, close 0.002)
+H3   pass  efficiency with it: 0.000498 (pass 0.002, close 0.005)
+T1   pass  without spin: pixels off from the trial's rays, 3599 rays: 0.000389 (pass 0.01, close 0.1)
+L1   pass  rings: least and most shift, 48 of the table of RELLINE, median: 9.62e-06 (pass 0.001, close 0.005)
+L2   pass  the same, most: 2.5e-05 (pass 0.005, close 0.02)
+L3   pass  line shape, spin 0.0000, 28 degrees: largest gap of the sums: 0.00463 (pass 0.01, close 0.03)
+          light in all over the table's: 1.0104
+L3   pass  line shape, spin 0.4500, 53 degrees: largest gap of the sums: 0.00451 (pass 0.01, close 0.03)
+          light in all over the table's: 1.0083
+L3   pass  line shape, spin 0.8041, 66 degrees: largest gap of the sums: 0.00616 (pass 0.01, close 0.03)
+          light in all over the table's: 1.0101
+L3   pass  line shape, spin 0.9671, 40 degrees: largest gap of the sums: 0.000201 (pass 0.01, close 0.03)
+          light in all over the table's: 1.0002
+L3   pass  line shape, spin 0.9982, 75 degrees: largest gap of the sums: 0.000587 (pass 0.01, close 0.03)
+          light in all over the table's: 0.9985
+L3   pass  line shape, spin 0.9982, 40 degrees: largest gap of the sums: 0.000274 (pass 0.01, close 0.03)
+          light in all over the table's: 1.0002
+          GYOTO: 12288 rays, 0 differ in whether they meet the disc, 5364 do for both
+G1   pass  GYOTO: rays that differ in what they meet, share: 0 (pass 0.005, close 0.01)
+G2   pass  GYOTO: shift by the reference off, 99%: 2.12e-06 (pass 0.001, close 0.005)
+G3   pass  GYOTO: shift by the shader in f32 off, 99%: 4.11e-06 (pass 0.001, close 0.005)
+          shift: median 1.1e-07, most 1.4e-05; radius: median 7.5e-07, most 2.6e-05
+F1   pass  first caustic from 6.03: widths off from 0.45 degrees: 0.0267 (pass 0.05, close 0.1)
+F2   pass  second caustic from 6.03: longitudes off from 263 degrees: 0.0162 (pass 2, close 5)
+F3   pass  the same: latitudes off from 72 degrees: 0.167 (pass 1, close 3)
+          from 2.60: second 1.01 times around (the paper: one full circuit), third 6.28 times (more than six)
+F4   pass  speeds at 2.60 off from -0.546 and -0.813: 0.00035 (pass 0.0006, close 0.002)
+F5   pass  share of the sky that is black for one that stands still, less than half by: -0.119 (pass 0, close 0.02)
+          black sky: {'circle': 0.227325, 'hovering': 0.433125, 'standing': 0.61895}
+          {"what": "images", "r": 6.03, "critical": 7, "turns_between": [1.3314, 5.0967, 10.1696, 11.3025, 11.3681, 11.3709]}
+          {"what": "images", "r": 2.6, "critical": 7, "turns_between": [1.6159, 5.8836, 10.515, 11.3266, 11.3687, 11.3709]}
+          {"what": "film disc", "least": 0.6161148219078674, "most": 1.3104488368857583}
+P1   pass  colours of 2119 pixels, steps of 255 off, median: 0.506 (pass 1, close 2)
+P2   pass  the same, 99%: 1.04 (pass 2, close 4)
+          most 58.48
+V1   FAIL  accurate look: ms a frame at 1440p in the hardest of 49 views: 1.17e+03 (pass 16.6, close 20)
+          median 32.90; the hardest: spin 0.000 from 300.00
+V1   FAIL  movie look: ms a frame at 1440p in the hardest of 49 views: 1.18e+03 (pass 16.6, close 20)
+          median 41.74; the hardest: spin 0.000 from 12.00
+
+42 gates: 40 pass, 0 close, 2 fail

@@ -28,11 +28,13 @@
 //!
 //! Runs without solid moons do not come here.
 
-// `x == x` is the kernels' NaN test (as in `wh`), and kernels clamp by hand.
-#![allow(clippy::eq_op, clippy::manual_clamp)]
+// `x == x` is the kernels' NaN test (as in `wh`), and kernels clamp by hand. An
+// `if` that is settled when the kernel is built stands alone.
+#![allow(clippy::eq_op, clippy::manual_clamp, clippy::collapsible_if)]
 
 use crate::between::{comes_close, evenly};
 use crate::compact::{CAM, Chunk, Compact, Dispatch, Spot, UNITS, View, fill, fuse, groups};
+use crate::contacts::{self, Contacts, Zoned, enter, in_zone, there, touched};
 use crate::context::Client;
 use crate::light::{FOUR, Pairs, SUMS, WAY, add_pairs, half};
 use crate::moons::Start;
@@ -66,8 +68,8 @@ const DISTURBED: f32 = 0.45;
 /// 0.8 ms with six and 2 ms with eight; why is not known. Without the exact path
 /// it always saves 0.8 to 1 ms.
 const MOST_FINE: usize = 4;
-const TURN: f32 = std::f32::consts::TAU;
-const HALF_TURN: f32 = std::f32::consts::PI;
+pub(crate) const TURN: f32 = std::f32::consts::TAU;
+pub(crate) const HALF_TURN: f32 = std::f32::consts::PI;
 
 /// The Kepler drift of `wh_moons` by the angle `h`. Returns δr, u, w, Δz, the
 /// correction, the iterations, and whether it settled.
@@ -142,7 +144,7 @@ pub(crate) fn drift(
 
 /// `lowbias32` from skeeto/hash-prospector (Chris Wellons, Unlicense).
 #[cube]
-fn mix(x: u32) -> u32 {
+pub(crate) fn mix(x: u32) -> u32 {
     let mut v = x;
     v ^= v >> 16u32;
     v *= 0x7feb352du32;
@@ -154,7 +156,7 @@ fn mix(x: u32) -> u32 {
 
 /// The upper 24 bits as a number in [0, 1), exactly.
 #[cube]
-fn chance(h: u32) -> f32 {
+pub(crate) fn chance(h: u32) -> f32 {
     f32::cast_from(h >> 8u32) * 5.960_464_5e-8f32
 }
 
@@ -769,6 +771,10 @@ pub(crate) fn add_light(
 /// `wh_moons` with solid moons. A particle that is not hit goes the same way, up
 /// to rounding. `first` is the number of the chunk's first particle, and
 /// `coming` holds the moons at the last step and at the one after it.
+///
+/// `zoned`: for one step, with a moon that ploughs through a ring that stops the
+/// spray. Fresh particles are at the end of the step already ([`contacts`]). With
+/// `next` it fills the next step's zone and does not draw what is in there.
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn wh_solid(
@@ -783,6 +789,10 @@ fn wh_solid(
     cam: &[f32],
     image: &[Atomic<u32>],
     coming: &[V4],
+    fresh: ComptimeOption<&[u32]>,
+    zone: ComptimeOption<&[f32]>,
+    head: ComptimeOption<&[Atomic<u32>]>,
+    who: ComptimeOption<&mut [u32]>,
     n: u32,
     first: u32,
     k0: u32,
@@ -791,10 +801,13 @@ fn wh_solid(
     mbase: u32,
     dt: f32,
     nan: f32,
+    room: ComptimeOption<u32>,
+    next: ComptimeOption<u32>,
     #[comptime] nm: u32,
     #[comptime] orbits: bool,
     #[comptime] draw: bool,
     #[comptime] fine: bool,
+    #[comptime] zoned: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
@@ -831,7 +844,23 @@ fn wh_solid(
         let mut y = 0.0f32;
         let mut z = 0.0f32;
         let mut kb0 = k0;
-        for bi in 0..nb {
+        let turns = if comptime![zoned] {
+            let mut left = nb;
+            if touched(fresh.unwrap(), first + i) > 0u32 {
+                left = 0u32;
+                kb0 = k0 + 1u32;
+                let th = turn_angle(turn0 + kb0 * rate) + ph;
+                let (rx, ry, rz, _tx, _ty, _tz) = frame(th, cn, sn, ci, si);
+                let rr = r0 * (1.0f32 + dr);
+                x = rr * rx;
+                y = rr * ry;
+                z = rr * rz;
+            }
+            left
+        } else {
+            nb
+        };
+        for bi in 0..turns {
             let kb1 = ends[(eoff + bi) as usize];
 
             // Position at kb0 and opening half kick.
@@ -1068,6 +1097,30 @@ fn wh_solid(
         if tilt != lay {
             tilts[i as usize] = tilt;
         }
+        let away = if comptime![zoned] {
+            let mut there = false;
+            if next.unwrap() > 0u32 {
+                let th = turn_angle(turn0 + kb0 * rate) + ph;
+                let (rx, ry, _rz, tx, ty, _tz) = frame(th, cn, sn, ci, si);
+                let out = vc * u;
+                let along = vc * (1.0f32 + w);
+                there = enter(
+                    zone.unwrap(),
+                    head.unwrap(),
+                    who.unwrap(),
+                    room.unwrap(),
+                    first + i,
+                    x,
+                    y,
+                    z,
+                    out * rx + along * tx,
+                    out * ry + along * ty,
+                );
+            }
+            there
+        } else {
+            false.runtime()
+        };
         if comptime![draw] {
             let (px, py, pz, pu, pw, wet, tint) = shown(
                 coming,
@@ -1096,7 +1149,13 @@ fn wh_solid(
                 nm,
                 fine,
             );
-            add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+            if comptime![zoned] {
+                if !away {
+                    add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+                }
+            } else {
+                add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+            }
         }
     }
 }
@@ -1134,6 +1193,8 @@ fn show_solid(
     coming: &[V4],
     out_pos: &mut [f32],
     out_vel: &mut [f32],
+    zone: ComptimeOption<&[f32]>,
+    head: ComptimeOption<&[u32]>,
     n: u32,
     first: u32,
     k: u32,
@@ -1141,10 +1202,12 @@ fn show_solid(
     tau: f32,
     nan: f32,
     half: u32,
+    room: ComptimeOption<u32>,
     #[comptime] nm: u32,
     #[comptime] orbits: bool,
     #[comptime] onto: Onto,
     #[comptime] fine: bool,
+    #[comptime] zoned: bool,
 ) {
     // The light this cube adds to the pairs.
     let sum = Shared::<[Atomic<u32>]>::new_slice(1usize);
@@ -1176,8 +1239,24 @@ fn show_solid(
         let mark = (flags[i as usize] >> 7u32) & 3u32;
         let start = turn_angle(turn0 + k * rate);
         let (cn, sn, ci, si) = lie(tilt);
-        let (rx, ry, rz, _tx, _ty, _tz) = frame(start + ph, cn, sn, ci, si);
+        let (rx, ry, rz, tx, ty, _tz) = frame(start + ph, cn, sn, ci, si);
         let rr = r0 * (1.0f32 + state[b]);
+        // Whoever is in the zone is drawn from there, if they all fit into it.
+        let away = if comptime![zoned] {
+            let out = vc * state[b + 1];
+            let along = vc * (1.0f32 + state[b + 2]);
+            there(head.unwrap(), room.unwrap()) > 0u32
+                && in_zone(
+                    zone.unwrap(),
+                    rr * rx,
+                    rr * ry,
+                    rr * rz,
+                    out * rx + along * tx,
+                    out * ry + along * ty,
+                )
+        } else {
+            false.runtime()
+        };
         let (px, py, pz, pu, pw, wet, tint) = shown(
             coming,
             state[b],
@@ -1207,7 +1286,12 @@ fn show_solid(
         );
         if comptime![onto == Onto::Pairs] {
             let s = spot(cam, px, py, pz);
-            if s.seen {
+            let seen = if comptime![zoned] {
+                s.seen && !away
+            } else {
+                s.seen
+            };
+            if seen {
                 if wet > 0u32 {
                     add_four(cam, image, &s, tint, wet);
                 } else {
@@ -1216,7 +1300,13 @@ fn show_solid(
                 }
             }
         } else if comptime![onto != Onto::Sprites] {
-            add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+            if comptime![zoned] {
+                if !away {
+                    add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+                }
+            } else {
+                add_light(cam, image, px, py, pz, pu, pw, tint, wet);
+            }
         } else {
             // Sprites are coloured by the share of the speed that is radial. It
             // is kept if the forward speed is written as if the orbit were flat.
@@ -1277,6 +1367,7 @@ pub(crate) struct Solid {
     none: Handle,
     /// Draw the coming step itself between steps; see [`shown`].
     pub fine: AtomicBool,
+    pub contacts: Contacts,
 }
 
 /// Whether two writes per particle are faster than four with this many moons.
@@ -1459,13 +1550,22 @@ impl Solid {
             between: plain.then(|| (client.empty(n * 16), client.empty(n * 16))),
             none: client.empty(16),
             fine: AtomicBool::new(true),
+            contacts: Contacts::new(client, store),
         }
     }
 
+    /// The buffers of the tilts.
+    pub fn buffers(&mut self) -> &mut [Handle] {
+        &mut self.tilts
+    }
+
     /// What a step changes beside the ring's own buffers, with word counts.
-    pub fn changing(&self, store: &Compact) -> Vec<(Handle, usize)> {
+    /// With `dense`, for a ring that stops the spray.
+    pub fn changing(&self, store: &Compact, dense: bool) -> Vec<(Handle, usize)> {
         let each = self.tilts.iter().zip(&store.chunks);
-        each.map(|(h, c)| (h.clone(), c.n)).collect()
+        let mut all: Vec<_> = each.map(|(h, c)| (h.clone(), c.n)).collect();
+        all.extend(dense.then(|| self.contacts.changing()));
+        all
     }
 
     pub fn read_tilts(&self, client: &Client, store: &Compact) -> Vec<u32> {
@@ -1473,8 +1573,29 @@ impl Solid {
         each.flat_map(|(h, c)| read_u32(client, h, c.n)).collect()
     }
 
+    /// What the zone around a ploughing moon is made from.
+    fn ring<'a>(
+        &'a self,
+        client: &'a Client,
+        store: &'a Compact,
+        moons: &'a Moons,
+        from: &'a Start,
+    ) -> contacts::Ring<'a> {
+        contacts::Ring {
+            client,
+            store,
+            tilts: &self.tilts,
+            moons,
+            from,
+            depth: from.depth,
+        }
+    }
+
     /// `Several::run` with solid moons: steps through `batches` and, if a view
     /// is waiting and `may_draw`, draws it in the last pass.
+    ///
+    /// While a moon ploughs through a ring that stops the spray, the ring takes
+    /// its steps one at a time, and the zone goes with them.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &self,
@@ -1485,6 +1606,79 @@ impl Solid {
         from: &Start,
         batches: &[u64],
         may_draw: bool,
+    ) -> (u64, u64, u64) {
+        if from.depth == 0.0 {
+            return self.run_through(client, store, moons, ended, from, batches, may_draw, None);
+        }
+        // What is left of each batch, the next one last.
+        let mut left: Vec<u64> = batches.iter().copied().filter(|&b| b > 0).collect();
+        left.reverse();
+        let mut at = Start { ..*from };
+        let (mut bytes, mut dispatches) = (0, 0);
+        while !left.is_empty() {
+            let plan = contacts::plan(moons);
+            if let Some(plan) = plan {
+                let ring = self.ring(client, store, moons, &at);
+                self.contacts.go(ring, plan, None);
+                self.contacts
+                    .settle(client, store, &self.tilts, at.step + 1);
+            } else {
+                self.contacts.rest();
+            }
+            // One step, or as far as no moon ploughs.
+            let mut now = Vec::new();
+            let mut ahead = moons.clone();
+            let mut begins = true;
+            while let Some(b) = left.last_mut() {
+                if begins {
+                    now.push(0);
+                }
+                *now.last_mut().expect("begun") += 1;
+                *b -= 1;
+                begins = *b == 0;
+                if begins {
+                    left.pop();
+                }
+                ahead.step();
+                if plan.is_some() || contacts::plan(&ahead).is_some() {
+                    break;
+                }
+            }
+            let next = contacts::plan(&ahead);
+            let zoned = plan.map(|_| {
+                let then = Start {
+                    step: at.step + 1,
+                    ..at
+                };
+                let ring = self.ring(client, store, &ahead, &then);
+                self.contacts.hand_on(ring, next)
+            });
+            // A picture with a zone in it is drawn only by a pass that fills one.
+            let may = may_draw && left.is_empty() && (next.is_none() || zoned.is_some());
+            let zoned = zoned.as_ref();
+            let done = self.run_through(client, store, moons, ended, &at, &now, may, zoned);
+            bytes += done.0;
+            dispatches += done.1;
+            at.step = done.2;
+            if plan.is_some() && next.is_none() {
+                self.contacts.all_old();
+            }
+        }
+        (bytes, dispatches, at.step)
+    }
+
+    /// [`Solid::run`] without a zone.
+    #[allow(clippy::too_many_arguments)]
+    fn run_through(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &mut Moons,
+        ended: &mut Vec<MoonEvent>,
+        from: &Start,
+        batches: &[u64],
+        may_draw: bool,
+        zoned: Option<&Zoned>,
     ) -> (u64, u64, u64) {
         let most = MOST_WORK.load(Ordering::Relaxed);
         let Plan {
@@ -1555,6 +1749,10 @@ impl Solid {
                         arg(cam, CAM),
                         arg(image, *words),
                         arg(&next, COMING / 4),
+                        zoned.map(|z| arg(&z.fresh.0, z.fresh.1)).into(),
+                        zoned.map(|z| arg(&z.zone.0, z.zone.1)).into(),
+                        zoned.map(|z| arg(&z.head, 2)).into(),
+                        zoned.map(|z| arg(&z.who.0, z.who.1)).into(),
                         c.n as u32,
                         first,
                         k0 as u32,
@@ -1563,10 +1761,13 @@ impl Solid {
                         base,
                         from.dt as f32,
                         f32::NAN,
+                        zoned.map(|z| z.room as u32).into(),
+                        zoned.map(|z| z.next as u32).into(),
                         slots.len() as u32,
                         c.packed,
                         onto.is_some(),
                         onto.is_some() && fine,
+                        zoned.is_some(),
                     );
                 }
                 k0 += steps;
@@ -1575,6 +1776,13 @@ impl Solid {
             first += c.n as u32;
         }
         if let Some(v) = view {
+            if zoned.is_some_and(|z| z.next) {
+                let then = Start { step: end, ..*from };
+                self.up_to(client, store, moons, &then, v.tau);
+                let (cam, image, words) = canvas.as_ref().expect("drawn");
+                let onto = contacts::Onto::Image(cam, image, *words);
+                self.contacts.draw(client, moons, v.tau, onto, true);
+            }
             store.now_shows(v, end, from.edits);
         }
         ((path.len() + ends.len()) as u64 * 4, dispatches, end)
@@ -1586,6 +1794,7 @@ impl Solid {
         if store.shows(&v, from.step, from.edits) {
             return;
         }
+        let zone = self.up_to(client, store, moons, from, v.tau).is_some();
         let (cam, image, pixels) = store.canvas(client, &v, &moons.ahead(v.tau));
         let show = |onto, two| {
             let to = To {
@@ -1608,7 +1817,32 @@ impl Solid {
             }
             None => show(Onto::Image, None),
         }
+        if zone {
+            let onto = contacts::Onto::Image(&cam, &image, pixels);
+            self.contacts.draw(client, moons, v.tau, onto, false);
+        }
         store.now_shows(v, from.step, from.edits);
+    }
+
+    /// Bring the zone of a ploughing moon to `tau` after step `from.step`, for a
+    /// ring that stops the spray. Returns how many short steps that took, if there
+    /// is one.
+    pub fn up_to(
+        &self,
+        client: &Client,
+        store: &Compact,
+        moons: &Moons,
+        from: &Start,
+        tau: f64,
+    ) -> Option<u32> {
+        let plan = (from.depth > 0.0).then(|| contacts::plan(moons)).flatten();
+        let Some(plan) = plan else {
+            self.contacts.forget();
+            return None;
+        };
+        let done = (tau / from.dt * plan.parts as f64 + 1e-6) as u32;
+        let ring = self.ring(client, store, moons, from);
+        Some(self.contacts.go(ring, plan, Some(done)))
     }
 
     /// What a plain ring's sprites are drawn from `tau` after step `from.step`.
@@ -1622,7 +1856,12 @@ impl Solid {
     ) -> Option<(Handle, Handle)> {
         let to = self.between.as_ref()?;
         let one = std::slice::from_ref(to);
+        let zone = self.up_to(client, store, moons, from, tau).is_some();
         self.show(client, store, moons, from, tau, To::sprites(store, one));
+        if zone {
+            let onto = contacts::Onto::Sprites(&to.0, &to.1, store.chunks[0].n);
+            self.contacts.draw(client, moons, tau, onto, false);
+        }
         Some(to.clone())
     }
 
@@ -1650,6 +1889,7 @@ impl Solid {
         let slots = numbers(moons);
         let next = upload_f32(client, &coming(moons, &slots));
         let (image, words) = to.image;
+        let zone = self.contacts.who_is_out().filter(|_| to.sprites.is_none());
         let mut first = 0;
         for (k, (c, tilts)) in store.chunks.iter().zip(&self.tilts).enumerate() {
             let (pos, vel, len) = match to.sprites {
@@ -1665,6 +1905,7 @@ impl Solid {
                 ),
                 None => (none(), none(), none()),
             };
+            let zone = zone.as_ref();
             let (params, clock) = c.orbits();
             // SAFETY: as above. `pos` and `vel` have a place for every particle
             // if it is written there, and the kernel leaves them alone if not.
@@ -1689,6 +1930,8 @@ impl Solid {
                     arg(&next, COMING / 4),
                     arg(pos, len),
                     arg(vel, len),
+                    zone.map(|(zone, len, ..)| arg(zone, *len)).into(),
+                    zone.map(|(_, _, head, _)| arg(head, 2)).into(),
                     c.n as u32,
                     first,
                     from.step as u32,
@@ -1696,10 +1939,12 @@ impl Solid {
                     tau as f32,
                     f32::NAN,
                     to.half,
+                    zone.map(|&(.., room)| room).into(),
                     slots.len() as u32,
                     c.packed,
                     to.onto,
                     self.fine.load(Ordering::Relaxed),
+                    zone.is_some(),
                 );
             }
             first += c.n as u32;
@@ -1763,8 +2008,16 @@ fn forms(plain: bool, moons: usize, two: bool) -> Vec<Form> {
 }
 
 /// Compile number `form` of the kernels that `moons` solid moons need, and
-/// return whether there is one. Launched over no particles: nothing is written.
-pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form: usize) -> bool {
+/// return whether there is one. `dense`: as they are while the ring stops the spray
+/// of a ploughing moon. Launched over no particles: nothing is written.
+pub(crate) fn prepare(
+    client: &Client,
+    c: &Chunk,
+    moons: usize,
+    two: bool,
+    form: usize,
+    dense: bool,
+) -> bool {
     assert!(moons <= MAX_MOONS);
     let Some(form) = forms(!c.packed, moons, two).get(form).copied() else {
         return false;
@@ -1793,6 +2046,10 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form:
                 arg(&cam, CAM),
                 arg(&one, 4),
                 arg(&rows, COMING / 4),
+                dense.then(|| arg(&word(), 4)).into(),
+                dense.then(|| arg(&word(), 4)).into(),
+                dense.then(|| arg(&word(), 4)).into(),
+                dense.then(|| arg(&word(), 4)).into(),
                 0,
                 0,
                 0,
@@ -1801,10 +2058,13 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form:
                 0,
                 0.0,
                 f32::NAN,
+                dense.then_some(0).into(),
+                dense.then_some(0).into(),
                 moons as u32,
                 c.packed,
                 draw,
                 fine,
+                dense,
             );
         },
         // SAFETY: the same.
@@ -1827,6 +2087,8 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form:
                 arg(&rows, COMING / 4),
                 arg(&word(), 4),
                 arg(&word(), 4),
+                dense.then(|| arg(&word(), 4)).into(),
+                dense.then(|| arg(&word(), 4)).into(),
                 0,
                 0,
                 0,
@@ -1834,10 +2096,12 @@ pub(crate) fn prepare(client: &Client, c: &Chunk, moons: usize, two: bool, form:
                 0.0,
                 f32::NAN,
                 0,
+                dense.then_some(0).into(),
                 moons as u32,
                 c.packed,
                 onto,
                 fine,
+                dense,
             );
         },
     }

@@ -1,0 +1,18 @@
+{
+  "id": "ADR-071",
+  "title": "The near Sun is drawn as helium's ultraviolet light, and an eruption is threads that never end in the air",
+  "date": "2026-12-24",
+  "status": "provisional",
+  "summary": "The grade \"Extreme\" of the Sun is modelled on pictures of NASA's Solar Dynamics Observatory at 304 angstrom, in the ember colours that NASA gives to that light. Everything that glows gives light of one hue (fire::ember), and how much of it reaches a pixel decides whether it is ember red, gold or white (fire::gild). An eruption is no volume any more: a rope of 21 bundles of threads, loops under it, and pieces whose ways the host works out with the star's true pull (crates/cosmos-viewer/src/sun_rope.rs, shaders/cosmos-sun/src/rope.rs). Both feet of every thread stay under the ground, a thread that tears runs out softly, and a piece is drawn only if it lands. There are three kinds: one that tears off, one that falls back and a jet. The edge of the disc is a fringe of blades of gas, up to 6,000 places of 48. The far Sun gives the same light, so that nothing changes on the way there. How active the Sun is can be chosen: Quiet, Usual, Very active, the last with the groups of spots of 8 August 2024. It stays when a world stands before it: what is nearer is drawn once over all samples, against the depth that the Sun has left and before the film (Extreme::picture_with, Before).",
+  "rationale": "The eruption of ADR-062 was gas in a box that a ray was marched through, and where the box or the march ended one saw a straight edge, which was to go. What is made of threads with their feet in the ground has no border to be cut at. Real pictures at 304 angstrom show such threads, and the measured pictures of three days have no dark edge of the disc, as light through a hydrogen filter would have. One hue for all light means that clouds in front of others never turn olive.",
+  "alternatives": "A larger box with soft borders: the gas thins towards a border that is still there, and costs more steps. A simulated eruption: none fits into a frame, and none would erupt where a player clicks. Films of the real Sun on the sphere: they show one side from one place, and nothing in them is seen from low down. Hydrogen red as before: the disc is flatter and darker at its edge, and the Sun should look as if it is at work. For worlds before the Sun: the older flat Sun, as until 25 December 2026, which showed just when a planet was thrown in; or the worlds in every sample, which draws them two or more times and writes their card buffers as often.",
+  "limits": "Decoration, as ADR-062: no number of it is a result. No eye sees this light. Which spots there are is made up but for the one side of 8 August 2024. The glow around the Sun is far too bright. Eruptions come more often than in truth in slow time. The far Sun is still shown by another curve than the near one, which makes its blue some 22 of 255 brighter; that ends with one camera for the whole game. Stars other than the Sun keep the colours of the hydrogen filter. Another star before the Sun still brings the older Sun back, since the camera can be set for one of the two only.",
+  "revisit": "When the game has one camera for everything. If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred. If something of an eruption is seen to end on a line.",
+  "depends_on": [
+    "ADR-055",
+    "ADR-062",
+    "ADR-068"
+  ],
+  "evidence": [],
+  "commits": []
+}

@@ -1,0 +1,23 @@
+Itokawa's blocks as rock of their own, 25 December 2026, evening. For small-worlds.md, "Second round".
+Real: hay_a_amica_5_itokawashape_v1_0_512q.bds. The body's own curve (a square function through the ground 34 to 62 m
+around) is taken out. Block 1 and 2 stand beside each other, so theirs are rough.
+
+== 1. The four highest blocks: north, east, height, length and width at a quarter, half and three quarters of it, direction
+real -5.4 -23.2 high 18.3 m length x width at 1/4, 1/2, 3/4: 33x25 21x19 15x12  north of east 15 middle off by [25. -1.]
+real 6.8 -28.3 high 18.5 m length x width at 1/4, 1/2, 3/4: 23x14 17x13 14x9  north of east 130 middle off by [27.  1.]
+real -1.1 -150.4 high 15.5 m length x width at 1/4, 1/2, 3/4: 45x34 41x22 38x16  north of east 81 middle off by [ -1. -13.]
+real -3.2 159.4 high 8.1 m length x width at 1/4, 1/2, 3/4: 55x45 38x36 20x11  north of east 50 middle off by [ -3. -11.]
+ours -5.4 -23.2 high 20.7 m length x width at 1/4, 1/2, 3/4: 35x28 27x23 21x16  north of east 57 middle off by [-3. -1.]
+ours 6.8 -28.3 high 18.5 m length x width at 1/4, 1/2, 3/4: 61x30 30x20 22x16  north of east 155 middle off by [-5.  1.]
+ours -1.1 -150.4 high 17.3 m length x width at 1/4, 1/2, 3/4: 53x28 45x24 37x20  north of east 71 middle off by [2. 1.]
+ours -3.2 159.4 high 8.9 m length x width at 1/4, 1/2, 3/4: 63x45 60x42 58x34  north of east 61 middle off by [ 3. -2.]
+
+== 2. How far the ground leans, as in the third part, section 1
+ITOKAWA measured (512q), ours
+[0.56259 0.30685 0.24394] [0.54122021 0.30708866 0.20795684]
+real 2.2 m in 10 m                 median   6.4 mean   8.0 90%  16.1  n 2500 off the plane 0.079
+ours                               median   6.3 mean   8.7 90%  19.1  n 2019 off the plane 0.082
+real 4 m in 20 m                   median   5.9 mean   7.5 90%  15.1  n 2500 off the plane 0.17
+ours                               median   5.2 mean   7.0 90%  13.5  n 2496 off the plane 0.182
+real 8 m in 40 m                   median   5.4 mean   6.8 90%  13.5  n 2500 off the plane 0.339
+ours                               median   4.4 mean   5.6 90%   9.8  n 2500 off the plane 0.344

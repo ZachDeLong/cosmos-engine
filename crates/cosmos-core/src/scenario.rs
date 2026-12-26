@@ -6,6 +6,7 @@
 
 use crate::detmath;
 use crate::rng::Rng;
+use crate::saturn;
 use crate::state::{BodyId, ForceModel, Massive, Softening, State, Tracers};
 use crate::units::Units;
 use crate::vec3::Vec3;
@@ -211,6 +212,49 @@ pub const RING_MOON_A: f64 = 1.0;
 pub const RING_R_MIN: f64 = 0.55;
 pub const RING_R_MAX: f64 = 0.85;
 
+/// How the particles of a ring lie at the start. Masses, forces and the ring's own moon
+/// are the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RingKind {
+    /// Evenly from [`RING_R_MIN`] to [`RING_R_MAX`].
+    #[default]
+    Standard,
+    /// As Cassini measured Saturn's ring ([`crate::saturn`]).
+    Saturn,
+}
+
+impl RingKind {
+    pub const ALL: [Self; 2] = [Self::Standard, Self::Saturn];
+
+    /// Its number in a run file, and that of its generator.
+    pub fn number(self) -> u32 {
+        match self {
+            Self::Standard => 1,
+            Self::Saturn => 2,
+        }
+    }
+
+    /// Where the ring begins and ends.
+    pub fn reach(self) -> (f64, f64) {
+        match self {
+            Self::Standard => (RING_R_MIN, RING_R_MAX),
+            Self::Saturn => (saturn::FROM_KM as f64 / saturn::KM, RING_R_MAX),
+        }
+    }
+
+    /// The distance within which a share `u` of the particles lies.
+    fn radius(self, u: f64) -> f64 {
+        match self {
+            Self::Standard => {
+                let r0s = RING_R_MIN * RING_R_MIN;
+                let r1s = RING_R_MAX * RING_R_MAX;
+                (r0s + (r1s - r0s) * u).sqrt()
+            }
+            Self::Saturn => saturn::radius(u),
+        }
+    }
+}
+
 /// Plan §3 synthetic ring fixture: planet of mass 1 and a circular moon of
 /// mass 10⁻⁵ at separation 1 in their barycentric frame, plus `n_tracers`
 /// massless tracers on circular coplanar orbits about the planet with radii in
@@ -226,7 +270,16 @@ pub fn ring_fixture(n_tracers: usize, seed: u64, with_moon: bool) -> Scenario {
 /// [`ring_fixture`] with the moon on a circular orbit of radius `moon_a`.
 /// Tracers are identical for every `moon_a` (and with the moon off).
 pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
-    let mut sc = ring_bodies(n_tracers, seed, with_moon, moon_a);
+    ring_of(RingKind::Standard, n_tracers, seed, with_moon, moon_a)
+}
+
+/// A ring of this kind with the moon of [`ring_fixture`].
+pub fn ring_of_kind(kind: RingKind, n_tracers: usize, seed: u64) -> Scenario {
+    ring_of(kind, n_tracers, seed, true, RING_MOON_A)
+}
+
+fn ring_of(kind: RingKind, n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
+    let mut sc = ring_bodies(kind, n_tracers, seed, with_moon, moon_a);
     let mut rng = Rng::new(seed);
     let planet = (sc.state.massive.pos[0], sc.state.massive.vel[0]);
     // Sized once: growing would briefly need twice the memory at 50M.
@@ -236,7 +289,7 @@ pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f
         vel: Vec::with_capacity(n_tracers),
     };
     for k in 0..n_tracers {
-        let (pos, vel) = ring_tracer(&mut rng, planet);
+        let (pos, vel) = ring_tracer(kind, &mut rng, planet);
         tracers.push(BodyId(2 + k as u32), pos, vel);
     }
     sc.state.tracers = tracers;
@@ -244,10 +297,8 @@ pub fn ring_fixture_moon(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f
 }
 
 /// The next tracer of a ring about `planet` (its position and velocity).
-pub(crate) fn ring_tracer(rng: &mut Rng, planet: (Vec3, Vec3)) -> (Vec3, Vec3) {
-    let r0s = RING_R_MIN * RING_R_MIN;
-    let r1s = RING_R_MAX * RING_R_MAX;
-    let r = (r0s + (r1s - r0s) * rng.uniform()).sqrt();
+pub(crate) fn ring_tracer(kind: RingKind, rng: &mut Rng, planet: (Vec3, Vec3)) -> (Vec3, Vec3) {
+    let r = kind.radius(rng.uniform());
     let u = unit_vector_xy(rng);
     let tangent = Vec3::new(-u.y, u.x, 0.0);
     let v = (RING_PLANET_MASS / r).sqrt();
@@ -261,7 +312,13 @@ pub(crate) fn skip_tracer(rng: &mut Rng) {
 }
 
 /// [`ring_fixture_moon`] before it has its tracers.
-pub(crate) fn ring_bodies(n_tracers: usize, seed: u64, with_moon: bool, moon_a: f64) -> Scenario {
+pub(crate) fn ring_bodies(
+    kind: RingKind,
+    n_tracers: usize,
+    seed: u64,
+    with_moon: bool,
+    moon_a: f64,
+) -> Scenario {
     let mp = RING_PLANET_MASS;
     let mm = RING_MOON_MASS;
     let mut massive = Massive::default();
@@ -284,10 +341,14 @@ pub(crate) fn ring_bodies(n_tracers: usize, seed: u64, with_moon: bool, moon_a: 
         massive.push(BodyId(0), mp, Vec3::ZERO, Vec3::ZERO);
     }
 
-    let r = RING_R_MIN;
+    let r = kind.reach().0;
+    let what = match kind {
+        RingKind::Standard => "ring_fixture",
+        RingKind::Saturn => "saturn_ring",
+    };
     Scenario {
         name: format!(
-            "ring_fixture_n{n_tracers}_seed{seed}_{}",
+            "{what}_n{n_tracers}_seed{seed}_{}",
             if with_moon { "moon" } else { "nomoon" }
         ),
         state: State {

@@ -14,6 +14,7 @@
 
 use crate::between::{self, Coming};
 use crate::compact::{self, Compact, Pass, View};
+use crate::contacts;
 use crate::context::{Client, GpuContext};
 use crate::moons::{self, Mover, Plain, Several};
 use crate::replay_kernel::{WORD_CUBE, checksum_words, copy_words, wh_polar_replay};
@@ -25,10 +26,11 @@ use crate::wh::{
 use crate::wh_x::{XCfg, wh_polar_x, x_init};
 use cosmos_core::Vec3;
 use cosmos_core::replay::{CloseRule, is_from_outside};
-use cosmos_core::run4::{MoonEvent, TracerMethod};
-use cosmos_core::scenario::Scenario;
+use cosmos_core::run4::{MOST_DENSE, MoonEvent, TracerMethod};
+use cosmos_core::saturn;
+use cosmos_core::scenario::{RingKind, Scenario};
 use cosmos_core::state::{State, Tracers};
-use cosmos_reference::moons::{Moon, Moons};
+use cosmos_reference::moons::{Moon, Moons, PLANET_DISC};
 use cosmos_reference::near::{REACH, Rows};
 use cosmos_reference::wh::{TwoBody, WhTracers};
 use cubecl::prelude::*;
@@ -444,6 +446,12 @@ pub struct Snapshot {
     pub encounter_radius: f64,
     close_rule: Option<CloseRule>,
     several: Option<Several>,
+    density: f64,
+}
+
+/// The tilts that `several` keeps, if particles splash.
+fn tilts(several: &Option<Several>) -> Option<&Arc<Solid>> {
+    several.as_ref()?.solid.as_ref()
 }
 
 pub struct RingSim {
@@ -486,6 +494,9 @@ pub struct RingSim {
     /// How particles are stepped once a moon is moved or others join: about the
     /// moons (ADR-046), or splashing off them (ADR-043).
     method: TracerMethod,
+    /// The ring's optical depth for what splashes off solid moons (ADR-048), or 0
+    /// if that passes through it.
+    density: f64,
     /// See [`RingSim::draw_finely`]. A ring with solid moons keeps its own.
     fine: AtomicBool,
     /// A plain ring's sprites between steps: positions and velocities.
@@ -493,6 +504,8 @@ pub struct RingSim {
     /// See [`RingSim::further_on`], and whether it is to be used.
     ahead: Mutex<Option<Ahead>>,
     goes_ahead: AtomicBool,
+    /// Radius of the planet, for moons that come down on it.
+    planet: f64,
     /// How often this ring has taken steps or was put at another place.
     taken: u64,
     /// The sprites that [`RingSim::sprites`] gave last, and what they show.
@@ -513,16 +526,16 @@ pub struct Sprites {
 
 /// What sprites show: the ring as it was then ([`Ahead::of`]), its step and the time
 /// past it, and whether every particle is on its way.
-type Placed = ((u64, usize), u64, u64, bool);
+type Placed = ((u64, usize, u64), u64, u64, bool);
 
 /// A copy of a ring that has gone on by some steps, for drawing a replay that
 /// waits for a recorded batch of several.
 struct Ahead {
     ring: Box<RingSim>,
-    /// [`RingSim::taken`] and the edits when it was made, and whether the ring had
-    /// several moons and how it was stepped.
-    of: (u64, usize),
-    kind: (bool, TracerMethod),
+    /// [`RingSim::taken`], the edits and the density when it was made, and whether
+    /// the ring had several moons and how it was stepped.
+    of: (u64, usize, u64),
+    kind: (bool, TracerMethod, bool),
     /// Device bytes that it was given room for.
     bytes: u64,
 }
@@ -589,14 +602,29 @@ impl RingSim {
             compact: Some(store),
             several: None,
             method: TracerMethod::Kicks,
+            density: 0.0,
             fine: AtomicBool::new(false),
             between: Mutex::default(),
             ahead: Mutex::default(),
             goes_ahead: AtomicBool::new(false),
+            planet: PLANET_DISC,
             taken: 0,
             placed: Mutex::default(),
             draws: AtomicU64::new(0),
         })
+    }
+
+    /// The planet of this kind of ring is the one that moons fall on.
+    pub fn be_of(&mut self, kind: RingKind) {
+        self.planet = match kind {
+            RingKind::Standard => PLANET_DISC,
+            RingKind::Saturn => saturn::DISC,
+        };
+    }
+
+    /// Radius of the planet.
+    pub fn planet_disc(&self) -> f64 {
+        self.planet
     }
 
     /// Every word that a large ring keeps on the device (validation only).
@@ -707,7 +735,12 @@ impl RingSim {
 
     /// Device bytes for that copy, at most.
     pub fn ahead_bytes(&self) -> u64 {
-        self.snapshot_bytes()
+        // The zone of a ploughing moon is made when one comes.
+        let spray = match self.density > 0.0 {
+            true => contacts::memory(self.n, self.dt),
+            false => 0,
+        };
+        self.snapshot_bytes() + spray
     }
 
     /// Give that copy up, and its memory back to the driver.
@@ -724,13 +757,13 @@ impl RingSim {
     }
 
     /// Rings between which this changes need different buffers.
-    fn kind(&self) -> (bool, TracerMethod) {
-        (self.several.is_some(), self.method)
+    fn kind(&self) -> (bool, TracerMethod, bool) {
+        (self.several.is_some(), self.method, self.density > 0.0)
     }
 
     /// This changes whenever the ring does.
-    fn state_of(&self) -> (u64, usize) {
-        (self.taken, self.edits.len())
+    fn state_of(&self) -> (u64, usize, u64) {
+        (self.taken, self.edits.len(), self.density.to_bits())
     }
 
     /// Draw `tau` after the present step, if that lies beyond the coming one, on a
@@ -752,7 +785,7 @@ impl RingSim {
         kept.take_if(|a| a.kind != kind);
         let a = kept.get_or_insert_with(|| Ahead {
             ring: Box::new(self.twin(client)),
-            of: (u64::MAX, 0),
+            of: (u64::MAX, 0, 0),
             kind,
             bytes: self.ahead_bytes(),
         });
@@ -836,10 +869,12 @@ impl RingSim {
             compact,
             several,
             method: self.method,
+            density: self.density,
             fine: AtomicBool::new(true),
             between: Mutex::default(),
             ahead: Mutex::default(),
             goes_ahead: AtomicBool::new(false),
+            planet: self.planet,
             taken: 0,
             placed: Mutex::default(),
             draws: AtomicU64::new(0),
@@ -853,6 +888,7 @@ impl RingSim {
             a.marking = b.marking;
             a.ended.clear();
         }
+        self.density = of.density;
         for ((from, words), (to, _)) in of.changing().iter().zip(&self.changing()) {
             self.copy(client, from, to, *words);
         }
@@ -944,10 +980,12 @@ impl RingSim {
             compact: None,
             several: None,
             method: TracerMethod::Kicks,
+            density: 0.0,
             fine: AtomicBool::new(false),
             between: Mutex::default(),
             ahead: Mutex::default(),
             goes_ahead: AtomicBool::new(false),
+            planet: PLANET_DISC,
             taken: 0,
             placed: Mutex::default(),
             draws: AtomicU64::new(0),
@@ -1008,10 +1046,12 @@ impl RingSim {
             compact: None,
             several: None,
             method: TracerMethod::Kicks,
+            density: 0.0,
             fine: AtomicBool::new(false),
             between: Mutex::default(),
             ahead: Mutex::default(),
             goes_ahead: AtomicBool::new(false),
+            planet: PLANET_DISC,
             taken: 0,
             placed: Mutex::default(),
             draws: AtomicU64::new(0),
@@ -1097,7 +1137,8 @@ impl RingSim {
     /// tracers that pass close to any of them are marked. Tracers marked so far
     /// stay marked.
     pub fn hand_over(&mut self, client: &Client, list: Vec<Moon>) -> Result<(), GpuWhError> {
-        let moons = Moons::new(self.two_body.gm_central, self.dt, list);
+        let mut moons = Moons::new(self.two_body.gm_central, self.dt, list);
+        moons.discs.planet = self.planet;
         self.take_several(client, Mover::Moons(moons), true)?;
         self.close_rule = Some(CloseRule::Mark);
         Ok(())
@@ -1210,6 +1251,80 @@ impl RingSim {
         }
     }
 
+    /// Let what splashes off solid moons hit a ring of this optical depth, or
+    /// with 0 pass through it ([`crate::contacts`]).
+    pub fn set_density(&mut self, depth: f64) -> Result<(), GpuWhError> {
+        if !(0.0..=MOST_DENSE).contains(&depth) {
+            return Err(GpuWhError::Setup("the ring cannot be that dense".into()));
+        }
+        // The zone's room is that of an even ring, and one depth for all of Saturn's
+        // would not be the one that Cassini measured.
+        if depth > 0.0 && self.planet != PLANET_DISC {
+            return Err(GpuWhError::Setup(
+                "in Saturn's ring the spray passes through".into(),
+            ));
+        }
+        self.density = depth;
+        if let Some(c) = &self.compact {
+            c.forget_image();
+        }
+        if let Some((solid, ..)) = self.solid() {
+            match depth > 0.0 {
+                true => solid.contacts.forget(),
+                false => solid.contacts.end(),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn density(&self) -> f64 {
+        self.density
+    }
+
+    /// Device bytes that this takes at the moment.
+    pub fn spray_bytes(&self) -> u64 {
+        self.solid().map_or(0, |(solid, ..)| solid.contacts.bytes())
+    }
+
+    /// Bring what flies around a ploughing moon to `tau` after the present step, for
+    /// the next picture. Returns how many short steps that took, or `None` if there
+    /// is nothing of the kind.
+    pub fn fly_to(&self, client: &Client, tau: f64) -> Option<u32> {
+        let tau = self.within(tau);
+        if let Some(done) = self.further_on(client, tau, |r, tau| r.fly_to(client, tau)) {
+            return done;
+        }
+        let (solid, store, moons, from) = self.solid()?;
+        solid.up_to(client, store, moons, &from, tau)
+    }
+
+    /// Make room in the zone around a ploughing moon for so many percent of an even
+    /// ring's particles (validation only).
+    pub fn set_zone_room(&self, percent: u32) {
+        if let Some((solid, ..)) = self.solid() {
+            solid.contacts.room.store(percent, Ordering::Relaxed);
+        }
+    }
+
+    /// What has happened to each particle since it was last away from a ploughing
+    /// moon: see [`crate::contacts`] (validation only).
+    pub fn read_fresh(&self, client: &Client) -> Option<Vec<u32>> {
+        let (solid, ..) = self.solid()?;
+        Some(solid.contacts.read_fresh(client, self.n))
+    }
+
+    /// The most tracer-steps that one submission has held since the last call
+    /// (validation only).
+    pub fn most_work(&self) -> Option<u64> {
+        Some(self.store()?.most_work.swap(0, Ordering::Relaxed))
+    }
+
+    /// How many particles the zone of a ploughing moon holds, and how many it
+    /// could (validation only).
+    pub fn zone_count(&self, client: &Client) -> Option<([u32; 2], usize)> {
+        self.solid()?.0.contacts.zone_count(client)
+    }
+
     /// Whether particles splash off the moons, once these pull on each other.
     pub fn is_solid(&self) -> bool {
         self.method == TracerMethod::Solid
@@ -1239,6 +1354,18 @@ impl RingSim {
     /// Whether particles splash off the moons now.
     pub fn splashes(&self) -> bool {
         self.solid().is_some()
+    }
+
+    /// The buffers that say which particles have splashed, chunk by chunk.
+    pub(crate) fn tilts(&self) -> Option<Vec<Handle>> {
+        let (solid, store, ..) = self.solid()?;
+        Some(
+            solid
+                .changing(store, false)
+                .into_iter()
+                .map(|t| t.0)
+                .collect(),
+        )
     }
 
     fn fit_solid(&mut self, client: &Client) {
@@ -1354,6 +1481,7 @@ impl RingSim {
             encounter_radius: self.encounter_radius,
             edits: self.edits.len(),
             near: self.is_near(),
+            depth: self.density,
         }
     }
 
@@ -1377,6 +1505,7 @@ impl RingSim {
             MoonEvent::Move { id, pos, .. } => (id, Some(pos[0].hypot(pos[1]))),
             MoonEvent::Add { moon, .. } => (moon.id, None),
             MoonEvent::HandOver { .. } | MoonEvent::Ended { .. } => return Ok(()),
+            MoonEvent::Density { .. } => return Err("that is about the ring"),
         };
         let gm = |m: &Moons| m.get(id).map_or(0.0, |m| m.gm);
         let gm_before = gm(moons);
@@ -1434,7 +1563,7 @@ impl RingSim {
     /// Compile the kernel for `moons` moons ahead of its first use.
     pub fn prepare_moons(&self, client: &Client, moons: usize) {
         if self.is_solid() {
-            let _ = (0..).find(|&form| !self.prepare_solid(client, moons, form));
+            let _ = (0..).find(|&form| !self.prepare_solid(client, moons, form, false));
             return;
         }
         // Before a moon is moved nothing is stepped about it.
@@ -1461,10 +1590,16 @@ impl RingSim {
     }
 
     /// Compile one of the kernels that `moons` solid moons need, ahead of its
-    /// first use. `false` if there is no number `form`.
-    pub fn prepare_solid(&self, client: &Client, moons: usize, form: usize) -> bool {
+    /// first use, or with `dense` that a ring needs in addition which stops the
+    /// spray. `false` if there is no number `form`.
+    pub fn prepare_solid(&self, client: &Client, moons: usize, form: usize, dense: bool) -> bool {
+        use crate::solid;
+        if dense {
+            let two = self.compact.as_ref().is_some_and(Compact::two_pay);
+            return self.prepare_spray(client, moons, two, form);
+        }
         if let Some(c) = &self.compact {
-            return crate::solid::prepare(client, &c.chunks[0], moons, c.two_pay(), form);
+            return solid::prepare(client, &c.chunks[0], moons, c.two_pay(), form, false);
         }
         let chunk = self.chunk(client);
         if form == 0 {
@@ -1473,7 +1608,22 @@ impl RingSim {
             // Until the first throw.
             between::prepare(client, &chunk, 1, false, true, false);
         }
-        crate::solid::prepare(client, &chunk, moons, false, form)
+        solid::prepare(client, &chunk, moons, false, form, false)
+    }
+
+    /// Those in addition, with `two` for a large ring that is drawn with two writes for
+    /// each particle.
+    pub(crate) fn prepare_spray(
+        &self,
+        client: &Client,
+        moons: usize,
+        two: bool,
+        form: usize,
+    ) -> bool {
+        match &self.compact {
+            Some(c) => contacts::prepare(client, &c.chunks[0], moons, two, form),
+            None => contacts::prepare(client, &self.chunk(client), moons, false, form),
+        }
     }
 
     /// A plain ring's buffers as a chunk, with empty diagnostics.
@@ -2040,7 +2190,7 @@ impl RingSim {
                 all.push((self.out_vel.clone(), self.n * 4));
             }
             if let Some((solid, store, ..)) = self.solid() {
-                all.extend(solid.changing(store));
+                all.extend(solid.changing(store, self.density > 0.0));
             }
             return all;
         }
@@ -2075,14 +2225,22 @@ impl RingSim {
             encounter_radius: self.encounter_radius,
             close_rule: self.close_rule,
             several: self.several.clone(),
+            density: self.density,
         })
     }
 
     /// Restore a [`Snapshot`] of this ring by device copies. Counters
     /// (dispatches, uploads, copies) keep counting.
     pub fn restore(&mut self, client: &Client, s: &Snapshot) {
-        // First, because it decides which buffers are live.
+        // While it is still there: at the start of a run there are no several moons.
+        if s.density == 0.0
+            && let Some((solid, ..)) = self.solid()
+        {
+            solid.contacts.end();
+        }
+        // First, because they decide which buffers are live.
         self.several.clone_from(&s.several);
+        self.density = s.density;
         let live = self.changing();
         assert_eq!(live.len(), s.bufs.len(), "a snapshot of another ring");
         for ((from, had), (to, words)) in s.bufs.iter().zip(&live) {
@@ -2098,7 +2256,61 @@ impl RingSim {
         );
     }
 
-    /// The buffers and the moons are those of this step now.
+    /// Give up the pictures of a large ring and its copy that goes ahead.
+    pub(crate) fn let_pictures_go(&self, client: &Client) {
+        self.drop_ahead(client);
+        if let Some(c) = &self.compact {
+            c.drop_image();
+        }
+    }
+
+    /// Do `does` with every buffer that a large ring keeps, and those of its saved
+    /// `start`: always the same in the same order.
+    pub(crate) fn with_buffers<R>(
+        &mut self,
+        start: Option<&mut Snapshot>,
+        does: impl FnOnce(Vec<&mut Handle>) -> R,
+    ) -> R {
+        let mut start = start;
+        // Both know the same tilts, and only one of them can hand them out.
+        let same = match (
+            tilts(&self.several),
+            start.as_ref().map(|s| tilts(&s.several)),
+        ) {
+            (Some(a), Some(Some(b))) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if let Some(s) = start.as_mut().filter(|_| same)
+            && let Some(several) = &mut s.several
+        {
+            several.solid = None;
+        }
+        let done = {
+            let chunks = self.compact.iter_mut().flat_map(|c| &mut c.chunks);
+            let mut all: Vec<&mut Handle> = chunks.flat_map(|c| c.buffers()).collect();
+            let own = self.several.as_mut();
+            let (bufs, other) = match start.as_mut() {
+                Some(s) => (Some(&mut s.bufs), s.several.as_mut()),
+                None => (None, None),
+            };
+            for several in [own, other].into_iter().flatten() {
+                if let Some(solid) = &mut several.solid {
+                    let solid = Arc::get_mut(solid).expect("nobody else has them");
+                    all.extend(solid.buffers());
+                }
+            }
+            all.extend(bufs.into_iter().flatten().map(|b| &mut b.0));
+            does(all)
+        };
+        if let Some(s) = start.filter(|_| same)
+            && let Some(several) = &mut s.several
+        {
+            several.solid = tilts(&self.several).cloned();
+        }
+        done
+    }
+
+    /// The buffers, the moons and the density are those of this step now.
     fn put(
         &mut self,
         step: u64,
@@ -2116,6 +2328,12 @@ impl RingSim {
         self.edits = edits.to_vec();
         self.encounter_radius = encounter_radius;
         self.close_rule = close_rule;
+        if let Some((solid, ..)) = self.solid() {
+            match self.density > 0.0 {
+                true => solid.contacts.restored(),
+                false => solid.contacts.end(),
+            }
+        }
     }
 
     /// Device bytes a [`Snapshot`] of this ring holds.

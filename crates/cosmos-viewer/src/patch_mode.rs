@@ -12,6 +12,7 @@
 //! hold up the picture.
 
 use crate::camera::{Camera, Pose};
+use crate::frame_log::{self, At, What};
 use crate::gpu_time::GpuTime;
 use crate::hud::{self, ACCENT, BAD, DIM, WARN, count_text};
 use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
@@ -44,9 +45,11 @@ const COUNTS: [usize; 10] = [
 
 /// With steps longer than this, in ms, frames are held to 60 a second. Without
 /// that, frames with a step and quick ones without take turns, and motion looks
-/// uneven although every position is right.
+/// uneven although every position is right. The monitor waits for the rest of a
+/// sixtieth: a frame that is ready only just in time is shown one picture late now and
+/// then.
 const LONG_STEP: f64 = 3.0;
-const FRAME: Duration = Duration::from_micros(16_600);
+const FRAME: Duration = Duration::from_micros(15_500);
 
 type Range = std::ops::RangeInclusive<f64>;
 const DENSITY: Range = 0.1..=2.0;
@@ -280,7 +283,7 @@ pub struct PatchMode {
     changes: Vec<(f64, String, String)>,
     clock: f64,
     show_hud: bool,
-    /// Nothing in their place either, for a recording.
+    /// No words in the picture either: a recording, of which they are said elsewhere.
     bare: bool,
     seed: u64,
     exposure: f32,
@@ -635,7 +638,7 @@ impl PatchMode {
         match pressed(key, held, repeats) {
             Pressed::Key(key) => self.key(key),
             Pressed::Undo => self.boulder.repeat = true,
-            Pressed::Nothing => {}
+            Pressed::DoAgain | Pressed::Nothing => {}
         }
     }
 
@@ -739,6 +742,9 @@ impl PatchMode {
     /// The panels. Returns whether to go back to the big ring, and whether to
     /// stop what is loading.
     fn ui(&mut self, ctx: &egui::Context, fps: f64, coming: Option<&loading::Shown>) -> [bool; 2] {
+        if self.bare {
+            return [false; 2];
+        }
         let screen = ctx.content_rect();
         let gravity = match self.patch.gravity() {
             Gravity::Off => NO_GRAVITY,
@@ -978,7 +984,7 @@ fn two_digits(x: f64) -> usize {
 }
 
 /// Sleep, and then spin for the last bit, which a sleep may overshoot.
-fn hold_until(then: Instant) {
+pub fn hold_until(then: Instant) {
     let left = then.saturating_duration_since(Instant::now());
     if left > Duration::from_millis(2) {
         std::thread::sleep(left - Duration::from_millis(2));
@@ -989,15 +995,13 @@ fn hold_until(then: Instant) {
 }
 
 impl Gfx {
-    /// If the patch cannot be made, the big ring stays, and this says why.
-    pub fn open_patch(&mut self, plan: &Plan) -> Result<(), String> {
+    pub fn open_patch(&mut self, made: PatchMode) {
         self.end_aim(false);
-        let made = PatchMode::new(&self.ctx, self.config.format, plan);
+        self.to_hole.forget();
         self.last_frame = Instant::now();
-        self.patch = Some(made?);
+        self.patch = Some(made);
         self.frame_times.clear();
         self.buttons = (false, false);
-        Ok(())
     }
 
     fn close_patch(&mut self) {
@@ -1042,6 +1046,7 @@ impl Gfx {
                 timeout: None,
             });
         }
+        frame_log::now(At::Held);
         // A slow screen holds the frames by itself.
         let fast = self.refresh_mhz.is_none_or(|m| m > 75_000);
         let p = self.patch.as_ref().expect("the patch is open");
@@ -1053,8 +1058,13 @@ impl Gfx {
                 hold_until(self.last_frame + FRAME);
             }
         }
+        frame_log::now(At::Loads);
         let now = Instant::now();
         let real_dt = (now - self.last_frame).as_secs_f64();
+        let real_dt = self
+            .record
+            .as_ref()
+            .map_or(real_dt, |r| r.since_last(real_dt));
         self.last_frame = now;
         self.frames += 1;
         let p = self.patch.as_mut().expect("the patch is open");
@@ -1081,7 +1091,10 @@ impl Gfx {
             p.clock += real_dt;
         }
         let path = self.record.as_ref().and_then(|r| r.view());
-        if let Some([yaw, pitch, distance, _]) = path {
+        if let Some(v) = self.record.as_ref().and_then(|r| r.speed()) {
+            p.choice.speed = v;
+        }
+        if let Some([yaw, pitch, distance, ..]) = path {
             p.camera.goal = Pose {
                 yaw,
                 pitch,
@@ -1121,6 +1134,7 @@ impl Gfx {
             self.ctx.queue.submit([enc.finish()]);
         };
         let started = Instant::now();
+        frame_log::now(At::Steps);
         mark(p, STEPS_TAKEN);
         p.boulder_wishes(&self.ctx);
         p.advance(&self.ctx, real_dt);
@@ -1128,18 +1142,22 @@ impl Gfx {
         self.ctx.client.flush().expect("flush compute");
         mark(p, GETTING_READY);
         p.to_start[0] = started.elapsed().as_secs_f64() * 1e3;
+        frame_log::now(At::Loads);
+        frame_log::note_if(p.next.is_some(), What::Loading);
         if p.next.is_some() {
             p.get_next_ready(&self.ctx);
             self.ctx.client.flush().expect("flush compute");
         }
         mark(p, WAITING);
 
+        frame_log::now(At::Screen);
         let Some(tex) = super::picture(&self.surface, &self.ctx, &self.config) else {
             return;
         };
         let view = tex.texture.create_view(&Default::default());
         let size = (self.config.width, self.config.height);
 
+        frame_log::now(At::Hud);
         let raw = self.egui_state.take_egui_input(&self.window);
         // The last touches are part of it, if it took long enough to say so.
         let ready = |m: &Made| loading::Shown {
@@ -1161,8 +1179,12 @@ impl Gfx {
         p.find_room(&self.ctx);
         self.egui_state
             .handle_platform_output(&self.window, out.platform_output);
-        let jobs = self.egui_ctx.tessellate(out.shapes, out.pixels_per_point);
+        let jobs = self
+            .egui_ctx
+            .tessellate(crate::bench::panels(out.shapes), out.pixels_per_point);
+        frame_log::now(At::Encode);
         for (id, deltas) in out.textures_delta.set.drain() {
+            frame_log::note(What::Letters);
             for delta in &deltas {
                 self.egui_renderer
                     .update_texture(&self.ctx.device, &self.ctx.queue, id, delta);
@@ -1235,15 +1257,19 @@ impl Gfx {
         let p = self.patch.as_mut().expect("the patch is open");
         p.look_at_boulder(&self.ctx, &mut enc, &shown);
         p.gpu.end(&mut enc);
+        frame_log::now(At::Submit);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
         p.gpu.after_submit();
         p.boulder_submitted();
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
+        frame_log::now(At::Present);
         self.window.pre_present_notify();
         self.ctx.queue.present(tex);
+        frame_log::shown();
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        frame_log::now(At::Deeds);
 
         let mut done = args.frames.is_some_and(|n| self.frames >= n);
         if let Some(r) = self.record.as_mut() {
@@ -1528,7 +1554,7 @@ mod tests {
     }
 
     /// With the panels closed there is still a name, what is not claimed, and the
-    /// button that opens them. A recording has only the words at the bottom.
+    /// button that opens them. A recording has no words at all.
     #[test]
     fn closing_the_panels_leaves_a_way_back() {
         let Some((gpu, _turn)) = crate::test_gpu::turn() else {
@@ -1548,7 +1574,7 @@ mod tests {
         p.key(&Key::Character("h".into()));
         show(&mut p, vec![]);
         let all = show(&mut p, vec![]);
-        for part in ["Ring patch: 5,000 particles", HONEST, "Controls"] {
+        for part in ["Ring patch: 5,000 particles", HONEST, "Numbers"] {
             assert!(all.iter().any(|t| t.0 == part), "{part} in {all:?}");
         }
         assert_eq!(all.len(), 4);
@@ -1568,9 +1594,9 @@ mod tests {
         };
         let means = |all: &[(String, egui::Pos2)]| all.iter().any(|t| t.0 == ABOUT);
         assert!(means(&click(&mut p, HONEST)) && !means(&click(&mut p, HONEST)));
-        assert!(click(&mut p, "Controls").len() > 20 && p.show_hud);
+        assert!(click(&mut p, "Numbers").len() > 20 && p.show_hud);
         (p.show_hud, p.bare) = (false, true);
-        assert_eq!(show(&mut p, vec![]).len(), 2);
+        assert_eq!(show(&mut p, vec![]).len(), 0);
     }
 
     /// The panels say which gravity is on, that nothing is claimed, and what

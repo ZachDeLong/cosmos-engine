@@ -17,6 +17,9 @@ use cosmos_gpu::patch::boulder::{Boulder, Kept, Moves, PARTS_OF_STEP};
 use cosmos_gpu::patch::scatter_start;
 use cosmos_gpu::render::SharedAllocation;
 use glam::{DVec2, DVec3, Mat4};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 pub(super) const SIZES: Range = 5.0..=30.0;
 /// How far a throw may go in and out. Along the orbit such a throw goes twice
@@ -150,11 +153,16 @@ pub(super) struct Player {
     look: Look,
 }
 
+/// So long a copy may take to come once the card is done.
+const LATE: Duration = Duration::from_millis(5);
+
 /// A buffer that the graphics card copies the boulder into with every frame.
 struct Look {
     buffer: wgpu::Buffer,
     /// When the picture under way was, in radians.
     asked: Option<f64>,
+    /// The copy is here, or never will be.
+    here: Arc<AtomicBool>,
 }
 
 impl Look {
@@ -169,12 +177,19 @@ impl Look {
                 mapped_at_creation: false,
             }),
             asked: None,
+            here: Arc::default(),
         }
     }
 
     /// What was asked for in the last frame. The card is done with that.
     fn take(&mut self) -> Option<(f64, Boulder)> {
         let at = self.asked.take()?;
+        // Another thread may be bringing it in this moment, and who gives the buffer back
+        // meanwhile ends the program.
+        let begun = Instant::now();
+        while !self.here.load(Ordering::Acquire) && begun.elapsed() < LATE {
+            std::hint::spin_loop();
+        }
         let all = self.buffer.slice(..).get_mapped_range().ok().map(|all| {
             let words = all.as_chunks::<4>().0.iter();
             words.map(|b| f32::from_le_bytes(*b)).collect::<Vec<_>>()
@@ -223,11 +238,7 @@ fn divided(rate: f64, dt: f64, speed: f64, fits: impl Fn(Moves) -> bool) -> Move
 
 /// The line of sight through surface pixel `px`: from where, and the way.
 fn sight(view_proj: Mat4, px: (f64, f64), size: (f32, f32)) -> (DVec3, DVec3) {
-    let inv = view_proj.as_dmat4().inverse();
-    let x = 2.0 * px.0 / f64::from(size.0) - 1.0;
-    let y = 1.0 - 2.0 * px.1 / f64::from(size.1);
-    let a = inv.project_point3(DVec3::new(x, y, 0.0));
-    let b = inv.project_point3(DVec3::new(x, y, 1.0));
+    let [a, b] = crate::camera::sight(view_proj, px, size);
     let unit = f64::from(UNIT);
     (a * unit, (b - a).normalize())
 }
@@ -647,9 +658,12 @@ impl PatchMode {
     /// After this frame was submitted.
     pub(super) fn boulder_submitted(&mut self) {
         if self.boulder.look.asked.is_some() {
+            let look = &self.boulder.look;
+            look.here.store(false, Ordering::Release);
+            let here = Arc::clone(&look.here);
             // If this fails, so does reading it.
-            let all = self.boulder.look.buffer.slice(..);
-            all.map_async(wgpu::MapMode::Read, |_| {});
+            let done = move |_| here.store(true, Ordering::Release);
+            look.buffer.slice(..).map_async(wgpu::MapMode::Read, done);
         }
     }
 

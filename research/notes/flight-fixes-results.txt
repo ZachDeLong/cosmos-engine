@@ -1,0 +1,307 @@
+The flight after its review. 23 December 2026, claude/flight-fixes.
+The whole viewer suite and the belt kernel's own tests on an RTX 5060 Ti, one
+test after the other, by the program built from what became ebacfe4.
+It was built just before that commit, which is why one test, of the revision, fails.
+
+claude/flight-fixes ebacfe4
+Wed Dec 23 05:51:25 PST 2026
+NVIDIA GeForce RTX 5060 Ti, 621.47, 1 %
+== viewer-main.exe 
+running 167 tests
+test belt_mode::flying::tests::asteroids_come_out_of_the_light_one_by_one ... ok
+test belt_mode::flying::tests::today_is_the_day_that_it_is_here ... ok
+test belt_mode::tests::a_body_is_dragged_from_beside_it ... ok
+test belt_mode::tests::a_flight_changes_no_bit_of_the_run ... 757 frames without and 2439 with flights
+ok
+test belt_mode::tests::a_jump_to_the_end_of_a_file_is_compared_too ... ok
+test belt_mode::tests::a_run_without_a_date_still_opens ... ok
+test belt_mode::tests::a_script_is_read_and_checked ... ok
+test belt_mode::tests::a_shaky_double_click_moves_no_planet ... ok
+test belt_mode::tests::a_stars_glow_has_no_edge ... ok
+test belt_mode::tests::a_throw_has_the_speed_of_a_star ... ok
+test belt_mode::tests::asteroids_near_the_camera_do_not_shake ... 0.081 pixels off, 0.063 from one frame to the next
+ok
+test belt_mode::tests::bodies_are_drawn_where_f64_has_them ... 0.089 pixels at most
+ok
+test belt_mode::tests::every_asteroid_in_view_is_drawn ... ok
+test belt_mode::tests::frame_times_of_a_flight ... ignored, a measurement
+test belt_mode::tests::going_back_without_a_kept_moment ... ok
+test belt_mode::tests::pictures_from_beside_the_sun ... ignored, to look at
+test belt_mode::tests::pictures_from_the_middle_of_the_belt ... ignored, to look at
+test belt_mode::tests::pictures_of_a_flight ... ignored, to look at
+test belt_mode::tests::pictures_of_the_window ... ignored, to look at
+test belt_mode::tests::the_bar_goes_where_it_is_dragged ... ok
+test belt_mode::tests::the_cards_memory_is_given_back ... 15.20 GB free, 8.36 with the belt and 24 moments
+14.54 with one
+15.19 after leaving
+ok
+test belt_mode::tests::the_hand_throws_a_star ... ok
+test belt_mode::tests::the_mass_slider_changes_nothing_by_itself ... ok
+test belt_mode::tests::the_small_print_stays_true ... ok
+test belt_mode::tests::the_star_is_thrown_from_a_planet ... ok
+test belt_mode::tests::throw_go_back_throw_again_save_and_open ... ok
+test belt_mode::tests::two_stars_thrown_at_once_stay_two ... ok
+test belt_mode::tests::what_is_let_go_stays_in_the_hand ... ok
+test belt_mode::tests::whole_frames_live_through_every_new_belt ... ok
+test camera::tests::a_turned_view_keeps_a_moon_in_place ... ok
+test camera::tests::ring_plane_inverts_the_projection ... ok
+test clip::tests::a_clip_leaves_the_run_as_it_was ... ok
+test clip::tests::a_clip_never_replaces_a_file_and_never_stays_half ... ok
+test clip::tests::a_seek_goes_to_before_the_first_picture ... ok
+test clip::tests::uneven_frames_become_even_pictures ... ok
+test clip::tests::what_comes_is_the_record_at_the_present_speed ... ok
+test drag_tests::every_dragged_position_is_an_accepted_move ... ok
+test flick::tests::a_steady_flick_reads_its_own_speed_at_any_sample_rate ... ok
+test flick::tests::samples_do_not_pile_up ... ok
+test flick::tests::stopping_or_creeping_before_letting_go_is_a_drag ... ok
+test flight_suns::tests::a_busy_card_is_measured_again ... noise in 16.0 ms
+ok
+test flight_suns::tests::a_heavier_star_is_larger_and_hotter ... ok
+test flight_suns::tests::a_large_star_leaves_the_rest_to_be_seen ... 4.47 radii, 0.00 beside its middle: 0.6113, 0.6112
+4.47 radii, 0.18 beside its middle: 0.6000, 0.6000
+4.47 radii, 1.13 beside its middle: 1.0000, 1.0000
+4.47 radii, 3.14 beside its middle: 1.0000, 1.0000
+1.06 radii, 2.13 beside its middle: 1.0000, 1.0000
+1.06 radii, 3.14 beside its middle: 1.0000, 1.0000
+ok
+test flight_suns::tests::a_star_is_made_once_for_a_mass ... ok
+test flight_suns::tests::every_card_settles_on_a_share ... ok
+test flight_suns::tests::only_a_dot_is_worked_out_in_a_part_of_the_image ... ok
+test guides::tests::home_view_projects_the_guides_onto_the_screen ... ok
+test guides::tests::labels_follow_a_moved_moon_without_overlapping ... ok
+test guides::tests::points_behind_the_camera_split_the_circle ... ok
+test hud::tests::a_reason_is_given_when_a_move_leaves_no_guide ... ok
+test hud::tests::accuracy_row_claims_only_what_was_qualified ... ok
+test hud::tests::accuracy_row_is_visible_and_follows_the_run ... ok
+test hud::tests::count_list_starts_only_what_fits ... ok
+test hud::tests::eight_moons_fit_the_panels ... ok
+test hud::tests::every_count_on_offer_can_be_recorded ... ok
+test hud::tests::flagged_run_then_mass_change_and_removal_drop_hill_units ... ok
+test hud::tests::limit_notice_does_not_depend_on_the_hud_or_the_error_line ... ok
+test hud::tests::limit_notice_is_on_screen_and_wrapped ... ok
+test hud::tests::limit_notice_names_only_available_actions ... ok
+test hud::tests::moved_line_shows_after_the_first_move_only ... ok
+test hud::tests::moved_moon_gives_hill_radii_of_its_own_orbit ... ok
+test hud::tests::moved_text_says_what_the_rule_does ... ok
+test hud::tests::no_minimum_yet_says_none ... ok
+test hud::tests::unedited_run_shows_length_and_hill_units ... ok
+test loading::tests::a_failure_leaves_the_ring_on_screen ... 
+thread 'loading' (2624) panicked at crates\cosmos-viewer\src\loading.rs:588:27:
+for a test
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test loading::tests::a_large_replay_opens_beside_the_ring_on_screen ... ok
+test loading::tests::a_large_ring_is_made_beside_the_one_on_screen ... ok
+test loading::tests::another_size_takes_the_place_of_the_one_on_its_way ... ok
+test loading::tests::stopping_leaves_the_ring_on_screen ... stopped after 25 ms
+ok
+test loading::tests::the_old_ring_makes_room ... ok
+test mp4::tests::a_video_is_whole_and_starts_with_its_index ... ok
+test mp4::tests::colours_become_those_of_a_video ... ok
+test mp4::tests::windows_says_where_the_videos_are ... ok
+test opening::tests::anything_on_the_command_line_starts_as_it_always_did ... ok
+test opening::tests::openings_are_ordinary_runs ... ok
+test opening::tests::the_guide_asks_for_one_thing_at_a_time ... ok
+test patch_draw::tests::a_frame_stays_within_its_limits ... ok
+test patch_draw::tests::an_image_keeps_its_particles ... ok
+test patch_draw::tests::clumps_show_from_far_above ... from above: correlation 0.952, light 1.073, contrast 1.048 times that of all particles, which vary by 0.052 of 0.112
+from the side: correlation 0.939, light 1.108, contrast 1.003 times that of all particles, which vary by 0.054 of 0.143
+from low: correlation 0.811, light 1.114, contrast 1.042 times that of all particles, which vary by 0.039 of 0.199
+from below: correlation 0.736, light 0.953, contrast 0.812 times that of all particles, which vary by 0.014 of 0.033
+ok
+test patch_draw::tests::every_sphere_in_view_is_sent ... ok
+test patch_draw::tests::images_are_where_the_simulation_has_them ... ok
+test patch_draw::tests::spheres_touch_on_screen_when_they_touch ... ok
+test patch_draw::tests::the_finer_sun_map_covers_what_is_close ... ok
+test patch_draw::tests::the_middle_of_the_planet_leaves_no_hole ... ok
+test patch_draw::tests::the_projection_is_the_cameras ... ok
+test patch_draw::tests::the_ring_far_away_looks_like_all_its_particles ... 0.75 to 0.95: light [0.954, 0.955, 0.955], spread 0.182 (0.182 nearer), gaps 0.028 (0.028)
+1.05 to 1.35: light [0.967, 0.968, 0.968], spread 0.170 (0.182 nearer), gaps 0.005 (0.007)
+1.35 to 1.75: light [1.007, 1.008, 1.007], spread 0.165 (0.182 nearer), gaps 0.001 (0.001)
+1.75 to 2.2: light [1.048, 1.050, 1.048], spread 0.121 (0.182 nearer), gaps 0.002 (0.003)
+background in % by row from the horizon down: 100 100 100 100 100 100 100 100 100 100 100 100 100 100 97 93 88 85 81 78 75 69 62 58 51 42 38 31 26 21 16 10 7 4 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ok
+test patch_load::tests::a_patch_is_made_beside_the_one_on_screen ... ok
+test patch_load::tests::only_the_last_choice_counts ... ok
+test patch_mode::tests::a_new_patch_takes_over_and_the_rest_just_changes ... ok
+test patch_mode::tests::an_orbit_at_saturn ... ok
+test patch_mode::tests::choices_are_read_and_checked ... ok
+test patch_mode::tests::every_number_has_gravity ... ok
+test patch_mode::tests::the_panels_say_what_goes_on ... ok
+test patch_pace::tests::a_busy_card_does_not_stop_time ... ok
+test patch_pace::tests::a_busy_start_is_made_up_for ... ok
+test patch_pace::tests::a_long_step_is_spread_over_frames ... ok
+test patch_pace::tests::a_quick_step_is_done_whole ... ok
+test patch_pace::tests::a_step_that_gets_longer_is_noticed ... ok
+test patch_pace::tests::all_pairs_go_back_to_whole_steps ... ok
+test patch_pace::tests::an_absurd_first_time_is_found_out ... ok
+test patch_pace::tests::an_absurd_time_is_soon_forgotten ... ok
+test patch_pace::tests::asking_for_more_gets_what_fits ... ok
+test patch_pace::tests::nothing_asked_nothing_done ... ok
+test patch_pace::tests::slow_cards_draw_fewer_pixels ... ok
+test patch_pace::tests::slow_motion_spreads_the_work_evenly ... ok
+test patch_pace::tests::steps_get_a_part_of_every_frame ... ok
+test patch_pace::tests::what_never_fits_is_seldom_tried ... ok
+test presets::tests::presets_do_what_they_say ... Two moons sharing an orbit: 5 swaps
+A moon inside the ring: 0 swaps
+Five moons in one ring: 0 swaps
+A moon thrown through a gap: 0 swaps
+ok
+test record::tests::every_picture_is_in_the_video_once ... ok
+test render::flight::tests::a_body_that_is_gone_leaves_the_camera_where_it_is ... ok
+test render::flight::tests::dragging_turns_and_looks_around ... ok
+test render::flight::tests::flights_go_everywhere_without_a_jump ... (2.71840025279356, 0.026041373304172, 0.000616312211019302, 391)
+ok
+test render::flight::tests::one_can_think_again_on_the_way ... ok
+test render::flight::tests::one_click_of_the_wheel_is_one_click_at_any_speed ... 1 years a second, Run(0): at most 0.973 of the way, then 0.863
+1 years a second, Run(1): at most 0.975 of the way, then 0.889
+1 years a second, Run(2): at most 0.974 of the way, then 0.881
+1 years a second, Run(3): at most 0.975 of the way, then 0.883
+1 years a second, Drawn(Mercury): at most 0.975 of the way, then 0.906
+1 years a second, Drawn(Venus): at most 0.978 of the way, then 0.938
+1 years a second, Drawn(Earth): at most 0.974 of the way, then 0.885
+1 years a second, Drawn(Moon): at most 0.974 of the way, then 0.884
+1 years a second, Drawn(Mars): at most 0.976 of the way, then 0.909
+10 years a second, Run(0): at most 0.975 of the way, then 0.908
+10 years a second, Run(1): at most 0.970 of the way, then 0.826
+10 years a second, Run(2): at most 0.973 of the way, then 0.870
+10 years a second, Run(3): at most 0.976 of the way, then 0.904
+10 years a second, Drawn(Mercury): at most 0.979 of the way, then 0.954
+10 years a second, Drawn(Venus): at most 0.967 of the way, then 0.795
+10 years a second, Drawn(Earth): at most 0.977 of the way, then 0.936
+10 years a second, Drawn(Moon): at most 0.977 of the way, then 0.936
+10 years a second, Drawn(Mars): at most 0.968 of the way, then 0.808
+50 years a second, Run(0): at most 0.967 of the way, then 0.796
+50 years a second, Run(1): at most 0.974 of the way, then 0.891
+50 years a second, Run(2): at most 0.977 of the way, then 0.930
+50 years a second, Run(3): at most 0.973 of the way, then 0.873
+50 years a second, Drawn(Mercury): at most 0.980 of the way, then 0.964
+50 years a second, Drawn(Venus): at most 0.967 of the way, then 0.798
+50 years a second, Drawn(Earth): at most 0.977 of the way, then 0.935
+50 years a second, Drawn(Moon): at most 0.977 of the way, then 0.935
+50 years a second, Drawn(Mars): at most 0.972 of the way, then 0.862
+200 years a second, Run(0): at most 0.980 of the way, then 0.970
+200 years a second, Run(1): at most 0.978 of the way, then 0.941
+200 years a second, Run(2): at most 0.969 of the way, then 0.819
+200 years a second, Run(3): at most 0.976 of the way, then 0.902
+200 years a second, Drawn(Mercury): at most 0.971 of the way, then 0.851
+200 years a second, Drawn(Venus): at most 0.974 of the way, then 0.895
+200 years a second, Drawn(Earth): at most 0.980 of the way, then 0.969
+200 years a second, Drawn(Moon): at most 0.980 of the way, then 0.969
+200 years a second, Drawn(Mars): at most 0.973 of the way, then 0.884
+ok
+test render::flight::tests::saturn_is_four_seconds_away ... ok
+test render::flight::tests::the_card_puts_everything_where_f64_does ... 0.0012922169979998018 pixels
+ok
+test render::flight::tests::the_clock_slows_at_planets_only ... ok
+test render::flight::tests::the_pointer_finds_bodies ... ok
+test render::flight::tests::the_way_back ... ok
+test render::flight::tests::the_wheel_goes_to_what_is_under_the_pointer ... ok
+test render::impact::tests::a_graze_looks_different_from_a_head_on_hit ... ok
+test render::impact::tests::a_picture_depends_on_the_simulated_time_alone ... ok
+test render::impact::tests::odd_impacts_can_be_drawn ... ok
+test render::impact::tests::the_flash_comes_with_the_merger ... ok
+test render::stars::tests::delta_octantis_is_over_saturns_south_pole ... ok
+test render::stars::tests::light_and_colour_are_as_documented ... ok
+test render::stars::tests::the_sky_is_not_mirrored ... ok
+test render::stars::tests::the_sky_stands_right_over_the_ecliptic ... ok
+test render::stars::tests::the_table_is_the_one_the_catalogue_gives ... ok
+test render::stars::tests::the_turn_matches_the_pole_and_the_viewers_sun ... ok
+test render::tests::a_sphere_is_drawn_exactly_where_it_is_seen ... ok
+test render::tests::the_eye_comes_from_the_projection ... ok
+test render::tests::the_mark_stands_out_in_every_theme ... ok
+test rewind::tests::a_throw_replaces_what_came_after_and_a_refused_change_does_not ... ok
+test rewind::tests::arrow_keys_go_at_least_one_recorded_step ... ok
+test rewind::tests::going_back_leaves_no_trace_in_a_preset ... ok
+test rewind::tests::the_bar_goes_where_it_is_dragged ... ok
+test seek_default_tests::default_invocation_selects_the_qualified_configuration ... ok
+test seek_default_tests::explicit_override_selects_the_incumbent ... ok
+test sim::tests::a_file_from_elsewhere_opens_with_a_warning ... ok
+test sim::tests::a_long_seek_says_how_far_it_is ... ok
+test sim::tests::a_preset_throws_its_moon_once ... ok
+test sim::tests::a_refused_count_leaves_the_run_as_it_was ... ok
+test sim::tests::a_replayed_collision_looks_the_same_in_every_frame ... ok
+test sim::tests::a_run_from_elsewhere_may_not_play_back_exactly ... ok
+test sim::tests::another_moon_goes_where_there_is_room ... ok
+test sim::tests::only_large_rings_get_a_smaller_step_budget ... ok
+test sim::tests::saving_again_takes_the_next_unused_name ... ok
+test sim::tests::scripted_moon_changes_parse ... ok
+test sim::tests::the_revision_is_that_of_the_source ... 
+thread 'sim::tests::the_revision_is_that_of_the_source' (16224) panicked at crates\cosmos-viewer\src\sim.rs:1367:13:
+assertion `left == right` failed
+  left: "v0.2.0-122-g231efac13b1c"
+ right: "v0.2.0-123-gebacfe45734d"
+FAILED
+test sun::tests::a_slow_camera_sees_no_shimmer ... high 2.35: usual 0.00058, worst 0.0336 at 20 9
+high 0.6: usual 0.00137, worst 0.0122 at 18 13
+high 0.12: usual 0.00069, worst 0.0061 at 16 8
+high 0.085: usual 0.00028, worst 0.0034 at 23 14
+ok
+test sun::tests::a_slow_card_has_a_picture_too ... ok
+test sun::tests::a_star_has_a_place_among_other_things ... ok
+test sun::tests::colours_follow_the_temperature ... ok
+test sun::tests::flares_come_and_go ... ok
+test sun::tests::grains_are_as_large_and_as_lively_as_measured ... grains: light varies by 0.137, middle one 1.06 Mm wide, likeness 0.62 after 5 minutes, 0.14 after 20
+ok
+test sun::tests::loops_come_down_again ... ok
+test sun::tests::nothing_is_painted_in_a_rush ... ok
+test sun::tests::nothing_pops ... high 2.35: usual 0.000100, most 0.000107 at Some(4)
+high 0.085: usual 0.000203, most 0.000218 at Some(61)
+high 0.5: usual 0.000443, most 0.000459 at Some(62)
+high 3: usual 0.000222, most 0.000235 at Some(156)
+ok
+test sun::tests::spots_are_as_dark_as_their_temperature ... spot: 0.150 of the light around it, 0.13 wanted
+spot: 0.257 of the light around it, 0.22 wanted
+ok
+test sun::tests::the_edge_is_as_dark_as_measured ... edge: at most 0.036 from Allen
+ok
+test sun::tests::the_same_time_gives_the_same_picture ... ok
+test sun::tests::two_stars_share_a_scene ... ok
+test sun_mode::tests::a_drag_moves_the_ground_with_the_pointer ... ok
+test sun_mode::tests::a_frame_without_a_window ... noise in 7.0 ms: Grade { map: 2048, grains: 2048, map_every: 1.0, grains_every: 0.5, share: 1.0, slant: 8, loops: 1.0, sheets: 6, tiles: 60 }
+ok
+test sun_mode::tests::a_plan_is_read_and_checked ... ok
+test sun_mode::tests::the_flight_is_smooth ... ok
+failures:
+failures:
+    sim::tests::the_revision_is_that_of_the_source
+test result: FAILED. 161 passed; 1 failed; 5 ignored; 0 measured; 0 filtered out; finished in 103.77s
+exit 101
+== viewer-tests-startup.exe 
+running 1 test
+test viewer_draws_frames_and_exits_cleanly ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.13s
+exit 0
+== viewer-tests-clip.exe 
+running 1 test
+test a_clip_does_not_change_the_run ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.56s
+exit 0
+== gpu-tests-belt.exe 
+running 3 tests
+test bodies_come_and_go ... ok
+test near_f64_after_a_star ... off by 8.8e-5 au (half), 9.7e-4 (95%)
+ok
+test the_same_bits_in_any_batches_drawn_or_not ... on orbits 10054, about the star 1958, free 7956
+ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.26s
+exit 0
+== gpu-tests-belt_run.exe 
+running 5 tests
+test a_hundred_thousand_repeat_to_the_bit ... 100000: 211 steps, 0x6452f811b7c3743a
+ok
+test one_and_a_bit_million_repeat_to_the_bit ... 1000003: 211 steps, 0x45e93891feafacb6
+ok
+test ten_million_repeat_to_the_bit ... ignored, takes a while
+test the_hash_sees_every_bit ... ok
+test the_other_process ... ignored, started by the other tests
+test result: ok. 3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 16.13s
+exit 0
+== gpu-lib.exe belt
+running 3 tests
+test belt::tests::no_submission_takes_long_on_any_card ... ok
+test belt_run::tests::a_belt_that_does_not_fit_is_refused_with_advice ... ok
+test belt_run::tests::small_cards_keep_fewer_moments_or_none ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+exit 0
+Wed Dec 23 05:54:05 PST 2026

@@ -1,0 +1,2 @@
+# xclip.sh MASTER OUT.mp4 [crf] : 1920x1080, 60 fps, H.264 for X
+ffmpeg -v error -y -i "$1" -vf "scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int:sws_dither=ed,format=yuv420p" -an -c:v libx264 -profile:v high -preset slow -crf ${3:-14} -maxrate 23M -bufsize 46M -aq-mode 3 -g 120 -flags +cgop -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart "$2"

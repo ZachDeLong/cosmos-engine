@@ -1,0 +1,13 @@
+{"what":"caustic","r":6.03,"order":1,"found":5000,"of":5000,"latitudes":0.4233,"longitudes":0.4511}
+{"what":"caustic","r":6.03,"order":2,"found":5000,"of":5000,"latitudes":71.8328,"longitudes":263.0162}
+{"what":"caustic","r":6.03,"order":3,"found":5000,"of":5000,"latitudes":131.7469,"longitudes":1876.4075}
+{"what":"images","r":6.03,"critical":7,"turns_between":[1.3314,5.0967,10.1696,11.3025,11.3681,11.3709]}
+{"what":"caustic","r":2.6,"order":1,"found":5000,"of":5000,"latitudes":1.8237,"longitudes":2.1356}
+{"what":"caustic","r":2.6,"order":2,"found":5000,"of":5000,"latitudes":84.9125,"longitudes":364.6018}
+{"what":"caustic","r":2.6,"order":3,"found":5000,"of":5000,"latitudes":137.2422,"longitudes":2261.2546}
+{"what":"images","r":2.6,"critical":7,"turns_between":[1.6159,5.8836,10.5150,11.3266,11.3687,11.3709]}
+{"what":"speeds","hovering":-0.5463504136070791,"standing":-0.813322570026576}
+{"what":"black sky","eye":"circle","share":0.227325}
+{"what":"black sky","eye":"hovering","share":0.433125}
+{"what":"black sky","eye":"standing","share":0.61895}
+{"what":"film disc","least":0.6161148219078674,"most":1.3104488368857583}

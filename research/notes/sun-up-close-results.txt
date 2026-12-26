@@ -1,0 +1,155 @@
+# Times and measurements of the Sun up close, 23 December 2026, 1920 x 1080
+# paint: maps ahead and, in the coarse way, the surface in fewer pixels. draw: into the scene. spread: light that spreads.
+# Medians of 240 or 120 frames after the first. The first frame paints everything at once when a still is made; the window does not.
+# Views as in flight-sun.rs. full: the disc fills nine tenths of the height. fills: 1.9 radii from the middle, no edge left at the sides.
+# closer: 1.35 radii. dot: from the Earth, 7 pixels in radius.
+
+# RTX 5060 Ti, the fine grade
+== full
+paint: median 1.18 ms, 95th 1.31, most 1.36
+draw: median 0.55 ms, 95th 0.59, most 0.61
+spread: median 0.12 ms, 95th 0.12, most 0.12
+== fills
+paint: median 1.20 ms, 95th 1.33, most 1.38
+draw: median 0.72 ms, 95th 0.74, most 0.75
+spread: median 0.12 ms, 95th 0.12, most 0.13
+== closer
+paint: median 1.19 ms, 95th 1.34, most 1.37
+draw: median 0.40 ms, 95th 0.41, most 0.42
+spread: median 0.12 ms, 95th 0.12, most 0.12
+== edge
+paint: median 1.07 ms, 95th 1.22, most 1.23
+draw: median 0.48 ms, 95th 0.50, most 0.50
+spread: median 0.11 ms, 95th 0.11, most 0.11
+== grain
+paint: median 1.08 ms, 95th 1.21, most 1.24
+draw: median 0.62 ms, 95th 0.63, most 0.64
+spread: median 0.10 ms, 95th 0.10, most 0.10
+== half
+paint: median 1.00 ms, 95th 1.12, most 1.15
+draw: median 0.64 ms, 95th 0.68, most 0.70
+spread: median 0.11 ms, 95th 0.11, most 0.12
+== wind
+paint: median 0.57 ms, 95th 0.57, most 0.57
+draw: median 0.05 ms, 95th 0.05, most 0.05
+spread: median 0.10 ms, 95th 0.10, most 0.10
+== dot
+paint: median 1.17 ms, 95th 1.31, most 1.35
+draw: median 0.08 ms, 95th 0.08, most 0.09
+spread: median 0.10 ms, 95th 0.10, most 0.10
+
+# RTX 5060 Ti, the slow grade, surface in 0.4 of the pixels along each side
+== full
+paint: median 0.20 ms, 95th 0.23, most 0.24
+draw: median 0.19 ms, 95th 0.20, most 0.22
+spread: median 0.11 ms, 95th 0.11, most 0.13
+== fills
+paint: median 0.25 ms, 95th 0.27, most 0.43
+draw: median 0.19 ms, 95th 0.19, most 0.22
+spread: median 0.11 ms, 95th 0.11, most 0.11
+== closer
+paint: median 0.22 ms, 95th 0.25, most 0.28
+draw: median 0.10 ms, 95th 0.10, most 0.10
+spread: median 0.10 ms, 95th 0.10, most 0.23
+== edge
+paint: median 0.17 ms, 95th 0.19, most 0.20
+draw: median 0.20 ms, 95th 0.21, most 0.23
+spread: median 0.10 ms, 95th 0.10, most 0.13
+== grain
+paint: median 0.19 ms, 95th 0.21, most 0.22
+draw: median 0.20 ms, 95th 0.20, most 0.20
+spread: median 0.10 ms, 95th 0.10, most 0.10
+== half
+paint: median 0.20 ms, 95th 0.22, most 0.25
+draw: median 0.19 ms, 95th 0.19, most 0.19
+spread: median 0.11 ms, 95th 0.11, most 0.11
+== wind
+paint: median 0.16 ms, 95th 0.17, most 0.19
+draw: median 0.05 ms, 95th 0.05, most 0.30
+spread: median 0.10 ms, 95th 0.12, most 0.26
+== dot
+paint: median 0.16 ms, 95th 0.18, most 0.19
+draw: median 0.07 ms, 95th 0.07, most 0.07
+spread: median 0.10 ms, 95th 0.10, most 0.11
+
+# built-in graphics, the slow grade, surface in 0.4 of the pixels along each side
+== full
+paint: median 7.67 ms, 95th 10.51, most 895.80
+draw: median 6.37 ms, 95th 6.80, most 7.46
+spread: median 2.24 ms, 95th 2.89, most 3.17
+== fills
+paint: median 9.97 ms, 95th 11.89, most 807.18
+draw: median 5.62 ms, 95th 5.99, most 6.81
+spread: median 2.21 ms, 95th 2.35, most 3.13
+== closer
+paint: median 10.04 ms, 95th 13.08, most 884.19
+draw: median 3.91 ms, 95th 4.08, most 4.15
+spread: median 2.29 ms, 95th 2.99, most 3.12
+== edge
+paint: median 6.81 ms, 95th 9.09, most 806.27
+draw: median 8.19 ms, 95th 8.39, most 8.70
+spread: median 2.25 ms, 95th 2.60, most 3.44
+== grain
+paint: median 6.55 ms, 95th 9.17, most 870.57
+draw: median 4.88 ms, 95th 4.98, most 5.68
+spread: median 2.21 ms, 95th 2.38, most 3.42
+== half
+paint: median 6.50 ms, 95th 7.94, most 708.51
+draw: median 6.48 ms, 95th 6.92, most 8.47
+spread: median 2.21 ms, 95th 2.32, most 2.99
+== wind
+paint: median 6.99 ms, 95th 9.39, most 10.76
+draw: median 0.72 ms, 95th 0.80, most 0.86
+spread: median 2.21 ms, 95th 2.56, most 2.95
+== dot
+paint: median 4.38 ms, 95th 5.93, most 817.52
+draw: median 2.95 ms, 95th 2.95, most 2.96
+spread: median 2.19 ms, 95th 2.21, most 2.21
+
+# built-in graphics, the slow grade, all pixels
+== full
+paint: median 4.37 ms, 95th 6.05, most 800.55
+draw: median 20.37 ms, 95th 22.51, most 29.74
+spread: median 2.23 ms, 95th 2.33, most 3.34
+== fills
+paint: median 4.65 ms, 95th 6.44, most 806.82
+draw: median 39.72 ms, 95th 46.96, most 47.86
+spread: median 2.31 ms, 95th 2.65, most 2.87
+== closer
+paint: median 4.76 ms, 95th 6.91, most 822.91
+draw: median 24.67 ms, 95th 28.20, most 29.50
+spread: median 2.32 ms, 95th 2.58, most 2.88
+== edge
+paint: median 4.36 ms, 95th 6.02, most 819.75
+draw: median 16.34 ms, 95th 16.75, most 17.01
+spread: median 2.24 ms, 95th 2.28, most 2.34
+== grain
+paint: median 4.74 ms, 95th 6.76, most 880.64
+draw: median 20.26 ms, 95th 20.58, most 20.74
+spread: median 2.27 ms, 95th 2.38, most 3.02
+== half
+paint: median 3.84 ms, 95th 5.38, most 742.69
+draw: median 23.82 ms, 95th 24.44, most 26.02
+spread: median 2.23 ms, 95th 2.27, most 2.29
+== wind
+paint: median 24.43 ms, 95th 24.70, most 25.31
+draw: median 0.74 ms, 95th 0.77, most 0.79
+spread: median 2.20 ms, 95th 2.22, most 2.33
+== dot
+paint: median 5.98 ms, 95th 8.77, most 32.73
+draw: median 3.19 ms, 95th 3.31, most 3.56
+spread: median 3.23 ms, 95th 3.72, most 4.20
+
+# cargo test --release -p cosmos-viewer sun -- --nocapture, RTX 5060 Ti
+high 2.35: usual 0.00058, worst 0.0336 at 20 9
+high 0.6: usual 0.00137, worst 0.0122 at 18 13
+high 0.12: usual 0.00069, worst 0.0061 at 16 8
+high 0.085: usual 0.00028, worst 0.0034 at 23 14
+grains: light varies by 0.137, middle one 1.06 Mm wide, likeness 0.62 after 5 minutes, 0.14 after 20
+high 2.35: usual 0.000100, most 0.000107 at Some(4)
+high 0.085: usual 0.000203, most 0.000218 at Some(61)
+high 0.5: usual 0.000443, most 0.000459 at Some(62)
+high 3: usual 0.000222, most 0.000235 at Some(156)
+spot: 0.150 of the light around it, 0.13 wanted
+spot: 0.257 of the light around it, 0.22 wanted
+edge: at most 0.036 from Allen

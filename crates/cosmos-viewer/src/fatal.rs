@@ -55,13 +55,20 @@ fn exit_lost(detail: &str) {
     });
 }
 
+/// Whether the program goes on after a panic on the thread of this name: the window stays
+/// with the ring it has and says so, or does without a kernel that is ready in time.
+pub fn goes_on(thread: Option<&str>) -> bool {
+    [cosmos_gpu::loading::THREAD, crate::kernels::THREAD]
+        .iter()
+        .any(|name| thread == Some(*name))
+}
+
 /// Say it plainly if a panic means that the graphics card is gone. In the packaged
 /// program, show the first panic of any kind instead of vanishing.
 pub fn show_panics() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        // The window stays with the ring it has, and says so.
-        if std::thread::current().name() == Some(cosmos_gpu::loading::THREAD) {
+        if goes_on(std::thread::current().name()) {
             return default(info);
         }
         if is_lost(&info.to_string()) {
@@ -87,6 +94,10 @@ fn show(message: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW,
     };
+    // It would come to the front of whoever works beside a test.
+    if crate::window_at::asked().is_some() {
+        return;
+    }
     let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
     let (text, title) = (wide(message), wide("Cosmos Engine"));
     // On its own thread: a box appears once its thread has no messages left,

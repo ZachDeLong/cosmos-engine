@@ -1,0 +1,21 @@
+{
+  "id": "ADR-057",
+  "title": "The belt opens with every known asteroid, from a file of our own that a run names by its checksum",
+  "date": "2026-12-23",
+  "status": "provisional",
+  "summary": "The belt starts with the real asteroids: the orbits of the Minor Planet Center that are good enough, 1,462,378 of 1,602,935. An orbit is shown if its uncertainty class is 6 or better and if, by that class and the day it was last seen, it is no more than 1 degree off along its orbit. They are brought from the day of their elements to one day, that of our file, with the pull of all eight planets, and packed into 10 bytes each. A run that starts on another day brings them there again as it loads, in steps of 16 days that are cut near a planet, with nothing but + - * /, square roots and our own sine, so that a file and a day give the same bits everywhere. The start is then measured from the middle of the Sun and the four inner planets, and orbits are made smaller by two millionths, because in the run only the giants pull. A run of real asteroids is a second kind of start in the same file format; it names the asteroid file by its checksum and is refused with another. Made-up belts stay, with their bits, for larger counts, and are never put together with real ones. Forty asteroids with a name are not on the graphics card but take the same steps in f64 on the processor, so that one can fly up to them.",
+  "rationale": "Zach wants every known asteroid where it is. The gaps, the clouds at Jupiter's sides and the belt beyond Neptune are then there without anybody putting them in. Classes 7 to 9 are seen for days or weeks: their sizes are off by more than a percent, and they would fill the gaps with asteroids that are not there. Bringing them to the day of each start on the processor and not on the card keeps a saved run playable on another card, whose rounding differs. It takes about a second, and three when the start is a year later. Measured from the Sun alone, an asteroid's speed holds the 0.1 m/s with which the Sun goes about the middle of the inner planets; those do not pull in a run, so the error stays and grows: half of the 34 compared were 62,000 km off after five years, and 15,000 with the middle taken out. Rounding the file to 5,000 km is a five-hundredth of a pixel from where the belt opens. The card's f32 is good to some 100 km, too coarse to stand beside Ceres, which has a radius of 470.",
+  "alternatives": "All 1.6 million orbits: more, but one in eleven is not where it would be shown. JPL's database of small bodies: no terms stated, and the same orbits for the most part. Copies of each beside it to fill up 10 or 50 million: planned in docs/SOLAR-SYSTEM.md, left out because a mix is hard to say honestly on the screen. Elements at their own days and Kepler's ellipse alone: Ceres would be more than 5,000 km off after half a year. Stepping to the start's day on the card: faster, but other bits on every card. The file inside the program or the repository: 15 MB in every build and in git's history for good. A finer file: one more digit for all five numbers costs 0.9 MB and shows nowhere. Reading named ones back from the card each frame: it waits for the card, and they would shake.",
+  "limits": "No accuracy claim. Compared with JPL Horizons at 34 objects and 5 days only. Badly known asteroids are millions of kilometres off, and nothing on the screen tells which. Earth, Mars and Venus pull at nothing during a run, so whatever passes close to them goes on wrongly: Apophis after April 2029. A file is good for starts within 20 years of its day. How bright an asteroid is drawn follows its size only loosely, for looks. Diameters beyond Neptune are from Wikipedia's articles. Comets are not in it. A new asteroid file makes runs of the old one unplayable in that version.",
+  "revisit": "When a release needs a newer file and old runs should still play: then ship both, or keep the old one for download. When Earth is to pull. When players ask what a point is: the file has no numbers but for those with a name. When Rubin's discoveries make the file much larger than 15 MB.",
+  "depends_on": [
+    "ADR-051",
+    "ADR-052",
+    "ADR-054"
+  ],
+  "evidence": [
+    "research/notes/real-belt-results.txt",
+    "docs/images/real-belt-gaps.svg"
+  ],
+  "commits": []
+}
