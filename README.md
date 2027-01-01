@@ -14,10 +14,10 @@ A space sandbox I started making from scratch in Rust. Right now it can handle m
 ## What's in it
 
 - **The ring.** Grab a moon and throw it. Up to eight at once.
-- **The solar system.** The Sun, the planets, 13 moons and 1.46 million real asteroids. You can throw the planets too.
+- **The solar system.** The Sun, the planets, 13 moons and 1.46 million real asteroids. You can throw the planets too, and rocky worlds and moons break when they hit.
 - **Saturn's ring,** the way Cassini measured it. You can wreck it.
 - **The Sun.** Click the edge and it erupts.
-- **A black hole.** It spins, it bends light, you can fall in.
+- **A black hole.** It spins, it bends light, you can fall in. Throw a star at it and it gets torn apart.
 - **Undo.** Go back in time and throw it differently. Save the run, or save a clip.
 
 ## What's real and what isn't
@@ -25,12 +25,12 @@ A space sandbox I started making from scratch in Rust. Right now it can handle m
 | | Real | Not real |
 |---|---|---|
 | **Ring** | How the particles move around the planet and the moons | The splash. Particles also don't feel each other |
-| **Moons colliding** | Where the merged moon goes | The debris is just drawn. Real collisions come later |
-| **Throwing planets** | How they pull on each other, and where that takes them | Planets that hit something don't break. The flash and gas when one falls into the Sun are drawn |
+| **Worlds colliding** | How they break, heat up and melt, with up to 100,000 pieces, and what is left of them | The glow, the dust and the fine debris. What gets away doesn't pull on anything or come back as a ring |
+| **Throwing planets** | How they pull on each other, and where that takes them | The giant planets and stars don't break, they swallow what hits them. The flash and gas when one falls into the Sun are drawn |
 | **Planets and moons** | Photos from spacecraft, real sizes and orbits | Small craters where there are no photos. Most moons' mountains are guessed from the shading |
 | **Asteroids** | Real orbits | They drift. After 30 years half are within 120,000 km, but some are millions off |
 | **Sun** | Its size, how high the loops go. The look is based on NASA footage | The spots and eruptions are drawn, not simulated |
-| **Black hole** | How light bends. In the accurate look also how hot the disc is, and its colour | The pattern in the disc, and the movie look's colours. Torn stars don't have real gas yet |
+| **Black hole** | How light bends. In the accurate look also how hot the disc is, and its colour | The pattern in the disc, the movie look's colours, and how bright a torn star is |
 
 I checked the ring against [a much finer simulation](docs/ACCURACY.md) and the black hole against [another program and published tables](docs/BLACK-HOLE.md). No expert has looked at any of it. The tests that failed are [in here too](research/CATALOG.md).
 
@@ -41,7 +41,8 @@ I checked the ring against [a much finer simulation](docs/ACCURACY.md) and the b
 ## Before you download
 
 - You need Windows and a GPU with Vulkan. I've only tested it on my own PC.
-- The first time you throw another moon, or moons merge, it can freeze for up to about a second. It also hitches sometimes when something loads for the first time.
+- If you throw something at a planet right after you get there, time stops for up to about 7 seconds while the pieces get ready. It also hitches sometimes when something loads for the first time.
+- On graphics built into the processor a hit runs at about 10 fps.
 - Windows will warn you because it isn't signed. Click **More info**, then **Run anyway**.
 
 ## Building it
@@ -59,7 +60,7 @@ Physics and shaders are both Rust, with [CubeCL](https://github.com/tracel-ai/cu
 
 ## Next
 
-Black holes that tear stars apart with real gas, and moons that actually break.
+Flying down from space until you stand on the ground.
 
 ## License
 

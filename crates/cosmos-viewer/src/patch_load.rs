@@ -13,7 +13,7 @@ use crate::loading;
 use crate::patch_mode::{Choice, MOST_HILL};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{Progress, spawn};
-use cosmos_gpu::patch::{Patch, scatter_watched};
+use cosmos_gpu::patch::{Patch, scatter_sized};
 use cosmos_gpu::patch_fit::{Fit, MOST_PAIRS, fit};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
@@ -70,11 +70,12 @@ pub fn make(
         ));
     }
     // Gravity may be turned on later, so the start does not depend on it.
-    let start = scatter_watched(n, setup.size, choice.hill, seed, &stages.placed);
+    let sizes = choice.sizes();
+    let start = scatter_sized(n, setup.size, choice.hill, sizes, seed, &stages.placed);
     let (pos, vel) = start.map_err(|e| e.to_string())?;
     let with = |ctx: &GpuContext, hill: f64| {
         let setup = cosmos_gpu::patch::Setup { hill, ..setup };
-        Patch::new(&ctx.client, setup, &pos, &vel).map_err(|e| e.to_string())
+        Patch::with_sizes(&ctx.client, setup, sizes, &pos, &vel).map_err(|e| e.to_string())
     };
     let fit = with(beside, choice.hill).and_then(|mut trial| {
         let fit = fit(&beside.client, &mut trial, MOST_HILL, &stages.tried);
@@ -120,7 +121,8 @@ pub struct Loader {
     /// The last thread started. The next one waits until it has ended, because
     /// it holds graphics memory till then.
     thread: Option<JoinHandle<()>>,
-    /// The other device. CubeCL never lets go of one, so one is enough.
+    /// The other thread in front of the device ([`GpuContext::beside`]). CubeCL never lets
+    /// go of one, so one is enough.
     beside: Arc<OnceLock<Option<GpuContext>>>,
 }
 
@@ -146,7 +148,7 @@ impl Loader {
             if stages.placed.is_cancelled() {
                 return;
             }
-            let other = beside.get_or_init(|| ctx.aside());
+            let other = beside.get_or_init(|| ctx.beside());
             let other = other.as_ref().unwrap_or(&ctx);
             let made = make(&ctx, other, &choice, seed, &stages);
             // An error only says that nobody waits for it any more.

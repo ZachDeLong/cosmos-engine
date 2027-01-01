@@ -16,6 +16,8 @@ pub struct GpuTime {
 }
 
 struct Clock {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
     set: wgpu::QuerySet,
     resolved: wgpu::Buffer,
     read: wgpu::Buffer,
@@ -41,6 +43,8 @@ impl GpuTime {
             })
         };
         let clock = device.features().contains(needed).then(|| Clock {
+            device: device.clone(),
+            queue: queue.clone(),
             set: device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: Some("frame times"),
                 ty: wgpu::QueryType::Timestamp,
@@ -75,17 +79,20 @@ impl GpuTime {
     /// The frame ends here.
     pub fn end(&mut self, enc: &mut wgpu::CommandEncoder) {
         self.mark(enc, "");
-        if let Some(c) = self.clock.as_ref().filter(|c| !c.asked) {
-            let bytes = 8 * self.names.len() as u64;
-            enc.resolve_query_set(&c.set, 0..self.names.len() as u32, &c.resolved, 0);
-            enc.copy_buffer_to_buffer(&c.resolved, 0, &c.read, 0, bytes);
-        }
     }
 
-    /// After the last submission of the frame: ask for its times.
-    pub fn after_submit(&mut self) {
-        if let Some(c) = self.clock.as_mut().filter(|c| !c.asked) {
+    /// After the last submission of the frame: ask for its times. In the commands that take
+    /// them AMD's driver reads those of the frame before, so this is a submission of its own.
+    /// Whoever waits for the frame should wait for this one, or the times come a frame late.
+    pub fn after_submit(&mut self) -> Option<wgpu::SubmissionIndex> {
+        let many = self.names.len() as u32;
+        let mut sent = None;
+        if let Some(c) = self.clock.as_mut().filter(|c| !c.asked && many > 0) {
             c.asked = true;
+            let mut enc = c.device.create_command_encoder(&Default::default());
+            enc.resolve_query_set(&c.set, 0..many, &c.resolved, 0);
+            enc.copy_buffer_to_buffer(&c.resolved, 0, &c.read, 0, 8 * u64::from(many));
+            sent = Some(c.queue.submit([enc.finish()]));
             let read = c.read.slice(..);
             c.here.store(false, Ordering::Release);
             let here = Arc::clone(&c.here);
@@ -93,6 +100,7 @@ impl GpuTime {
             let done = move |_| here.store(true, Ordering::Release);
             read.map_async(wgpu::MapMode::Read, done);
         }
+        sent
     }
 
     /// The parts of the last frame and how many milliseconds each took. Only
@@ -119,5 +127,54 @@ impl GpuTime {
             c.read.unmap();
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame's times are its own and not those of the one before: what goes by them would
+    /// take a hard frame for an easy one.
+    #[test]
+    fn times_are_of_their_own_frame() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let (device, queue) = (&ctx.device, &ctx.queue);
+        let mut time = GpuTime::new(device, queue);
+        let large = |usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 64 << 20,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let from = large(wgpu::BufferUsages::COPY_SRC);
+        let to = large(wgpu::BufferUsages::COPY_DST);
+        let mut all = vec![];
+        for k in 0..24 {
+            let much = [1, 1, 24, 1, 24, 24][k % 6];
+            let mut enc = device.create_command_encoder(&Default::default());
+            time.mark(&mut enc, "copies");
+            for _ in 0..much {
+                enc.copy_buffer_to_buffer(&from, 0, &to, 0, 64 << 20);
+            }
+            time.end(&mut enc);
+            queue.submit([enc.finish()]);
+            // As a window does: only for what it is told to.
+            let sent = time.after_submit();
+            let wait = wgpu::PollType::Wait {
+                submission_index: Some(sent.expect("a clock")),
+                timeout: None,
+            };
+            device.poll(wait).unwrap();
+            all.push((much, time.take()[0].1));
+        }
+        println!("{all:.2?}");
+        let of = |much: u32| all[6..].iter().filter(move |a| a.0 == much).map(|a| a.1);
+        let (little, most) = (of(1).fold(0.0, f64::max), of(24).fold(f64::MAX, f64::min));
+        assert!(most > 2.0 * little, "{little} ms for one, {most} for many");
     }
 }

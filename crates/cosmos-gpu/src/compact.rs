@@ -711,6 +711,8 @@ pub(crate) struct Compact {
     work: AtomicU64,
     /// The most that ever were in one (validation only).
     pub most_work: AtomicU64,
+    /// Whether two writes pay, for one that stands for a ring of another size.
+    pub two: Option<bool>,
     /// Stand-ins for the camera and image of a pass that does not draw.
     pub no_camera: Handle,
     pub no_image: Handle,
@@ -850,6 +852,7 @@ impl Compact {
             image: Mutex::default(),
             work: AtomicU64::new(0),
             most_work: AtomicU64::new(0),
+            two: None,
             no_camera: upload_f32(client, &[0.0f32; CAM]),
             no_image: client.empty(4),
         }
@@ -1018,7 +1021,8 @@ impl Compact {
 
     /// Whether the ring is large enough for two writes per tracer to be faster.
     pub fn two_pay(&self) -> bool {
-        self.tracers() >= TWO_WRITES_FROM.load(Relaxed)
+        let usual = || self.tracers() >= TWO_WRITES_FROM.load(Relaxed);
+        self.two.unwrap_or_else(usual)
     }
 
     /// Whether to draw `v` with two writes per tracer: if that is worth it and
@@ -1102,6 +1106,48 @@ impl Compact {
                 limit,
             );
         }
+    }
+
+    /// Compile what this ring runs until its moon is touched. Launched over no tracers:
+    /// nothing is written.
+    pub(crate) fn prepare_untouched(&self, client: &Client) {
+        let c = &self.chunks[0];
+        let word = || client.empty(CAM * 4);
+        let (moon, ends, cam, image) = (word(), word(), word(), word());
+        for draw in [false, true] {
+            let (params, clock) = c.orbits();
+            // SAFETY: no tracer, so nothing is read or written.
+            #[allow(unsafe_code)]
+            unsafe {
+                wh_polar_compact::launch_unchecked(
+                    client,
+                    CubeCount::Static(1, 1, 1),
+                    CubeDim::new_1d(CUBE),
+                    arg(&c.state, c.n * 4),
+                    params,
+                    clock,
+                    arg(&moon, CAM),
+                    arg(&c.flags, c.n),
+                    arg(&c.emin, c.n),
+                    arg(&ends, 1),
+                    arg(&cam, CAM),
+                    arg(&image, 1),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    f32::NAN,
+                    0,
+                    c.packed,
+                    draw,
+                );
+            }
+        }
+        crate::between::prepare(client, c, 1, false, false, self.two_pay());
     }
 
     /// See `RingSim::prepare_move`: compiles, writes nothing.

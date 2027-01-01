@@ -145,6 +145,8 @@ pub enum Piece {
     Star(Who),
     /// Saturn's.
     Ring,
+    /// Worlds that break, as pieces: a layer of its own (`belt_mode/broken.rs`).
+    Broken,
 }
 
 /// Everything in view and in which order it is drawn.
@@ -159,7 +161,7 @@ pub struct Pieces {
 
 /// The way from `r` to the star that is brightest there: day is on that side. Zero if
 /// nothing shines. A star gives about the 3.5th power of its mass in light.
-fn light(all: &[Thing], r: DVec3) -> DVec3 {
+pub fn light(all: &[Thing], r: DVec3) -> DVec3 {
     let there = |t: &Thing| t.gm.max(1e-9).powf(3.5) / (t.r - r).length_squared().max(1e-30);
     let stars = all.iter().filter(|t| t.star);
     let most = stars.max_by(|a, b| there(a).total_cmp(&there(b)));
@@ -235,6 +237,31 @@ impl Pieces {
                 self.balls[k as usize].darken(share);
             }
         }
+    }
+
+    /// These balls are not drawn in their turn. Instead there are pieces where the nearest of
+    /// them was, or `over` them if they stay.
+    pub fn broken(&mut self, some: &[u32], over: bool) {
+        let mut order = vec![];
+        let last = some.iter().max().copied();
+        for piece in std::mem::take(&mut self.order) {
+            let Piece::Balls(balls) = piece else {
+                order.push(piece);
+                continue;
+            };
+            for k in balls {
+                if over || !some.contains(&k) {
+                    match order.last_mut() {
+                        Some(Piece::Balls(b)) if b.end == k => b.end = k + 1,
+                        _ => order.push(Piece::Balls(k..k + 1)),
+                    }
+                }
+                if Some(k) == last {
+                    order.push(Piece::Broken);
+                }
+            }
+        }
+        self.order = order;
     }
 
     /// Which of the balls is the one at `r`, if that is in view.

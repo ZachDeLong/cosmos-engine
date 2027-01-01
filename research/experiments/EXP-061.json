@@ -1,0 +1,22 @@
+{
+  "id": "EXP-061",
+  "title": "Heights and speeds by size in a ring patch of mixed sizes, against REBOUND",
+  "date": "2026-12-30",
+  "status": "mixed",
+  "summary": "Ring patches with pieces from 1 to 5 and 1 to 10 times the smallest against REBOUND, height and speed for each of four kinds by size. Without gravity all 32 numbers agree within 2.1%. With gravity and sizes 1 to 5, ours is 2 to 5% lower, one of eight numbers beyond 5% as the protocol allows. One size gives the same bits as before. REBOUND's own check with half the step misses its bound of 2.5% in 2 of 8 numbers (2.6 and 3.0%), which makes the whole close and not a pass: the mode is offered, the default stays.",
+  "rationale": "The new kind of run is to be offered in the program and may become its default.",
+  "alternatives": "An exploratory note only. That would not carry a change of the default later.",
+  "limits": "Hard balls without friction, spin or sticking. One bounciness. Small patches.",
+  "revisit": "On any change to crates/cosmos-gpu/src/sizes.rs or to the contact rule.",
+  "depends_on": [],
+  "evidence": [
+    "docs/validation/ring-sizes-protocol.md",
+    "docs/validation/ring-sizes.md",
+    "research/notes/ring-sizes-judged.txt"
+  ],
+  "commits": [
+    "daadde4b10abec5079c894b7ee5025d998d5d1e6"
+  ],
+  "design": "preregistered",
+  "reproduce": "research/archive/EXP-061/run.sh, then python research/notes/ring-sizes.py judge research/archive/EXP-061"
+}

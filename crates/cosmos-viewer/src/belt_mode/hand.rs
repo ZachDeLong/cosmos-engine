@@ -23,7 +23,9 @@ const HANDY_ONCE: f64 = 16.0;
 /// A hand that goes slower than this, in units of the speed there, holds still.
 const STILL: f64 = 0.1;
 /// Moved by less than this share of its distance, a body keeps its own motion, and a
-/// throw is added to that. Moved farther, it gets a round orbit where it is.
+/// throw is added to that. Moved farther, it gets a round orbit where it is. The moons of the
+/// giants keep theirs however far a throw begins: they lie so close together that it would
+/// go anywhere but where the hand points.
 const STAYS: f64 = 0.03;
 /// Most deeds that can be taken back.
 const DEEDS: usize = 25;
@@ -149,7 +151,7 @@ pub fn km_s() -> f64 {
 }
 
 /// A speed as people say it.
-fn speed_text(units: f64) -> String {
+pub(super) fn speed_text(units: f64) -> String {
     match units * km_s() {
         x if x < 9.95 => format!("{x:.1} km/s"),
         x => format!("{x:.0} km/s"),
@@ -196,8 +198,10 @@ impl Held {
             path: 0.0,
             comes: false,
             onto: None,
+            into: None,
             since: flick_time(),
             moved: false,
+            moon: None,
             tray: None,
             home: false,
             sticky: false,
@@ -216,13 +220,25 @@ pub(super) fn plane(view: &View, way: DVec3) -> [DVec3; 2] {
 }
 
 impl BeltMode {
+    /// Where what all goes round is in the picture: the Sun, but for some own systems.
+    fn middle_now(&self) -> DVec3 {
+        let middle = flight::find(&self.things, self.flight.middle());
+        middle.map_or(DVec3::ZERO, |t| t.r)
+    }
+
     /// What number `id` is called in a sentence.
     pub(super) fn called(&self, id: u32) -> String {
+        if self.is_own() {
+            return self.own_called(id);
+        }
         if id == SUN {
             return "the Sun".into();
         }
         if let Some(world) = World::ALL.get(id as usize) {
             return with_article(*world).into();
+        }
+        if let Some(k) = moons::asked(id) {
+            return cosmos_reference::satellites::SATELLITES[k].name.into();
         }
         let added = self
             .run
@@ -230,26 +246,48 @@ impl BeltMode {
             .events()
             .iter()
             .find_map(|e| match e.deed {
-                Deed::Add(b) if b.id == id => World::of(b.look),
+                Deed::Add(b) if b.id == id => Some(b),
                 _ => None,
             });
-        match added {
-            Some(world) => format!("the other {}", world.facts().name),
-            None => STAR.into(),
+        match added.map(|b| (World::of(b.look), self.moon_name(&b))) {
+            Some((Some(world), _)) => format!("the other {}", world.facts().name),
+            Some((None, Some(moon))) => moon.replace("A piece", "a piece"),
+            _ => STAR.into(),
         }
+    }
+
+    /// The same in as few words as the marks on the bar have.
+    pub(crate) fn short_name(&self, id: u32) -> &'static str {
+        let events = self.run.record().events().iter();
+        let mut added = events.filter_map(|e| match e.deed {
+            Deed::Add(b) if b.id == id => Some(b),
+            _ => None,
+        });
+        let added = added.next();
+        let moon = added.and_then(|b| self.moon_name(&b));
+        let other = || added.and_then(|b| moons::name_of(b.look));
+        moon.or_else(other).unwrap_or_else(|| name(id))
     }
 
     /// How `deed` is called when it is taken back.
     fn words_of(&self, deed: &Deed) -> String {
+        if let Some(words) = self.own_words(deed) {
+            return words;
+        }
         match *deed {
-            Deed::Add(b) => match World::of(b.look) {
-                Some(w) => format!("another {}", w.facts().name),
-                None => "the star".into(),
+            Deed::Add(b) if self.is_own() => {
+                format!("the new {}", moons::name_of(b.look).unwrap_or("star"))
+            }
+            Deed::Look { id, .. } => format!("the new look of {}", self.called(id)),
+            Deed::Add(b) => match (World::of(b.look), moons::name_of(b.look)) {
+                (Some(w), _) => format!("another {}", w.facts().name),
+                (None, Some(moon)) => format!("the throw of {moon}"),
+                _ => "the star".into(),
             },
             Deed::Move { id, .. } => format!("the throw of {}", self.called(id)),
             Deed::Mass { id, .. } => format!("the new weight of {}", self.called(id)),
             Deed::Remove { id } => format!("putting {} away", self.called(id)),
-            Deed::Ended { .. } => String::new(),
+            Deed::Remnant { .. } | Deed::Ended { .. } => String::new(),
         }
     }
 
@@ -304,6 +342,12 @@ impl BeltMode {
             left: Some(b.left),
             waits: b.waits,
         });
+        // What was tried is not to be said any more.
+        let text = |t: &world_card::Tried| {
+            let mut all = world_card::Try::ALL.iter();
+            all.find(|a| a.0 == t.which).map_or("", |a| a.1)
+        };
+        self.tried.take_if(|t| !again && b.words.contains(text(t)));
         let what = if again { "Done again" } else { "Taken back" };
         self.said = Some(format!("{what}: {}. {GO_ON}", b.words));
     }
@@ -323,7 +367,7 @@ impl BeltMode {
     pub(super) fn end_text(&self, id: u32, how: End) -> String {
         let who = self.called(id);
         say(&match how {
-            End::HitPlanet => format!("the Sun swallowed {who}"),
+            End::HitPlanet => format!("{} swallowed {who}", self.called(SUN)),
             End::Merged { into } => format!("{who} fell into {}", self.called(into)),
             End::Escaped => format!("{who} is gone"),
         })
@@ -333,11 +377,18 @@ impl BeltMode {
     pub(super) fn met_text(&self, met: &Met) -> String {
         let (who, speed) = (self.called(met.lost.id), speed_text(met.speed));
         let Some(kept) = met.kept else {
-            return say(&format!("{who} fell into the Sun at {speed}"));
+            let into = self.met_in_the_middle(met);
+            return say(&format!("{who} fell into {into} at {speed}"));
         };
         let into = self.called(kept.id);
         let worlds = !is_star(&kept) && !is_star(&met.lost);
-        let left = if worlds { " One world is left." } else { "" };
+        let left = match worlds {
+            // What is left is told when it is over.
+            true if self.broken.is_of(met.lost.id) => "",
+            true if self.breaks_later(met) => " What is left shows when the other hit is over.",
+            true => " One world is left.",
+            _ => "",
+        };
         format!("{}{left}", say(&format!("{who} hit {into} at {speed}")))
     }
 
@@ -425,10 +476,10 @@ impl BeltMode {
     /// Take the body or the waiting star nearest to the pointer, if one is within
     /// `reach` pixels and does not fill the picture. `scale`: pixels of a point.
     pub(super) fn take(&mut self, view: &View, mouse: (f64, f64), reach: f64, scale: f64) -> bool {
-        let star = self.waits.filter(|_| self.room());
+        let star = self.waits.filter(|_| self.room_for(self.kind));
         let star = star.map(|r| {
             let (id, gm, v) = (FIRST_NEW - 1, self.star_mass(), Vec3::ZERO);
-            (None, self.as_body(&Moon { id, gm, r, v }, self.kind))
+            (None, None, self.as_body(&Moon { id, gm, r, v }, self.kind))
         });
         let handy = match self.is_whole() {
             true => HANDY * view.size[1],
@@ -439,36 +490,38 @@ impl BeltMode {
         let sun = view.place(DVec3::ZERO).filter(|_| there);
         let sun = sun.map(|s| (s[0] - mouse.0).hypot(s[1] - mouse.1));
         let sun = sun.filter(|s| *s < ON_IT * scale);
-        let all = self.bodies().into_iter().map(|b| (Some(b.id), b));
-        let near = all.chain(star).filter_map(|(id, b)| {
+        let all = self.bodies().into_iter().map(|b| (Some(b.id), None, b));
+        let moons = self.free_moons().into_iter();
+        let moons = moons.map(|b| (None, moons::asked(b.id), b));
+        let near = all.chain(moons).chain(star).filter_map(|(id, moon, b)| {
             let at = view.place(d(b.r))?;
             let (at, p) = (DVec2::new(at[0], at[1]), DVec2::new(mouse.0, mouse.1));
             if sun.is_some_and(|s| at.distance(p) > s) {
                 return None;
             }
-            let away = match id {
-                Some(id) => self.beside_its_way(Who::Run(id), at, p),
+            let who = id.map(Who::Run).or(moon.map(|k| Who::Moon(k as u32)));
+            let away = match who {
+                Some(who) => self.beside_its_way(who, at, p),
                 None => at.distance(p),
             };
-            let who = id.map(Who::Run);
             let thing = self.things.iter().find(|t| Some(t.who) == who);
             let large = thing.map_or(0.0, |t| view.pixels(t));
             let there = thing.is_none_or(|t| !view.hidden(t, &self.things));
             let away = (away - large).max(0.0);
-            (away < reach && large < handy && there).then_some((away, large, id, b))
+            (away < reach && large < handy && there).then_some((away, large, id, moon, b))
         });
         // Of two in one dot, the larger.
         let near: Vec<_> = near.collect();
         let least = near.iter().map(|n| n.0).fold(f64::INFINITY, f64::min);
         let same = near.into_iter().filter(|n| n.0 < least + 3.0);
-        let Some((_, large, id, b)) = same.max_by(|a, b| a.1.total_cmp(&b.1)) else {
+        let Some((_, large, id, moon, b)) = same.max_by(|a, b| a.1.total_cmp(&b.1)) else {
             return false;
         };
         // Pulled in the planets' plane, unless that is seen from the side.
         let r = b.r;
         let way = (d(r) - view.eye).normalize_or(DVec3::Z);
         let plane = plane(view, way);
-        let Some(p) = on_plane(view, plane, d(r), mouse) else {
+        let Some(p) = on_plane(view, plane, d(r), mouse, self.middle_now()) else {
             return false;
         };
         let arrow = id.filter(|id| self.pushes == Some(*id)).map(|_| {
@@ -483,6 +536,7 @@ impl BeltMode {
             plane,
             offset: [plane[0].dot(d(r)) - p[0], plane[1].dot(d(r)) - p[1]],
             comes: large < DOT * scale,
+            moon,
             ..Held::new(b, r, mouse)
         });
         true
@@ -509,7 +563,13 @@ impl BeltMode {
         let deep = deep * (away(mouse) / away(h.from).max(1.0)).min(carried);
         // On the disc it is in front of the planet, and not in it.
         let near = 1.1 * (host.radius + h.body.radius);
-        let aside = on_plane(view, h.plane, middle + back * deep, mouse)?;
+        let aside = on_plane(
+            view,
+            h.plane,
+            middle + back * deep,
+            mouse,
+            self.middle_now(),
+        )?;
         let aside = (aside[0] - view.right.dot(middle)).hypot(aside[1] - view.up.dot(middle));
         let least = (near * near - aside * aside).max(0.0).sqrt();
         Some((middle, if deep.abs() < least { least } else { deep }))
@@ -525,6 +585,7 @@ impl BeltMode {
             .held
             .as_ref()
             .and_then(|h| self.how_deep(h, view, mouse));
+        let middle_now = self.middle_now();
         let Some(h) = &mut self.held else { return };
         let slow = flick_time() - h.since > TWICE.0;
         let least = scale * if slow { PULLS } else { TWICE.1 };
@@ -548,12 +609,13 @@ impl BeltMode {
         if h.comes {
             h.offset = h.offset.map(|x| x * (-went / COMES).exp());
         }
-        if let Some(p) = on_plane(view, h.plane, at, mouse) {
+        if let Some(p) = on_plane(view, h.plane, at, mouse, middle_now) {
             let p = [p[0] + h.offset[0], p[1] + h.offset[1]];
             h.flick.add(flick_time(), p);
             let [a, b] = h.plane;
             let mut to = at + a * (p[0] - a.dot(at)) + b * (p[1] - b.dot(at));
-            h.onto = onto.filter(|_| h.arrow.is_none()).map(|t| t.v);
+            let on = onto.filter(|_| h.arrow.is_none());
+            (h.onto, h.into) = (on.map(|t| t.v), on.map(|t| t.id));
             if let Some(t) = onto.filter(|_| h.arrow.is_none()) {
                 // A pixel is far wider than what is there: right beside it.
                 let way = (to - d(t.r)).normalize_or(DVec3::X);
@@ -582,6 +644,7 @@ impl BeltMode {
         };
         let real = |b: &Body| h.id != Some(b.id) && b.gm > 2.0 * cosmos_core::belt_run::GHOST;
         let near = all.list.iter().copied().chain([sun]).filter(real);
+        let near = near.chain(self.moons_to_hit(h));
         let near = near.filter_map(|b| {
             let p = view.place(d(b.r))?;
             let away = |q: (f64, f64)| (p[0] - q.0).hypot(p[1] - q.1) / scale;
@@ -598,7 +661,8 @@ impl BeltMode {
         let Some(h) = &mut self.held else { return };
         let by = d(to - h.at);
         h.at = to;
-        let Some(who) = h.id.map(Who::Run) else {
+        let moon = h.moon.map(|k| Who::Moon(k as u32));
+        let Some(who) = h.id.map(Who::Run).or(moon) else {
             return;
         };
         for t in self.things.iter_mut().filter(|t| t.who == who) {
@@ -609,7 +673,7 @@ impl BeltMode {
 
     /// The motion that `h` gets if it is let go now, and whether the hand holds still.
     /// `None`: it is the star, which then waits where it is.
-    fn thrown_now(&self, h: &Held) -> Option<(Vec3, bool)> {
+    pub(super) fn thrown_now(&self, h: &Held) -> Option<(Vec3, bool)> {
         // After a click the hand holds still.
         let [x, y] = match h.sticky {
             true => [0.0; 2],
@@ -617,7 +681,7 @@ impl BeltMode {
         };
         let far = (d(h.at) - self.flight.eye()).length();
         let push = thrown(h.plane[0] * x + h.plane[1] * y, far);
-        let star = World::of(h.body.look).is_none();
+        let star = !moons::is_world(h.body.look);
         if !self.is_whole() {
             let still = push.norm() < STILL;
             let round = Moon::circular(0, h.body.gm, Vec3::new(h.at.x, h.at.y, 0.0), 1.0).v;
@@ -651,7 +715,9 @@ impl BeltMode {
         if h.id.is_none() && star && h.tray.is_none() {
             return (!still).then_some((add, false));
         }
-        let own = h.id.is_some() && (h.at - h.start).norm() < STAYS * from.norm();
+        let was = h.id.is_some() || h.moon.is_some();
+        let own = was && (h.at - h.start).norm() < STAYS * from.norm();
+        let own = own || (self.is_real_moon(h.body.look) && !still);
         let base = match own {
             true => h.body.v,
             false => {
@@ -670,10 +736,13 @@ impl BeltMode {
     /// What something at `at` goes about there, if it is let go.
     fn there(&self, id: Option<u32>, b: &Body, at: Vec3) -> There {
         let all = all_of(self.run.belt().heavies(), self.tau());
+        if self.is_own() {
+            return self.there_in_own(&all, id, b, at);
+        }
         let sun = all.sun;
         let holds = |p: &&Body| {
             let far = (at - p.r).norm();
-            id != Some(p.id) && p.gm > b.gm && far < way::NEAR * way::rules(sun, p.gm, p.r)
+            id != Some(p.id) && p.gm > b.gm && far < way::NEAR * way::reach_in(&all, p)
         };
         let least = all.list.iter().filter(holds);
         let least = least.min_by(|a, b| a.gm.total_cmp(&b.gm));
@@ -688,17 +757,57 @@ impl BeltMode {
         }
     }
 
+    /// The same in a system of the player's own, where there may be several stars or none.
+    fn there_in_own(&self, all: &System, id: Option<u32>, b: &Body, at: Vec3) -> There {
+        let c = cosmos_reference::own::centre(all, id, b.gm, at);
+        let from = at - c.r;
+        // The star that all goes round, new or moved, goes round nothing itself, and keeps the
+        // motion that it has.
+        let lead = cosmos_reference::own::star_left(all).is_some_and(|s| Some(s.id) == id);
+        if lead || self.is_new_middle(b.look) {
+            return There {
+                planet: false,
+                v: b.v,
+                from,
+                pace: 1e-9,
+            };
+        }
+        There {
+            planet: c.planet,
+            v: c.v,
+            from,
+            pace: ((c.gm + b.gm) / from.norm()).sqrt().max(0.02),
+        }
+    }
+
+    /// What it is thrown at if the hand is helped, and the part of its speed that is from the
+    /// hand.
+    fn target(&self, h: &Held, v: Vec3) -> Option<(u32, Vec3)> {
+        self.aimed(h, v)
+            .filter(|_| self.helps && !self.will_be_middle(h))
+    }
+
+    /// Whether `h` is a new star that will be the one in the middle, wherever it is let go.
+    fn will_be_middle(&self, h: &Held) -> bool {
+        h.id.is_none() && self.is_new_middle(h.body.look)
+    }
+
+    /// Whether something of that look is or was a moon of one of the giants. In a system of the
+    /// player's own a world only looks like one.
+    fn is_real_moon(&self, look: Look) -> bool {
+        moons::is_moon(look) && !self.is_own()
+    }
+
     /// What it is thrown at, if that lies nearly in the way of the hand, and the part of
     /// its speed that is from the hand.
-    fn target(&self, h: &Held, v: Vec3) -> Option<(u32, Vec3)> {
-        if !self.helps {
-            return None;
-        }
+    fn aimed(&self, h: &Held, v: Vec3) -> Option<(u32, Vec3)> {
         let there = self.there(h.id, &h.body, h.at);
-        let own = h.id.is_some() && (h.at - h.start).norm() < STAYS * there.from.norm();
-        let push = match (own || h.arrow.is_some(), h.id) {
+        let was = h.id.is_some() || h.moon.is_some();
+        let own = was && (h.at - h.start).norm() < STAYS * there.from.norm();
+        let own = own || self.is_real_moon(h.body.look);
+        let push = match (own || h.arrow.is_some(), was) {
             (true, _) => v - h.body.v,
-            (false, None) => v,
+            (false, false) => v,
             _ => v - there.v,
         };
         let all = all_of(self.run.belt().heavies(), self.tau());
@@ -719,7 +828,20 @@ impl BeltMode {
         let sun = (all.sun > 1e-3).then_some((SUN, aside(Vec3::ZERO)));
         let bodies = all.list.iter().filter(|b| h.id != Some(b.id));
         let bodies = bodies.map(|b| (b.id, aside(b.r)));
-        let near = bodies.chain(sun).filter(|t| t.1 < NEARLY);
+        // Moons do not lie in the plane in which the hand goes. What counts is where they are
+        // seen in it.
+        let (eye, up) = (self.flight.eye(), a.cross(b));
+        let seen = |r: Vec3| {
+            let way = d(r) - eye;
+            let share = up.dot(d(h.at) - eye) / up.dot(way);
+            match share.is_finite() && share > 0.0 {
+                true => flying::v(eye + way * share),
+                false => r,
+            }
+        };
+        let moons = self.moons_to_hit(h).into_iter();
+        let moons = moons.map(|b| (b.id, aside(seen(b.r))));
+        let near = bodies.chain(moons).chain(sun).filter(|t| t.1 < NEARLY);
         let near = near.min_by(|a, b| a.1.total_cmp(&b.1))?;
         Some((near.0, push))
     }
@@ -743,12 +865,19 @@ impl BeltMode {
             self.waits = Some(h.at);
             return;
         };
+        // The moon that it is thrown at or let go on is to be there.
+        let at = match still {
+            true => h.into,
+            false => self.aimed(&h, v).map(|a| a.0),
+        };
+        let next = self.run.next_id();
+        let woken = at.and_then(|id| self.wake(id, next));
         let v = match self.is_whole() && !still {
             true => self.helped(&h, v, told.as_ref()),
             false => v,
         };
         let put = Moon {
-            id: h.id.unwrap_or(self.run.next_id()),
+            id: h.id.unwrap_or(next + u32::from(woken.is_some())),
             gm: h.body.gm,
             r: h.at,
             v,
@@ -758,9 +887,12 @@ impl BeltMode {
         let put = match self.is_whole() {
             true => {
                 let ago = self.tau() - whole::time(whole::ticks(self.tau()));
-                Moon {
-                    r: put.r - put.v * ago,
-                    ..put
+                match self.is_real_moon(h.body.look) || woken.is_some() {
+                    true => self.earlier_at_planet(put, ago),
+                    false => Moon {
+                        r: put.r - put.v * ago,
+                        ..put
+                    },
                 }
             }
             false => earlier(put, self.tau()),
@@ -772,22 +904,35 @@ impl BeltMode {
         let told = told.filter(|a| a.id == id).map(|a| a.end);
         let hits = matches!(told, Some(Coming::Hits { what: SUN, .. }));
         self.at_sun.dropped = (on_it || hits && self.is_whole()).then_some(put.id);
-        if h.tray.is_some() {
+        if h.tray.is_some() || h.moon.is_some() {
             let Moon { id, r, v, .. } = put;
-            return self.put_body(Body { id, r, v, ..h.body });
+            self.put_with(Body { id, r, v, ..h.body }, woken);
+            if let Some(k) = h.moon {
+                let from = Who::Moon(k as u32);
+                if !self.bodies_now().iter().any(|b| b.id == id) {
+                    self.flight.carried(from, d(h.start - h.at));
+                } else if !still && self.flight.at() == from {
+                    // Whoever stands beside it would see everything else fly away.
+                    self.flight.back(&self.things);
+                    self.rouse();
+                }
+            }
+            return;
         }
         let Some(id) = h.id else {
-            return self.put_star(put, h.body.look);
+            return self.put_with(self.as_body(&put, h.body.look), woken);
         };
         if !self.bodies_now().iter().any(|b| b.id == id) {
             return;
         }
         let Moon { r, v, .. } = put;
-        if !self.act(Deed::Move { id, r, v }) {
+        let deeds = woken.into_iter().chain([Deed::Move { id, r, v }]);
+        if !self.act_all(deeds.collect(), None) {
             self.flight.carried(Who::Run(id), d(h.start - h.at));
         } else if self.at_sun.dropped.is_some() {
             let who = self.called(id);
-            let text = format!("{who} is falling into the Sun. Double-click the Sun to watch");
+            let sun = self.called(SUN);
+            let text = format!("{who} is falling into {sun}. Double-click {sun} to watch");
             self.say_for_a_while(super::say(&text));
         } else if self.is_whole() && !still && h.arrow.is_none() && self.flight.at() == Who::Run(id)
         {
@@ -805,7 +950,7 @@ impl BeltMode {
             return v;
         };
         let bend = |v: Vec3| {
-            let (all, id) = self.all_with(h, v);
+            let (all, id) = self.all_with(h, v, Some(target));
             hitting::help(&all, id, target, push)
         };
         let told = told.filter(|a| a.id == h.id.unwrap_or(FIRST_NEW - 1));
@@ -813,9 +958,11 @@ impl BeltMode {
         same.or_else(|| bend(v)).unwrap_or(v)
     }
 
-    /// Everything, with `h` let go now with the speed `v`, and its number.
-    fn all_with(&self, h: &Held, v: Vec3) -> (System, u32) {
+    /// Everything, with `h` let go now with the speed `v`, and its number. `at`: with that one
+    /// too, if it is a moon that is no body yet.
+    fn all_with(&self, h: &Held, v: Vec3, at: Option<u32>) -> (System, u32) {
         let mut all = all_of(self.run.belt().heavies(), self.tau());
+        all.list.extend(at.and_then(|id| self.moon_asked(id)));
         let id = h.id.unwrap_or(FIRST_NEW - 1);
         let b = Body {
             id,
@@ -837,11 +984,16 @@ impl BeltMode {
         let Some(h) = self.held.as_ref().filter(|h| h.moved && self.is_whole()) else {
             return;
         };
-        let Some((v, still)) = self.thrown_now(h).filter(|_| !h.home) else {
+        let comes = self.thrown_now(h);
+        let Some((v, still)) = comes.filter(|_| !h.home && !self.will_be_middle(h)) else {
             return self.coming.hush();
         };
         let at = self.target(h, v).filter(|_| !still);
-        let (all, id) = self.all_with(h, v);
+        let on = match still {
+            true => h.into,
+            false => self.aimed(h, v).map(|a| a.0),
+        };
+        let (all, id) = self.all_with(h, v, on);
         self.coming.ask(all, id, at);
     }
 
@@ -850,6 +1002,10 @@ impl BeltMode {
         let what = self.called(about);
         Some(match end {
             Coming::Open => return None,
+            // Nothing is there that it could go round.
+            Coming::Round { .. } if about == SUN && self.is_own() && self.is_middle_empty() => {
+                return None;
+            }
             Coming::Round { days } => (format!("Goes round {what} in {}", span_text(days)), false),
             Coming::Hits {
                 what, days, speed, ..
@@ -865,7 +1021,12 @@ impl BeltMode {
                 (format!("Leaves {what} in {}", span_text(days)), true)
             }
             Coming::Leaves { days } => {
-                let text = format!("Leaves the solar system. Gone in {}", span_text(days));
+                let whole = if self.is_own() {
+                    ""
+                } else {
+                    " the solar system"
+                };
+                let text = format!("Leaves{whole}. Gone in {}", span_text(days));
                 (text, true)
             }
         })
@@ -895,7 +1056,7 @@ impl BeltMode {
         if let Some(a) = &shown {
             let about = match a.about {
                 SUN => DVec3::ZERO,
-                id => match self.things.iter().find(|t| t.who == Who::Run(id)) {
+                id => match self.things.iter().find(|t| t.who == moons::who_of(id)) {
                     Some(t) => t.r,
                     None => DVec3::ZERO,
                 },
@@ -941,6 +1102,7 @@ impl BeltMode {
         let text = shown.and_then(|a| self.coming_text(a.about, a.end));
         // Until it is known what comes of it.
         let how = match (h.arrow, h.sticky) {
+            _ if self.will_be_middle(h) => "It will be the star in the middle",
             (Some(_), _) => "Let go to push it that way",
             (_, true) => "Click where it is to go",
             _ => "Let go on the move to throw it",
@@ -977,7 +1139,7 @@ impl BeltMode {
 
 /// Whether it shines by itself.
 pub fn is_star(b: &Body) -> bool {
-    World::of(b.look).is_none() || b.gm >= cosmos_reference::system::SHINES
+    !moons::is_world(b.look) || b.gm >= cosmos_reference::system::SHINES
 }
 
 /// All of `h`, which may be of a run of an earlier version.

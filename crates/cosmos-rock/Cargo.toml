@@ -1,0 +1,19 @@
+[package]
+name = "cosmos-rock"
+description = "Rock, iron and water that know when they melt and boil: small tables of pressure, sound and temperature. Not part of the game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+
+# Only for the check on a card (examples/card.rs).
+[dev-dependencies]
+bytemuck = "1.25"
+cosmos-gas = { path = "../cosmos-gas" }
+wgpu = { version = "=30.0.2", features = ["spirv"] }
+
+[lints]
+workspace = true

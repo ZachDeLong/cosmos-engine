@@ -1,5 +1,6 @@
 //! Where large moons of Saturn, Jupiter and Neptune are on a day (ADR-059, ADR-070), for
-//! pictures alone: they pull at nothing.
+//! pictures: they pull at nothing. One that is to be hit becomes a body of the run, which
+//! begins as [`Satellite::state`] has it (research/notes/strength.md, stage 4).
 //!
 //! Each goes round on an ellipse that turns slowly, a little tilted to its planet's
 //! equator. The numbers are a fit of my own, made on 23 December 2026, to 5,000
@@ -14,9 +15,10 @@
 //! were kept back to be tried afterwards. The worst were off by 0.9 degrees (Iapetus), 0.3
 //! (Ganymede), and less than 0.1 (the others).
 
-use crate::planets::{UNIT_KM, World};
+use crate::planets::{UNIT_KM, World, unit_days};
 use crate::turning::axes;
 use cosmos_core::Vec3;
+use cosmos_core::belt_run::Look;
 
 /// A moon of one of the planets.
 #[derive(Clone, Copy, Debug)]
@@ -107,7 +109,70 @@ pub const SATELLITES: [Satellite; 12] = [
 /// Kilometres cubed over seconds squared for the Sun.
 const SUN_KM: f64 = 1.327_124_4e11;
 
+/// What a run says of a body that looks like the first of [`SATELLITES`].
+const FIRST_LOOK: u8 = Look::LAST_PLANET.0 + 1;
+
+/// The place in [`SATELLITES`] of what looks like that.
+pub fn number_of(look: Look) -> Option<usize> {
+    let k = usize::from(look.0.checked_sub(FIRST_LOOK)?);
+    (k < SATELLITES.len()).then_some(k)
+}
+
+/// The moon that looks like that.
+pub fn of(look: Look) -> Option<&'static Satellite> {
+    static ALL: [Satellite; 12] = SATELLITES;
+    ALL.get(number_of(look)?)
+}
+
+/// How a run says that a body looks like number `k` of [`SATELLITES`].
+pub fn look(k: usize) -> Look {
+    debug_assert!(k < SATELLITES.len());
+    Look(FIRST_LOOK + k as u8)
+}
+
+/// Where something was a time `ago` that is now at `r` from the mass `gm` and goes with the
+/// speed `v`, and how fast it went.
+pub fn before(r: Vec3, v: Vec3, gm: f64, ago: f64) -> (Vec3, Vec3) {
+    // Back in time is forward with the speed turned round.
+    let root = gm.sqrt();
+    let w = v * (-1.0 / root);
+    match crate::belt::about([r.x, r.y, r.z], [w.x, w.y, w.z], ago * root) {
+        Some(e) if ago > 0.0 => {
+            let [s, w] = [e.s, e.w].map(|[x, y, z]| Vec3::new(x, y, z));
+            (s, w * -root)
+        }
+        _ => (r, v),
+    }
+}
+
+/// Days before and after a moment, between which a moon's speed is taken.
+const BESIDE: f64 = 1e-3;
+
 impl Satellite {
+    /// In units of length.
+    pub fn radius(&self) -> f64 {
+        self.radius_km / UNIT_KM
+    }
+
+    /// The same for a body that begins a time `ago` before that day, so that it is where it is
+    /// drawn when the day has come.
+    pub fn state_before(&self, date: f64, ago: f64) -> (Vec3, Vec3) {
+        let (r, v) = self.state(date);
+        before(r, v, self.of.gm() + self.gm(), ago)
+    }
+
+    /// Where it is on the day `date`, seen from its planet, and how fast a body has to begin
+    /// there to go on as the ellipse does. In a run planets are balls. The real ones are flat,
+    /// which pulls more, so near them a moon goes faster than a ball could hold on that way:
+    /// Mimas by a 700th.
+    pub fn state(&self, date: f64) -> (Vec3, Vec3) {
+        let v = self.place(date + BESIDE) - self.place(date - BESIDE);
+        let real = self.way.by * unit_days();
+        let ball = ((self.of.gm() + self.gm()) / self.far().powi(3)).sqrt();
+        let v = v * (unit_days() / (2.0 * BESIDE)) * (ball / real);
+        (self.place(date), v)
+    }
+
     /// Its mass in Suns.
     pub fn gm(&self) -> f64 {
         self.gm_km / SUN_KM
@@ -198,6 +263,43 @@ mod tests {
                 assert!(off < most, "{}: {off} degrees", moon.name);
             }
         }
+    }
+
+    /// As a body a moon goes on from where it is drawn: at first on the same spot, and a day
+    /// later within 1% of the size of its orbit (research/notes/strength.md, point 18).
+    #[test]
+    fn a_moon_that_becomes_a_body_stays_on_its_way() {
+        use crate::planets::{HORIZONS_DAY, all_on};
+        use crate::system::System;
+        use crate::whole::SUN_RADIUS;
+        use cosmos_core::belt_run::Body;
+        for (k, moon) in SATELLITES.iter().enumerate() {
+            assert_eq!(number_of(look(k)), Some(k));
+            assert_eq!(of(look(k)).unwrap().name, moon.name);
+            let mut all = all_on(HORIZONS_DAY);
+            let home = *all.iter().find(|b| b.id == moon.of.id()).unwrap();
+            let (r, v) = moon.state(HORIZONS_DAY);
+            all.push(Body {
+                id: 100,
+                look: look(k),
+                gm: moon.gm(),
+                radius: moon.radius(),
+                r: home.r + r,
+                v: home.v + v,
+            });
+            let mut all = System::new(1.0, SUN_RADIUS, all);
+            assert!(all.go(1.0 / unit_days()).is_empty());
+            let from = all.get(100).unwrap().r - all.get(home.id).unwrap().r;
+            let off = (from - moon.place(HORIZONS_DAY + 1.0)).norm() / moon.far();
+            println!(
+                "{}: {:.3}% of its orbit off after a day",
+                moon.name,
+                100.0 * off
+            );
+            assert!(off < 0.01, "{}: {off}", moon.name);
+        }
+        assert!(of(World::Neptune.look()).is_none() && of(Look::STAR).is_none());
+        assert!(of(Look::NONE).is_none());
     }
 
     #[test]

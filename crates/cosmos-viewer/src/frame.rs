@@ -11,7 +11,7 @@ use crate::presets::PRESETS;
 use crate::rewind::{Line, Mark};
 use crate::sim::Clock;
 use crate::tray::{self, THINGS};
-use cosmos_core::run4::{End, MAX_MOONS, MoonEvent};
+use cosmos_core::run4::{End, MoonEvent};
 use cosmos_core::scenario::RingKind;
 use cosmos_core::timeline::Marker;
 use cosmos_reference::comparison::moon_period;
@@ -382,11 +382,55 @@ pub fn back_arrow(p: &egui::Painter, at: Pos2) {
 
 const REAL: &str = "Real: every piece of ice and every moon follows the pull of the planet and of \
                     the moons. A moon wears the face of a real one of about its size, such as \
-                    Mimas or our own, from pictures by NASA's spacecraft.";
+                    Mimas or our own, from pictures by NASA's spacecraft. Bright and dark bands \
+                    in the untouched ring are cleaner and dirtier ice, as at Saturn.";
 const MADE_UP: &str = "Made up: the moons themselves and their finest craters, how ice splashes \
-                       off them, the flash when moons meet and the hole it leaves, the planet's \
-                       bands. Moons are drawn much too big. Missing: the ice does not feel other \
-                       ice.";
+                       off them, the powder and the torn ice close around them, how soft their \
+                       shadows and the edges of their lanes are, the debris \
+                       when they meet and the hole it leaves, and the planet: it is like \
+                       Saturn and is not Saturn. Moons are drawn much too big. \
+                       Missing: the ice does not feel other ice.";
+
+/// The same where moons that meet hard break.
+const BREAKS: &str = "When two moons hit each other hard, the crash of two real moons of ice as \
+                      heavy as these is worked out, and shown four times larger and slower than \
+                      it is, like the moons. From that come where the pieces go, when they \
+                      break off, and what is left. The shape of each piece, the splinters and \
+                      how thick the powder looks are drawn. Loose pieces go round the planet but \
+                      pull at nothing, and fade after some hours.";
+const MADE_UP_THEN: &str = "Made up: the moons themselves and their finest craters, how ice \
+                            splashes off them, the powder and the torn ice close around them, \
+                            how soft their shadows and the edges of their lanes are, and the \
+                            planet: it is like Saturn and is not \
+                            Saturn. Moons are drawn much too big. Missing: the ice does not feel \
+                            other ice.";
+
+/// Seconds in which another place comes out of the dark.
+const COMES: f32 = 0.7;
+
+fn came() -> egui::Id {
+    egui::Id::unique("another place")
+}
+
+/// From now on there is another place in the window. The ring and the planets lie nowhere near
+/// each other, so nothing leads from one picture to the next, and a cut would be a blow.
+pub fn another_place(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(came(), std::time::Instant::now()));
+}
+
+/// The dark that such a place comes out of: over the picture and below the panels.
+pub fn out_of_the_dark(ctx: &egui::Context) {
+    let since = ctx.data(|d| d.get_temp::<std::time::Instant>(came()));
+    let Some(since) = since else { return };
+    let left = 1.0 - since.elapsed().as_secs_f32() / COMES;
+    if left <= 0.0 {
+        return ctx.data_mut(|d| d.remove::<std::time::Instant>(came()));
+    }
+    let dark = Color32::from_black_alpha((255.0 * left * left * (3.0 - 2.0 * left)) as u8);
+    let back = ctx.layer_painter(egui::LayerId::background());
+    back.rect_filled(ctx.content_rect(), 0.0, dark);
+    ctx.request_repaint();
+}
 
 /// Words that open what they mean below them.
 pub fn opens(ui: &mut egui::Ui, text: &str, means: &[&str]) {
@@ -451,6 +495,9 @@ fn head(
                 "What is real here?",
                 &[crate::door::REAL, crate::door::NOT_REAL],
             ),
+            false if d.breaks => {
+                opens(ui, "What is real here?", &[REAL, BREAKS, MADE_UP_THEN]);
+            }
             false => opens(ui, "What is real here?", &[REAL, MADE_UP]),
         }
         let many = format!("{} particles", count_text(clock.n));
@@ -544,7 +591,13 @@ fn mark(m: &Marker) -> Option<(String, bool)> {
         along > 0.01 || (speed - 1.0).abs() > 0.01
     };
     let text = match m.moons {
-        Some(MoonEvent::HandOver { .. } | MoonEvent::Density { .. }) => return None,
+        // The hit itself has its mark.
+        Some(
+            MoonEvent::HandOver { .. }
+            | MoonEvent::Density { .. }
+            | MoonEvent::Left { .. }
+            | MoonEvent::Split { .. },
+        ) => return None,
         Some(MoonEvent::Ended { id, how, .. }) => return Some((end(id, how), true)),
         Some(MoonEvent::Add { moon, .. }) => match thrown(moon.pos, moon.vel) {
             true => format!("{} thrown in", name(moon.id)),
@@ -674,7 +727,7 @@ fn time(ctx: &egui::Context, clock: &mut Clock, d: &Display, at: &Places, act: &
 fn things(ctx: &egui::Context, clock: &Clock, d: &mut Display, at: &Places) {
     let balls = d.front.balls.now(ctx, clock.run.next_moon());
     let hand = d.front.hand;
-    let full = clock.moon_count() >= MAX_MOONS;
+    let full = clock.is_full();
     let whole = at.things[0].union(at.things[2]);
     area(ctx, "things", whole, |ui| {
         let p = ui.painter().clone();
@@ -949,7 +1002,7 @@ fn hint(ctx: &egui::Context, clock: &Clock, d: &mut Display, at: &Places, dt: f3
     {
         d.front.hint = 0.0;
         return;
-    } else if !d.front.added && clock.moon_count() < MAX_MOONS {
+    } else if !d.front.added && !clock.is_full() {
         Some(0)
     } else if !d.thrown && clock.moon_count() > 0 && !d.front.second {
         Some(1)

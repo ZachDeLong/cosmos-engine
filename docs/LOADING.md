@@ -60,13 +60,15 @@ Picking another size while one is loading stops the first. At most one ring is o
 
 ## Kernels
 
-A kernel takes up to 0.15 s to compile the first time it runs on a computer, and large rings have about 30. The window waits for whatever its device compiles, so the new ring used to begin with some two seconds of jerks. Now a second device on the same card compiles them while the ring loads, or as soon as the list of sizes opens. The driver remembers them, and on the window's device each takes 5 to 30 ms when it is first used.
+A kernel takes up to 0.15 s to compile the first time it runs on a computer, and large rings have about 30. The window waits for whatever its device compiles, so the new ring used to begin with some two seconds of jerks. Now another thread compiles them, on the same device, while the ring loads or as soon as the list of sizes opens. What it has made the window can use at once ([why that needs a changed cubecl-wgpu](../third_party/README.md)).
 
-Making that second device costs one frame of about 40 ms, once.
+Solid moons have kernels of their own, and others for each number of moons. From the start, and also in slow motion, up to three other threads make them in the order in which a run may need them: for as many moons as there are, then one more, one less, two more, and so on up to eight. The picture does not wait for that. A moon that is thrown before its kernels are there waits where it was let go, and the ring goes on. After 0.3 s a small arc goes round it. A saved run says which moons come, so theirs are made first. If moons meet and a kernel for fewer of them is missing, the ring stands for that moment, and the view, the hand and the buttons go on. `--frame-log` names each kernel the window had to wait for.
 
-Solid moons have kernels of their own. When the new ring comes, the driver knows those for one moon, and the window compiles them one a frame. So the ring's first nine frames took 15 to 120 ms on a busy computer, and the first throw does not stall: it cost one frame of 15 to 17 ms in four runs at 50 million, where a usual one took 6. Adding a second solid moon there takes three or four frames of up to 120 ms.
+Until December 2026 they were made for one moon more than there were, on the window's own thread, and not in slow motion. So a new moon, or two that met, could stop the picture. With kernels that the driver does not know, on built-in AMD graphics, 100,000 particles and a moon every second: ten stops of 151 to 222 ms before, none after.
 
-A ring that stops the spray needs 21 more for one moon, and 85 for any number of moons. Nobody pays for them while that switch is off. Once it is on, the second device compiles them, those for one moon first, and the window takes its own when the driver knows them: a frame of about 0.1 s, and then up to nine of 20 to 90 ms on a busy computer. The first time on a computer these would take 0.3 to 0.5 s and up to 0.4 s without that. The second device then needs 1 to 2 s for one moon and 16 s for all. If a moon hits the ring before it is done, the window compiles what is missing.
+A ring that stops the spray needs 21 more for one moon, and 85 for any number of moons. Nobody pays for them while that switch is off. Once it is on they are made in the same way. If a moon ploughs through the ring before they are ready, the ring stands until they are.
+
+A video that is being recorded still makes its own, one a picture: it shows every moment and may take its time.
 
 ## What stays as it was
 

@@ -2,6 +2,9 @@ use super::*;
 use crate::replay::{Header, Replay};
 use crate::rng::Rng;
 
+mod own;
+mod remnants;
+
 fn body(id: u32, gm: f64, x: f64) -> Body {
     Body {
         id,
@@ -113,6 +116,36 @@ fn the_format_stays() {
     assert_eq!((bytes.len(), sum), (532, 0xe2fa_d143_8d74_335b));
 }
 
+/// A moon of another planet makes a file of version 3, which older programs refuse as too
+/// new; without one the version stays 2.
+#[test]
+fn moons_of_other_planets_have_a_version_of_their_own() {
+    let version = |r: &Record| r.encode(LAST)[8];
+    let mut rec = whole_sample();
+    assert_eq!(version(&rec), 2);
+    let rhea = Body {
+        look: Look(14),
+        radius: 1e-6,
+        ..body(101, 1e-9, 2.0)
+    };
+    rec.push(rec.end, Deed::Add(rhea)).unwrap();
+    let bytes = rec.encode(LAST);
+    assert_eq!(version(&rec), 3);
+    assert_eq!(Record::decode(&bytes), Ok((rec.clone(), LAST)));
+    let unknown = Body {
+        id: 102,
+        look: Look(Look::LAST.0 + 1),
+        ..rhea
+    };
+    assert!(rec.push(rec.end, Deed::Add(unknown)).is_err());
+    // No file has the version of another.
+    for (mut b, version) in [(bytes, 2), (whole_sample().encode(LAST), 3)] {
+        b[8] = version;
+        seal(&mut b);
+        assert!(Record::decode(&b).is_err());
+    }
+}
+
 /// One of everything in a run where everything is a body.
 fn whole_sample() -> Record {
     let globe = |id, look, gm, x| Body {
@@ -163,7 +196,7 @@ fn whole_sample() -> Record {
     for (deed, why) in [
         (Deed::Remove { id: SUN }, "put away"),
         (weigh(SUN, 1.0, 2.0), "another mass"),
-        (Deed::Add(globe(101, 10, 0.5, 1.0)), "looks like"),
+        (Deed::Add(globe(101, 22, 0.5, 1.0)), "looks like"),
         (Deed::Add(body(101, 0.5, 1.0)), "looks like"),
         (
             Deed::Add(Body {
@@ -178,6 +211,30 @@ fn whole_sample() -> Record {
     }
     rec.reach(9001);
     rec
+}
+
+/// The version alone says whether worlds break in a run: those of 0.4 have 1 to 3, so they join
+/// there, and their bytes stay as they were.
+#[test]
+fn only_a_new_run_has_worlds_that_break() {
+    for old in [sample(), whole_sample()] {
+        let bytes = old.encode(LAST);
+        assert!(bytes[8] < 4 && !old.breaks());
+        let (back, last) = Record::decode(&bytes).unwrap();
+        assert!(!back.breaks());
+        assert_eq!(back.encode(last), bytes);
+    }
+    let mut new = whole_sample();
+    new.set_breaks(true);
+    let bytes = new.encode(LAST);
+    assert_eq!(bytes[8], 4);
+    let (back, last) = Record::decode(&bytes).unwrap();
+    assert!(back.breaks());
+    assert_eq!((back.events(), back.encode(last)), (new.events(), bytes));
+    // Where only some bodies are in the run, nothing breaks.
+    let mut some = sample();
+    some.set_breaks(true);
+    assert!(!some.breaks());
 }
 
 /// Version 2 comes back as it was too, and stays. A program that knows only the first
@@ -274,7 +331,7 @@ fn forge(good: &[u8], events: u64) {
 
     // Counts far beyond what is there.
     let seven = events.to_le_bytes();
-    let count = (100..good.len()).find(|&k| good[k..].starts_with(&seven));
+    let count = (60..good.len()).find(|&k| good[k..].starts_with(&seven));
     let count = count.expect("the number of events");
     for n in [0, events - 1, events + 1, 1 << 20, u64::MAX] {
         let mut b = good.to_vec();
@@ -324,9 +381,9 @@ fn ring_and_belt_refuse_each_other_by_name() {
         assert_eq!(Record::decode(junk), Err(BeltError::NotABelt));
     }
     let mut newer = belt;
-    newer[8] = 3;
+    newer[8] = 5;
     let e = Record::decode(&newer).unwrap_err();
-    assert_eq!(e, BeltError::Newer("format version", 3));
+    assert_eq!(e, BeltError::Newer("format version", 5));
 }
 
 #[test]

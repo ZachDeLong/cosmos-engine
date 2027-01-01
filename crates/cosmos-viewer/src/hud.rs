@@ -60,6 +60,8 @@ pub struct Display {
     pub tint: bool,
     /// The flash and debris when moons collide.
     pub flash: bool,
+    /// Moons that meet hard break to pieces.
+    pub breaks: bool,
     /// Turn the view with the selected moon.
     pub follow: bool,
     /// Particles splash off the moons, in this run or from the next one on.
@@ -146,6 +148,7 @@ impl Default for Display {
             ratio_of: None,
             tint: false,
             flash: true,
+            breaks: false,
             follow: false,
             solid: false,
             wants_solid: false,
@@ -348,6 +351,11 @@ pub fn marker_text(m: &cosmos_core::timeline::Marker) -> String {
                 ratio(moon.mass)
             ),
             MoonEvent::Remove { id, .. } => format!("{} removed", moon_name(id)),
+            MoonEvent::Left { moon, .. } | MoonEvent::Split { moon, .. } => format!(
+                "{} left of a break, m/M {:.2e}",
+                moon_name(moon.id),
+                ratio(moon.mass)
+            ),
             MoonEvent::Density { depth, .. } => format!("ring density {depth:.2}"),
             MoonEvent::Ended { id, how, .. } => ended_text(id, how),
         };
@@ -1761,7 +1769,7 @@ pub fn ui(ctx: &egui::Context, clock: &mut Clock, d: &mut Display, st: &Stats) -
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!(
-                    "Drag: orbit view · Drag a moon: new orbit, to the bottom: put away, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · Ctrl + Z undo, Ctrl + Y again · R reset · C view\nUp/Down or ] [ speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
+                    "Drag: orbit view · Drag a moon: new orbit, to the bottom: put away, Esc cancels\nRight/middle drag: pan · Wheel: zoom\nSpace pause · Left/Right arrow back/ahead 5 s · Ctrl + Z undo, Ctrl + Y again · R reset · C view\nUp/Down or ] [ speed · M colour · H HUD\nA add a moon · T tint · F turn with the moon · V save a clip\nThe planet's bands, the sunlight, the haze and collision effects are decoration. The untouched ring is even: its bands are the brightness and colour of Saturn's ice (Voyager, Hubble), not its density. The planet and moons pull as points, and merge when their discs touch. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg. T_moon = {:.4}",
                     moon_period()
                 ))
                 .color(DIM)

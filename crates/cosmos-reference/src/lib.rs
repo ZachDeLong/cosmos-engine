@@ -31,6 +31,7 @@ pub mod moons;
 pub mod mpcorb;
 pub mod named;
 pub mod near;
+pub mod own;
 pub mod planets;
 pub mod profile;
 pub mod replay;

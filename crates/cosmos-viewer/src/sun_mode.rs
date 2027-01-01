@@ -433,7 +433,13 @@ impl SunMode {
             let live = Finish::LIVE;
             // Nobody may be waiting any more.
             let _ = to.send(Extreme::new(
-                card, &pipes, HDR_FORMAT, REVERSED, window, &star, live,
+                card,
+                &pipes,
+                HDR_FORMAT,
+                REVERSED,
+                window,
+                (&star, &|| {}),
+                live,
             ));
         });
         self.coming = Some(coming);

@@ -1,0 +1,110 @@
+diff --git a/crates/cosmos-crash/src/stuff.rs b/crates/cosmos-crash/src/stuff.rs
+index 809f0610..86ee6ad2 100644
+--- a/crates/cosmos-crash/src/stuff.rs
++++ b/crates/cosmos-crash/src/stuff.rs
+@@ -125,7 +125,7 @@ impl Stuff {
+         match (m, self) {
+             (Made::Rock, _) => 1.0,
+             (Made::Iron, Self::Tables) => 1.95,
+-            (Made::Iron, Self::Tillotson) => 2.2,
++            (Made::Iron, Self::Tillotson) => 2.7,
+             (Made::Ice, _) => 0.42,
+         }
+     }
+diff --git a/crates/cosmos-crash/src/world.rs b/crates/cosmos-crash/src/world.rs
+index c90903d5..6681c3e5 100644
+--- a/crates/cosmos-crash/src/world.rs
++++ b/crates/cosmos-crash/src/world.rs
+@@ -89,7 +89,7 @@ impl Pressed {
+     fn new(m: &Rock, kelvin: f64) -> Self {
+         let u = kelvin / m.kelvin;
+         // At the surface nothing presses.
+-        let (mut low, mut high) = (0.5 * m.rho0, 1.2 * m.rho0);
++        let (mut low, mut high) = (0.87 * m.rho0, 1.2 * m.rho0);
+         for _ in 0..80 {
+             let mid = 0.5 * (low + high);
+             if tillotson(m, mid, u).0 > 0.0 {
+@@ -145,7 +145,7 @@ impl World {
+     pub fn new(recipe: &Recipe, stuff: Stuff) -> Self {
+         let table = match stuff {
+             Stuff::Tables => Self::from_tables(recipe),
+-            Stuff::Tillotson => Self::from_tillotson(recipe.mass, recipe.iron, 1000.0),
++            Stuff::Tillotson => Self::from_tillotson(recipe.mass, recipe.iron, recipe.cool.unwrap_or(1000.0)),
+         };
+         let edge = recipe.mass * recipe.iron;
+         let core = if recipe.iron > 0.0 {
+diff --git a/crates/cosmos-gas/shaders/cosmos_gas.spv b/crates/cosmos-gas/shaders/cosmos_gas.spv
+index d01de8ca..f48e7956 100644
+Binary files a/crates/cosmos-gas/shaders/cosmos_gas.spv and b/crates/cosmos-gas/shaders/cosmos_gas.spv differ
+diff --git a/shaders/cosmos-gas/src/rock.rs b/shaders/cosmos-gas/src/rock.rs
+index eabb9a88..4487a834 100644
+--- a/shaders/cosmos-gas/src/rock.rs
++++ b/shaders/cosmos-gas/src/rock.rs
+@@ -41,33 +41,13 @@ pub struct Rock {
+     pub stays: R,
+ }
+ 
++impl Rock { #[inline] pub fn a_(&self) -> R { if self.rho0 * DENSE < 1500.0 { 10.0 } else { 5.0 } } }
+ const PRESSURE: R = DENSE * HEAT;
+ 
+-pub const IRON: Rock = Rock {
+-    rho0: 7860.0 / DENSE,
+-    a: 0.5,
+-    b: 1.5,
+-    one: 1.28e11 / PRESSURE,
+-    two: 1.05e11 / PRESSURE,
+-    u0: 9.5e6 / HEAT,
+-    boils: 1.42e6 / HEAT,
+-    gone: 8.45e6 / HEAT,
+-    kelvin: HEAT / 449.0,
+-    stays: 0.9,
+-};
+-
+-pub const OLIVINE: Rock = Rock {
+-    rho0: 3500.0 / DENSE,
+-    a: 0.5,
+-    b: 1.4,
+-    one: 1.31e11 / PRESSURE,
+-    two: 4.9e10 / PRESSURE,
+-    u0: 5.5e8 / HEAT,
+-    boils: 4.5e6 / HEAT,
+-    gone: 1.5e7 / HEAT,
+-    kelvin: HEAT / 790.0,
+-    stays: 1.0,
+-};
++pub const IRON: Rock = Rock { rho0: 2700.0 / DENSE, a: 0.5, b: 1.5, one: 2.67e10 / PRESSURE, two: 2.67e10 / PRESSURE,
++ u0: 4.87e8 / HEAT, boils: 4.72e6 / HEAT, gone: 1.82e7 / HEAT, kelvin: HEAT / 790.0, stays: 1.0 };
++pub const OLIVINE: Rock = Rock { rho0: 998.0 / DENSE, a: 0.7, b: 0.15, one: 2.18e9 / PRESSURE, two: 1.325e10 / PRESSURE,
++ u0: 7.0e6 / HEAT, boils: 4.19e5 / HEAT, gone: 2.69e6 / HEAT, kelvin: HEAT / 4186.0, stays: 0.9 };
+ 
+ /// Pressure and the speed of sound squared at a density and a heat, without the bounds
+ /// that [`push`] sets.
+@@ -81,6 +61,11 @@ pub fn tillotson(m: &Rock, rho: R, u: R) -> (R, R) {
+     let p = (m.a + share) * rho * u + (m.one + m.two * mu) * mu;
+     let by_rho = (m.a + share) * u + 2.0 * share * u * w1 / w + (m.one + 2.0 * m.two * mu) / m.rho0;
+     let by_u = m.a * rho + share * rho / w;
++    // As SWIFT has it: water thinner than 0.925 of its density lets go, and at 0.875 it has.
++    let water = m.rho0 * DENSE < 1500.0;
++    let left = if water { ((e - 0.875) / 0.05).max(0.0).min(1.0) } else { 1.0 };
++    let steep = if left > 0.0 && left < 1.0 { 1.0 / (0.05 * m.rho0) } else { 0.0 };
++    let (p, by_rho, by_u) = (p * left, by_rho * left + p.max(0.0) * steep, by_u * left);
+     if rho >= m.rho0 || u <= m.boils {
+         return (p, by_rho + p / (rho * rho) * by_u);
+     }
+@@ -93,14 +78,14 @@ pub fn tillotson(m: &Rock, rho: R, u: R) -> (R, R) {
+     };
+     // Drawn out and hot.
+     let x = 1.0 / e - 1.0;
+-    let bell = (-5.0 * x * x).exp();
++    let bell = (-m.a_() * x * x).exp();
+     let fall = (-5.0 * x).exp();
+     let wide = m.rho0 / (rho * rho);
+     let own = share * rho * u + m.one * mu * fall;
+     let q = m.a * rho * u + own * bell;
+     let rate =
+         share * u + 2.0 * share * u * w1 / w + m.one * fall * (1.0 / m.rho0 + 5.0 * mu * wide);
+-    let q_rho = m.a * u + bell * (rate + own * 10.0 * x * wide);
++    let q_rho = m.a * u + bell * (rate + own * 2.0 * m.a_() * x * wide);
+     let q_u = m.a * rho + bell * share * rho / w;
+     if u >= m.gone {
+         return (q, q_rho + q / (rho * rho) * q_u);

@@ -2,3 +2,4 @@
 crates/cosmos-viewer/assets/*.bin binary
 *.sh text eol=lf
 *.cosmosbelt binary
+crates/cosmos-rock/tables/*.bin binary

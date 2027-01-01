@@ -1,0 +1,23 @@
+{
+  "id": "ADR-073",
+  "title": "Pieces of many sizes in the ring patch, as a second kind of run",
+  "date": "2026-12-30",
+  "status": "provisional",
+  "summary": "The ring patch can be made with pieces from 1 to 5 or 1 to 10 times the smallest, chosen in the panel or with --patch-set sizes=RATIO. As many have the radius a as a^-3, mass goes with a³, and the unit of length is the root mean square radius, so depth and the side of the patch mean what they meant. A piece's radius is worked out from its number and stored nowhere. Contacts are searched in one table with cells of six of the smallest radii, and each piece looks as far as itself and the largest can touch. One size stays the default and gives the same bits as before. Each piece is drawn at its own size, as one of 32 lumps: slabs, splinters, broken blocks, worn ones, ones that lost a piece, and heaps of smaller blocks, which large pieces are more often.",
+  "rationale": "Zach asked for a much wider range of sizes, shapes and brightness in the ice close up (choice 287). The real ring has pieces of a few centimetres to about ten metres with a slope near 3, and in its B ring the smallest are some 30 centimetres (Miller and others 2023), so 1 to 10 is about its range. In a trial a whole step took 1.1 to 1.65 times as long, under the limit of 2 set before. EXP-061 found heights and speeds by size within 5% of REBOUND, but for one of eight numbers with gravity.",
+  "alternatives": "Two grids, one for large and one for small: hardly faster from 1 to 5, faster from 1 to 10 in clumps, and twice the code. A buffer with a radius for each piece: one more to bind, copy and keep, for nothing that the number does not give. The largest radius as the unit: depth and patch would mean something else for each range. The same mass for the whole ring: ice would then be lighter than ice. Sizes in the picture only: what touches on the screen would not touch in the run. Many sizes as the default at once: the study is close and not a pass, so that is for Zach.",
+  "limits": "Hard balls without friction, spin or sticking. No free dust and no grit below the smallest size; what looks like it is drawn on the surfaces. How the shapes of lumps are spread, and how much brightness differs between single pieces, has not been measured by anyone and is chosen. EXP-061 is close and not a pass: REBOUND itself changes by up to 3% with half its step.",
+  "revisit": "If Zach wants many sizes as the default. If a range wider than 1 to 10 is wanted: then two grids. If spin, friction or sticking comes in. If someone measures how single ring pieces differ in brightness or shape.",
+  "depends_on": [
+    "ADR-042",
+    "ADR-047",
+    "ADR-050"
+  ],
+  "evidence": [
+    "docs/validation/ring-sizes.md",
+    "research/notes/ring-sizes.md",
+    "research/notes/ring-sizes-trial.txt",
+    "research/notes/ring-sizes-judged.txt"
+  ],
+  "commits": []
+}

@@ -21,6 +21,7 @@ use crate::wh::{arg, read_u32, upload_f32, upload_u32};
 use cosmos_reference::belt::{Asteroid, Heavies, Push, Turn, faster, in_suns, moment};
 use cosmos_reference::moons::{Ended, Moon};
 use cosmos_reference::whole::MOST_PULL;
+use cubecl::bytes::Bytes;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 use std::time::Instant;
@@ -1470,6 +1471,38 @@ pub struct Saved {
     chunks: Vec<(usize, Handle)>,
 }
 
+/// Asteroids on the card that no belt has yet: [`Belt::put`].
+pub struct Block(usize, Handle);
+
+impl Block {
+    /// In pieces, and each has to be there before the next one goes. All in one would go with
+    /// the window's next picture: 41 MB made two of those late, with 36 to 41 ms together.
+    /// So this is not for the window's own thread.
+    pub fn new(client: &Client, part: &[Asteroid]) -> Self {
+        const PIECE: usize = 1 << 17;
+        assert!(part.len() <= CHUNK);
+        let bytes = |n: usize| (n * WORDS * 4) as u64;
+        let all = client.empty(bytes(part.len()) as usize);
+        for (k, piece) in part.chunks(PIECE).enumerate() {
+            let there = all.clone().offset_start(bytes(k * PIECE));
+            let rest = part.len() - k * PIECE - piece.len();
+            let words = Bytes::from_elems(words(piece));
+            client.write(&there.offset_end(bytes(rest)), words);
+            let _ = cubecl::future::block_on(client.sync());
+        }
+        Self(part.len(), all)
+    }
+}
+
+fn words(part: &[Asteroid]) -> Vec<u32> {
+    let mut words = Vec::with_capacity(part.len() * WORDS);
+    for a in part {
+        words.extend_from_slice(&a.words);
+        words.push(a.tag);
+    }
+    words
+}
+
 /// A belt on the card and the bodies that pull at it.
 pub struct Belt {
     pub heavies: Heavies,
@@ -1505,12 +1538,13 @@ impl Belt {
     /// Put more asteroids behind the others, in a buffer of their own.
     pub fn add(&mut self, client: &Client, part: &[Asteroid]) {
         assert!(part.len() <= CHUNK);
-        let mut words = Vec::with_capacity(part.len() * WORDS);
-        for a in part {
-            words.extend_from_slice(&a.words);
-            words.push(a.tag);
-        }
-        self.chunks.push((part.len(), upload_u32(client, &words)));
+        self.chunks
+            .push((part.len(), upload_u32(client, &words(part))));
+    }
+
+    /// The same for some that are on the card already.
+    pub fn put(&mut self, Block(n, state): Block) {
+        self.chunks.push((n, state));
     }
 
     pub fn len(&self) -> usize {

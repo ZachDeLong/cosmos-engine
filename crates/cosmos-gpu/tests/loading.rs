@@ -8,7 +8,7 @@ use cosmos_core::scenario::RingKind;
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{self, Progress, Stopped};
-use cosmos_gpu::rehearsal::{Aside, Rehearsal, SprayRehearsal};
+use cosmos_gpu::rehearsal::{Aside, Rehearsal};
 use cosmos_gpu::ring_session::{GpuRing, memory_held};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -123,17 +123,17 @@ fn a_rehearsal_leaves_a_running_ring_alone() {
     let aside = Aside::default();
     for whole in [false, true] {
         let rehearsal = Rehearsal::start(ctx, &aside);
-        // At the same time and on the same device.
-        let spray = SprayRehearsal::start(ctx, &aside, true);
         let (mut beside, mut steps) = (ring(), 0);
-        let over = || rehearsal.is_over() && spray.moons() > 1;
-        while !(over() || !whole && steps == 5) {
+        while !(rehearsal.is_over() || !whole && steps == 5) {
             beside.advance(2).unwrap();
+            // As a window, which waits for its pictures: whoever compiles beside it waits
+            // for what the card was given before.
+            cubecl::future::block_on(ctx.client.sync()).unwrap();
             steps += 1;
         }
         rehearsal.wait(false);
         rehearsal.wait(true);
-        drop((rehearsal, spray));
+        drop(rehearsal);
         let mut alone = ring();
         for _ in 0..steps {
             alone.advance(2).unwrap();

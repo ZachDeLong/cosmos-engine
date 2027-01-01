@@ -13,13 +13,13 @@ use cosmos_gpu::GpuContext;
 use cosmos_gpu::compact::disc_radius;
 use cosmos_reference::moons::Moon;
 use egui::{Align2, Color32, FontId};
-use glam::{Mat4, Vec3, Vec4};
+use glam::{DVec3, Mat4, Vec3, Vec4};
 
 pub struct Opening {
     /// Made at the first step.
-    changes: &'static [MoonChange],
+    pub(crate) changes: &'static [MoonChange],
     /// Steps already done when the window opens.
-    run_up: u64,
+    pub(crate) run_up: u64,
     /// In starting-moon periods per second.
     speed: f64,
     /// The view turns with the first moon and moves from one of these to the
@@ -40,8 +40,8 @@ pub fn unasked(arguments: &[String]) -> Option<usize> {
     arguments.is_empty().then_some(CHOSEN)
 }
 
-pub const OPENINGS: [Opening; 2] = [
-    // A moon dives into the ring and hits another. The view starts beside it.
+pub const OPENINGS: [Opening; 3] = [
+    // A moon dives into the ring and hits another.
     Opening {
         changes: &[
             MoonChange::Throw {
@@ -57,8 +57,10 @@ pub const OPENINGS: [Opening; 2] = [
         ],
         run_up: 0,
         speed: 0.03,
-        view: [[-0.5, 0.12, 0.8, 1.0], [-0.55, 0.42, 2.0, 0.3]],
-        seconds: 9.0,
+        // From the side, square to the line between the moons as they touch: so that both are
+        // seen whole until then, and the place where they do.
+        view: [[-1.4, 0.36, 0.95, 0.91], [-0.92, 0.5, 2.3, 0.55]],
+        seconds: 10.0,
         ask: 7.0,
     },
     // A heavy moon has been at work in the ring for a while.
@@ -76,6 +78,27 @@ pub const OPENINGS: [Opening; 2] = [
         view: [[-0.35, 0.14, 1.0, 0.9], [-0.5, 0.45, 2.3, 0.2]],
         seconds: 8.0,
         ask: 1.5,
+    },
+    // The first, but the second moon is 1.4 degrees farther along its orbit: they meet 40
+    // degrees off the middle, and not 14 (research/notes/ring-moons-break.md).
+    Opening {
+        changes: &[
+            MoonChange::Throw {
+                id: 0,
+                pos: [0.400, -0.895],
+                push: [-0.219, 0.121],
+            },
+            MoonChange::Add {
+                mass: 1e-5,
+                pos: [0.0286, -0.7195],
+                push: [0.0; 2],
+            },
+        ],
+        run_up: 0,
+        speed: 0.03,
+        view: [[-0.5, 0.12, 0.8, 1.0], [-0.55, 0.42, 2.0, 0.3]],
+        seconds: 9.0,
+        ask: 7.0,
     },
 ];
 
@@ -157,6 +180,63 @@ pub struct Guide {
     speed: f64,
     /// The player took a moon from the bottom instead.
     another: bool,
+    follows: Option<Follows>,
+}
+
+/// What the camera goes round with: the first moon, but without its jumps. When two become one
+/// it is at once in the middle of both, and what a break has left is elsewhere again.
+struct Follows {
+    moon: Moon,
+    /// Time in the ring, and how many moons there were.
+    now: f64,
+    moons: usize,
+    /// From the moon to where the camera takes it to be. It fades.
+    off: DVec3,
+}
+
+/// Seconds in which most of a jump is made up for.
+const MAKES_UP: f64 = 1.0;
+
+impl Follows {
+    /// The place at `now`, `dt` seconds after the last.
+    fn next(last: Option<Self>, moons: &[Moon], now: f64, dt: f64) -> Option<Self> {
+        let at = |m: &Moon| DVec3::new(m.r.x, m.r.y, 0.0);
+        let Some(last) = last else {
+            let (moon, off) = (*moons.first()?, DVec3::ZERO);
+            return Some(Self {
+                moon,
+                now,
+                moons: moons.len(),
+                off,
+            });
+        };
+        // Where the last one is by now, on a circle.
+        let mut on = last.moon;
+        let (r, v) = (on.r, on.v);
+        let turn = (r.x * v.y - r.y * v.x) / (r.x * r.x + r.y * r.y) * (now - last.now);
+        let (s, c) = turn.sin_cos();
+        let by = |a: cosmos_core::Vec3| {
+            cosmos_core::Vec3::new(a.x * c - a.y * s, a.x * s + a.y * c, a.z)
+        };
+        (on.r, on.v) = (by(r), by(v));
+        // Without any it goes on by itself.
+        let moon = moons.first().copied().unwrap_or(on);
+        let mut off = last.off;
+        if moons.len() != last.moons {
+            off += at(&on) - at(&moon);
+        }
+        off *= (-dt / MAKES_UP).exp();
+        Some(Self {
+            moon,
+            now,
+            moons: moons.len(),
+            off,
+        })
+    }
+
+    fn at(&self) -> DVec3 {
+        DVec3::new(self.moon.r.x, self.moon.r.y, 0.0) + self.off
+    }
 }
 
 impl Guide {
@@ -168,6 +248,7 @@ impl Guide {
             camera: Some(0.0),
             speed: clock.speed,
             another: false,
+            follows: None,
         }
     }
 
@@ -192,6 +273,11 @@ impl Guide {
     /// It says that the timeline goes back.
     pub fn says_back(&self) -> bool {
         self.stage == Stage::Back
+    }
+
+    /// Its moons are there, after so many steps.
+    pub fn has_begun(&self, tick: u64) -> bool {
+        tick > self.opening.run_up
     }
 
     /// It has nothing left to say.
@@ -238,18 +324,21 @@ impl Guide {
 
     fn move_camera(&mut self, dt: f64, clock: &Clock, camera: &mut Camera) {
         let moons = clock.sim().shown_moons(clock.tau());
-        let (Some(t), Some(moon)) = (self.camera.as_mut(), moons.first()) else {
+        let now = clock.run.tick() as f64 * clock.dt() + clock.tau();
+        self.follows = Follows::next(self.follows.take(), &moons, now, dt);
+        let (Some(t), Some(follows)) = (self.camera.as_mut(), self.follows.as_ref()) else {
             return;
         };
+        let at = follows.at();
         *t += dt as f32;
         let x = (*t / self.opening.seconds).min(1.0);
         let ease = x * x * (3.0 - 2.0 * x);
         let [a, b] = self.opening.view;
         let [yaw, pitch, distance, look] = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * ease);
         // The camera's own axes turn with the moon.
-        let angle = moon.r.y.atan2(moon.r.x) as f32 - camera.turn;
+        let angle = at.y.atan2(at.x) as f32 - camera.turn;
         camera.goal = Pose {
-            target: Vec3::new(angle.cos(), angle.sin(), 0.0) * moon.r.norm() as f32 * look,
+            target: Vec3::new(angle.cos(), angle.sin(), 0.0) * at.length() as f32 * look,
             yaw: angle + yaw,
             pitch,
             distance,
@@ -382,7 +471,7 @@ mod tests {
                 }
             }
             let merged = merged.expect("one moon in the end");
-            assert_eq!((3.0..5.5).contains(&merged), k == 0, "{k}: {merged}");
+            assert_eq!((3.0..5.5).contains(&merged), k != 1, "{k}: {merged}");
             let hit = c.sim().read_tilts(&gpu.client);
             let hit = hit.map_or(0, |all| all.iter().filter(|t| **t != 0).count());
             println!("opening {k}: {hit} of 4096 splashed");
@@ -413,6 +502,68 @@ mod tests {
                 assert!(same, "{k}, frame {frame}: {a:?} and {b:?}");
             }
         }
+    }
+
+    /// Two moons become one, that one two others, and those are gone: the camera goes on as if
+    /// nothing had happened, and is with the first moon again soon after.
+    #[test]
+    fn the_camera_does_not_jump_with_the_moon() {
+        use cosmos_core::Vec3 as V;
+        let moon = |angle: f64, now: f64| {
+            let m = Moon::circular(0, 1e-5, V::new(0.7, 0.0, 0.0), 1.0);
+            let (s, c) = (angle + now * m.v.y / 0.7).sin_cos();
+            let by = |a: V| V::new(a.x * c - a.y * s, a.x * s + a.y * c, 0.0);
+            Moon {
+                r: by(m.r),
+                v: by(m.v),
+                ..m
+            }
+        };
+        let (dt, each) = (1.0 / 60.0, 0.003);
+        let mut last: Option<Follows> = None;
+        for k in 0..600 {
+            let now = f64::from(k) * each;
+            let list = match k {
+                0..100 => vec![moon(0.0, now), moon(0.06, now)],
+                100..200 => vec![moon(0.03, now)],
+                200..400 => vec![moon(-0.05, now), moon(0.1, now)],
+                _ => vec![],
+            };
+            let before = last.as_ref().map(Follows::at);
+            let next = Follows::next(last.take(), &list, now, dt).unwrap();
+            if let Some(before) = before {
+                let went = before.distance(next.at());
+                assert!((0.0005..0.007).contains(&went), "{went} at {k}");
+            }
+            if k == 399 {
+                assert!(
+                    next.at()
+                        .distance(DVec3::new(list[0].r.x, list[0].r.y, 0.0))
+                        < 0.003
+                );
+            }
+            last = Some(next);
+        }
+    }
+
+    /// Before a recording begins, sixty frames of any length pass. The opening's moons come and
+    /// then wait for it.
+    #[test]
+    fn a_recording_begins_with_the_opening() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let o = &OPENINGS[0];
+        let mut c = Clock::new(gpu, 4096, crate::SEED, None, None, 0).unwrap();
+        o.begin(gpu, &mut c);
+        let g = Guide::new(o, &c);
+        for _ in 0..60 {
+            let budget = c.plan(if g.has_begun(c.run.tick()) { 0.0 } else { 0.05 });
+            c.step(budget);
+        }
+        let first = c.run.tick();
+        assert!(g.has_begun(first) && c.sim().shown_moons(0.0).len() == 2);
+        assert!(first <= o.run_up + 4, "{first} steps before it");
     }
 
     /// Whichever way a player leaves an opening, the run gets to the usual speed,

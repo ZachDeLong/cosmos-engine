@@ -365,12 +365,13 @@ impl Moons {
         const GONE: &str = "there is no such moon";
         match *e {
             MoonEvent::HandOver { ref first, .. } => self.list = vec![first.into()],
-            MoonEvent::Add { ref moon, .. } => {
+            MoonEvent::Add { ref moon, .. } | MoonEvent::Split { ref moon, .. } => {
                 if self.list.len() >= MAX_MOONS {
                     return Err("there are eight moons already");
                 }
                 self.list.push(moon.into());
             }
+            MoonEvent::Left { ref moon, .. } => *self.get_mut(moon.id).ok_or(GONE)? = moon.into(),
             MoonEvent::Mass { id, after, .. } => self.get_mut(id).ok_or(GONE)?.gm = after,
             MoonEvent::Move { id, pos, vel, .. } => {
                 let m = self.get_mut(id).ok_or(GONE)?;

@@ -432,7 +432,11 @@ impl Suns {
             quietly();
             let card = (&device, &queue);
             let live = Finish::LIVE;
-            let mut extreme = Extreme::new(card, &pipes, HDR_FORMAT, DEPTH, format, &star, live);
+            let rest = || {
+                rest_from(&device, &queue);
+            };
+            let star = (&star, &rest as &dyn Fn());
+            let mut extreme = Extreme::new(card, &pipes, HDR_FORMAT, DEPTH, format, star, live);
             extreme.beside = true;
             // Nobody may be waiting any more.
             let _ = to.send(Drawer {
@@ -481,12 +485,12 @@ impl Suns {
             quietly();
             let card = (&device, &queue);
             let star = Star::sun_in(activity);
-            let rich = Rich::new(&device, &queue, &pipes, &star);
-            let mut sun = Sun::new(&device, &queue, &pipes, star, grade);
-            sun.alive = true;
             let rest = || {
                 rest_from(&device, &queue);
             };
+            let rich = Rich::new(&device, &queue, &pipes, &star, &rest);
+            let mut sun = Sun::new(&device, &queue, &pipes, star, grade);
+            sun.alive = true;
             rest();
             Extreme::paint_with(card, &pipes, &mut sun, &now, &rest);
             // Nobody may be waiting any more.
@@ -690,6 +694,8 @@ impl Suns {
                 Piece::Balls(some) => flight.draw_balls(pass, some),
                 Piece::Star(who) => self.draw(*who, size, pass),
                 Piece::Ring => flight.planets.draw_ring(pass),
+                // By whoever has them.
+                Piece::Broken => {}
             }
         }
     }

@@ -287,6 +287,11 @@ pub fn hide_panels() {
     PANELS.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
+#[cfg(test)]
+pub fn show_panels() {
+    PANELS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// What of the panels is painted: all of it, unless they are hidden.
 pub fn panels<T>(shapes: Vec<T>) -> Vec<T> {
     match PANELS.load(std::sync::atomic::Ordering::Relaxed) {
@@ -362,6 +367,9 @@ pub fn save_capture(device: &wgpu::Device, c: Capture, path: &Path, format: wgpu
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    // Films of tests have more than a thousand of them.
+    #[cfg(test)]
+    enc.set_compression(png::Compression::Fast);
     enc.write_header()
         .expect("png header")
         .write_image_data(&rgba)

@@ -23,6 +23,7 @@ use cosmos_core::scenario::RingKind;
 use cosmos_core::session::{Mode, Session};
 use cosmos_core::timeline::{Landing, Timeline};
 use cosmos_gpu::GpuContext;
+use cosmos_gpu::contacts;
 use cosmos_gpu::loading::Progress;
 use cosmos_gpu::ring::{RingSim, Summary};
 use cosmos_gpu::ring_session::KeyframeOutcome;
@@ -56,6 +57,8 @@ const CLOSE_STEP_BUDGET: u64 = 256;
 /// [`FEW_STEPS`]. With fewer, a frame's fixed cost would begin to tell.
 const LARGE_CLOSE_STEP_BUDGET: u64 = 400_000_000;
 const FEW_STEPS: u64 = 16;
+/// Steps that a frame or a few take, for [`Clock::soon`].
+const SOON: usize = 32;
 /// The longest that the steps of one frame may take, going by the last ones the
 /// graphics card has timed: with the picture it still makes 60 frames a second.
 /// Beyond that simulated time slows down, because a picture that stutters is worse.
@@ -193,6 +196,28 @@ impl Seek {
     }
 }
 
+/// What moons that break ([`crate::breaking`]) ask of the clock for one picture.
+#[derive(Clone, Debug)]
+pub struct Due {
+    /// How much of its speed time keeps.
+    pub slow: f64,
+    /// Ring time since the start of the run that may not be passed yet.
+    pub until: Option<f64>,
+    /// At this step the moon of this number is only what is left of it: mass, place, speed.
+    #[allow(clippy::type_complexity)]
+    pub take: Option<(u64, u32, Vec<(f64, [f64; 2], [f64; 2])>)>,
+}
+
+impl Default for Due {
+    fn default() -> Self {
+        Self {
+            slow: 1.0,
+            until: None,
+            take: None,
+        }
+    }
+}
+
 /// A change of the moons, made at the next step boundary. Positions are
 /// planet-centred; a push is added to the velocity of the circular orbit there.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,6 +301,8 @@ pub struct Clock {
     pub speed: f64,
     /// The share of that which the hand leaves near a moon ([`crate::pace::Hand`]).
     pub hand: f64,
+    /// Moons that break are looked at more slowly.
+    pub breaks: Due,
     /// A moon is in the hand: time goes on to the end of the present step and waits.
     pub held: bool,
     /// What the player did in this run, and can take back.
@@ -313,6 +340,11 @@ pub struct Clock {
     pub pending_gm: Option<f64>,
     /// Further changes of the moons, in order, for the next step boundary.
     pub pending_moons: Vec<MoonChange>,
+    /// For how many moons there are kernels. One more waits where it was let go until
+    /// there are for it too, and the ring goes on.
+    pub room_for: usize,
+    /// For how many seconds a new moon has been waiting for that.
+    pub waits: f64,
     /// The player has thrown or pushed a moon in this run.
     pub thrown: bool,
     /// The moon the controls are about. See [`Clock::selected`].
@@ -565,6 +597,7 @@ impl Clock {
             paused: false,
             speed: PRESETS[0].speed,
             hand: 1.0,
+            breaks: Due::default(),
             held: false,
             id: {
                 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -587,6 +620,8 @@ impl Clock {
             throw: None,
             pending_gm: None,
             pending_moons: Vec::new(),
+            room_for: MAX_MOONS,
+            waits: 0.0,
             thrown: false,
             selected: 0,
             summary: Summary {
@@ -632,17 +667,16 @@ impl Clock {
             let free = memory_for(ctx, n);
             free.map_or(Ok(()), |free| loading::fits(n, solid, free))
         };
-        Self::open_with(ctx, path, room, &Progress::default())
+        let replay = Self::read(path, room)?;
+        Self::open_read(ctx, path, replay, &Progress::default())
     }
 
-    /// [`Clock::open`], where `room` sees to it that there is room for so many
-    /// tracers, with solid moons or not.
-    pub fn open_with(
-        ctx: &GpuContext,
+    /// The first part of [`Clock::open`], where `room` sees to it that there is room for so
+    /// many tracers, with solid moons or not.
+    pub fn read(
         path: &Path,
         room: impl FnOnce(u64, bool) -> Result<(), String>,
-        progress: &Progress,
-    ) -> Result<Self, String> {
+    ) -> Result<Replay, String> {
         let shown = path.display();
         let len = std::fs::metadata(path)
             .map_err(|e| format!("cannot open {shown}: {e}"))?
@@ -656,6 +690,17 @@ impl Clock {
         let replay = Replay::decode(&bytes).map_err(|e| format!("{shown}: {e}"))?;
         let solid = replay.method() == TracerMethod::Solid;
         room(replay.header().tracers, solid).map_err(|e| format!("{shown}: {e}"))?;
+        Ok(replay)
+    }
+
+    /// The other part, for what has been read from `path`.
+    pub fn open_read(
+        ctx: &GpuContext,
+        path: &Path,
+        replay: Replay,
+        progress: &Progress,
+    ) -> Result<Self, String> {
+        let shown = path.display();
         let dense = |e: &Event| matches!(e, Event::Moons(MoonEvent::Density { .. }));
         let (n, dt) = (replay.header().tracers, replay.header().dt);
         let dense = replay.events().iter().any(dense);
@@ -773,6 +818,40 @@ impl Clock {
         self.sim().moons().map_or(1, |m| m.list.len())
     }
 
+    /// The numbers of moons that a run which is played again has after this one, soonest
+    /// first.
+    pub fn recorded(&self) -> impl Iterator<Item = usize> + '_ {
+        self.recorded_within(u64::MAX)
+    }
+
+    fn recorded_within(&self, steps: u64) -> impl Iterator<Item = usize> + '_ {
+        let player = self.run.player().into_iter();
+        player.flat_map(move |p| p.moons_ahead(self.moon_count(), steps))
+    }
+
+    /// How many moons there will be in the next few frames, one number for each step, and
+    /// whether one ploughs through the ring then. Moons merge and leave, and then the ring
+    /// needs other kernels. In a run that is played again they also come.
+    pub fn soon(&self) -> Vec<(usize, bool)> {
+        let within = match self.seek {
+            Some(_) => self.seek_budget().max_work,
+            None => (SOON as u64).max(2 * self.steps_last_frame),
+        };
+        // Whether one ploughs then is not worked out: it may.
+        let mut all: Vec<_> = self.recorded_within(within).map(|m| (m, true)).collect();
+        let Some(moons) = self.sim().moons() else {
+            all.push((1, false));
+            return all;
+        };
+        let mut ahead = moons.clone();
+        for _ in 0..SOON {
+            all.push((ahead.list.len(), contacts::plan(&ahead).is_some()));
+            ahead.step();
+        }
+        all.push((ahead.list.len(), false));
+        all
+    }
+
     /// The moon the controls are about, as it is drawn now: the one chosen, or
     /// what it merged into, or if that is gone the first. `None` if there are no
     /// moons.
@@ -822,9 +901,14 @@ impl Clock {
         self.pending_moons.push(MoonChange::Add { mass, pos, push });
     }
 
+    /// Whether every place for a moon is taken. Those that still wait have theirs.
+    pub fn is_full(&self) -> bool {
+        self.moon_count() + self.moons_waiting().count() >= MAX_MOONS
+    }
+
     /// Whether another moon has a place left.
     pub fn can_add_moon(&self) -> bool {
-        self.can_move_moon() && self.moon_count() < MAX_MOONS
+        self.can_move_moon() && !self.is_full()
     }
 
     /// Whether a moon is on an orbit that no throw may give it: more eccentric,
@@ -959,6 +1043,40 @@ impl Clock {
     /// moon-mass edit first, at the current step boundary, through the run
     /// (recorded, or refused during playback).
     pub fn plan(&mut self, real_dt: f64) -> u64 {
+        let wait = self.moons_that_wait();
+        self.waits = match wait.is_empty() {
+            true => 0.0,
+            false => self.waits + real_dt,
+        };
+        let budget = self.plan_with_these(real_dt);
+        self.pending_moons.extend(wait);
+        budget
+    }
+
+    /// Where the new moons are that the ring has not taken yet, and their masses.
+    pub fn moons_waiting(&self) -> impl Iterator<Item = ([f64; 2], f64)> + '_ {
+        self.pending_moons.iter().filter_map(|c| match *c {
+            MoonChange::Add { mass, pos, .. } => Some((pos, mass)),
+            _ => None,
+        })
+    }
+
+    /// Take out the new moons that have to wait, in order. See [`Clock::room_for`].
+    fn moons_that_wait(&mut self) -> Vec<MoonChange> {
+        if self.seek.is_some() || self.room_for >= MAX_MOONS {
+            // Whatever cannot come is refused then, and the player hears of it.
+            return vec![];
+        }
+        let mut count = self.moon_count();
+        let waits = |c: &mut MoonChange| {
+            let adds = matches!(c, MoonChange::Add { .. });
+            count += adds as usize;
+            adds && count > self.room_for
+        };
+        self.pending_moons.extract_if(.., waits).collect()
+    }
+
+    fn plan_with_these(&mut self, real_dt: f64) -> u64 {
         self.selected = self.heir();
         // A run that looks back plays its record until the player changes a moon.
         let change = self.pending_gm.is_some() || !self.pending_moons.is_empty();
@@ -1064,9 +1182,13 @@ impl Clock {
             deed.words = words.unwrap_or_else(|| "The last change".into());
             self.has_done(deed);
         }
+        self.take_what_is_left();
         // A step in a record that is played again may be a long one.
         let glides = self.held && self.owed > 0.0 && self.run.mode() == Mode::Recording;
-        if self.paused || self.seek.is_some() || self.held && !glides {
+        // A moon that was let go in the past belongs there. The old record stands still
+        // until the ring has taken it, or moons of later would take its place.
+        let past = self.waits > 0.0 && self.looking_back();
+        if self.paused || self.seek.is_some() || self.held && !glides || past {
             self.limited = false;
             return 0;
         }
@@ -1075,7 +1197,7 @@ impl Clock {
         let sim = &self.run.backend().sim;
         let speed = self.slow.speed(sim, tau, self.speed, real_dt);
         self.let_it_spray(speed);
-        let speed = speed * self.hand;
+        let speed = speed * self.hand * self.breaks.slow;
         let real = real_dt.min(LONGEST_FRAME);
         let mut later = real * speed * moon_period();
         if self.sim().density() > 0.0
@@ -1090,6 +1212,10 @@ impl Clock {
             later = later
                 .max(real / GLIDE * dt)
                 .min(dt * (1.0 + 1e-9) - self.owed);
+        }
+        if let Some(until) = self.breaks.until {
+            let now = self.run.tick() as f64 * dt + self.owed;
+            later = later.min(until - now).max(0.0);
         }
         let had = self.owed;
         self.owed += later;
@@ -1120,10 +1246,50 @@ impl Clock {
                 self.owed = 0.0;
             }
         }
+        if let Some((tick, ..)) = self.breaks.take
+            && self.run.mode() == Mode::Recording
+        {
+            // What a break leaves is taken at its own step.
+            let left = tick.saturating_sub(self.run.tick());
+            if left > 0 && left < steps {
+                steps = left;
+                self.owed = 0.0;
+            }
+        }
         let steps = self.clamp_to_limit(steps);
         self.step_s = dt / (speed * moon_period());
         self.choose_way(steps, real_dt);
         steps
+    }
+
+    /// The moon that two were made into is from this step on what their break has left.
+    fn take_what_is_left(&mut self) {
+        let Some((tick, id, left)) = &self.breaks.take else {
+            return;
+        };
+        if self.run.mode() != Mode::Recording || self.run.tick() != *tick || self.seek.is_some() {
+            return;
+        }
+        let events = self.run.events();
+        let here = events
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e, Event::Advance(_)));
+        let told = here.filter(|e| match e {
+            Event::Moons(MoonEvent::Left { moon, .. }) => moon.id == *id,
+            Event::Moons(MoonEvent::Remove { id: gone, .. }) => gone == id,
+            _ => false,
+        });
+        if told.count() > 0 || self.sim().moons().is_none_or(|m| m.get(*id).is_none()) {
+            return;
+        }
+        // Not more moons than the ring can have.
+        let room = MAX_MOONS + 1 - self.moon_count();
+        let left = left[..left.len().min(room)].to_vec();
+        let id = *id;
+        if let Err(e) = self.run.break_moon(id, &left) {
+            self.error = Some(format!("the moons did not break: {e}"));
+        }
     }
 
     /// Whether this one of the `frames` can do without having the card timed. To open and
@@ -1302,6 +1468,8 @@ impl Clock {
         }
         self.owed = 0.0;
         self.error = None;
+        // What the ring has not taken yet was done at another moment.
+        self.pending_moons.clear();
         self.seek = Some(Seek {
             landing,
             resume,
@@ -2113,6 +2281,49 @@ mod tests {
             assert!(near.fold(9.0, f64::min) > 0.04, "{id}: {r}");
             moons.push(Moon::circular(id, 1e-5, Vec3::new(x, y, 0.0), 1.0));
         }
+    }
+
+    /// The ring stood for 16 s: seven moons waited, and it for the kernels of all of them.
+    #[test]
+    fn a_moon_without_kernels_waits_and_the_ring_goes_on() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        (c.speed, c.slow.on) = (40.0, false);
+        for k in 0..9 {
+            let turn = k as f64 * 0.7;
+            let pos = [0.6 * turn.cos(), 0.6 * turn.sin()];
+            let push = [-1.2 * turn.sin(), 1.2 * turn.cos()];
+            let mass = 1e-9;
+            c.pending_moons.push(MoonChange::Add { mass, pos, push });
+        }
+        // The ring's own moon is the first.
+        for room in [1, 3, 4, 7] {
+            c.room_for = room;
+            let before = c.run.tick();
+            for frame in 0.. {
+                let steps = c.plan(0.1).min(before + 6 - c.run.tick());
+                assert!(frame < 1000 && c.error.is_none(), "{:?}", c.error);
+                c.run.frame(steps).unwrap();
+                if c.run.tick() == before + 6 {
+                    break;
+                }
+            }
+            assert_eq!(c.moon_count(), room);
+            assert_eq!(c.pending_moons.len(), 10 - room);
+            assert!(c.waits > 0.05);
+            // They come in the order in which they were let go.
+            let next = &c.pending_moons[0];
+            let turn = (room - 1) as f64 * 0.7;
+            assert!(matches!(next, MoonChange::Add { pos, .. } if pos[0] == 0.6 * turn.cos()));
+        }
+        // One too many does not wait for ever.
+        c.room_for = MAX_MOONS;
+        c.plan(1.0);
+        assert_eq!((c.moon_count(), c.pending_moons.len()), (MAX_MOONS, 0));
+        assert!(c.error.is_some() && c.waits == 0.0);
     }
 
     /// The throw of a preset comes at the same step at any speed, and changing

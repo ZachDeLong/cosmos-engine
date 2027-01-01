@@ -22,6 +22,10 @@ pub const MOST_PAIRS: usize = 60_000;
 /// It is a little more than that because an RTX 5060 Ti, which has to get all
 /// pairs, takes 9.3 to 9.6 for them, but 13.1 has been seen.
 pub const LONGEST: f64 = 13.2;
+/// The same for pieces of many sizes, whose light takes some 3 ms more to draw. An
+/// RTX 5060 Ti takes 11.5 for their pull, and with that time ran at a third of its
+/// speed. On the mesh it is half a millisecond.
+pub const LONGEST_MIXED: f64 = 8.0;
 /// The longest that a small piece of it may take, in ms: a quarter of a frame.
 const PIECE: f64 = 1e3 / 60.0 / 4.0;
 /// Another shape has to be so much faster than the first one tried. Otherwise
@@ -57,7 +61,8 @@ fn time(client: &Client, tries: usize, mut job: impl FnMut()) -> f64 {
 /// Milliseconds per pair of the pull between all pairs on this card, as far as
 /// it has shown yet. Another program that keeps the card busy can only make it
 /// look slower, so what it once did counts from then on.
-static PER_PAIR: Mutex<f64> = Mutex::new(f64::MAX);
+/// First for equal pieces, then for pieces of many sizes, which take longer.
+static PER_PAIR: [Mutex<f64>; 2] = [const { Mutex::new(f64::MAX) }; 2];
 
 /// Whether the pull between all pairs of `patch` takes no longer than a frame
 /// has room for, and if so, into how many pieces it can be cut.
@@ -74,8 +79,14 @@ fn pairs(client: &Client, patch: &Patch) -> Option<u32> {
         (ms - start).max(0.5 * ms)
     };
     patch.try_pairs(client, u32::MAX);
-    let mut best = PER_PAIR.lock().unwrap_or_else(PoisonError::into_inner);
-    let quick = |best: f64| best * pairs < LONGEST;
+    let mut best = PER_PAIR[usize::from(patch.sizes().is_some())]
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let longest = match patch.sizes() {
+        Some(_) => LONGEST_MIXED,
+        None => LONGEST,
+    };
+    let quick = |best: f64| best * pairs < longest;
     // Small pieces first. A long pass would hold up everything else on the card,
     // and very long ones make Windows reset the driver. They keep only a part of
     // a large card busy, so they tell no more than that a card is hopeless.
@@ -146,8 +157,10 @@ pub fn try_shapes(
     progress: &Progress,
 ) -> Result<Vec<Tried>, Stopped> {
     let (n, size) = (patch.len(), patch.setup().size);
-    let clumps = clumps(wavelength(size, n, patch.setup().hill));
-    let shapes = Shape::candidates(size, n, hill);
+    // A heavier ring clumps as one of equal pieces with a larger Hill ratio does.
+    let heavier = patch.sizes().map_or(1.0, |s| s.mass().cbrt());
+    let clumps = clumps(wavelength(size, n, heavier * patch.setup().hill));
+    let shapes = Shape::candidates(size, n, heavier * hill);
     let new = |shape| Tried {
         shape,
         step_ms: f64::MAX,

@@ -4,12 +4,12 @@
 use super::*;
 
 /// The middle of thing `k`, in pixels.
-fn thing(b: &BeltMode, k: usize) -> (f64, f64) {
+pub(super) fn thing(b: &BeltMode, k: usize) -> (f64, f64) {
     let at = b.lot.expect("they are there").things[k].center();
     (at.x as f64, at.y as f64)
 }
 
-fn press(stage: &mut Stage, b: &mut BeltMode, at: (f64, f64)) -> bool {
+pub(super) fn press(stage: &mut Stage, b: &mut BeltMode, at: (f64, f64)) -> bool {
     let to = egui::pos2(at.0 as f32, at.1 as f32);
     stage.frame(b, 0.016, vec![egui::Event::PointerMoved(to)], None);
     let view = b.view(SCREEN);
@@ -17,13 +17,13 @@ fn press(stage: &mut Stage, b: &mut BeltMode, at: (f64, f64)) -> bool {
 }
 
 /// As the window does it when the button goes up.
-fn release(b: &mut BeltMode) {
+pub(super) fn release(b: &mut BeltMode) {
     if !b.keeps_new() {
         b.let_go(true);
     }
 }
 
-fn carry(stage: &mut Stage, b: &mut BeltMode, from: (f64, f64), to: (f64, f64)) {
+pub(super) fn carry(stage: &mut Stage, b: &mut BeltMode, from: (f64, f64), to: (f64, f64)) {
     for k in 1..=20 {
         let x = k as f64 / 20.0;
         let at = (from.0 + (to.0 - from.0) * x, from.1 + (to.1 - from.1) * x);
@@ -34,7 +34,7 @@ fn carry(stage: &mut Stage, b: &mut BeltMode, from: (f64, f64), to: (f64, f64)) 
 }
 
 /// How far from round a body's way about the Sun is.
-fn off_round(b: &Body) -> f64 {
+pub(super) fn off_round(b: &Body) -> f64 {
     let way = cosmos_reference::belt_run::moon(b).orbit(1.0);
     way.map_or(f64::INFINITY, |w| w.1)
 }

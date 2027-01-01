@@ -23,9 +23,16 @@
 
 #![no_std]
 
+#[path = "../../cosmos-crash/src/molten.rs"]
+pub mod molten;
+pub mod glare;
 pub mod moon;
+#[path = "../../cosmos-crash/src/noise.rs"]
+#[allow(dead_code)]
+pub mod noise;
 pub mod ring;
 pub mod saturn;
+pub mod shard;
 pub mod titan;
 
 use core::f32::consts::PI;
@@ -53,6 +60,7 @@ pub struct Look {
 /// A body. Mirrored on the host.
 #[derive(Copy, Clone)]
 #[repr(C)]
+#[cfg_attr(test, derive(Default))]
 pub struct Globe {
     /// Left, bottom, right and top of its square on the image, from -1 to 1.
     pub quad: Vec4,
@@ -112,6 +120,14 @@ pub struct Globe {
     /// slopes are over that. w: how high the highest is over it, if that is not as much as the
     /// deepest is under it.
     pub egg: Vec4,
+    /// After a large impact: how hot the clouds of rock glow, in thousands of kelvin, how
+    /// much of it they hide (0: it is as ever), days since then, and how much of them has
+    /// given way to a crust.
+    pub burnt: Vec4,
+    /// How much of that crust steam hides, and how much of its cracks glows.
+    pub later: Vec4,
+    /// The nearest other moon, along its axes and in its radii. w: that one's radius, 0 for none.
+    pub other: Vec4,
 }
 
 /// 1 for a body with lobes, whose ground leans far from its axes and where one part shades the
@@ -558,6 +574,22 @@ pub fn globe_fs(
         ground += g.own.truncate() * (0.0008 * (2.0 / bright).min(1.0));
     }
     let mut light = ground * (bright * cover);
+    let b = g.burnt;
+    if b.y > 0.0 && cover > 0.0 {
+        let far = g.x.truncate() * n.x + g.y.truncate() * n.y + g.z.truncate() * n.z;
+        let mut now = Vec3::ZERO;
+        if b.w < 1.0 {
+            now = molten::clouds(far, mu, 1e3 * b.x, b.z, pixel) * (1.0 - b.w);
+        }
+        if b.w > 0.0 {
+            // Turning with the ground.
+            now += molten::crust(n, 2.6 * mu0.max(0.0), g.later.x, g.later.y) * b.w;
+        }
+        light = mix(light, now * cover, b.y);
+    }
+    if b.y > 0.0 && b.w < 1.0 && cover < 1.0 && along > 0.0 {
+        light += molten::halo((miss - 1.0).max(0.0)) * (b.y * (1.0 - b.w) * (1.0 - cover));
+    }
     let mut hides = cover;
 
     // Beside the edge one looks through the air from the side.
@@ -586,7 +618,8 @@ pub fn globe_fs(
             if g.has.w == EARTH {
                 glow = film(glow, up) * 1.25;
             }
-            light += glow * (bright * (1.0 - cover));
+            // Its air is no longer that when clouds of rock hide it.
+            light += glow * (bright * (1.0 - cover) * (1.0 - b.y));
         }
     }
 

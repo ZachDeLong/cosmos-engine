@@ -102,8 +102,9 @@ impl BeltMode {
     }
 
     /// Whether the camera is at Saturn, or on its way there.
+    /// In a system of one's own there is no way into the ring: it is that of a real day.
     pub fn is_for_saturn(&self) -> bool {
-        self.saturn().is_some_and(|t| t.who == self.flight.at())
+        !self.is_own() && self.saturn().is_some_and(|t| t.who == self.flight.at())
     }
 
     pub fn flies(&self) -> bool {
@@ -128,7 +129,9 @@ impl BeltMode {
     /// Whether one can go into the ring now.
     pub fn may_wait(&self) -> bool {
         let steady = self.sky.is_none() || self.asleep.is_some();
-        self.maker.is_none() && self.seek.is_none() && self.held.is_none() && steady
+        // The ring's days would go by over a hit that is not over.
+        let broken = !self.broken.shows();
+        self.maker.is_none() && self.seek.is_none() && self.held.is_none() && steady && broken
     }
 
     /// Kilometres between the camera and Saturn's middle.
@@ -383,7 +386,12 @@ impl BeltMode {
             shade: 0.6,
             dim: 0.002,
         };
-        let own = |&(id, at, radius): &(u32, DVec3, f64)| Own { id, at, radius };
+        let own = |&(id, at, radius): &(u32, DVec3, f64)| Own {
+            id,
+            at,
+            radius,
+            face: radius,
+        };
         let own: Vec<Own> = self.moons.iter().map(own).collect();
         middle.things(&own, &self.marks, self.line)
     }
@@ -447,6 +455,7 @@ impl BeltMode {
                     Piece::Balls(some) => flight.draw_balls(pass, some),
                     Piece::Star(who) => self.suns.draw(*who, size, pass),
                     Piece::Ring => flight.planets.draw_ring(pass),
+                    Piece::Broken => {}
                 }
             }
         };
@@ -458,7 +467,7 @@ impl BeltMode {
     pub fn painted_saturn(&mut self, enc: Option<&mut wgpu::CommandEncoder>) {
         match enc {
             Some(enc) => self.suns.end(enc),
-            None => self.suns.after_submit(),
+            None => drop(self.suns.after_submit()),
         }
     }
 

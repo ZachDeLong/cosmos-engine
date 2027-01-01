@@ -4,23 +4,23 @@
 //! Unlike the ring, playing on after going back shows again what came after.
 //! Only something new drops that.
 
-use crate::belt_mode::{Ask, BeltMode, name};
+use crate::belt_mode::{Ask, BeltMode, is_world};
 use crate::frame::{self, FAINT, INK, PRESS, PRESS_HOVER, Places};
-use crate::render::flight::next_pace;
 use crate::rewind::{JUMP_SECONDS, Line, Mark};
 use cosmos_core::belt_run::Deed;
 use cosmos_reference::belt::{TICKS, years};
 use cosmos_reference::belt_run::Goal;
-use cosmos_reference::planets::World;
 
 /// What a mark on the bar stands for.
-fn deed_text(deed: &Deed) -> String {
+fn deed_text(deed: &Deed, name: impl Fn(u32) -> &'static str) -> String {
     match *deed {
-        Deed::Add(b) if World::of(b.look).is_some() => "a world thrown".into(),
+        Deed::Add(b) if is_world(b.look) => "a world thrown".into(),
         Deed::Add(b) => format!("a star of {:.2} Suns thrown", b.gm),
         Deed::Move { id, .. } => format!("{} taken and let go", name(id)),
         Deed::Mass { id, after, .. } => format!("{} made {after:.2} Suns", name(id)),
         Deed::Remove { id } => format!("{} taken away", name(id)),
+        Deed::Look { id, .. } => format!("{} looks different", name(id)),
+        Deed::Remnant { id, .. } => format!("{} broke", name(id)),
         Deed::Ended { id, .. } => format!("{} gone", name(id)),
     }
 }
@@ -127,7 +127,7 @@ impl BeltMode {
                     let color = if up && lit { PRESS_HOVER } else { color };
                     frame::arrows(p, at, if up { 1.0 } else { -1.0 }, color);
                 };
-                let can = next_pace(self.asked_pace(), up).is_some();
+                let can = self.can_change_pace(up);
                 let button = frame::round(ui, rect, can, name, icon);
                 let key = if up { "Up arrow" } else { "Down arrow" };
                 if button.on_hover_text(format!("{name} ({key})")).clicked() {
@@ -140,6 +140,7 @@ impl BeltMode {
             }
             let (pace, why) = self.pace_words();
             let arrives = self.waits_to_arrive() && !self.paused;
+            let arrives = arrives || self.broken.waits();
             let main = match (waits || arrives, self.paused) {
                 (true, _) => "Time waits".into(),
                 (_, true) => "Paused".into(),
@@ -185,18 +186,22 @@ impl BeltMode {
     fn line_of_time(&mut self, ctx: &egui::Context, at: &Places) {
         let r = self.run.record();
         let (now, end) = (self.run.place().tick, r.end());
-        let marks = r.events().iter().filter(|e| e.deed.is_change());
-        let marks = marks.map(|e| Mark {
-            tick: e.tick,
-            before: e.tick,
-            text: deed_text(&e.deed),
+        let mark = |tick, text| Mark {
+            tick,
+            before: tick,
+            text,
             ended: false,
-        });
-        let line = Line {
-            now,
-            end,
-            marks: marks.collect(),
         };
+        let marks = match r.is_own() {
+            true => self.own_told().into_iter(),
+            false => vec![].into_iter(),
+        };
+        let marks = marks.map(|t| mark(t.tick, t.text));
+        let events = r.events().iter().filter(|_| !r.is_own());
+        let events = events.filter(|e| e.deed.is_change());
+        let events = events.map(|e| mark(e.tick, deed_text(&e.deed, |id| self.short_name(id))));
+        let marks = marks.chain(events).collect();
+        let line = Line { now, end, marks };
         let date = self.date_words();
         // As wide as the longest, so that the line keeps its length.
         let wide = if self.run.is_behind() { 320.0 } else { 170.0 };

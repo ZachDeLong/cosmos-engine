@@ -187,7 +187,7 @@ fn a_new_sun_is_painted_piece_by_piece() {
             begun.set(std::time::Instant::now());
         };
         let star = Star::sun_in(activity);
-        let _rich = Rich::new(device, queue, pipes, &star);
+        let _rich = Rich::new(device, queue, pipes, &star, &rest);
         rest();
         let mut sun = Sun::new(device, queue, pipes, star, suns.grades[0]);
         sun.alive = true;

@@ -63,6 +63,33 @@
 //! others. As it is what all is measured from, moving it moves all the others back.
 //! `Ended` with how = 2 means that the Sun took the body in, with its mass.
 //!
+//! # Version 3
+//!
+//! Version 2 with a body in it that looks like a moon of Saturn, Jupiter or Neptune: look 10
+//! and up. Programs that do not know those say that the file is from a newer one.
+//!
+//! # Version 4
+//!
+//! A system that the player builds (research/notes/own-system.md). As version 3, but: the
+//! start kind is 3, and at the start there is a star of one Sun and nothing else, so seed,
+//! asteroids, jupiter, date and the number of bodies are 0; and there is one more event:
+//!
+//! ```text
+//!                    6 look     id u32, look u8, radius f64
+//! ```
+//!
+//! No other start has that event, and every record that starts so has this version.
+//!
+//! So has every other run of version 2 or 3 in which worlds break if they hit each other
+//! (research/notes/remnants.md), whether any has yet or not: the version alone says that they
+//! do. In a run of an older version they join, also if somebody goes on with it. It begins as
+//! those do, and has one more event, which such a system may have too:
+//!
+//! ```text
+//!                    7 remnant  id u32, iron f64, ice f64, turns x, y, z f64,
+//!                               stands x, y, z, w f64
+//! ```
+//!
 //! The checksum is tested before anything else is read. It guards against
 //! accidents, not against forgery, so everything after it is checked too.
 //!
@@ -82,10 +109,17 @@ pub const MAGIC: [u8; 8] = *b"COSMOSBT";
 pub const FORMAT_VERSION: u32 = 1;
 /// Of runs in which everything is a body.
 pub const WHOLE_VERSION: u32 = 2;
+/// And of those in which a moon of another planet is one.
+pub const MOONS_VERSION: u32 = 3;
+/// And of systems that the player builds, [`Start::empty`], and of runs in which worlds break
+/// ([`Record::breaks`]).
+pub const OWN_VERSION: u32 = 4;
 /// The belt that `cosmos_reference::belt::made_up` makes.
 const MADE_UP: u32 = 1;
 /// The belt that `cosmos_reference::known` makes from its file.
 const KNOWN: u32 = 2;
+/// No asteroids at all.
+const EMPTY: u32 = 3;
 const METHOD: u32 = 1;
 const WHOLE_METHOD: u32 = 2;
 /// Ticks in about a day: the finest step of the asteroids, and a tick in files of
@@ -120,7 +154,8 @@ pub const FASTEST: f64 = 100.0;
 
 const BODY_BYTES: u64 = 4 + 1 + 8 * 8;
 const MIN_EVENT_BYTES: u64 = 1 + 8 + 4;
-const MAX_EVENT_BYTES: u64 = 1 + 8 + BODY_BYTES;
+const REMNANT_BYTES: u64 = 4 + 9 * 8;
+const MAX_EVENT_BYTES: u64 = 1 + 8 + REMNANT_BYTES;
 const CHECK_BYTES: usize = 8;
 /// Largest valid file. Readers can refuse a longer one before reading it.
 pub const MAX_ENCODED_BYTES: u64 = (8 + 4 + 4)
@@ -139,7 +174,10 @@ pub struct Look(pub u8);
 impl Look {
     pub const STAR: Self = Self(0);
     /// Mercury is 1, then Venus, Earth, our Moon, Mars, Jupiter to Neptune, which is 9.
-    pub const LAST: Self = Self(9);
+    pub const LAST_PLANET: Self = Self(9);
+    /// Then the moons of Saturn, Jupiter and Neptune in the order of
+    /// `cosmos_reference::satellites`: Mimas is 10, Triton 21.
+    pub const LAST: Self = Self(21);
     /// In a run of version 1, which does not say.
     pub const NONE: Self = Self(255);
 }
@@ -155,6 +193,20 @@ pub struct Body {
     pub radius: f64,
     pub r: Vec3,
     pub v: Vec3,
+}
+
+/// What is left of a world that broke, besides its mass, place and size: what it is made of
+/// and how it turns (research/notes/remnants.md). No orbit depends on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Remnant {
+    /// Shares of its mass; the rest is rock.
+    pub iron: f64,
+    pub ice: f64,
+    /// Its axis times radians in a unit of time.
+    pub turns: Vec3,
+    /// How its map lies at the tick of the event: the turn, as a quaternion x, y, z, w, that
+    /// takes x to its longitude 0, y to 90 degrees east and z to its north.
+    pub stands: [f64; 4],
 }
 
 /// What a run starts from.
@@ -196,6 +248,18 @@ pub enum Deed {
     },
     Remove {
         id: u32,
+    },
+    /// It looks like another world from now on, and is so large. Only in a system of the
+    /// player's own.
+    Look {
+        id: u32,
+        look: Look,
+        radius: f64,
+    },
+    /// It is what is left of a world that broke. Only in runs with sizes and looks.
+    Remnant {
+        id: u32,
+        of: Remnant,
     },
     /// It ended by itself, in the step that ends here.
     Ended {
@@ -361,9 +425,56 @@ fn check_body(b: &Body, whole: bool) -> Result<(), &'static str> {
     }
 }
 
+fn check_remnant(of: &Remnant) -> Result<(), &'static str> {
+    // A NaN is in no range.
+    let share = |x: f64| (0.0..=1.0).contains(&x);
+    if !(share(of.iron) && share(of.ice) && of.iron + of.ice <= 1.0 + 1e-9) {
+        return Err("nothing can be made of that");
+    }
+    // No faster than something goes round the densest there may be.
+    if !(0.0..=1.0 / DENSEST).contains(&of.turns.norm2()) {
+        return Err("it turns too fast");
+    }
+    let all: f64 = of.stands.iter().map(|x| x * x).sum();
+    if !(0.999_999..=1.000_001).contains(&all) {
+        return Err("nothing can stand like that");
+    }
+    Ok(())
+}
+
 impl Start {
+    /// A star of one Sun and nothing else, for a system that the player builds.
+    pub fn empty() -> Self {
+        Self {
+            whole: true,
+            seed: 0,
+            asteroids: 0,
+            jupiter: 0.0,
+            catalogue: None,
+            date: None,
+            bodies: vec![],
+            hash: 0,
+        }
+    }
+
+    /// Whether it is [`Self::empty`]: no other start is without asteroids.
+    pub fn is_own(&self) -> bool {
+        self.whole && self.asteroids == 0
+    }
+
     fn check(&self) -> Result<(), BeltError> {
         let bad = |why| Err(BeltError::Start(why));
+        if self.is_own() {
+            let hash = self.hash;
+            return match *self
+                == (Self {
+                    hash,
+                    ..Self::empty()
+                }) {
+                true if self.jupiter.to_bits() == 0 => Ok(()),
+                _ => bad("an empty system has something in it"),
+            };
+        }
         if !(1..=MAX_ASTEROIDS).contains(&self.asteroids) {
             return bad("the number of asteroids is out of range");
         }
@@ -404,6 +515,7 @@ impl Start {
 #[derive(Clone, Debug, PartialEq)]
 struct Living {
     whole: bool,
+    own: bool,
     /// Number and mass, in order, and the Sun's behind them in version 2.
     alive: Vec<(u32, f64)>,
     next: u32,
@@ -418,6 +530,7 @@ impl Living {
         let sun = start.whole.then_some((SUN, 1.0));
         Self {
             whole: start.whole,
+            own: start.is_own(),
             alive: start
                 .bodies
                 .iter()
@@ -493,6 +606,26 @@ impl Living {
                 let k = self.at(id)?;
                 self.alive.remove(k);
             }
+            Deed::Look { id, look, radius } => {
+                if !self.own {
+                    return Err("in this run nothing gets another look");
+                }
+                let k = self.at(id)?;
+                if id == SUN || look == Look::STAR || look > Look::LAST {
+                    return Err("it cannot look like that");
+                }
+                check_radius(radius, self.alive[k].1)?;
+            }
+            Deed::Remnant { id, of } => {
+                if !self.whole {
+                    return Err("in this run nothing breaks");
+                }
+                self.at(id)?;
+                if id == SUN {
+                    return Err("the Sun does not break");
+                }
+                check_remnant(&of)?;
+            }
             Deed::Ended { id, how } => {
                 if self.changed && e.tick == self.tick {
                     return Err("no body can end here");
@@ -528,6 +661,9 @@ impl Living {
 pub struct Record {
     start: Start,
     receipt: Receipt,
+    /// Worlds that hit each other break in this run. Else they join, as in all runs from
+    /// before there was that.
+    breaks: bool,
     events: Vec<Event>,
     end: u64,
     now: Living,
@@ -541,10 +677,26 @@ impl Record {
         Ok(Self {
             start,
             receipt,
+            // There is no older version with such a system in it.
+            breaks: now.own,
             events: vec![],
             end: 0,
             now,
         })
+    }
+
+    /// Whether worlds that hit each other break in this run. A file of version 4 says yes and
+    /// every older one no: what happened in those stays as it was.
+    pub fn breaks(&self) -> bool {
+        self.breaks
+    }
+
+    /// Have them break from now on, or not. Only where everything is a body, so nowhere else. A
+    /// system that the player builds and a run in which something broke stay as they are.
+    pub fn set_breaks(&mut self, breaks: bool) {
+        let left = |e: &Event| matches!(e.deed, Deed::Remnant { .. });
+        let must = self.is_own() || self.events.iter().any(left);
+        self.breaks = (breaks || must) && self.start.whole;
     }
 
     pub fn start(&self) -> &Start {
@@ -586,6 +738,11 @@ impl Record {
         self.start.whole
     }
 
+    /// Whether it is a system that the player builds from nothing.
+    pub fn is_own(&self) -> bool {
+        self.start.is_own()
+    }
+
     /// The mass of body `id` at the end.
     pub fn mass_of(&self, id: u32) -> Option<f64> {
         self.now.at(id).ok().map(|k| self.now.alive[k].1)
@@ -606,6 +763,7 @@ impl Record {
         }
         let e = Event { tick, deed };
         self.now.take(&e).map_err(refuse)?;
+        self.breaks |= matches!(e.deed, Deed::Remnant { .. });
         self.events.push(e);
         self.end = self.end.max(tick);
         Ok(())
@@ -621,21 +779,37 @@ impl Record {
         Self {
             start: self.start.clone(),
             receipt: self.receipt.clone(),
+            breaks: self.breaks,
             events: self.events[..events].to_vec(),
             end: tick,
             now,
         }
     }
 
+    /// The lowest that knows all that is in it.
+    fn version(&self) -> u32 {
+        // One of its bodies is or was a moon of another planet than the Earth.
+        let moon = |b: &Body| b.look > Look::LAST_PLANET;
+        let put_in = |e: &Event| matches!(&e.deed, Deed::Add(b) if moon(b));
+        match self.start.whole {
+            true if self.breaks => OWN_VERSION,
+            true if self.start.bodies.iter().any(moon) || self.events.iter().any(put_in) => {
+                MOONS_VERSION
+            }
+            true => WHOLE_VERSION,
+            false => FORMAT_VERSION,
+        }
+    }
+
     pub fn encode(&self, last: Last) -> Vec<u8> {
         let s = &self.start;
         let mut out = Out(MAGIC.to_vec());
-        out.u32(if s.whole {
-            WHOLE_VERSION
-        } else {
-            FORMAT_VERSION
+        out.u32(self.version());
+        out.u32(match s.catalogue {
+            _ if s.is_own() => EMPTY,
+            Some(_) => KNOWN,
+            None => MADE_UP,
         });
-        out.u32(s.catalogue.map_or(MADE_UP, |_| KNOWN));
         out.u64(s.seed);
         out.u64(s.asteroids);
         out.f64s(&[s.jupiter]);
@@ -679,7 +853,7 @@ impl Record {
         let version = r.u32()?;
         let whole = match version {
             FORMAT_VERSION => false,
-            WHOLE_VERSION => true,
+            WHOLE_VERSION | MOONS_VERSION | OWN_VERSION => true,
             _ => return Err(BeltError::Newer("format version", version)),
         };
         let damaged = BeltError::Read(ReplayError::Damaged);
@@ -691,7 +865,12 @@ impl Record {
         }
         r.bytes = body;
         let kind = r.u32()?;
-        if ![MADE_UP, KNOWN].contains(&kind) {
+        // A system of one's own has the last version, and so has any run with a remnant.
+        let known = match version {
+            OWN_VERSION => [MADE_UP, KNOWN, EMPTY].contains(&kind),
+            _ => [MADE_UP, KNOWN].contains(&kind),
+        };
+        if !known {
             return Err(BeltError::Newer("kind of start", kind));
         }
         let (seed, asteroids, jupiter) = (r.u64()?, r.u64()?, r.f64()?);
@@ -718,6 +897,9 @@ impl Record {
             bodies,
             hash: r.u64()?,
         };
+        if start.is_own() != (kind == EMPTY) {
+            return Err(damaged);
+        }
         let method = r.u32()?;
         if method != if whole { WHOLE_METHOD } else { METHOD } {
             return Err(BeltError::Newer("way of stepping", method));
@@ -728,6 +910,7 @@ impl Record {
             driver: r.string()?,
         };
         let mut new = Self::new(start, receipt)?;
+        new.set_breaks(version == OWN_VERSION);
         let count = r.u64()?;
         let limit = ((body.len() - r.pos) as u64 / MIN_EVENT_BYTES).min(MAX_EVENTS as u64);
         if count > limit {
@@ -746,6 +929,9 @@ impl Record {
             return Err(BeltError::Start("its last tick is out of range"));
         }
         new.end = end;
+        if new.version() != version {
+            return Err(damaged);
+        }
         let last = Last {
             bodies: r.u64()?,
             belt: r.u64()?,
@@ -812,6 +998,19 @@ fn write_event(out: &mut Out, e: &Event, whole: bool) {
             out.tag(4, tick);
             out.u32(id);
         }
+        Deed::Look { id, look, radius } => {
+            out.tag(6, tick);
+            out.u32(id);
+            out.0.push(look.0);
+            out.f64s(&[radius]);
+        }
+        Deed::Remnant { id, of } => {
+            out.tag(7, tick);
+            out.u32(id);
+            out.f64s(&[of.iron, of.ice]);
+            write_vec(out, of.turns);
+            out.f64s(&of.stands);
+        }
         Deed::Ended { id, how } => {
             out.tag(5, tick);
             out.u32(id);
@@ -868,6 +1067,20 @@ fn read_event(r: &mut Reader, whole: bool) -> Result<Event, ReplayError> {
             };
             Deed::Ended { id, how }
         }
+        6 => Deed::Look {
+            id: r.u32()?,
+            look: Look(r.u8()?),
+            radius: r.f64()?,
+        },
+        7 => Deed::Remnant {
+            id: r.u32()?,
+            of: Remnant {
+                iron: r.f64()?,
+                ice: r.f64()?,
+                turns: read_vec(r)?,
+                stands: [r.f64()?, r.f64()?, r.f64()?, r.f64()?],
+            },
+        },
         code => return unknown("event", code),
     };
     Ok(Event { tick, deed })

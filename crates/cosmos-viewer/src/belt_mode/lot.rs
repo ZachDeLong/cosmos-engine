@@ -11,10 +11,10 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, TextureHandle, vec2};
 
 /// One of them.
 pub(super) struct One {
-    look: Look,
+    pub look: Look,
     pub name: &'static str,
     /// How large it lies there, in points.
-    size: f32,
+    pub size: f32,
 }
 
 /// Not to scale: a true Moon beside a true Jupiter would be a dot.
@@ -45,28 +45,51 @@ const WIDE: f32 = 82.0;
 const HIGH: f32 = 82.0;
 const FULL: &str = "There is no room for more. Put something away first.";
 
+/// Their places: four, or as many as [`own::LOT`] has.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Places([Rect; own::LOT.len()], usize);
+
+impl std::ops::Deref for Places {
+    type Target = [Rect];
+
+    fn deref(&self) -> &[Rect] {
+        &self.0[..self.1]
+    }
+}
+
 /// Where they are, in points.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Lot {
-    pub things: [Rect; 4],
+    pub things: Places,
     /// Where something is put away.
     pub home: Rect,
 }
 
 impl Lot {
     /// In the middle of `screen`, above what begins at `floor`.
+    #[cfg(test)]
     pub fn on(screen: Rect, floor: f32) -> Self {
+        Self::of(LOT.len(), screen, floor)
+    }
+
+    /// The same for `n` things. More than four lie closer together in a small window: the
+    /// time is at their left and the list at their right.
+    pub fn of(n: usize, screen: Rect, floor: f32) -> Self {
+        let most = (screen.width() - 440.0 - 184.0) / n as f32;
+        let wide = match n > LOT.len() {
+            true => most.clamp(44.0, WIDE),
+            false => WIDE,
+        };
         // In the middle, if the time has room beside it.
-        let left = screen.center().x - 0.5 * WIDE * LOT.len() as f32;
+        let left = screen.center().x - 0.5 * wide * n as f32;
         let left = left.max(screen.left() + 440.0);
         let thing = |k: usize| {
-            let at = egui::pos2(left + WIDE * k as f32, floor - HIGH - 4.0);
-            Rect::from_min_size(at, vec2(WIDE, HIGH))
+            let at = egui::pos2(left + wide * k as f32, floor - HIGH - 4.0);
+            Rect::from_min_size(at, vec2(wide, HIGH))
         };
-        let things = [thing(0), thing(1), thing(2), thing(3)];
         Self {
-            things,
-            home: things[0].union(things[3]).expand2(vec2(12.0, 0.0)),
+            things: Places(std::array::from_fn(thing), n),
+            home: thing(0).union(thing(n - 1)).expand2(vec2(12.0, 0.0)),
         }
     }
 
@@ -84,29 +107,44 @@ fn layer() -> egui::LayerId {
 #[derive(Default)]
 pub(super) struct Faces {
     portraits: Portraits,
+    /// Those of [`own::LOT`].
+    own: Portraits,
     star: Option<TextureHandle>,
 }
 
 impl Faces {
-    fn now(&mut self, ctx: &egui::Context) -> [TextureHandle; 4] {
-        let size = 2 * LOT.iter().fold(0, |m, t| m.max(t.size as usize));
+    fn now(&mut self, ctx: &egui::Context, lot: &'static [One]) -> Vec<TextureHandle> {
+        let size = 2 * lot.iter().fold(0, |m, t| m.max(t.size as usize));
         let world = |look| World::of(look).map(planet_map::Body::from);
-        let wanted = move |b| LOT.iter().any(|t| world(t.look) == Some(b));
-        self.portraits.now(ctx, size, wanted);
+        let wanted = move |b| lot.iter().any(|t| world(t.look) == Some(b));
+        let portraits = match lot.len() > LOT.len() {
+            true => &mut self.own,
+            false => &mut self.portraits,
+        };
+        portraits.now(ctx, size, wanted);
         let star = self.star.get_or_insert_with(|| {
             ctx.load_texture("a star", glow(size), egui::TextureOptions::LINEAR)
         });
-        LOT.each_ref().map(|t| match world(t.look) {
-            Some(b) => self.portraits.of(b),
+        let one = |t: &One| match world(t.look) {
+            Some(b) => portraits.of(b),
             None => star.clone(),
-        })
+        };
+        lot.iter().map(one).collect()
     }
 }
 
 impl BeltMode {
+    /// What lies there.
+    pub(super) fn things_below(&self) -> &'static [One] {
+        match self.is_own() {
+            true => &own::LOT,
+            false => &LOT,
+        }
+    }
+
     /// One of them as it would be in the run. A star is as heavy as the panel says.
     fn new_one(&self, k: usize) -> Body {
-        let look = LOT[k].look;
+        let look = self.things_below()[k].look;
         let gm = World::of(look).map_or(self.star, |w| w.gm());
         Body {
             id: FIRST_NEW - 1,
@@ -118,17 +156,21 @@ impl BeltMode {
         }
     }
 
-    fn can_take_new(&self) -> bool {
-        self.room() && self.is_calm() && self.asleep.is_none() && !self.flight.flies()
+    fn can_take_new(&self, k: usize) -> bool {
+        self.room_for(self.things_below()[k].look)
+            && self.is_calm()
+            && self.asleep.is_none()
+            && !self.flight.flies()
     }
 
     /// Draw them above `floor`.
     pub(super) fn show_lot(&mut self, ctx: &egui::Context, floor: f32) {
-        let lot = Lot::on(ctx.content_rect(), floor);
+        let things = self.things_below();
+        let lot = Lot::of(things.len(), ctx.content_rect(), floor);
         self.lot = Some(lot);
-        let faces = self.faces.now(ctx);
+        let faces = self.faces.now(ctx, things);
         let hand = self.held.as_ref().map(|h| (h.tray, h.home, h.moved));
-        let can = self.room() && self.asleep.is_none() && self.maker.is_none();
+        let ready = self.asleep.is_none() && self.maker.is_none();
         area(ctx, "lot", lot.home, |ui| {
             if let Some((None, home, true)) = hand {
                 let rect = lot.home.shrink2(vec2(0.0, 3.0));
@@ -144,12 +186,18 @@ impl BeltMode {
                 p.text(rect.center(), Align2::CENTER_CENTER, text, font, INK);
                 return;
             }
-            for (k, (one, rect)) in LOT.iter().zip(lot.things).enumerate() {
+            for (k, (one, rect)) in things.iter().zip(lot.things.iter().copied()).enumerate() {
+                let can = ready && self.room_for(one.look);
                 let id = ui.scope_id().with(one.name);
                 let r = ui.interact(rect, id, Sense::click_and_drag());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, one.name));
                 let up = ctx.animate_bool(r.id, can && r.hovered() && hand.is_none());
-                let size = one.size * (1.0 + 0.09 * up);
+                let narrow = rect.width() < WIDE;
+                let size = match narrow {
+                    true => one.size.min(rect.width() - 12.0),
+                    false => one.size,
+                };
+                let size = size * (1.0 + 0.09 * up);
                 let middle = egui::pos2(rect.center().x, rect.top() + 32.0 - 4.0 * up);
                 let share = match hand {
                     Some((Some(taken), ..)) if taken == k => 0.18,
@@ -157,10 +205,17 @@ impl BeltMode {
                     _ => 1.0,
                 };
                 let place = Rect::from_center_size(middle, vec2(size, size));
+                let ringed = things.len() > LOT.len() && one.look == World::Saturn.look();
+                if ringed {
+                    own::ring(ui.painter(), place, false, share);
+                }
                 picture(ui.painter(), &faces[k], place, share);
+                if ringed {
+                    own::ring(ui.painter(), place, true, share);
+                }
                 let words = egui::pos2(rect.center().x, rect.bottom() - 11.0);
                 // Asteroids behind them would be read as part of them.
-                let font = FontId::proportional(14.0);
+                let font = FontId::proportional(if narrow { 12.0 } else { 14.0 });
                 let color = INK.gamma_multiply(if can { 1.0 } else { 0.5 });
                 let p = ui.painter();
                 let text = p.layout_no_wrap(one.name.into(), font, color);
@@ -187,7 +242,7 @@ impl BeltMode {
             && let (Some(k), Some(at)) = (h.tray, self.pointer)
         {
             let over = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("new one"));
-            let size = vec2(LOT[k].size, LOT[k].size);
+            let size = vec2(things[k].size, things[k].size);
             let place = Rect::from_center_size(at, size);
             picture(&ctx.layer_painter(over), &faces[k], place, 1.0);
         }
@@ -219,7 +274,7 @@ impl BeltMode {
         let Some(k) = lot.and_then(|l| l.things.iter().position(|r| r.contains(p))) else {
             return false;
         };
-        if self.held.is_none() && self.can_take_new() {
+        if self.held.is_none() && self.can_take_new(k) {
             self.take_new(k, view, mouse);
             self.pointer = Some(p);
         }
@@ -237,9 +292,13 @@ impl BeltMode {
     }
 
     fn take_new(&mut self, k: usize, view: &View, mouse: (f64, f64)) {
-        // As far away as what one stands beside, or at the Sun's distance.
+        // As far away as what one stands beside, or as what is in the middle.
         let beside = self.flight.leads_back(&self.things).is_some();
-        let here = flight::find(&self.things, self.flight.at()).filter(|_| beside);
+        let at = match beside {
+            true => self.flight.at(),
+            false => self.flight.middle(),
+        };
+        let here = flight::find(&self.things, at);
         let r = here.map_or(DVec3::ZERO, |t| t.r);
         let way = (r - view.eye).normalize_or(DVec3::Z);
         self.card = None;
@@ -255,10 +314,23 @@ impl BeltMode {
     pub(super) fn put_away(&mut self) {
         let Some(h) = self.held.as_ref() else { return };
         let (id, start, new) = (h.id, h.start, h.tray.is_some());
+        let moon = h.moon;
         self.carry(start);
         self.held = None;
         match id {
             None if new => {}
+            None if moon.is_some() => {
+                let new = self.run.next_id();
+                let from = moon.map_or(0, moons::id_of);
+                let name = self.called(from);
+                let deeds = self
+                    .wake(from, new)
+                    .map(|b| vec![b, Deed::Remove { id: new }]);
+                let words = format!("putting {name} away");
+                if deeds.is_some_and(|all| self.act_all(all, Some(&words))) {
+                    self.say_for_a_while(super::say(&format!("{name} is put away")));
+                }
+            }
             None => self.waits = None,
             Some(id) => {
                 let name = self.called(id);
@@ -304,6 +376,27 @@ mod tests {
             assert!(lot.home.right() < w - 170.0, "the list");
             assert!(lot.is_home(lot.home.center()) && lot.is_home(egui::pos2(9.0, h - 5.0)));
             assert!(!lot.is_home(egui::pos2(w / 2.0, lot.home.top() - 2.0)));
+        }
+    }
+
+    /// The same for the seven of an own system. The four stay where they were.
+    #[test]
+    fn there_is_room_for_seven() {
+        let n = own::LOT.len();
+        for (w, h) in [(1366.0, 768.0), (2560.0, 1440.0), (1024.0, 700.0)] {
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+            let lot = Lot::of(n, screen, h - 60.0);
+            assert_eq!(lot.things.len(), n);
+            for (k, r) in lot.things.iter().enumerate() {
+                assert!(lot.home.contains_rect(*r) && screen.contains_rect(*r));
+                assert!(r.width() > 54.0, "{w}: room for a name");
+                let after = lot.things.get(k + 1);
+                assert!(after.is_none_or(|a| a.left() >= r.right() - 0.01));
+            }
+            assert!(lot.home.left() > 420.0, "the time");
+            assert!(lot.home.right() < w - 170.0, "the list");
+            let four = Lot::on(screen, h - 60.0);
+            assert_eq!((four.things.len(), four.things[0].width()), (4, WIDE));
         }
     }
 

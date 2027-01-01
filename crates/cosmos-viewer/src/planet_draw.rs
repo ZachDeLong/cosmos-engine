@@ -29,6 +29,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 #[path = "planet_draw/airless.rs"]
 pub mod airless;
+#[path = "planet_draw/burnt.rs"]
+pub mod burnt;
 #[path = "planet_draw/made.rs"]
 pub mod made;
 use airless::Around;
@@ -71,10 +73,14 @@ pub struct Face {
     /// Radians by which it is smeared, because it turns that much while a picture
     /// is taken: nothing while the eye can follow.
     pub turns: f64,
+    /// Radians it turns by in a day, if it is not one that turns as it is known to.
+    pub spins: Option<f64>,
     /// Without its clouds: Venus as the radar saw it.
     pub bare: bool,
     /// What stands around a moon.
     pub around: Around,
+    /// After an impact that melted it.
+    pub burnt: Option<burnt::Burnt>,
 }
 
 impl Face {
@@ -85,8 +91,10 @@ impl Face {
             moon: Some(body),
             axes,
             turns,
+            spins: None,
             bare: false,
             around,
+            burnt: None,
         }
     }
 
@@ -120,8 +128,10 @@ impl Face {
             moon: None,
             axes,
             turns,
+            spins: None,
             bare,
             around: Around::default(),
+            burnt: None,
         }
     }
 }
@@ -252,13 +262,30 @@ pub fn reach(face: &Face) -> f64 {
     let world = face.world;
     let (at_equator, _) = radii_km(world);
     let air = look(face).high as f64 * 12.0;
-    (at_equator + air) / world.facts().radius_km
+    let own = (at_equator + air) / world.facts().radius_km;
+    match face.burnt {
+        Some(b) if b.hidden > 0.0 && b.crust < 1.0 => own.max(1.0 + burnt::HALO),
+        _ => own,
+    }
 }
 
-const WORDS: usize = 84;
+const WORDS: usize = 96;
+/// Where those of [`burnt::Burnt`] begin.
+const BURNT: usize = 84;
+/// And that of the other moon in its Sun.
+const OTHER: usize = 92;
 
 /// What the shader reads for a body, without what depends on its map.
 pub type Globe = [f32; WORDS];
+
+/// How far a fine map has come, 0 to 1, when it takes the place of a small one with `texels`
+/// along a face, on a body with a radius of `pixels`. At 0 it is blurred over eight pixels and has
+/// none of the finest ground (`soft` in the shaders). It begins as sharp as what was there before,
+/// or the craters of a small moon would go and come back.
+fn begins(pixels: f32, texels: u32) -> f32 {
+    let one = std::f32::consts::FRAC_PI_2 * pixels / texels.max(1) as f32;
+    1.0 - one.clamp(1.0, 8.0).log2() / 3.0
+}
 
 /// `quad`, `depth`, `spot` and `small` as in `flight_draw::ball`.
 pub fn globe(
@@ -280,7 +307,11 @@ pub fn globe(
     let any = airless::ground(face.body()).map_or(DVec3::ZERO, |_| DVec3::Z);
     let sun = own(sun.normalize_or(any)).map(|x| x as f32);
     let [x, y, z] = face.axes.map(|a| a.as_vec3());
-    let look = look(face);
+    let mut look = look(face);
+    if let Some(b) = face.burnt {
+        // Its own air is gone behind the clouds.
+        look.air = look.air.map(|a| a * (1.0 - b.hidden) as f32);
+    }
     let mut bright = look.bright;
     let mut rest = [0.0; 32];
     if let Some(ground) = airless::ground(face.body()) {
@@ -315,7 +346,14 @@ pub fn globe(
         with(look.haze, look.phase),
         ring,
     ];
+    let burnt = face.burnt.map_or([0.0; 8], |b| b.words());
+    let other = face.around.other.map_or([0.0; 4], |(r, wide)| {
+        let to = own((r - t.r) / long).map(|x| x as f32);
+        with(to, (wide / long) as f32)
+    });
     std::array::from_fn(|k| match k.checked_sub(4 * all.len()) {
+        Some(_) if k >= OTHER => other[k - OTHER],
+        Some(_) if k >= BURNT => burnt[k - BURNT],
         Some(k) => rest[k],
         None => all[k / 4][k % 4],
     })
@@ -343,6 +381,8 @@ pub fn darken_dot(globe: &mut Globe, share: f32) {
 /// A body's maps on the card.
 struct Skin {
     bind: wgpu::BindGroup,
+    /// Its colours, clouds and slopes, for whoever draws it in pieces.
+    own: [Option<wgpu::TextureView>; 3],
     /// Slopes, clouds, lights at night, and the range of the slopes.
     has: [f32; 3],
     range: f32,
@@ -460,6 +500,8 @@ pub struct Planets {
     folder: Option<PathBuf>,
     /// What is drawn in this frame: the body of each instance and its map.
     drawn: Vec<Option<(usize, bool)>>,
+    /// Which of them are burnt: those have clouds, whatever they had before.
+    burnt: Vec<bool>,
 }
 
 /// What went wrong with each body's maps, for the panel that tells of it.
@@ -815,6 +857,7 @@ impl Planets {
             frame: 0,
             folder: folder(),
             drawn: vec![],
+            burnt: vec![],
         }
     }
 
@@ -876,6 +919,27 @@ impl Planets {
     #[allow(dead_code)]
     pub fn is_sharp(&self, body: impl Into<Body>) -> bool {
         self.bodies[body.into().number()].sharp.is_some()
+    }
+
+    /// The colours of `face` and its clouds, if it has some, the texels along a side of them,
+    /// and how brightly it is lit: the sharpest there is now.
+    pub fn maps(
+        &self,
+        face: &Face,
+    ) -> Option<(wgpu::TextureView, Option<wgpu::TextureView>, u32, f32)> {
+        let stock = &self.bodies[face.body().number()];
+        let skin = stock.sharp.as_ref().or(stock.small.as_ref())?;
+        let [colours, clouds, _] = &skin.own;
+        let bright = airless::ground(face.body()).map_or(look(face).bright, |g| g.bright);
+        Some((colours.clone()?, clouds.clone(), skin.fine[0], bright))
+    }
+
+    /// The slopes of the ground of `face`, east and north, and how steep the steepest is.
+    pub fn slopes(&self, face: &Face) -> Option<(wgpu::TextureView, f32)> {
+        let stock = &self.bodies[face.body().number()];
+        let skin = stock.sharp.as_ref().or(stock.small.as_ref())?;
+        let steeper = airless::ground(face.body()).map_or(1.0, |g| g.steeper);
+        Some((skin.own[2].clone()?, skin.range * steeper))
     }
 
     /// At most so many bytes a frame, and as a card does it that knows no BC textures.
@@ -1018,6 +1082,7 @@ impl Planets {
                 .map_or(1, |t| t.1.width())
         };
         let [colour, slopes, clouds, night, heights] = Kind::ALL.map(find);
+        let own = [colour.clone(), clouds.clone(), slopes.clone()];
         // What has heights has no clouds, and the other way round.
         let views = [colour, slopes, heights.or(clouds), night];
         let has = |k: usize| if views[k].is_some() { 1.0 } else { 0.0 };
@@ -1033,6 +1098,7 @@ impl Planets {
                 layout: &self.layout,
                 entries: &[entry(0), entry(1), entry(2), entry(3)],
             }),
+            own,
             has: [has(1), has(2), has(3)],
             range: c.range,
             size: c.textures.iter().map(|t| t.1.width()).max().unwrap_or(1),
@@ -1098,6 +1164,7 @@ impl Planets {
         self.take(device, queue);
         let mut words = vec![];
         self.drawn.clear();
+        self.burnt.clear();
         for g in globes.iter().take(super::flight_draw::MOST) {
             let mut one = g.as_ref().map_or([0.0; WORDS], |g| g.1);
             let who = g.as_ref().map(|g| g.0.number());
@@ -1116,7 +1183,8 @@ impl Planets {
                     let ground = airless::ground(is);
                     one[15] = s.range * ground.map_or(1.0, |g| g.steeper);
                     one[31] = if body.sharp.is_some() {
-                        body.shows
+                        let before = body.small.as_ref().map_or(0, |s| s.size);
+                        body.shows.max(begins(one[30], before))
                     } else {
                         1.0
                     };
@@ -1138,6 +1206,7 @@ impl Planets {
                 }
             }
             self.drawn.push(what);
+            self.burnt.push(one[BURNT + 1] > 0.0);
             words.extend(one);
         }
         let bytes = |w: &[f32]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
@@ -1169,6 +1238,25 @@ impl Planets {
         self.ring.draw(pass);
     }
 
+    /// What a drawing of its own needs that uses these bodies: how all of them and how the maps
+    /// of one are bound, as groups 0 and 1.
+    pub fn layouts(&self) -> [&wgpu::BindGroupLayout; 2] {
+        [&self.first_layout, &self.layout]
+    }
+
+    /// Bind both for body `k`, if its map is there.
+    pub fn bind(&self, pass: &mut wgpu::RenderPass, k: u32) -> bool {
+        let Some(Some((who, sharp))) = self.drawn.get(k as usize) else {
+            return false;
+        };
+        let body = &self.bodies[*who];
+        let skin = if *sharp { &body.sharp } else { &body.small };
+        let Some(skin) = skin else { return false };
+        pass.set_bind_group(0, &self.first, &[]);
+        pass.set_bind_group(1, &skin.bind, &[]);
+        true
+    }
+
     /// Draw ball `k` if its map is there.
     pub fn draw(&self, pass: &mut wgpu::RenderPass, k: u32) -> bool {
         let Some(Some((who, sharp))) = self.drawn.get(k as usize) else {
@@ -1177,7 +1265,7 @@ impl Planets {
         let body = &self.bodies[*who];
         let skin = if *sharp { &body.sharp } else { &body.small };
         let Some(skin) = skin else { return false };
-        let bare = Body::of(*who).is_some_and(airless::is);
+        let bare = Body::of(*who).is_some_and(airless::is) && !self.burnt[k as usize];
         pass.set_pipeline(if bare { &self.bare } else { &self.pipe });
         pass.set_bind_group(0, &self.first, &[]);
         pass.set_bind_group(1, &skin.bind, &[]);

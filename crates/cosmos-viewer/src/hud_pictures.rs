@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::camera::Camera;
-use crate::render::thrown::Own;
+use crate::render::thrown::{self, Own};
 use crate::render::{FrameUniform, Renderer, RingSource};
 use crate::{MOON_DISC, PLANET_DISC, SPRITE_LIGHT, bench, clip, patch_draw};
 use cosmos_gpu::GpuContext;
@@ -113,7 +113,11 @@ impl Studio<'_> {
             id: 1,
             at: glam::DVec3::new(x, y, 0.0),
             radius: moons::disc_radius(gm),
+            face: moons::disc_radius(gm),
         }));
+        let speeds = thrown::speeds(&own, &moons);
+        let time = c.sim().time() + c.tau();
+        self.ring.set_flows(&gpu.queue, &speeds, time);
         self.ring.line = self.line;
         self.ring.set_moons(&own, &[]);
         (self.ring.theme, self.ring.tint, self.ring.turn) = (d.theme, d.tint, camera.turn);

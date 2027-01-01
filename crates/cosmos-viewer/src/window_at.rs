@@ -1,13 +1,15 @@
 //! A window for tests and scripts, beside whoever uses the computer: with
 //! `COSMOS_WINDOW_AT=x,y` (physical pixels, negative ones too) it opens at that place, and
-//! takes neither the keyboard nor the front.
+//! takes neither the keyboard nor the front. With `COSMOS_HIDDEN=1` nobody sees it at all,
+//! and it plays on as one that is seen, for measurements. `COSMOS_SECONDS=30` ends it after
+//! so long, however few pictures that were.
 //!
 //! Every window is dark from the moment it is there. The card needs a second or two until
 //! the first picture, and Windows shows a window white that nobody has painted.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(windows)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use winit::dpi::PhysicalPosition;
 use winit::error::OsError;
 use winit::event_loop::ActiveEventLoop;
@@ -27,6 +29,23 @@ pub fn asked() -> Option<PhysicalPosition<i32>> {
     let text = std::env::var_os(NAME)?;
     let text = text.to_string_lossy();
     Some(place(&text).unwrap_or_else(|| panic!("{NAME}={text} is not x,y")))
+}
+
+/// Whether the window is never shown.
+pub fn unseen() -> bool {
+    static UNSEEN: OnceLock<bool> = OnceLock::new();
+    *UNSEEN.get_or_init(|| std::env::var_os("COSMOS_HIDDEN").is_some_and(|v| v == "1"))
+}
+
+/// Whether the window has been there for as long as it was to be.
+pub fn is_over() -> bool {
+    static UNTIL: OnceLock<Option<Instant>> = OnceLock::new();
+    let until = UNTIL.get_or_init(|| {
+        let text = std::env::var("COSMOS_SECONDS").ok()?;
+        let long = text.parse().expect("COSMOS_SECONDS: a number");
+        Some(Instant::now() + Duration::from_secs(long))
+    });
+    until.is_some_and(|u| Instant::now() >= u)
 }
 
 pub fn create(el: &ActiveEventLoop, look: WindowAttributes) -> Result<Window, OsError> {

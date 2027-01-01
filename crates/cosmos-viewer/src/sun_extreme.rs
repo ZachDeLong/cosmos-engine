@@ -343,6 +343,8 @@ fn lights(all: &[Glow], lives: &[Life], others: &[Vec4], eye: Vec3, star: &Star)
 /// Texels along a side of the six pictures that say where the nearest cloud is,
 /// and how far away one is said to be at most, in Mm on the Sun.
 const NEAR: u32 = 512;
+/// Bytes that go to the card in one piece while the window shows pictures.
+const AT_ONCE: usize = 4 << 20;
 const FAR: f32 = 45.0;
 
 /// The way that a texel of a cube map looks.
@@ -645,14 +647,14 @@ pub struct Veil {
 }
 
 impl Extreme {
-    /// `depth` as for `pipes`, `window`: format of what comes out.
+    /// `depth` as for `pipes`, `window`: format of what comes out. `rest` as in [`Rich::new`].
     pub fn new(
         (device, queue): Card<'_>,
         pipes: &Pipes,
         hdr: wgpu::TextureFormat,
         depth: Depth,
         window: wgpu::TextureFormat,
-        star: &Star,
+        (star, rest): (&Star, &dyn Fn()),
         finish: Finish,
     ) -> Self {
         use wgpu::TextureViewDimension::Cube;
@@ -719,7 +721,7 @@ impl Extreme {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let rich = Rich::new(device, queue, pipes, star);
+        let rich = Rich::new(device, queue, pipes, star, rest);
         let rows = |label, rows: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -1452,7 +1454,19 @@ impl Extreme {
 }
 
 impl Rich {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, pipes: &Pipes, star: &Star) -> Self {
+    /// `rest` comes after every piece that the card gets. All at once was some 60 MB, and
+    /// went with the window's next picture: that one took 36 to 52 ms.
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        pipes: &Pipes,
+        star: &Star,
+        rest: &dyn Fn(),
+    ) -> Self {
+        let given = || {
+            queue.submit([]);
+            rest();
+        };
         let mut above = Above::with(star, BUNDLES, EACH);
         let (glows, whose) = glows(&above, star.scale as f32);
         // The shader asks for the bundle, not for the group.
@@ -1473,7 +1487,10 @@ impl Rich {
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            queue.write_buffer(&buffer, 0, &put(rows.as_flattened()));
+            for (k, piece) in put(rows.as_flattened()).chunks(AT_ONCE).enumerate() {
+                queue.write_buffer(&buffer, (k * AT_ONCE) as u64, piece);
+                given();
+            }
             buffer
         };
         let (points, threads) = (
@@ -1527,6 +1544,7 @@ impl Rich {
                     depth_or_array_layers: 1,
                 },
             );
+            given();
         }
         Self {
             loops,

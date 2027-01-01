@@ -1170,7 +1170,8 @@ impl RingSim {
     }
 
     /// Whether particles take steps about the moons once one has been moved.
-    fn is_near(&self) -> bool {
+    /// Whether a step close to a moon follows an exact orbit about it.
+    pub fn is_near(&self) -> bool {
         self.method == TracerMethod::AboutMoons
     }
 
@@ -1503,7 +1504,9 @@ impl RingSim {
         let (id, moved_to) = match *e {
             MoonEvent::Mass { id, .. } | MoonEvent::Remove { id, .. } => (id, None),
             MoonEvent::Move { id, pos, .. } => (id, Some(pos[0].hypot(pos[1]))),
-            MoonEvent::Add { moon, .. } => (moon.id, None),
+            MoonEvent::Add { moon, .. }
+            | MoonEvent::Left { moon, .. }
+            | MoonEvent::Split { moon, .. } => (moon.id, None),
             MoonEvent::HandOver { .. } | MoonEvent::Ended { .. } => return Ok(()),
             MoonEvent::Density { .. } => return Err("that is about the ring"),
         };
@@ -1566,26 +1569,39 @@ impl RingSim {
             let _ = (0..).find(|&form| !self.prepare_solid(client, moons, form, false));
             return;
         }
+        self.prepare_others(client, moons, self.is_near(), self.several.is_none());
+    }
+
+    /// Those of a ring whose moons are not solid, with orbits `about` them or without.
+    /// `first`: also what one needs in which no moon has been moved.
+    pub fn prepare_others(&self, client: &Client, moons: usize, about: bool, first: bool) {
         // Before a moon is moved nothing is stepped about it.
-        let several = self.several.is_some();
         if let Some(c) = &self.compact {
             for draw in [false, true] {
-                moons::prepare(client, &c.chunks[0], moons, draw, self.is_near());
+                moons::prepare(client, &c.chunks[0], moons, draw, about);
             }
             let show = |about| {
                 between::prepare(client, &c.chunks[0], moons, about, false, c.two_pay());
             };
-            show(self.is_near());
-            if moons == 1 && self.is_near() && !several {
+            show(about);
+            if moons == 1 && about && first {
                 show(false);
             }
             return;
         }
         let c = self.chunk(client);
-        moons::prepare(client, &c, moons, false, self.is_near());
-        between::prepare(client, &c, moons, self.is_near(), false, false);
-        if moons == 1 && !several {
+        moons::prepare(client, &c, moons, false, about);
+        between::prepare(client, &c, moons, about, false, false);
+        if moons == 1 && first {
             between::prepare(client, &c, moons, false, true, false);
+        }
+    }
+
+    /// Take the kernels of a large ring that is drawn with `two` writes for each particle,
+    /// or of one that is not, however large this one is.
+    pub fn stand_for(&mut self, two: bool) {
+        if let Some(c) = &mut self.compact {
+            c.two = Some(two);
         }
     }
 
@@ -1599,6 +1615,10 @@ impl RingSim {
             return self.prepare_spray(client, moons, two, form);
         }
         if let Some(c) = &self.compact {
+            if form == 0 {
+                // Until the first throw.
+                c.prepare_untouched(client);
+            }
             return solid::prepare(client, &c.chunks[0], moons, c.two_pay(), form, false);
         }
         let chunk = self.chunk(client);

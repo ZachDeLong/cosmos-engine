@@ -46,6 +46,7 @@ pub mod report;
 pub mod ring;
 pub mod ring_count;
 pub mod ring_session;
+pub mod sizes;
 pub mod solid;
 pub mod wh;
 pub mod wh_x;

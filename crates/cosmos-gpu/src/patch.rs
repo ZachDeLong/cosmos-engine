@@ -29,10 +29,16 @@
 //! ([`Patch::begin`], [`Patch::go_on`]). The result is the same.
 //!
 //! One large ball may be among the particles: [`boulder`].
+//!
+//! [`Patch::with_sizes`] makes a patch of pieces from small to large
+//! ([`crate::sizes`]). The unit of length is then their root mean square radius.
+//! Everything above holds, but for the search for contacts, which is
+//! [`crate::sizes::contacts`], and that a pull goes with the mass of what pulls.
 
 use crate::context::Client;
 use crate::loading::{Progress, Stopped};
 use crate::mesh::{Mesh, PARTS, Piece, Shape, Sorted};
+use crate::sizes::{self, Sizes, own_radius};
 use crate::wh::{arg, read_f32, read_u32, upload_f32, upload_u32};
 use cosmos_core::rng::Rng;
 use cubecl::bytes::Bytes;
@@ -54,6 +60,9 @@ const EACH: u32 = BLOCK / CUBE;
 /// Cells are this wide or a little wider. One diameter is 2. The rest covers
 /// rounding of a cell number, so touching particles are never two cells apart.
 const CELL: f64 = 2.002;
+/// With pieces of many sizes, cells are this many of the smallest radii wide. A
+/// piece looks through as many as it has to (research/notes/ring-sizes.md).
+const FINE_CELL: f64 = 6.0;
 /// Most particles: a particle's number is kept in an f32.
 pub const MOST: usize = 1 << 24;
 /// Names of the passes timed by [`Patch::step_timed`].
@@ -167,9 +176,13 @@ fn gravity(
     per: f32,
     shift: f32,
     kick: f32,
+    low: f32,
+    span: f32,
+    #[comptime] sized: bool,
 ) {
     let i = from + ABSOLUTE_POS as u32;
     let lane = UNIT_POS;
+    let mut own = 1.0f32;
     let mut tile = Shared::<[V4]>::new_slice(TILE as usize);
     let mut x = 0.0f32;
     let mut y = 0.0f32;
@@ -179,6 +192,9 @@ fn gravity(
         x = p.extract(0usize);
         y = p.extract(1usize);
         z = p.extract(2usize);
+        if comptime![sized] {
+            own = own_radius(p.extract(3usize), low, span);
+        }
     }
     let mut ax = 0.0f32;
     let mut ay = 0.0f32;
@@ -186,7 +202,12 @@ fn gravity(
     for t in 0..n.div_ceil(TILE) {
         let first = t * TILE;
         if first + lane < n {
-            tile[lane as usize] = pos[(first + lane) as usize];
+            let mut o = pos[(first + lane) as usize];
+            if comptime![sized] {
+                // The radius in place of the number.
+                o.insert(3usize, own_radius(o.extract(3usize), low, span));
+            }
+            tile[lane as usize] = o;
         }
         sync_cube();
         let mut last = n - first;
@@ -203,11 +224,18 @@ fn gravity(
             dy += turn * shift;
             dy -= size * f32::round(dy * per);
             let mut r2 = dx * dx + dy * dy + dz * dz;
-            if r2 < 4.0f32 {
+            if comptime![sized] {
+                let touch = own + o.extract(3usize);
+                r2 = f32::max(r2, touch * touch);
+            } else if r2 < 4.0f32 {
                 r2 = 4.0f32;
             }
             let inv = f32::inverse_sqrt(r2);
-            let f = inv * inv * inv;
+            let mut f = inv * inv * inv;
+            if comptime![sized] {
+                let b = o.extract(3usize);
+                f *= b * b * b;
+            }
             ax -= f * dx;
             ay -= f * dy;
             az -= f * dz;
@@ -530,12 +558,22 @@ fn between(
 /// What one particle adds to the map of [`cover`], spread over four squares.
 const UNITS: f32 = 256.0;
 
-/// For drawing only: count particles on a square grid that wraps with the patch,
+/// For drawing only: count particles, by the area they cover, on a square grid that wraps with the patch,
 /// `m` squares a side. Its columns lean with the sliding edge: a particle at
 /// (x, y) is at (x, y + x `shift` / size), in parts of the side.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-fn cover(shown: &[V4], counts: &[Atomic<u32>], n: u32, m: u32, per: f32, lean: f32) {
+fn cover(
+    shown: &[V4],
+    counts: &[Atomic<u32>],
+    n: u32,
+    m: u32,
+    per: f32,
+    lean: f32,
+    low: f32,
+    span: f32,
+    #[comptime] sized: bool,
+) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
         let p = shown[i as usize];
@@ -546,6 +584,12 @@ fn cover(shown: &[V4], counts: &[Atomic<u32>], n: u32, m: u32, per: f32, lean: f
         let b = (y - f32::floor(y)) * nodes + nodes - 0.5f32;
         let (fa, fb) = (f32::floor(a), f32::floor(b));
         let (ta, tb) = (a - fa, b - fb);
+        let mut units = UNITS.runtime();
+        if comptime![sized] {
+            // By the area of its disc.
+            let own = own_radius(p.extract(3usize), low, span);
+            units *= own * own;
+        }
         for k in 0..4u32 {
             let (da, db) = (k & 1u32, k / 2u32);
             let mut wa = 1.0f32 - ta;
@@ -558,7 +602,7 @@ fn cover(shown: &[V4], counts: &[Atomic<u32>], n: u32, m: u32, per: f32, lean: f
             }
             let row = (fa as u32 + da) & (m - 1u32);
             let at = row * m + ((fb as u32 + db) & (m - 1u32));
-            counts[at as usize].fetch_add((wa * wb * UNITS + 0.5f32) as u32);
+            counts[at as usize].fetch_add((wa * wb * units + 0.5f32) as u32);
         }
     }
 }
@@ -588,6 +632,39 @@ fn cover_level(map: &mut [f32], from: u32, to: u32, m: u32) {
             + map[next as usize]
             + map[(next + 1u32) as usize];
         map[(to + i) as usize] = 0.25f32 * sum;
+    }
+}
+
+/// For drawing only: lists of the pieces larger than `least`, one for each square
+/// of a coarse grid, `m` squares a side. `lists` starts with `m`, then has the first
+/// piece of each square and then the next one after each piece, all of them as
+/// place plus 1, or 0 for none.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+fn list_large(
+    shown: &[V4],
+    lists: &[Atomic<u32>],
+    n: u32,
+    m: u32,
+    per: f32,
+    shift: f32,
+    least: f32,
+    low: f32,
+    span: f32,
+) {
+    let i = ABSOLUTE_POS as u32;
+    if i < n {
+        let p = shown[i as usize];
+        if own_radius(p.extract(3usize), low, span) > least {
+            // What went over an edge is in the patch from the other side.
+            let x = p.extract(0usize) * per;
+            let k = f32::floor(x + 0.5f32);
+            let y = (p.extract(1usize) + k * shift) * per;
+            let y = y - f32::floor(y + 0.5f32);
+            let at = cell(x - k, 1.0f32, m) * m + cell(y, 1.0f32, m);
+            let next = lists[(1u32 + at) as usize].exchange(i + 1u32);
+            lists[(1u32 + m * m + i) as usize].store(next);
+        }
     }
 }
 
@@ -628,6 +705,9 @@ pub struct Shown {
     /// First particle of each cell, and the end of the last: `m`² + 1 u32.
     pub start: Handle,
     pub cover: Cover,
+    /// The large ones among pieces of many sizes, by where they are, and how many
+    /// u32 that takes: see `list_large`.
+    pub large: Option<(Handle, usize)>,
     pub boulder: Option<ShownBoulder>,
     /// Cells along one side.
     pub m: u32,
@@ -697,6 +777,18 @@ pub fn scatter_watched(
     seed: u64,
     progress: &Progress,
 ) -> Result<Start, Stopped> {
+    scatter_sized(n, size, hill, None, seed, progress)
+}
+
+/// [`scatter_watched`] for pieces of these sizes, or equal ones.
+pub fn scatter_sized(
+    n: usize,
+    size: f64,
+    hill: f64,
+    sizes: Option<Sizes>,
+    seed: u64,
+    progress: &Progress,
+) -> Result<Start, Stopped> {
     /// Particles between two looks at `progress`.
     const LOOK: usize = 4096;
     /// No particle.
@@ -705,16 +797,18 @@ pub fn scatter_watched(
     let mut rng = Rng::new(seed);
     let tau = n as f64 * PI / (size * size);
     // Near Toomre's Q = 2: 3.36 G times the mass per area, over the rate.
+    let mass = sizes.map_or(1.0, |s| s.mass());
     let speed = match hill {
         0.0 => 1.0,
-        _ => (2.0 * 3.36 * 12.0 * hill.powi(3) * tau / PI).max(1.0),
+        _ => (2.0 * 3.36 * 12.0 * hill.powi(3) * tau * mass / PI).max(1.0),
     };
     let height = speed.max(2.7 * tau);
     let mut normal = {
         let mut rng = Rng::new(!seed);
         move || (-2.0 * rng.uniform_open0().ln()).sqrt() * (TAU * rng.uniform()).cos()
     };
-    let m = (size / 2.0).floor().max(1.0) as usize;
+    let largest = sizes.map_or(1.0, |s| s.most());
+    let m = (size / (2.0 * largest)).floor().max(1.0) as usize;
     let place = |q: f64| (((q / size + 0.5) * m as f64) as usize).min(m - 1);
     // The last particle put into each cell, and the one put there before each.
     let mut last = vec![NONE; m * m];
@@ -725,11 +819,23 @@ pub fn scatter_watched(
         let d = (a - b) as f64;
         d - size * (d / size).round()
     };
+    // The large ones first, while there is room for them.
+    let mut order: Vec<u32> = (0..n as u32).collect();
+    let own = |i: u32| sizes.map_or(1.0, |s| s.radius(i));
+    if sizes.is_some() {
+        order.sort_by(|&a, &b| own(b).total_cmp(&own(a)));
+    }
+    let radii: Vec<f64> = match sizes {
+        Some(_) => order.iter().map(|&i| own(i)).collect(),
+        None => Vec::new(),
+    };
+    let radius = |k: usize| radii.get(k).copied().unwrap_or(1.0);
     for i in 0..n {
         if i % LOOK == 0 {
             progress.go_on()?;
             progress.add(LOOK as u64);
         }
+        let mine = radius(i);
         let mut p = [0.0; 3];
         for _ in 0..200 {
             p = [
@@ -744,7 +850,8 @@ pub fn scatter_watched(
                 while j != NONE {
                     let o = pos[j as usize];
                     let (dx, dy) = (near(p[0], o[0]), near(p[1], o[1]));
-                    if dx * dx + dy * dy + ((p[2] - o[2]) as f64).powi(2) < 4.0 {
+                    let apart = (mine + radius(j as usize)).powi(2);
+                    if dx * dx + dy * dy + ((p[2] - o[2]) as f64).powi(2) < apart {
                         return true;
                     }
                     j = before[j as usize];
@@ -759,6 +866,12 @@ pub fn scatter_watched(
         before.push(last[cell]);
         last[cell] = i as u32;
         pos.push(p);
+    }
+    if sizes.is_some() {
+        let placed = pos.clone();
+        for (&i, p) in order.iter().zip(placed) {
+            pos[i as usize] = p;
+        }
     }
     let vel = (0..n)
         .map(|_| {
@@ -1022,6 +1135,8 @@ struct UnderWay {
 
 pub struct Patch {
     setup: Setup,
+    /// Of its pieces, or `None` if all have radius 1.
+    sizes: Option<Sizes>,
     n: usize,
     /// Cells along one side.
     m: u32,
@@ -1044,6 +1159,8 @@ pub struct Patch {
     /// Made by the first [`Patch::shown`]: for [`between`], and the counts and
     /// the map of [`Cover`].
     drawn: Option<([Handle; 3], [Handle; 2])>,
+    /// [`Shown::large`].
+    large: Option<Handle>,
     /// Gravity goes over it if there is one.
     mesh: Option<Mesh>,
     under_way: Option<UnderWay>,
@@ -1066,15 +1183,31 @@ impl Patch {
         pos: &[[f32; 3]],
         vel: &[[f32; 3]],
     ) -> Result<Self, PatchError> {
+        Self::with_sizes(client, setup, None, pos, vel)
+    }
+
+    /// A patch of pieces of these sizes. Lengths, also in `setup`, are in root mean
+    /// square radii.
+    pub fn with_sizes(
+        client: &Client,
+        setup: Setup,
+        sizes: Option<Sizes>,
+        pos: &[[f32; 3]],
+        vel: &[[f32; 3]],
+    ) -> Result<Self, PatchError> {
         let n = pos.len();
         let refuse = |why: &str| Err(PatchError(why.into()));
         if n == 0 || n > MOST || vel.len() != n {
             return refuse("a patch takes 1 to 16,777,216 particles, each with a velocity");
         }
         // Three cells are the fewest whose neighbours are all different.
-        let m = (setup.size / CELL).floor();
+        let m = (setup.size / Self::cell(sizes)).floor();
         if !(3.0..=16384.0).contains(&m) {
             return refuse("the patch must be 6.006 to 32,768 particle radii wide");
+        }
+        // The two largest must not touch both ways around.
+        if sizes.is_some_and(|s| setup.size < 5.0 * s.most() + 2.0 * Self::cell(sizes)) {
+            return refuse("the patch is too small for its largest pieces");
         }
         if setup.steps == 0 || !(0.0..=1.0).contains(&setup.restitution) {
             return refuse("steps per orbit must be positive and restitution 0 to 1");
@@ -1100,6 +1233,7 @@ impl Patch {
         crate::compact::fill(client, &count, 0, entries, 0);
         Ok(Self {
             setup,
+            sizes,
             n,
             m,
             step: 0,
@@ -1120,6 +1254,7 @@ impl Patch {
                 &vec![0.0; if setup.measure { n * TALLY } else { TALLY }],
             ),
             drawn: None,
+            large: None,
             mesh: None,
             under_way: None,
             most_pieces: u32::MAX,
@@ -1133,14 +1268,17 @@ impl Patch {
 
     /// Device bytes that `n` particles in a patch `size` wide take, with a mesh
     /// of this shape, drawing and steps in pieces included.
-    pub fn bytes(n: usize, size: f64, mesh: Option<Shape>) -> u64 {
-        let cells = (size / CELL).floor().powi(2) as u64;
+    pub fn bytes(n: usize, size: f64, sizes: Option<Sizes>, mesh: Option<Shape>) -> u64 {
+        let cells = (size / Self::cell(sizes)).floor().powi(2) as u64;
         // Four and two copies of positions and velocities, two and one words
         // to sort by, and six for drawing.
         let drawn = 4 * Cover::len(2 * Cover::side(size)) as u64;
         n as u64 * (4 * 16 + 2 * 16 + 3 * 4 + 6 * 4)
             + 3 * 4 * cells
             + drawn
+            + sizes.map_or(0, |s| {
+                4 * (n as u64 + ((size / (1.1 * s.most())).powi(2) as u64).max(16) + 1)
+            })
             + mesh.map_or(0, |m| m.bytes() as u64)
     }
 
@@ -1149,7 +1287,21 @@ impl Patch {
     pub fn use_mesh(&mut self, client: &Client, shape: Option<Shape>) {
         self.assert_whole();
         self.mesh = None;
-        self.mesh = shape.map(|s| Mesh::new(client, self.setup.size, s));
+        self.mesh = shape.map(|s| Mesh::with_sizes(client, self.setup.size, s, self.sizes));
+    }
+
+    /// How wide cells are at least.
+    fn cell(sizes: Option<Sizes>) -> f64 {
+        sizes.map_or(CELL, |s| FINE_CELL * s.least())
+    }
+
+    pub fn sizes(&self) -> Option<Sizes> {
+        self.sizes
+    }
+
+    /// [`Sizes::law`], or zeros that nobody reads.
+    fn law(&self) -> [f32; 2] {
+        self.sizes.map_or([0.0; 2], |s| s.law())
     }
 
     pub fn mesh(&self) -> Option<&Mesh> {
@@ -1266,6 +1418,9 @@ impl Patch {
                     (1.0 / self.setup.size) as f32,
                     self.shift as f32,
                     kick as f32,
+                    self.law()[0],
+                    self.law()[1],
+                    self.sizes.is_some(),
                 );
             }
         });
@@ -1363,6 +1518,36 @@ impl Patch {
         let measure = self.setup.measure;
         // Without a list, any buffer that is not written here fills its place.
         let (found_to, words) = found.unwrap_or((&self.place, 1));
+        if let Some(sizes) = self.sizes {
+            let [low, span] = sizes.law();
+            sizes::contacts::launch(
+                client,
+                Self::cubes(n),
+                CubeDim::new_1d(CUBE),
+                arg(&self.pos_other, n),
+                arg(&self.vel_other, n),
+                arg(&self.start, self.entries()),
+                arg(&self.vel, n),
+                arg(&self.tally, if measure { n * TALLY } else { TALLY }),
+                arg(found_to, words),
+                n as u32,
+                self.m,
+                self.setup.size as f32,
+                (1.0 / self.setup.size) as f32,
+                self.shift as f32,
+                self.setup.restitution as f32,
+                self.setup.push as f32,
+                (words / 2) as u32,
+                low,
+                span,
+                // A little more than the largest, for rounding of the edges of
+                // cells.
+                (sizes.most() + 0.002) as f32,
+                measure && found.is_none(),
+                found.is_some(),
+            );
+            return;
+        }
         contacts::launch(
             client,
             Self::cubes(n),
@@ -1796,7 +1981,34 @@ impl Patch {
             side,
             (1.0 / size) as f32,
             slid.rem_euclid(1.0) as f32,
+            self.law()[0],
+            self.law()[1],
+            self.sizes.is_some(),
         );
+        let large = self.sizes.map(|sizes| {
+            // Light is looked for up to 2.2 radii of the largest away: two squares.
+            let squares = ((size / (1.1 * sizes.most())) as u32).max(4);
+            let heads = 1 + (squares * squares) as usize;
+            let len = heads + n;
+            let lists = self.large.get_or_insert_with(|| client.empty(4 * len));
+            crate::compact::fill(client, lists, 0, 1, squares);
+            crate::compact::fill(client, lists, 1, heads - 1, 0);
+            list_large::launch(
+                client,
+                Self::cubes(n),
+                CubeDim::new_1d(CUBE),
+                arg(&pos, n),
+                arg(lists, len),
+                n as u32,
+                squares,
+                (1.0 / size) as f32,
+                (slid.rem_euclid(1.0) * size) as f32,
+                sizes.large() as f32,
+                sizes.law()[0],
+                sizes.law()[1],
+            );
+            (lists.clone(), len)
+        });
         let all = Cover::len(side);
         let square = (size / f64::from(side)).powi(2);
         cover_depth::launch(
@@ -1829,6 +2041,7 @@ impl Patch {
             slots,
             start,
             cover: Cover { map, side },
+            large,
             boulder,
             m: self.m,
             shift: slid.rem_euclid(1.0) * size,

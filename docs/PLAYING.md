@@ -1,10 +1,12 @@
 # Playing with the Cosmos Engine sandbox
 
-A planet, up to eight moons and a ring of a million particles. Move or throw a moon and see what it does to the ring. Then go on to the Sun, the planets with 1.46 million real asteroids, Saturn's own ring, and a black hole.
+A planet, up to eight moons and a ring of a million particles. Move or throw a moon and see what it does to the ring. Then go on to the Sun, the planets with 1.46 million real asteroids, Saturn's own ring, and a black hole. Worlds that hit each other break, and you can build a system of your own.
 
 | To get to | |
 |---|---|
 | [The Sun, the planets and the asteroids](#the-solar-system) | **To the planets** at the top of the ring |
+| [A world that breaks](#break-a-world) | Among the planets, **The Moon falls on the Earth** at the left |
+| [Your own system](#your-own-system) | Among the planets, **Your own system** at the top |
 | [The Sun up close](#to-the-sun) | From there, double-click the Sun |
 | [Saturn's ring](#into-saturns-ring) | From there, double-click Saturn, then **Enter** |
 | [A black hole](#a-black-hole) | **To the black hole** at the top |
@@ -38,7 +40,7 @@ If it ever says that the graphics card stopped answering, the card had more to d
 - **Space**, or the big button, pauses. The buttons beside it, **Down** and **Up**, or **[** and **]**, halve and double the speed. **R** starts again. Undo brings the run from before back, with everything that could be undone in it. The same goes for another number of particles, another start and a saved run that you open.
 - Drag the bar at the bottom: go back in time. **Left arrow** goes back 5 seconds, **Right arrow** ahead. The run waits there. Press **Space** and you see again what happened, throws and all, and at the end the run goes on. If you throw, push, add or change a moon instead, or switch **Solid moons** before the first throw, what came after is dropped, and its marks with it. Undo brings it back. Until then nothing is lost, and **Save** keeps all of it. The marks on the bar are your changes: click one to go to just before it.
 - **V**, or **Save clip**: save the last 15 seconds as a video in your Videos folder. If you have gone back on the bar, it saves the 15 seconds from there on. The run waits meanwhile, a few seconds with 1 million particles, and then goes on as before. **Esc** stops it.
-- Throw one moon at another for a flash and debris. The game says who ran into whom. Under **Numbers** the moons have a list with their masses and orbits: **Apply** sets the mass of the one chosen there, and **Remove** takes it away.
+- Throw one moon at another for debris. The game says who ran into whom. Under **Numbers** the moons have a list with their masses and orbits: **Apply** sets the mass of the one chosen there, and **Remove** takes it away.
 - **F** turns the view with the selected moon. **T** tints the particles that have passed close to a moon.
 - **M** changes the colours, **O** hides the moons' orbits and numbers, **H** closes and opens the panels.
 - The amber line "Exploratory: to look at, not to measure." is there from the first moved moon on, in clips too. Click it to read what it means.
@@ -51,7 +53,7 @@ If it ever says that the graphics card stopped answering, the card had more to d
 3. Click the throw's mark on the bar at the bottom. Press **Space** to see it again, or throw the moon another way.
 4. Click the moon, make it bigger with the slider, and throw it again.
 5. Under **Start with**, choose **Two moons sharing an orbit**. The view turns with moon 1. About every 12 seconds the moons approach each other, swap orbits and part again: watch the orbit radii in the panel change places. Saturn's moons Janus and Epimetheus do this every four years.
-6. Drag a few more moons into the ring and throw them at each other. Moons that touch merge, with a flash and debris. Press **[** a few times first to see it in slow motion.
+6. Drag a few more moons into the ring and throw them at each other. Moons that touch merge, and debris flies. Press **[** a few times first to see it in slow motion.
 7. Tick **The ring stops the spray** under **Numbers** and throw a moon in. What splashes off runs into the ring in front of the moon: a bright bow, and two glowing rims along the lane. The slider sets how dense the ring is. The denser, the flatter the explosion.
 8. Untick **Solid moons: the ring splashes** under **Numbers**, and particles go through the moons, as they do when you start the program with options. If a moon has already been moved in this run, a yellow button appears that starts a new one.
 9. Press **Save**, then **Open and replay**: the same run plays back exactly.
@@ -87,7 +89,7 @@ Another number of particles or density needs a new patch. The one you see goes o
 
 If your graphics card cannot keep up, the picture stays smooth and time runs slower. The left panel then says so, and has a button for a number of particles that runs at full speed. In the list, such numbers are marked **slower**. The graphics built into a processor get a coarser picture, too. The blue line at the bottom says how gravity works: up to 60,000 particles, each pulls on every other one. With more of them, or on a slower card, only near ones do that one by one, and those further away pull in groups.
 
-It is exploratory and makes no accuracy claim, as the amber line at the bottom says; click it for the reasons. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
+It is exploratory and makes no accuracy claim, as the amber line at the bottom says; click it for the reasons. Particles are drawn at the size they collide with. Too far away to see single ones, the picture shows the light of all of them together. They all have one size, unless you choose a mix under **Sizes**: from 1 to 5, or from 1 to 10, which is about the range in the brightest ring. A mix is a new patch. They do not spin or rub, and never stick or break. The pattern repeats, because the patch continues with copies of itself.
 
 ## The solar system
 
@@ -99,11 +101,41 @@ It is exploratory and makes no accuracy claim, as the amber line at the bottom s
 4. **Slower** and **Faster** beside the date, **Down** and **Up**, or **[** and **]** change how fast time runs, from 10 minutes a second to 100 years; **Space** stops it. It begins at a month a second. Where you come to a planet it slows down by itself, and it stays so when you leave, so nothing whirls while you look for the next place. After a throw it gets faster again, unless you have set it yourself. Beside a world that will hit something, time runs fast at first and slower towards the end, so you see all of it in about half a minute. Near your hand things go slower, so that you can catch them. The bar at the bottom and the left and right arrow go back in time.
 5. Click **what is real here** at a planet or a moon to read whose pictures it wears, and from when. Jupiter's four large moons, seven of Saturn's and Neptune's Triton are there beside their planets, and a double click leads to them as well.
 
-**Before you go back to the ring, press Save** if you want to keep what you did here. **Esc** twice, or **Back to the ring** at the top, leads back, and the next visit begins today again.
+**Before you go back to the ring, press Save** if you want to keep what you did here. The panel at the top left has it. **Esc** twice, or **Back to the ring** at the top, leads back, and the next visit begins today again. If something would be lost, it takes a second click.
 
 If the pictures of a planet are missing or damaged, it is shown with a small map, and the same page says why. It also keeps the small map while the graphics card has too little free memory. Without `known-asteroids.bin` the asteroids are made up, and the screen says so.
 
-What is real: the orbits of the asteroids are the Minor Planet Center's, the planets, our Moon and the Sun start where JPL has them and pull at each other from there. After a hundred years a planet is right to some ten thousand kilometres, if nobody threw anything, and an asteroid only to about a million. What is not: worlds that meet become one, and are not torn; asteroids do not pull or touch, and dots are far larger than what they stand for.
+What is real: the orbits of the asteroids are the Minor Planet Center's, the planets, our Moon and the Sun start where JPL has them and pull at each other from there. After a hundred years a planet is right to some ten thousand kilometres, if nobody threw anything, and an asteroid only to about a million. What is not: asteroids do not pull or touch, and dots are far larger than what they stand for.
+
+## Break a world
+
+Among the planets, click **The Moon falls on the Earth** at the left. The camera goes to the Earth, and the Moon comes down after about five days, which take half a minute. Or throw Mars, Venus or any moon at another one by hand.
+
+1. When they are about to touch, both become up to 100,000 pieces, and time slows down to minutes a second. The first time it can take a moment until the pieces are ready. Time waits then, and the screen says so.
+2. **Faster** and **Slower** work here too. Watching a whole day takes a few minutes. After that day what still hangs together goes on as worlds.
+3. **Ctrl + Z** puts it all back.
+
+What is real: how the pieces move, how hot they get and what melts. What is drawn is under **what is real here**, below the world while it breaks. Jupiter, Saturn, Uranus, Neptune, stars and anything heavier than ten Earths do not break. They swallow what hits them.
+
+You can save in the middle of a hit. When you open that run, the hit is worked out again from the start while everything else waits, and it may end a little differently. Once a hit is over its result is part of the run and never changes. If you change one of the two worlds before then, or something else falls in, they count as one.
+
+Graphics built into a processor are slow at this: on the AMD graphics of a Ryzen 7 9700X, in a window of 1280 x 720, a hit runs at about 10 pictures a second. With `--no-break-worlds` worlds merge as before, without the pieces.
+
+What came of the last hit stays in the panel at the top left, under **The last hit**: how fast it was, what is left, and how much flew off. **Go to what is left** takes you there.
+
+A run saved with v0.4.0 or before stays as it was: worlds in it become one when they hit. Press **Start again**, and they break. To have it the old way everywhere, start the program with `--no-break-worlds`.
+
+## Your own system
+
+Among the planets, click **Your own system** at the top. There is one star, and time waits for you.
+
+1. Drag a world in from below and let go: it goes round the star. The circles show how far the Earth, Jupiter and Neptune are from our Sun.
+2. Double-click a world to go there. Drag a small one up and let go beside it, and it is its moon.
+3. Click anything for a card: how heavy it is, how large, and which type of world. The star has one too, without a type. Another type changes the look, the size and what the world is made of, and so whether it breaks. Its mass stays.
+4. Worlds break here as well.
+5. **Save** in the panel at the top left keeps it (`my-system.cosmosbelt`). The next time that name is already there, and **Open** brings it back. You can also drop the file on `cosmos-engine.exe`.
+
+**The real planets** at the top leads back. If you have not saved, it takes a second click.
 
 ## To the Sun
 
@@ -139,12 +171,13 @@ What is real there: the particles lie where Cassini found the ice in 2008, and g
 **To the black hole** is at the top of the ring and of the solar system. Both wait for you. The way back is at the top, or **Esc**.
 
 1. Drag goes around it, the wheel nearer. A right drag looks around. **F** flies you there.
-2. **1**, **2** and **3** throw a star at it: past it, wider, or straight in. **0** takes the star away.
+2. **1**, or **Throw a star at it** at the top, throws a star that is torn apart as gas, at another, smaller hole: the giant would swallow it whole. Making the star takes about half a minute after you arrive, and the screen says how far it is. **]** runs it faster if the card can, **0** leads back. On built-in graphics, and at a hole that spins, a simpler star falls: loose pieces that do not feel each other.
+   **2** and **3** throw such a simpler star, wider or straight in. **0** takes it away.
 3. **G** lets you fall in. **C** brings you out again.
 4. **M** is the movie look: warmer colours, brought closer together. The accurate look comes first.
 5. In the panel are its spin, its mass and five known holes. **H** hides the panel. **Space** stops time, **[** and **]** change its speed.
 
-What is real: how light goes around the hole, how its colour changes, and how hot a thin disc is, from Einstein's equations. What is made up is under **What is real here?**: above all the pattern of the disc and the brightness of a torn star.
+What is real: how light goes around the hole, how its colour changes, and how hot a thin disc is, from Einstein's equations. What is made up is under **What is real here?**: above all the pattern of the disc and the brightness of a torn star. `--no-gas-star` leaves the star of gas out.
 
 ## More particles
 
@@ -159,7 +192,7 @@ It starts with 1 million. Pick another number in the **Particles** list under **
 - The planet and moons pull as points. A moon merges with another, or is lost to the planet, when the discs you see touch. The discs are much larger than real moons would be. Particles splash off them, or go through them if the moons are not solid.
 - Moons are solid from the start, and particles splash off them by a simple made-up rule. They then fly through the ring and through each other. Real ice would break and partly turn to vapour.
 - With **The ring stops the spray** ticked, fresh spray can hit the ring close to the moon. That rule is made up too, and spray that comes down later still passes through. It takes a lot of work, so time may slow down while the moon is in the ring. With 50 million particles the motion is uneven then at one moon period a second or more, and with the heaviest moon in slow motion too. With 25 million it was still even. At 3 periods a second or more, or with a second moon over the ring, the spray passes through.
-- How moons go on after a collision is worked out. The flash, the dust and the molten debris are drawn, though each piece flies on a true path. The particles do not feel them.
+- How moons go on after a collision is worked out. The dust and the debris are drawn, though each piece flies on a true path. They glow only after a fast hit: at 5 km/s ice stays too cold for that. The torn ice and the powder close around a moon in the ring are drawn too. The particles do not feel them.
 - The stars are the real sky as seen from Saturn, with the ring in Saturn's ring plane. Faint ones are brightened, and the haze is decoration. Star data: Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991), via VizieR, CDS Strasbourg.
 - Accuracy was checked only on an RTX 5060 Ti, for up to 1 million particles, ten moon periods and a moon nobody touched. Anything else, a throw included, is for exploring. The Accuracy line on screen says which applies.
 - Paths of particles that have passed close to a moon (**T** tints them) are not reliable one by one. How many are lost, and how full each part of the ring is, was tested against a much finer simulation for up to 100 moon periods, but only with moons that are not solid. What passes by a solid moon without touching it ends up the same. What splashes off it follows the made-up rule. Let a heavy moon run for much longer and too many particles get lost.
@@ -171,4 +204,4 @@ Clips go into your Videos folder as `Cosmos Engine clip.mp4`, `Cosmos Engine cli
 
 Saved runs go into the program's folder unless you type another path. If Windows does not let the program write there, it says so, and another path helps. Saving again makes a new file (`ring-run-2.cosmosrp`) and keeps the old one. To play one back you can also drop it on `cosmos-engine.exe`. The graphics library keeps a small cache in `%LOCALAPPDATA%\cubecl`. To uninstall, delete both folders.
 
-A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons, v0.2.0 none in which a moon was moved with a newer version, and v0.3.0 none in which the ring stopped the spray, none from Saturn's ring and none from the solar system. Runs that were saved with v0.3.0 or before open here. Those of v0.2.0 or before play back as they were, also where that version lost too many particles near a moon. A damaged file is refused.
+A run saved by another version or on another computer opens too, but may not play back exactly; the left panel then says so. v0.1.0 cannot open runs with several moons, v0.2.0 none in which a moon was moved with a newer version, v0.3.0 none in which the ring stopped the spray, none from Saturn's ring and none from the solar system, and v0.4.0 none from the solar system that were saved with a newer version. Runs that were saved with v0.4.0 or before open here. Those of v0.2.0 or before play back as they were, also where that version lost too many particles near a moon. A damaged file is refused.

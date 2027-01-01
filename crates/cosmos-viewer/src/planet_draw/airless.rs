@@ -185,6 +185,8 @@ pub struct Around {
     pub dim: f32,
     /// How much there is of a thin line around its dark side, for one in the hand.
     pub line: f32,
+    /// The nearest other moon, which may stand in its Sun: its middle and radius.
+    pub other: Option<(DVec3, f64)>,
 }
 
 /// The last 32 numbers for a body, from `home` on. `own` turns to its axes, `r` is its

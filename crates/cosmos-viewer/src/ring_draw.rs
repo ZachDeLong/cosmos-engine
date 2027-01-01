@@ -543,7 +543,7 @@ impl Coming {
 
 /// The ring's colour stronger than Hubble measured it, by eye: beside the dark of
 /// space and Saturn's gold the true one, a very pale cream, is taken for grey.
-fn stronger(c: [f64; 3]) -> [f64; 3] {
+pub fn stronger(c: [f64; 3]) -> [f64; 3] {
     const MORE: f64 = 1.7;
     let light = |c: [f64; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let much = c.map(|x| x.powf(MORE));
@@ -630,7 +630,7 @@ fn lumps(ring: &Today, map: &Ice) -> Vec<Vec<[f32; 2]>> {
 }
 
 /// The ring's shader. A test may bring another build of it, to compare the two.
-fn shader() -> std::borrow::Cow<'static, [u8]> {
+pub fn shader() -> std::borrow::Cow<'static, [u8]> {
     #[cfg(test)]
     if let Some(path) = std::env::var_os("COSMOS_RING_SPV") {
         return std::fs::read(path).expect("a shader").into();

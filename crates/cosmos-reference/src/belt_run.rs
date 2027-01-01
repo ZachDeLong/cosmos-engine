@@ -180,6 +180,8 @@ fn change_giants(h: &mut Heavies, deed: &Deed) -> Result<(), &'static str> {
             let k = at(list, id)?;
             list.remove(k);
         }
+        Deed::Look { .. } => return Err("in this run nothing has a look"),
+        Deed::Remnant { .. } => return Err("in this run nothing breaks"),
         // It has happened by itself.
         Deed::Ended { .. } => {}
     }
@@ -439,6 +441,9 @@ pub struct Went {
 /// star has passed. A tenth of it is enough just before the player does
 /// something.
 const APART: u64 = 4_000_000_000;
+/// In a system without asteroids a step counts as so many of them, for the bodies: a moment
+/// is kept every 500 steps, which is at most 90 years.
+const OWN_STEP: u64 = APART / 500;
 /// How much longer such a moment is kept than others.
 const THROWN_WEIGHT: u64 = 8;
 
@@ -526,6 +531,11 @@ impl<B: Stepper> Run<B> {
 
     pub fn halted(&self) -> Option<&str> {
         self.halted.as_deref()
+    }
+
+    /// Whether worlds break in this run from now on: see [`Record::breaks`].
+    pub fn set_breaks(&mut self, breaks: bool) {
+        self.record.set_breaks(breaks);
     }
 
     /// Whether the record goes on from here.
@@ -728,6 +738,12 @@ impl<B: Stepper> Run<B> {
     /// Do something new at `tick`, which is now or in the middle of the next step. That
     /// step ends there. What met on the way to it is returned.
     pub fn act_at(&mut self, tick: u64, deed: Deed) -> Result<Vec<Deed>, String> {
+        self.act_all_at(tick, &[deed])
+    }
+
+    /// The same for several that belong together: either all of them are done, or one is
+    /// refused and nothing has changed.
+    pub fn act_all_at(&mut self, tick: u64, deeds: &[Deed]) -> Result<Vec<Deed>, String> {
         if let Some(why) = &self.halted {
             return Err(why.clone());
         }
@@ -753,8 +769,10 @@ impl<B: Stepper> Run<B> {
         for (tick, e) in &met {
             record.push(*tick, deed_of(e)).map_err(refuse)?;
         }
-        record.push(tick, deed).map_err(refuse)?;
-        change(&mut h, &deed)?;
+        for deed in deeds {
+            record.push(tick, *deed).map_err(refuse)?;
+            change(&mut h, deed)?;
+        }
 
         self.drop_later();
         self.keep(true);
@@ -765,10 +783,10 @@ impl<B: Stepper> Run<B> {
             self.place.steps += 1;
             (self.place.tick, self.place.cut) = (tick, cut);
         }
-        self.belt.change(&deed);
+        deeds.iter().for_each(|deed| self.belt.change(deed));
         self.stuck = None;
         self.record = record;
-        self.place.events += met.len() + 1;
+        self.place.events += met.len() + deeds.len();
         self.went_on();
         Ok(met.iter().map(|(_, e)| deed_of(e)).collect())
     }
@@ -909,7 +927,10 @@ impl<B: Stepper> Run<B> {
             .keeps
             .partition_point(|k| k.place.order() <= place.order());
         if k > 0 {
-            let each = self.record.start().asteroids;
+            let each = match self.record.is_own() {
+                true => OWN_STEP,
+                false => self.record.start().asteroids,
+            };
             let since = place.steps - self.keeps[k - 1].place.steps;
             // Evenly over the run when there are many.
             let even = place.steps / self.most_keeps as u64;

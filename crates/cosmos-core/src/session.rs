@@ -668,6 +668,30 @@ impl<B: RingBackend> Session<B> {
         Ok(true)
     }
 
+    /// Two moons that became moon `id` have broken: `left` is what holds together of them,
+    /// the largest first, with mass, place and speed. Without any the moon is gone.
+    pub fn break_moon(
+        &mut self,
+        id: u32,
+        left: &[(f64, [f64; 2], [f64; 2])],
+    ) -> Result<(), SessionError<B::Error>> {
+        let tick = self.tick();
+        let next = self.next_moon();
+        let mut events = vec![];
+        for (k, &(mass, pos, vel)) in (0..).zip(left) {
+            let id = if k == 0 { id } else { next + k - 1 };
+            let moon = MoonState { id, mass, pos, vel };
+            events.push(match k {
+                0 => MoonEvent::Left { tick, moon },
+                _ => MoonEvent::Split { tick, moon },
+            });
+        }
+        if events.is_empty() {
+            events.push(MoonEvent::Remove { tick, id });
+        }
+        self.change_moons(&events)
+    }
+
     /// Take moon `id` out of the run.
     pub fn remove_moon(&mut self, id: u32) -> Result<(), SessionError<B::Error>> {
         let tick = self.tick();

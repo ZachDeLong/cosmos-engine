@@ -527,6 +527,7 @@ impl Studio {
                     Piece::Balls(some) => flight.draw_balls(pass, some),
                     Piece::Star(who) => suns.draw(*who, size, pass),
                     Piece::Ring => flight.planets.draw_ring(pass),
+                    Piece::Broken => {}
                 }
             }
         };

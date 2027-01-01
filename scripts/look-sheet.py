@@ -1,15 +1,17 @@
 """One picture with a fixed view of every place of the game, for docs/LOOK.md.
 
-    python scripts/look-sheet.py EXE SHEET.png [--only NAME,NAME] [--size 2560x1440] [--commit TEXT]
+    python scripts/look-sheet.py EXE SHEET.png [--only NAME,NAME] [--size 2560x1440] [--commit TEXT] [--lock FOLDER]
 
 EXE is the built program, best the one out of the package. No window is shown: each view is
 the program itself, recording as `--record-hidden` does, with its own scripts. Below each view
 stand its name, two times (median and 99% of the last 120 frames), and the commit. "picture" is
 the time from one picture to the next, with the recorder's own work in it; "card" is how long the
 card works on one, with the steps of the simulation, which fill up a frame on purpose in the ice. The single pictures, 2560x1440, are kept in a folder beside the sheet. Needs Pillow,
-and ffmpeg on the path.
+and ffmpeg on the path. With --lock each view waits until it can make that folder, and takes it
+away again: so several who share a graphics card take turns.
 """
-import argparse, csv, os, subprocess, sys, tempfile
+import argparse, csv, os, subprocess, sys, tempfile, time
+from contextlib import contextmanager
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -19,6 +21,7 @@ def at(*cues):
 
 
 BELT = ["--belt", "known"]
+BREAK = [*BELT, "--break-worlds"]
 # With its buttons, for which the picture makes room as it does for a player.
 RING = ["--opening", "1", "--solid", "--record-hud"]
 # Name, frame to look at, what the program is told. The black hole goes by the clock and not by
@@ -26,7 +29,8 @@ RING = ["--opening", "1", "--solid", "--record-hud"]
 VIEWS = [
     ("ring from the start", 240, RING),
     ("throw and hit", 420, [*RING, "--tracers", "10000000"]),
-    ("ring against the Sun", 600, ["--solid", "--tracers", "10000000", "--record-view", "0:1.57,0.08,1.6,0,0,0"]),
+    # Late, because a recording makes the kernels between its pictures and takes some 900 for all.
+    ("ring against the Sun", 1100, ["--solid", "--tracers", "10000000", "--record-view", "0:1.57,0.08,1.6,0,0,0"]),
     ("moon in the hand", 0, None),
     ("Earth", 1100, BELT + at("1:pause", "2:fly=earth")),
     ("Jupiter", 1100, BELT + at("1:pause", "2:fly=jupiter")),
@@ -38,9 +42,31 @@ VIEWS = [
     ("eruption", 2100, BELT + at("1:pause", "2:fly=sun", "14:eruption")),
     ("black hole, as it is", 900, ["--black-hole"]),
     ("black hole, as in films", 900, ["--black-hole", "--hole-set", "film=1"]),
-    ("star falling in", 900, ["--black-hole", "--hole-set", "star=1"]),
+    # Without the gas: with it a star that is asked for so never comes to a hole that spins.
+    ("star falling in", 900, ["--black-hole", "--no-gas-star", "--hole-set", "star=1"]),
     ("ice close up", 900, ["--patch"]),
+    ("ice of many sizes", 900, ["--patch", "--patch-set", "sizes=10"]),
+    ("our Moon hits the Earth", 1500, BREAK + at("2:crash=moon", "3:fly=earth")),
+    ("Dione hits Rhea", 1500, BREAK + at("2:crash=dione", "3:fly=rhea")),
+    ("the same, later", 3600, BREAK + at("2:crash=dione", "3:fly=rhea")),
+    # Its star takes some 26 seconds to be ready, and the stream meets itself 100 seconds later.
+    ("star torn as gas", 9000, ["--gas-star", "--hole-set", "spin=0", "--hole-set", "star=1"]),
 ]
+
+
+@contextmanager
+def turn(lock):
+    while lock:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            time.sleep(0.5)
+    try:
+        yield
+    finally:
+        if lock:
+            lock.rmdir()
 
 
 def draw(exe, name, frame, args, size, folder):
@@ -76,6 +102,7 @@ def main():
     p.add_argument("--only", default="")
     p.add_argument("--size", default="2560x1440")
     p.add_argument("--commit", default="")
+    p.add_argument("--lock", type=Path)
     a = p.parse_args()
     here = Path(__file__).resolve().parent
     commit = a.commit or subprocess.run(["git", "-C", str(here), "rev-parse", "--short", "HEAD"],
@@ -94,7 +121,8 @@ def main():
         if args is None:
             picture, says = None, "cannot be drawn without a window yet"
         else:
-            picture, says = draw(a.exe.resolve(), name, frame, args, a.size, folder)
+            with turn(a.lock):
+                picture, says = draw(a.exe.resolve(), name, frame, args, a.size, folder)
         if picture:
             sheet.paste(Image.open(picture).convert("RGB").resize((wide, tall), Image.LANCZOS), (x, y))
         else:

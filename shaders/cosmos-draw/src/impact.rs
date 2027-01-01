@@ -137,6 +137,12 @@ fn through(depth: f32) -> f32 {
     0.80 * (-depth).exp() + 0.20 * (-0.22 * depth).exp()
 }
 
+/// The same in the powder of ice that does not glow. Its grains take next to no light away and
+/// throw most of it ahead, so what comes through falls as one over the depth, as in a cloud.
+fn through_ice(depth: f32) -> f32 {
+    0.45 * (-depth).exp() + 0.55 / (1.0 + 0.11 * depth)
+}
+
 /// How much sunlight gets past one ball to `p`.
 fn past_ball(sun: Vec3, p: Vec3, middle: Vec3, radius: f32, soft: f32) -> f32 {
     let to = p - middle;
@@ -615,7 +621,12 @@ pub fn cloud_vs(
     let soft = scene.hits[which].rest.x * scene.size.z / scene.paint[0].w;
     let much = b.w * area(a.w) / area(half) * close * soft;
     let dust = shaded(scene, which as u32, p, shade, smp);
-    let sun = c.w.fract() * through(dust) * scattered(scene, to) + 0.012;
+    let cold = scene.hits[which].shape.z <= 0.0;
+    let sun = if cold {
+        (0.10 + 0.90 * c.w.fract()) * through_ice(dust) * scattered(scene, to)
+    } else {
+        c.w.fract() * through(dust) * scattered(scene, to) + 0.012
+    };
     let light = c.truncate() + scene.dust.truncate() * (1.25 * sun);
     *out_light = (light * much).extend(much);
     // Before the ring as the eye sees it, or behind it.
@@ -725,6 +736,15 @@ pub fn lit_fs(
     let planet = meets(scene, 0, dir);
     if planet > 0.0 && planet < far {
         kill();
+    }
+    // Nor a moon that stands before the ring.
+    let mut k = 1;
+    while k < BALLS {
+        let ball = meets(scene, k, dir);
+        if ball > 0.0 && ball < far {
+            kill();
+        }
+        k += 1;
     }
     let hit = scene.hits[which as usize];
     let to = p - hit.lamp.truncate();

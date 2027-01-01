@@ -222,7 +222,7 @@ fn sunlit_over(ring: &Ring, q: Vec3, wide: f32, soft: f32) -> f32 {
 /// Light that goes back from the side in the Sun, and from the other side what
 /// gets through between the pieces, both for ice that throws back everything
 /// (`lit` and `dark` in `ring_map.rs`). `sun` and `eye`: sines of the heights.
-fn thrown(tau: f32, sun: f32, eye: f32, same_side: bool) -> f32 {
+pub(crate) fn thrown(tau: f32, sun: f32, eye: f32, same_side: bool) -> f32 {
     let (a, b) = (1.0 / sun.max(1e-4), 1.0 / eye.max(1e-4));
     if same_side {
         0.25 * (1.0 - (-tau * (a + b)).exp()) * b / (a + b)
@@ -240,7 +240,7 @@ fn thrown(tau: f32, sun: f32, eye: f32, same_side: bool) -> f32 {
 
 /// How much brighter ice is at an angle between Sun and eye than at the 47 degrees
 /// of Voyager 2: `phase` in `ring_map.rs`.
-fn phase(degrees: f32) -> f32 {
+pub(crate) fn phase(degrees: f32) -> f32 {
     let a = degrees.max(0.0).min(180.0);
     ((180.0 - a) / 133.0).max(1e-4).powf(3.09) * (1.0 + 0.55 * (-a / 4.0).exp())
 }
@@ -249,7 +249,7 @@ fn phase(degrees: f32) -> f32 {
 /// ring from 0.5 to 170 degrees (Hedman and Stark 2015, table 7, three terms of Henyey and
 /// Greenstein's rule). That broken ice has such grains is our choice. `cos`: 1 is straight
 /// on. Within some 2 degrees of the Sun it is cut, as the Sun itself is no brighter here.
-fn grains_phase(cos: f32) -> f32 {
+pub(crate) fn grains_phase(cos: f32) -> f32 {
     let one = |g: f32, w: f32| {
         let d = (1.0 + g * g - 2.0 * g * cos).max(1e-6);
         w * (1.0 - g * g) / (d * d.sqrt())
@@ -771,7 +771,7 @@ fn thrown_by(n: f32, sun: f32, eye: f32, share: f32, same_side: bool) -> f32 {
 }
 
 /// How far `n` particles are from the `due` that one would expect, against chance.
-fn beyond_chance(n: f32, due: f32) -> f32 {
+pub(crate) fn beyond_chance(n: f32, due: f32) -> f32 {
     let (n, due) = (n.max(1e-6), due.max(1e-6));
     (2.0 * (n * (n / due).ln() - (n - due))).max(0.0).sqrt()
 }

@@ -162,8 +162,11 @@ impl BeltMode {
         self.at_sun.here
     }
 
+    /// The Sun, or the star in the middle of an own system, if that is there.
     fn sun(&self) -> Option<Thing> {
-        self.things.iter().find(|t| t.who == Who::Sun).copied()
+        let sun = self.things.iter().find(|t| t.who == Who::Sun);
+        sun.filter(|_| !self.is_own() || !self.is_middle_empty())
+            .copied()
     }
 
     /// Height of the camera over the Sun's surface, in its radii.
@@ -175,7 +178,11 @@ impl BeltMode {
     /// The Sun `dt` seconds later, before the camera and all else move on.
     pub(super) fn live_at_sun(&mut self, dt: f64, size: (u32, u32)) {
         let view = self.view(size);
-        let Some(sun) = self.sun() else { return };
+        let Some(sun) = self.sun() else {
+            // It was put away.
+            (self.at_sun.here, self.at_sun.covers) = (false, false);
+            return;
+        };
         let disc = view.pixels(&sun) / view.size[1];
         let was = self.at_sun.here;
         self.at_sun.here = self.flight.at() == Who::Sun && disc > HERE[was as usize];
@@ -406,7 +413,8 @@ impl BeltMode {
         area.show(ctx, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.spacing_mut().item_spacing.y = 3.0;
-            ui.label(RichText::new("The Sun").size(24.0).color(INK));
+            let name = if self.is_own() { "The star" } else { "The Sun" };
+            ui.label(RichText::new(name).size(24.0).color(INK));
             match self.suns.near.is_ready() {
                 true => {
                     let active = active(self.suns.near.activity);
@@ -599,7 +607,7 @@ impl BeltMode {
                 km if km < 1e6 => format!("{} km", grouped((km / 1e4).round() as u64 * 10_000)),
                 km => format!("{:.1} million km", km / 1e6),
             };
-            let what = format!("{} is falling into the Sun", self.called(f.id));
+            let what = format!("{} is falling into {}", self.called(f.id), self.called(SUN));
             let fast = f.fast * UNIT_KM / unit_days() / 86_400.0;
             (
                 super::say(&what),

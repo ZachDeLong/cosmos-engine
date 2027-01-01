@@ -287,8 +287,10 @@ impl Pace {
             }
             *part = want.max(0.0);
         }
-        // A little late is only the frames' unevenness.
-        *part = part.min(0.999);
+        // A little late is only the frames' unevenness. What is just short of a step is none.
+        if *part >= 1.0 {
+            *part = 0.999;
+        }
         finished + *part - before
     }
 
@@ -348,6 +350,8 @@ impl Pace {
 /// built into a processor.
 pub struct Fineness {
     share: f64,
+    most: f64,
+    aim: f64,
     /// Milliseconds that the pixels took in the last frames, and how many there
     /// were since the last change.
     ms: [f64; Fineness::JUDGE],
@@ -358,6 +362,8 @@ impl Default for Fineness {
     fn default() -> Self {
         Self {
             share: 1.0,
+            most: Self::MOST,
+            aim: Self::AIM,
             ms: [0.0; Self::JUDGE],
             frames: 0,
         }
@@ -375,6 +381,16 @@ impl Fineness {
     const JUDGE: usize = 5;
     const PATIENCE: u32 = 120;
 
+    /// With other limits than those, and `share` at first.
+    pub fn new(share: f64, most: f64, aim: f64) -> Self {
+        Self {
+            share,
+            most,
+            aim,
+            ..Self::default()
+        }
+    }
+
     pub fn share(&self) -> f64 {
         self.share
     }
@@ -389,9 +405,9 @@ impl Fineness {
         let mut last = self.ms;
         last.sort_unstable_by(f64::total_cmp);
         let ms = last[Self::JUDGE / 2];
-        let aim = self.share * (Self::AIM / ms.max(0.1)).sqrt();
+        let aim = self.share * (self.aim / ms.max(0.1)).sqrt();
         let aim = ((aim * 20.0).floor() / 20.0).clamp(Self::LEAST, 1.0);
-        let fewer = ms > Self::MOST && aim < self.share;
+        let fewer = ms > self.most && aim < self.share;
         let more = aim > self.share + 0.08 && self.frames >= Self::PATIENCE;
         if fewer || more {
             (self.share, self.frames) = (aim, 0);
@@ -1041,5 +1057,20 @@ mod tests {
         assert!(f.share() < 0.5);
         (0..2000).for_each(|_| f.took(5.0 * f.share() * f.share()));
         assert_eq!(f.share(), 1.0);
+    }
+
+    /// While whole steps fit, all of the time asked for passes, also where a step is nearly due:
+    /// up to a thousandth of one was lost there.
+    #[test]
+    fn nothing_is_lost_just_before_a_step() {
+        let mut fake = Fake::new(0.2);
+        let step_ms = fake.real.iter().sum();
+        let mut pace = Pace::new(&fake, step_ms, 1.0);
+        let mut part = 0.0;
+        for asked in [0.9995, 0.0004, 0.5, 0.49999, 0.0001, 0.24] {
+            let passed = pace.frame(&mut fake, &mut part, asked);
+            assert!((passed - asked).abs() < 1e-12, "{passed} of {asked}");
+            assert!((0.0..1.0).contains(&part), "{part}");
+        }
     }
 }

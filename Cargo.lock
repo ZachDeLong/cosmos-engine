@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-bench"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cosmos-core",
  "cosmos-gpu",
@@ -877,11 +877,44 @@ dependencies = [
 
 [[package]]
 name = "cosmos-core"
-version = "0.4.0"
+version = "0.5.0"
+
+[[package]]
+name = "cosmos-crash"
+version = "0.5.0"
+dependencies = [
+ "bytemuck",
+ "cosmos-core",
+ "cosmos-gas",
+ "cosmos-reference",
+ "cosmos-rock",
+ "egui",
+ "egui-wgpu",
+ "egui-winit",
+ "glam",
+ "png",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "cosmos-gas"
+version = "0.5.0"
+dependencies = [
+ "bytemuck",
+ "cosmos-gpu",
+ "egui",
+ "egui-wgpu",
+ "egui-winit",
+ "glam",
+ "png",
+ "wgpu",
+ "winit",
+]
 
 [[package]]
 name = "cosmos-gpu"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ash",
  "cosmos-core",
@@ -897,17 +930,29 @@ dependencies = [
 
 [[package]]
 name = "cosmos-reference"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cosmos-core",
 ]
 
 [[package]]
-name = "cosmos-viewer"
-version = "0.4.0"
+name = "cosmos-rock"
+version = "0.5.0"
 dependencies = [
+ "bytemuck",
+ "cosmos-gas",
+ "wgpu",
+]
+
+[[package]]
+name = "cosmos-viewer"
+version = "0.5.0"
+dependencies = [
+ "bytemuck",
  "chrono",
  "cosmos-core",
+ "cosmos-crash",
+ "cosmos-gas",
  "cosmos-gpu",
  "cosmos-reference",
  "cubecl",
@@ -2347,6 +2392,9 @@ name = "glam"
 version = "0.34.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "glifo"

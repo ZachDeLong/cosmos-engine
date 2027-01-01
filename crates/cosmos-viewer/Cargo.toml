@@ -11,6 +11,9 @@ license.workspace = true
 cosmos-core.workspace = true
 cosmos-reference.workspace = true
 cosmos-gpu.workspace = true
+bytemuck = "1.25"
+cosmos-crash = { path = "../cosmos-crash" }
+cosmos-gas = { path = "../cosmos-gas" }
 serde.workspace = true
 serde_json.workspace = true
 cubecl = { version = "=0.11.4", default-features = false, features = ["std", "wgpu"] }

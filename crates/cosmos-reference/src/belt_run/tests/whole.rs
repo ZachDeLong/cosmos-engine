@@ -151,6 +151,59 @@ fn deeds_in_the_middle_of_steps_leave_no_other_trace() {
     }
 }
 
+/// Moons of Saturn that become bodies in the middle of a step, meet and leave a part behind:
+/// saved, opened and replayed to the last bit (research/notes/strength.md, point 19).
+#[test]
+fn moons_of_saturn_are_replayed_to_the_last_bit() {
+    use crate::satellites::{SATELLITES, look};
+    let saturn = World::Saturn.id();
+    let play = |most: usize| {
+        let mut run = new(3, 3);
+        let at = 20_013;
+        while !run.go(Goal::before(at), None, most).unwrap().reached {}
+        let h = &run.belt().h;
+        let (now, _) = h.all_at(time(at - h.tick)).unwrap();
+        let home = *now.get(saturn).unwrap();
+        let moon = |name: &str, id: u32| {
+            let k = SATELLITES.iter().position(|m| m.name == name).unwrap();
+            let (r, v) = SATELLITES[k].state(HORIZONS_DAY);
+            Body {
+                id,
+                look: look(k),
+                gm: SATELLITES[k].gm(),
+                radius: SATELLITES[k].radius(),
+                r: home.r + r,
+                v: home.v + v,
+            }
+        };
+        let (rhea, mut dione) = (moon("Rhea", 100), moon("Dione", 101));
+        // A little beside it, and coming.
+        let e = (rhea.r - home.r) * (1.0 / (rhea.r - home.r).norm());
+        dione.r = rhea.r - e * (20.0 * rhea.radius);
+        dione.v = rhea.v + e * 0.1;
+        run.act_at(at, Deed::Add(rhea)).unwrap();
+        run.act_at(at, Deed::Add(dione)).unwrap();
+        while !run.go(Goal::before(40_000), None, most).unwrap().reached {}
+        run
+    };
+    let mut one = play(1);
+    let (end, file) = (state(&one), one.encode().unwrap());
+    let events = one.record().events();
+    let met = |e: &&cosmos_core::belt_run::Event| matches!(e.deed, Deed::Ended { id: 101, .. });
+    assert!(events.iter().any(|e| met(&e)), "they meet: {events:?}");
+    assert_eq!(play(9).encode().unwrap(), file);
+    let (record, last) = Record::decode(&file).unwrap();
+    rehearse(&record, last, Duration::from_secs(60)).unwrap();
+    for most in [1, 7, 1000] {
+        let mut again = open(record.clone(), Some(last), 0, 0);
+        while again.is_behind() {
+            again.go(Goal::ON, None, most).unwrap();
+        }
+        assert_eq!(state(&again), end, "{most} steps at a time");
+        assert_eq!(again.ended_the_same(), Some(true));
+    }
+}
+
 /// Back to anywhere, also to between two steps, and on again.
 #[test]
 fn going_back_is_exact() {
@@ -518,4 +571,33 @@ fn a_cut_or_scrambled_file_stops_nobody() {
         good += opened(&bad, 2500).is_ok() as u32;
     }
     println!("{good} of 300 with a right checksum could be opened");
+}
+
+/// Several at once are the same as one after the other, and if one is refused none is done.
+#[test]
+fn several_deeds_are_done_together_or_not_at_all() {
+    let tick = 20_013;
+    let at = |run: &mut Run<Few>| {
+        while run.place().tick + run.belt().h.stride() < tick {
+            run.go(Goal::ON, None, 1).unwrap();
+        }
+    };
+    let mars = World::Mars.id();
+    let good = [Deed::Add(thrown(100, 0.5)), Deed::Remove { id: mars }];
+    let (mut one, mut two) = (new(6, 6), new(6, 6));
+    at(&mut one);
+    at(&mut two);
+    let before = (state(&two), two.place(), two.record().clone());
+    let bad = [good[0], good[1], Deed::Remove { id: mars }];
+    assert!(two.act_all_at(tick, &bad).is_err());
+    assert_eq!((state(&two), two.place(), two.record().clone()), before);
+    for d in good {
+        one.act_at(tick, d).unwrap();
+    }
+    two.act_all_at(tick, &good).unwrap();
+    for run in [&mut one, &mut two] {
+        run.go(Goal::ON, None, 5).unwrap();
+    }
+    assert_eq!(state(&one), state(&two));
+    assert_eq!(one.encode().unwrap(), two.encode().unwrap());
 }

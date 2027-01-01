@@ -376,7 +376,8 @@ pub fn map_of(ctx: &GpuContext, clock: &Clock) -> Option<Receiver<RingNow>> {
     let count = clock.sim().count(&ctx.client, grid, clock.tau())?;
     let hides = saturn::hides_km2(clock.n);
     let (tell, map) = channel();
-    std::thread::spawn(move || {
+    let thread = std::thread::Builder::new().name(crate::fatal::RING_MAP.into());
+    let _ = thread.spawn(move || {
         crate::turns::after_the_picture();
         let size = (grid.wide, grid.round);
         let laid = |km| today().ice_at(km).min(saturn::THICKEST);
@@ -464,7 +465,7 @@ impl Door {
             0..=2 => {
                 let smith = self.smith.get_or_insert_with(|| Smith::new(w.ctx));
                 let Some(more) = smith.finished() else {
-                    return smith.order(Kernel::of(sim, moons, form, false), true);
+                    return smith.order(Kernel::of(sim, moons, form, false));
                 };
                 more
             }
@@ -1041,8 +1042,7 @@ impl Gfx {
         if entered {
             self.new_in_the_window();
             if self.door.is_warm() {
-                // Those for one moon and for two are there already.
-                (self.own_moons[1], self.prepared_solid[1][0]) = (1, (2, 0));
+                self.ready[1][0] = crate::kernels::Ready::up_to(2);
             }
         }
         entered
@@ -1079,7 +1079,7 @@ impl Gfx {
         self.orbit_edits = usize::MAX;
         (self.pending_physics, self.pending_place) = (None, None);
         self.pending_spray = None;
-        self.prepared_solid[1] = [(0, 0); 2];
+        (self.ready[1], self.others[1]) = Default::default();
         self.speed_window = (Instant::now(), self.clock.moon_periods_elapsed());
         self.last_frame = Instant::now();
         self.frame_times.clear();

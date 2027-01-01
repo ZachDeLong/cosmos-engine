@@ -7,9 +7,12 @@ use crate::hole::eye::{Eye, Spin};
 use crate::hole::fall::{Fall, SUNS, Thrown};
 use crate::hole::light::{self, Fed, KNOWN, Matter};
 use crate::hole::{self, Came, HOME, Hole, Seen};
+use crate::hole_gas::{self, Does, GasStar, Then};
 use crate::hole_way::{self, Side};
 use crate::hud::{ACCENT, DIM};
 use crate::{Args, Gfx, Pressed, bench, picture, pressed};
+use cosmos_gas::card::Card;
+use cosmos_gas::show::PIECES_IN_GAME;
 use egui::{Color32, RichText};
 use glam::{DQuat, DVec3};
 use std::collections::VecDeque;
@@ -20,6 +23,8 @@ use winit::keyboard::{Key, NamedKey};
 
 /// The most distance from the hole's middle, in its mass.
 const FARTHEST: f64 = 3_000.0;
+/// At the top, until one falls: nobody has to know the key.
+const THROW: &str = "Throw a star at it";
 /// The most spin: a hole that eats from a thin disc gets no faster (Thorne 1974).
 const FASTEST: f64 = 0.998;
 
@@ -48,11 +53,11 @@ const NAME: &str = "cosmos-black-hole";
 
 /// What a click on the name says: what of the picture is measured, worked out,
 /// made up and left out.
-struct Honest {
-    measured: &'static str,
-    worked_out: &'static str,
-    made_up: &'static str,
-    left_out: &'static str,
+pub struct Honest {
+    pub measured: &'static str,
+    pub worked_out: &'static str,
+    pub made_up: &'static str,
+    pub left_out: &'static str,
 }
 
 const ACCURATE: Honest = Honest {
@@ -130,12 +135,16 @@ pub struct Plan {
     /// The accurate look without a camera.
     pub bare: bool,
     pub looks: Option<u32>,
+    /// For films: while a star is torn as gas the eye goes so many steps of the wheel nearer
+    /// a second.
+    pub nearer: f64,
 }
 
 impl Plan {
     pub const USAGE: &str = "--hole-set fly=1, at=SECOND of the flight, far=MASSES, \
                              above=DEGREES, spin=0 to 0.998, known=0 to 4, movie=1, film=1, going=0 to 2 \
-                             (hover, around, fall), stops=EXPOSURE, told=1, bare=1, star=1 or looks=1 to 8";
+                             (hover, around, fall), stops=EXPOSURE, told=1, bare=1, star=1, \
+                             nearer=STEPS a second or looks=1 to 8";
 
     pub fn set(&mut self, text: &str) -> Option<()> {
         let (key, value) = text.split_once('=')?;
@@ -161,6 +170,7 @@ impl Plan {
             "far" => self.far = Some(number.clamp(1.01, FARTHEST)),
             "above" => self.above = Some(number),
             "looks" => self.looks = Some((number as u32).clamp(1, 8)),
+            "nearer" => self.nearer = number,
             _ => return None,
         }
         Some(())
@@ -242,7 +252,7 @@ impl Pose {
         }
     }
 
-    fn toward(&self, to: &Pose, a: f64) -> Pose {
+    pub fn toward(&self, to: &Pose, a: f64) -> Pose {
         let (from, to) = (self.numbers(), to.numbers());
         Self::from(std::array::from_fn(|i| from[i] + (to[i] - from[i]) * a))
     }
@@ -267,7 +277,7 @@ impl Pose {
     }
 
     /// The hole turns with the pointer.
-    fn drag(&mut self, dx: f64, dy: f64) {
+    pub fn drag(&mut self, dx: f64, dy: f64) {
         // Rolled as the view is.
         let (sn, cs) = self.roll.to_radians().sin_cos();
         let (dx, dy) = (dx * cs - dy * sn, dx * sn + dy * cs);
@@ -275,13 +285,13 @@ impl Pose {
         self.above = (self.above + 0.22 * dy).clamp(-89.0, 89.0);
     }
 
-    fn look(&mut self, dx: f64, dy: f64, lines: f64) {
+    pub fn look(&mut self, dx: f64, dy: f64, lines: f64) {
         let way = self.wide / lines;
         self.aside -= way * dx;
         self.up = (self.up + way * dy).clamp(-120.0, 120.0);
     }
 
-    fn zoom(&mut self, steps: f64) {
+    pub fn zoom(&mut self, steps: f64) {
         let mut n = self.numbers();
         n[0] += 0.88f64.ln() * steps;
         *self = Self::from(n);
@@ -483,8 +493,14 @@ pub struct HoleMode {
     /// Where one came from, and the player wants back there.
     from: Side,
     leaves: bool,
+    /// Somebody clicked the way to throw a star: that is key 1.
+    throws: bool,
     /// A star has been thrown, or the eye has let itself fall.
     threw: bool,
+    /// Not with `--no-gas-star`: key 1 throws a star that is torn as gas.
+    gas: Option<GasStar>,
+    /// [`Plan::nearer`].
+    nearer: f64,
 }
 
 /// Where the eye is at first, and after C.
@@ -573,7 +589,10 @@ impl HoleMode {
             begun: Instant::now(),
             from: Side::default(),
             leaves: false,
+            throws: false,
             threw: false,
+            nearer: plan.nearer,
+            gas: None,
         };
         // Its kernel takes the driver a while the first time: before there is a picture.
         let star = thrown(own.disc.spin, &own.goal, 0);
@@ -588,6 +607,51 @@ impl HoleMode {
 
     pub fn coming_from(self, from: Side) -> Self {
         Self { from, ..self }
+    }
+
+    /// From now on key 1 throws a star that is torn as gas. Not for built-in graphics: the
+    /// gas's pacer cannot trust their clock.
+    pub fn with_gas(mut self, card: Card, format: wgpu::TextureFormat, plan: &Plan) -> Self {
+        self.gas = Some(GasStar::new(card, &self.hole, format, PIECES_IN_GAME));
+        if plan.star {
+            (self.falling, self.there) = (None, 1.0);
+            self.throw_gas();
+        }
+        self
+    }
+
+    /// Whether key 1 is for the gas, and then it throws.
+    fn throw_gas(&mut self) -> bool {
+        // Its hole does not spin (research/notes/gas-in-game.md, Relativity).
+        let Some(gas) = self.gas.as_mut().filter(|_| self.disc.spin.a == 0.0) else {
+            return false;
+        };
+        // A star that comes from far away is swallowed whole nearer than 4 GM/c², and torn
+        // where the tide is stronger than it.
+        let throw = cosmos_gas::throw::Throw::dwarf();
+        let there = cosmos_gas::throw::Throw {
+            hole: self.disc.matter.suns,
+            ..throw
+        };
+        let why = match (self.known, there.tide() < 4.0) {
+            (Some(light::FIRST), _) => Some("The giant would swallow this star whole."),
+            (_, true) => Some("The first one would swallow this star whole."),
+            _ => None,
+        };
+        if !gas.throw(why) {
+            return false;
+        }
+        self.threw = true;
+        true
+    }
+
+    /// Whether what is here waits as it is, because a star is torn as gas somewhere else.
+    fn waits(&self) -> bool {
+        self.gas.as_ref().is_some_and(GasStar::is_on)
+    }
+
+    fn shows_gas(&self) -> bool {
+        self.gas.as_ref().is_some_and(GasStar::is_shown)
     }
 
     /// A star falls. There is no disc then: it would tear through it.
@@ -729,7 +793,79 @@ impl HoleMode {
         seen
     }
 
+    /// The gas goes on by `dt` seconds of ours, and with it whatever came after it.
+    fn step_gas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, dt: f64) {
+        let Some(gas) = &mut self.gas else {
+            return;
+        };
+        if self.disc.spin.a != 0.0 {
+            // Another hole was chosen before the star was ready.
+            gas.forget();
+        }
+        let was = gas.is_on();
+        let does = gas.step(dt, &self.now);
+        if self.nearer != 0.0 && gas.is_shown() {
+            gas.zoom(self.nearer * dt);
+        }
+        if gas.is_on() && !was {
+            // The way of the eye ends here, and any other star.
+            (self.flight, self.goal) = (None, self.now);
+            self.falling = None;
+        }
+        let Does::Back(then) = does else {
+            return;
+        };
+        // How long pictures took before says nothing now.
+        self.took.clear();
+        match then {
+            Then::Back | Then::Again => {}
+            Then::Star(which) => self.throw(device, queue, which),
+            Then::Fly => self.fly(),
+        }
+    }
+
+    /// Whether a key is for the star of gas.
+    fn key_for_gas(&mut self, key: &Key) -> bool {
+        let waits = self.waits();
+        let Some(gas) = &mut self.gas else {
+            return false;
+        };
+        if waits {
+            return gas.key(key);
+        }
+        match key {
+            Key::Character(c) if c == "1" => self.throw_gas(),
+            // Whoever does something else does not wait for the star.
+            Key::Character(c) if matches!(c.as_str(), "0" | "2" | "3" | "f" | "F" | "g" | "G") => {
+                gas.forget();
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// A picture of the gas, `dt` seconds after the last one, and what `then` adds. Its own
+    /// pacer sends it and waits for the card.
+    fn draw_gas(
+        &mut self,
+        out: &wgpu::TextureView,
+        size: (u32, u32),
+        dt: f64,
+        then: impl FnOnce(&mut wgpu::CommandEncoder),
+    ) {
+        let gas = self.gas.as_mut().expect("it is shown");
+        gas.draw(&mut self.hole, out, size, dt, then);
+    }
+
+    fn fly(&mut self) {
+        self.go(Going::Hovers);
+        (self.flight, self.falling) = (Some(0.0), None);
+    }
+
     fn step(&mut self, dt: f64) {
+        if self.waits() {
+            return;
+        }
         self.goal.far = self.goal.far.max(nearest(self.disc.spin));
         if let Some(t) = &mut self.flight {
             *t += dt;
@@ -753,7 +889,7 @@ impl HoleMode {
     /// How much time goes by in `dt` seconds. A star is far slower than the disc.
     fn passes(&self, dt: f64) -> f64 {
         let faster = if self.falling.is_some() { FASTER } else { 1.0 };
-        if self.paused {
+        if self.paused || self.waits() {
             0.0
         } else {
             dt * self.speed * faster
@@ -763,6 +899,11 @@ impl HoleMode {
     /// More looks for each picture on a fast card, fewer pixels on a slow one, by
     /// the time from frame to frame that the card was busy.
     fn pace(&mut self, busy: f64) {
+        if self.gas.as_ref().is_some_and(GasStar::is_making) {
+            // The star beside it takes a part of the card, for some seconds only.
+            self.took.clear();
+            return;
+        }
         self.took.push_back(busy);
         if self.took.len() < 40 {
             return;
@@ -891,6 +1032,9 @@ impl HoleMode {
     /// The name of what is seen, which look it is, and on a click what is true.
     fn name(&mut self, ui: &mut egui::Ui) {
         ui.set_max_width(620.0);
+        if let Some(gas) = self.gas.as_ref().filter(|g| g.is_shown()) {
+            return gas.name(ui, &mut self.said);
+        }
         let name = match (self.falling, self.known) {
             (Some(k), _) => FALLS[k].1,
             (None, Some(k)) => KNOWN[k].name,
@@ -935,9 +1079,23 @@ impl HoleMode {
                         exposure shows more of it.";
             ui.label(RichText::new(text).color(Color32::from_gray(200)));
         }
+        if let Some(text) = self.gas.as_ref().and_then(GasStar::word) {
+            ui.label(RichText::new(text).color(Color32::from_gray(235)));
+        }
+        if self.gas.is_some() && self.falling == Some(0) && self.disc.spin.a > 0.0 {
+            let text = "This hole spins, and the gas cannot do that yet: the pieces of this star \
+                        do not feel each other.";
+            ui.label(RichText::new(text).color(Color32::from_gray(200)));
+        }
         // What there is to do, until somebody has done it.
         if self.falling.is_none() && self.going == Going::Hovers && !self.threw {
-            let text = "1, 2 and 3 throw a star at it. G: fall in. Drag and wheel: look around.";
+            let text = match self.gas.is_some() && self.disc.spin.a == 0.0 {
+                true => {
+                    "1: a star is thrown at a hole and torn apart as gas. 2 and 3: other stars, as \
+                     loose pieces. G: fall in. Drag and wheel: look around."
+                }
+                false => "1, 2 and 3 throw a star at it. G: fall in. Drag and wheel: look around.",
+            };
             ui.label(RichText::new(text).color(Color32::from_gray(235)));
         }
         // The first hole has none, and its streams are the plain ones.
@@ -965,7 +1123,9 @@ impl HoleMode {
 
     /// What of the picture is measured, worked out, made up and left out.
     fn truth(&self, ui: &mut egui::Ui) {
+        let gas = self.shows_gas();
         let honest = match (self.falling, self.accurate) {
+            _ if gas => &hole_gas::HONEST,
             (Some(_), _) => &STAR,
             (None, true) => &ACCURATE,
             (None, false) => &MOVIE,
@@ -976,7 +1136,7 @@ impl HoleMode {
             ui.label(RichText::new(text).color(Color32::from_gray(200)));
             ui.add_space(3.0);
         };
-        if let Some(k) = self.known.filter(|_| self.falling.is_none()) {
+        if let Some(k) = self.known.filter(|_| self.falling.is_none() && !gas) {
             let hole = &KNOWN[k];
             line(ui, "This hole", hole.measured);
             let title = match hole.thin {
@@ -988,7 +1148,7 @@ impl HoleMode {
         line(ui, "Measured", honest.measured);
         line(ui, "Worked out, and checked", honest.worked_out);
         line(ui, "Made up", honest.made_up);
-        if self.is_accurate() {
+        if self.is_accurate() && !gas {
             let camera = if self.through() { CAMERA } else { BARE };
             line(ui, "The camera", camera);
         }
@@ -1039,6 +1199,9 @@ impl HoleMode {
     fn ui(&mut self, ui: &egui::Context, fps: f64) {
         /// Height of a screen, in points, with room for the open panel.
         const ROOMY: f32 = 760.0;
+        if let Some(gas) = &self.gas {
+            gas.over(ui);
+        }
         egui::Area::new(egui::Id::unique("hole's name"))
             .anchor(egui::Align2::LEFT_BOTTOM, [12.0, -12.0])
             .show(ui, |ui| {
@@ -1049,8 +1212,16 @@ impl HoleMode {
                     .inner_margin(egui::Margin::symmetric(10, 6))
                     .show(ui, |ui| self.name(ui));
             });
-        let back = [(self.from.back(), "Esc", true)];
-        self.leaves |= hole_way::pills(ui, "from the hole", &back, 1.0, None).is_some();
+        let mut ways = vec![(self.from.back(), "Esc", true)];
+        let comes = self.gas.as_ref().is_some_and(GasStar::is_asked);
+        if self.falling.is_none() && self.going == Going::Hovers && !comes {
+            ways.push((THROW, "Key 1. Keys 2 and 3 throw others.", false));
+        }
+        match hole_way::pills(ui, "from the hole", &ways, 1.0, None) {
+            Some(0) => self.leaves = true,
+            Some(_) => self.throws = true,
+            None => {}
+        }
         if self.said {
             egui::Area::new(egui::Id::unique("hole's truth"))
                 .anchor(egui::Align2::RIGHT_TOP, [-14.0, 14.0])
@@ -1070,6 +1241,9 @@ impl HoleMode {
             .default_open(ui.content_rect().height() >= ROOMY)
             .resizable(false)
             .show(ui, |ui| {
+                if let Some(gas) = self.gas.as_mut().filter(|g| g.is_shown()) {
+                    return gas.panel(ui, fps);
+                }
                 ui.set_max_width(282.0);
                 ui.label(format!("{fps:.0} fps  ·  trial"));
                 self.place(ui);
@@ -1227,6 +1401,35 @@ fn energy_to_clock(spin: Spin, r: f64, how: Going, energy: f64) -> f64 {
     }
 }
 
+/// The panels over a picture that is there.
+fn lay_panels(
+    renderer: &mut egui_wgpu::Renderer,
+    (device, queue): (&wgpu::Device, &wgpu::Queue),
+    enc: &mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    jobs: &[egui::ClippedPrimitive],
+    screen: &egui_wgpu::ScreenDescriptor,
+) {
+    renderer.update_buffers(device, queue, enc, jobs, screen);
+    let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("hud"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    renderer.render(&mut pass.forget_lifetime(), jobs, screen);
+}
+
 impl Gfx {
     pub fn open_hole(&mut self, made: HoleMode) {
         self.hole = Some(made);
@@ -1262,7 +1465,13 @@ impl Gfx {
             WindowEvent::CursorMoved { position, .. } => {
                 let (dx, dy) = (position.x - self.mouse.0, position.y - self.mouse.1);
                 self.mouse = (position.x, position.y);
-                if self.buttons.0 && h.faller.is_some() {
+                if let Some(gas) = h.gas.as_mut().filter(|g| g.is_on()) {
+                    if self.buttons.0 {
+                        gas.drag(dx, dy);
+                    } else if self.buttons.1 {
+                        gas.look(dx, dy, lines);
+                    }
+                } else if self.buttons.0 && h.faller.is_some() {
                     // It falls where it falls. What can be turned is the view.
                     h.look(dx, dy, lines);
                 } else if self.buttons.0 {
@@ -1279,6 +1488,10 @@ impl Gfx {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 60.0,
                 };
+                if let Some(gas) = h.gas.as_mut().filter(|g| g.is_on()) {
+                    gas.zoom(steps);
+                    return;
+                }
                 h.flight = None;
                 if h.faller.is_none() {
                     h.goal.zoom(steps);
@@ -1287,9 +1500,20 @@ impl Gfx {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !typing =>
             {
-                let Pressed::Key(key) = pressed(&event.logical_key, self.held, event.repeat) else {
-                    return;
+                let key = match pressed(&event.logical_key, self.held, event.repeat) {
+                    Pressed::Key(key) => key,
+                    // To before the throw.
+                    Pressed::Undo => {
+                        if let Some(gas) = &mut h.gas {
+                            gas.leave(Then::Back);
+                        }
+                        return;
+                    }
+                    _ => return,
                 };
+                if h.key_for_gas(key) {
+                    return;
+                }
                 match key {
                     Key::Named(NamedKey::Space) => h.paused ^= true,
                     Key::Named(NamedKey::Escape) => self.close_hole(),
@@ -1308,10 +1532,7 @@ impl Gfx {
                             _ => Going::Falls,
                         }),
                         "d" | "D" => h.show_disc ^= true,
-                        "f" | "F" => {
-                            h.go(Going::Hovers);
-                            (h.flight, h.falling) = (Some(0.0), None);
-                        }
+                        "f" | "F" => h.fly(),
                         "c" | "C" => {
                             h.go(Going::Hovers);
                             (h.goal, h.flight) = (home(h.known, h.accurate), None);
@@ -1332,22 +1553,34 @@ impl Gfx {
 
     /// A frame of the hole, in place of `redraw`.
     pub fn redraw_hole(&mut self, el: &ActiveEventLoop, args: &Args) {
-        // The next frame starts when the last one is done.
+        // The next frame starts when the last one is done. Gas has its own way to wait.
         if let Some(index) = self.in_flight.take() {
             let _ = self.ctx.device.poll(wgpu::PollType::Wait {
                 submission_index: Some(index),
                 timeout: None,
             });
         }
+        if let Some(r) = &self.record {
+            crate::patch_mode::hold_until(self.last_frame + r.until_next());
+        }
         frame_log::now(At::Steps);
         let now = Instant::now();
         let real_dt = (now - self.last_frame).as_secs_f64();
+        // A film that is rendered has its own time.
+        let film = self.record.as_ref();
+        let real_dt = film.map_or(real_dt, |r| r.since_last(real_dt));
         self.last_frame = now;
         self.frames += 1;
         self.frame_stats(real_dt);
+        if let Err(e) = self.begin_recording(args) {
+            return self.record_failed(el, e);
+        } else if let Some(r) = self.record.as_mut() {
+            _ = r.tick(real_dt);
+        }
         let fps = self.stats.fps;
         let size = (self.config.width, self.config.height);
         let h = self.hole.as_mut().expect("the hole is open");
+        h.step_gas(&self.ctx.device, &self.ctx.queue, real_dt.min(0.1));
         h.step(real_dt.min(0.1));
 
         frame_log::now(At::Screen);
@@ -1376,46 +1609,45 @@ impl Gfx {
             pixels_per_point: out.pixels_per_point,
         };
         let (device, queue) = (&self.ctx.device, &self.ctx.queue);
-        let begun = Instant::now();
-        let dt = h.passes(real_dt.min(0.1));
-        let mut enc = h.draw(device, queue, &view, size, dt, real_dt.min(0.1));
-        self.egui_renderer
-            .update_buffers(device, queue, &mut enc, &jobs, &screen);
-        {
-            let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("hud"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
+        let mut shot = None;
+        let mut recorded = false;
+        let mut film = self.record.as_mut();
+        let mut panels = |enc: &mut wgpu::CommandEncoder| {
+            lay_panels(
+                &mut self.egui_renderer,
+                (device, queue),
+                enc,
+                &view,
+                &jobs,
+                &screen,
+            );
+            shot = args
+                .screenshot
+                .as_ref()
+                .filter(|_| self.frames >= args.screenshot_after)
+                .map(|path| (path, bench::encode_capture(device, enc, &tex.texture)));
+            recorded = (film.as_mut()).is_some_and(|r| r.capture(device, enc, &tex.texture));
+        };
+        if h.shows_gas() {
+            h.draw_gas(&view, size, real_dt, panels);
+        } else {
+            let begun = Instant::now();
+            let dt = h.passes(real_dt.min(0.1));
+            // While it waits, nothing of it changes.
+            let real = if h.waits() { 0.0 } else { real_dt.min(0.1) };
+            let mut enc = h.draw(device, queue, &view, size, dt, real);
+            panels(&mut enc);
+            frame_log::now(At::Submit);
+            let index = queue.submit([enc.finish()]);
+            frame_log::now(At::Card);
+            // How long the card is busy with it: nothing else is waiting for it here.
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: Some(index.clone()),
+                timeout: None,
             });
-            self.egui_renderer
-                .render(&mut pass.forget_lifetime(), &jobs, &screen);
+            h.pace(begun.elapsed().as_secs_f64() * 1e3);
+            self.in_flight = Some(index);
         }
-        let shot = args
-            .screenshot
-            .as_ref()
-            .filter(|_| self.frames >= args.screenshot_after)
-            .map(|path| (path, bench::encode_capture(device, &mut enc, &tex.texture)));
-        frame_log::now(At::Submit);
-        let index = queue.submit([enc.finish()]);
-        frame_log::now(At::Card);
-        // How long the card is busy with it: nothing else is waiting for it here.
-        let _ = device.poll(wgpu::PollType::Wait {
-            submission_index: Some(index.clone()),
-            timeout: None,
-        });
-        h.pace(begun.elapsed().as_secs_f64() * 1e3);
-        self.in_flight = Some(index);
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
         }
@@ -1424,10 +1656,17 @@ impl Gfx {
         queue.present(tex);
         frame_log::shown();
         frame_log::now(At::Deeds);
+        if self.go_on_recording(el, recorded) {
+            return;
+        }
+        let device = &self.ctx.device;
         if self.hole.as_ref().is_some_and(|h| h.leaves) {
             return self.close_hole();
         }
         let h = self.hole.as_mut().expect("the hole is open");
+        if std::mem::take(&mut h.throws) && !h.key_for_gas(&Key::Character("1".into())) {
+            h.throw(device, &self.ctx.queue, 0);
+        }
         let mut done = args.frames.is_some_and(|n| self.frames >= n);
         if let Some((path, picture)) = shot {
             bench::save_capture(device, picture, path, self.config.format);
@@ -1524,8 +1763,26 @@ impl HoleMode {
 }
 
 #[cfg(test)]
+#[path = "hole_gas_tests.rs"]
+mod gas_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_star_is_thrown_with_the_mouse_too() {
+        let Some((ctx, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let format = wgpu::TextureFormat::Bgra8UnormSrgb;
+        let plan = Plan::default();
+        let mut h = HoleMode::new(&ctx.device, &ctx.queue, format, &plan, true);
+        assert!(!h.leaves_by(THROW) && h.throws, "it is there");
+        h.throws = false;
+        h.throw(&ctx.device, &ctx.queue, 0);
+        assert!(!h.leaves_by(THROW) && !h.throws, "one falls already");
+    }
 
     #[test]
     fn a_plan_is_read_and_checked() {

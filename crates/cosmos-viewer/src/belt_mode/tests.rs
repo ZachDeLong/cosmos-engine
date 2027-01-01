@@ -9,6 +9,10 @@ mod at_the_door;
 mod first;
 #[path = "lot_tests.rs"]
 mod lot_tests;
+#[path = "moons_tests.rs"]
+mod moons_tests;
+#[path = "own_tests.rs"]
+mod own_tests;
 #[path = "planets.rs"]
 mod planets;
 #[path = "ride_tests.rs"]
@@ -46,7 +50,7 @@ fn open(ctx: &GpuContext, plan: Plan) -> BeltMode {
     b
 }
 
-fn few(n: usize) -> Plan {
+pub(super) fn few(n: usize) -> Plan {
     Plan {
         asteroids: Some(n),
         date: Some(DAY),
@@ -117,11 +121,14 @@ fn a_script_is_read_and_checked() {
         "9:again",
         "3:year=2.5",
         "4:pause",
+        "6:crash=dione",
         "5:save=x.cosmosbelt",
+        "7:glide=3,-1,-0.5",
     ] {
         assert!(p.set_at(ok).is_some(), "{ok}");
     }
-    assert_eq!(p.changes.len(), 6);
+    assert_eq!(p.changes.len(), 8);
+    assert_eq!(p.changes[7], (7.0, Cue::Glide([3.0, -1.0, -0.5])));
     assert_eq!(p.changes[3], (3.0, Cue::Year(2.5)));
     for bad in [
         "throw",
@@ -129,6 +136,8 @@ fn a_script_is_read_and_checked() {
         "1:speed=x",
         "x:throw",
         "1:year=nan",
+        "1:crash=mars",
+        "1:glide=1,2",
         "1:a=1",
     ] {
         assert!(Plan::default().set_at(bad).is_none(), "{bad}");
@@ -342,7 +351,13 @@ fn throw_go_back_throw_again_save_and_open() {
     assert_eq!((hash(&b), b.run.is_behind()), (end, false));
     go(ctx, &mut b, Goal::before(thrown_at));
     b.toggle_pause();
-    play(ctx, &mut b, 3, 0.1);
+    // As a rule within three frames, but a busy processor gives up some of the time.
+    for _ in 0..200 {
+        play(ctx, &mut b, 1, 0.1);
+        if b.bodies_now().len() > BODIES {
+            break;
+        }
+    }
     assert!(b.waits.is_none() && b.bodies_now().len() == BODIES + 1);
     assert!(b.run.is_behind());
 
@@ -670,10 +685,10 @@ fn the_bar_goes_where_it_is_dragged() {
 
 /// Everything `redraw_belt` needs but the window: whole frames, with input, into
 /// a picture.
-struct Stage {
+pub(super) struct Stage {
     ctx: &'static GpuContext,
     egui: egui::Context,
-    renderer: Renderer,
+    pub(super) renderer: Renderer,
     painter: egui_wgpu::Renderer,
     target: wgpu::Texture,
     size: (u32, u32),
@@ -683,11 +698,11 @@ const SCREEN: (u32, u32) = (1600, 960);
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 impl Stage {
-    fn new(ctx: &'static GpuContext) -> Self {
+    pub(super) fn new(ctx: &'static GpuContext) -> Self {
         Self::of_size(ctx, SCREEN)
     }
 
-    fn of_size(ctx: &'static GpuContext, screen: (u32, u32)) -> Self {
+    pub(super) fn of_size(ctx: &'static GpuContext, screen: (u32, u32)) -> Self {
         let mut renderer = Renderer::new(&ctx.device, &ctx.queue, FORMAT);
         (renderer.bodies, renderer.theme) = (false, Theme::Belt);
         let egui = egui::Context::default();
@@ -719,7 +734,13 @@ impl Stage {
     }
 
     /// One frame of `dt` seconds, as `redraw_belt` makes it. `save`: a file.
-    fn frame(&mut self, b: &mut BeltMode, dt: f64, events: Vec<egui::Event>, save: Option<&Path>) {
+    pub(super) fn frame(
+        &mut self,
+        b: &mut BeltMode,
+        dt: f64,
+        events: Vec<egui::Event>,
+        save: Option<&Path>,
+    ) {
         let (ctx, screen) = (self.ctx, self.size);
         b.step_frame(ctx, dt, screen);
         if !b.has_a_picture() {
@@ -760,7 +781,7 @@ impl Stage {
         }
     }
 
-    fn frames(&mut self, b: &mut BeltMode, n: usize) {
+    pub(super) fn frames(&mut self, b: &mut BeltMode, n: usize) {
         (0..n).for_each(|_| self.frame(b, 0.016, vec![], None));
     }
 
@@ -791,7 +812,7 @@ impl Stage {
     }
 
     /// All texts on the screen.
-    fn texts(&mut self, b: &mut BeltMode) -> Vec<String> {
+    pub(super) fn texts(&mut self, b: &mut BeltMode) -> Vec<String> {
         self.words(b).into_iter().map(|t| t.0).collect()
     }
 
@@ -833,7 +854,7 @@ impl Stage {
 
     /// Until the run is where it was asked to go, however long this card takes,
     /// and the panel shows it.
-    fn arrive(&mut self, b: &mut BeltMode) {
+    pub(super) fn arrive(&mut self, b: &mut BeltMode) {
         let begun = Instant::now();
         self.frames(b, 1);
         while b.seek.is_some() || b.maker.is_some() {
@@ -843,7 +864,7 @@ impl Stage {
         self.frames(b, 5);
     }
 
-    fn ready(&mut self, b: &mut BeltMode) {
+    pub(super) fn ready(&mut self, b: &mut BeltMode) {
         let begun = Instant::now();
         while b.maker.is_some() {
             self.frames(b, 1);
@@ -1474,8 +1495,11 @@ fn all_to_try_is_done_and_taken_back() {
             );
         }
         assert!(b.done.words()[0].is_some_and(|w| w.contains(text)));
+        let says = b.tried.as_ref().and_then(|t| t.says.as_deref());
+        assert_eq!(says.is_some(), which == world_card::Try::Crash, "{says:?}");
         b.asked = Some(Ask::Undo { again: false });
         stage.arrive(&mut b);
+        assert!(b.tried.is_none(), "{text}");
         assert_eq!((b.run.record(), hash(&b)), (&before, bits), "{text}");
         assert_eq!(b.system(), was, "{text}");
         b.flight.home(&b.things);
@@ -1491,7 +1515,12 @@ fn what_happens_is_told_when_it_is_seen() {
         return;
     };
     let mut stage = Stage::new(ctx);
-    let mut b = BeltMode::new(ctx, &few(1000));
+    // Two that break are other news: this is about two that join.
+    let plan = Plan {
+        breaks: false,
+        ..few(1000)
+    };
+    let mut b = BeltMode::new(ctx, &plan);
     stage.ready(&mut b);
     stage.frames(&mut b, 20);
     b.try_it(world_card::Try::LostMoon);
@@ -2075,9 +2104,12 @@ fn every_planet_can_be_found_by_its_name() {
             "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune",
         ] {
             let found = texts.iter().any(|t| t.contains(w));
+            let place = b.things.iter().find(|t| t.name == w);
+            let place = place.and_then(|t| b.view(SCREEN).place(t.r));
             assert!(
                 found || w == "Venus" || w == "Mars",
-                "{k}: {w} in {texts:?}"
+                "{k}: {w} at {place:?}, the list {:?}, in {texts:?}",
+                b.names.tries
             );
         }
         mercury += texts.iter().any(|t| t == "Mercury") as usize;
@@ -3412,7 +3444,7 @@ fn a_failure_while_they_load_is_not_lost() {
         }
         drop(to);
         maker.parts = parts;
-        b.prepared = 0;
+        b.crew = None;
         let begun = Instant::now();
         while b.maker.is_some() && b.which() == Which::Known {
             b.load(ctx);
@@ -3477,4 +3509,48 @@ fn a_run_begins_now_and_has_the_day_that_it_is_here() {
 fn a_reason_ends_with_one_full_stop() {
     assert_eq!(say("no room. Try 1 million."), "No room. Try 1 million.");
     assert_eq!(say("no room"), "No room.");
+}
+
+/// A planet behind the buttons at the top or behind the list at the left has its name at the
+/// edge of what is free, as one outside the picture has.
+#[test]
+fn a_planet_behind_buttons_has_a_name() {
+    let Some((ctx, _turn)) = test_gpu::turn() else {
+        return;
+    };
+    let mut stage = Stage::new(ctx);
+    let mut b = BeltMode::new(ctx, &few(1000));
+    stage.ready(&mut b);
+    b.paused = true;
+    stage.frames(&mut b, 60);
+    let list = b.names.tries.expect("the list is there");
+    for to in [egui::pos2(571.0, 10.0), list.center()] {
+        // Neptune along the line of sight through that place.
+        let view = b.view(SCREEN);
+        let id = World::Neptune.id();
+        let far = d(b.system().get(id).unwrap().r).length();
+        let k = b.things.iter().position(|t| t.who == Who::Run(id)).unwrap();
+        let ray = view.ray((to.x as f64, to.y as f64));
+        b.things[k].r = view.eye + ray * far;
+        let t = b.things[k];
+        let at = view.place(t.r).expect("before the camera");
+        assert!((at[0] - to.x as f64).hypot(at[1] - to.y as f64) < 2.0);
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(SCREEN.0 as f32, SCREEN.1 as f32),
+        );
+        assert!(b.is_beyond(&t, &view, 1.0, screen), "{to:?}");
+        // There is room for it, and that is beside the list.
+        let mut names = std::collections::HashMap::new();
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let _ = egui::Context::default().run_ui(input, |ui| {
+            let painter = ui.painter().clone();
+            b.names_beyond(&painter, &view, (1.0, screen, 0.1), vec![list], &mut names);
+        });
+        let (_, name) = names.get(&t.who).expect("it has a name");
+        assert!(!name.intersects(list), "{name:?}");
+    }
 }

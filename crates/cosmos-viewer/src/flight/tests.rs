@@ -664,3 +664,162 @@ fn a_long_world_is_as_long_for_the_pointer_and_the_camera() {
         }
     }
 }
+
+/// The star in the middle is put away and another one is there: the overview is of that then,
+/// from the same side, and the way back leads there. Whoever is elsewhere stays.
+#[test]
+fn the_overview_follows_what_is_in_the_middle() {
+    let mut sky = Sky::new();
+    let empty = |mut all: Vec<Thing>| {
+        (all[0].gm, all[0].star) = (GHOST, false);
+        all
+    };
+    let until_there = |f: &mut Flight, all: &[Thing]| {
+        for _ in 0..600 {
+            f.update(FRAME, 0.0, all);
+        }
+        assert!(!f.flies());
+    };
+    let seen = |f: &Flight, all: &[Thing]| f.eye() - find(all, STAR).unwrap().r;
+    let mut f = Flight::new();
+    f.update(FRAME, 0.0, &sky.things());
+    f.goes_round(Who::Sun, &sky.things());
+    assert!(!f.flies(), "nothing has changed");
+    let from = f.eye();
+    let all = empty(sky.things());
+    f.goes_round(STAR, &all);
+    until_there(&mut f, &all);
+    assert_eq!((f.at(), f.leads_back(&all)), (STAR, None));
+    assert!((seen(&f, &all) - from).length() < 1e-6);
+    // It goes along with that, and away and back.
+    sky.date += 30.0;
+    let all = empty(sky.things());
+    f.goes_round(STAR, &all);
+    until_there(&mut f, &all);
+    assert!((seen(&f, &all) - from).length() < 1e-6);
+    f.fly(Who::Run(1), &all);
+    until_there(&mut f, &all);
+    assert_eq!(f.leads_back(&all), Some(None));
+    f.back(&all);
+    until_there(&mut f, &all);
+    assert_eq!((f.at(), f.leads_back(&all)), (STAR, None));
+    assert!((seen(&f, &all) - from).length() < 1e-6);
+    // Another star in the middle, seen by one who is at a planet, and then from there.
+    f.fly(Who::Run(1), &all);
+    until_there(&mut f, &all);
+    f.goes_round(Who::Sun, &sky.things());
+    assert!(!f.flies() && f.at() == Who::Run(1));
+    f.fly(Who::Sun, &sky.things());
+    until_there(&mut f, &sky.things());
+    // That one is put away with nobody else there: from its place back to where one sees all.
+    let all = empty(sky.things());
+    f.goes_round(Who::Sun, &all);
+    until_there(&mut f, &all);
+    assert!((f.eye() - from).length() < 1e-6 && f.leads_back(&all).is_none());
+}
+
+/// A flight ends on the side that the brightest star shines on, if there are many.
+#[test]
+fn one_lands_where_it_is_day() {
+    let r = DVec3::new(1.0, 0.0, 0.0);
+    let thing = |who, r, gm: f64, star| Thing {
+        who,
+        r,
+        radius: 1e-3,
+        gm,
+        star,
+        color: [1.0; 3],
+        face: None,
+        name: "",
+    };
+    let all = [
+        thing(Who::Sun, DVec3::ZERO, 0.1, true),
+        thing(STAR, DVec3::new(2.0, 0.3, 0.0), 2.0, true),
+        thing(Who::Run(101), r, 1e-6, false),
+    ];
+    for many in [false, true] {
+        let mut f = Flight::new();
+        f.many_stars = many;
+        f.update(FRAME, 0.0, &all);
+        f.fly(Who::Run(101), &all);
+        for _ in 0..600 {
+            f.update(FRAME, 0.0, &all);
+        }
+        let way = (f.eye() - r).normalize();
+        let day = if many { all[1].r - r } else { -r };
+        assert!(way.dot(day.normalize()) > 0.3, "{many}: {way}");
+        assert_eq!(way.dot(all[1].r - r) > 0.0, many);
+    }
+}
+
+/// The camera steps out of a cloud, at most three times as far as it was, and not once
+/// somebody has used the wheel. Nobody else is moved.
+#[test]
+fn the_camera_steps_out_of_a_cloud() {
+    let (mut sky, mut f) = (Sky::new(), Flight::new());
+    sky.speed = 0.0;
+    let mars = Who::Drawn(World::Mars);
+    sky.frame(&mut f, FRAME);
+    f.fly(mars, &sky.things());
+    let settle = |sky: &mut Sky, f: &mut Flight| {
+        for _ in 0..60 * 60 {
+            sky.frame(f, FRAME);
+        }
+        f.goal.distance
+    };
+    let from = settle(&mut sky, &mut f);
+    f.is_hit();
+    f.steps_back(mars, 0.5 * from);
+    assert_eq!(settle(&mut sky, &mut f), from, "it is out of it");
+    f.steps_back(STAR, 2.0 * from);
+    assert_eq!(settle(&mut sky, &mut f), from, "that is somewhere else");
+    f.steps_back(mars, 2.0 * from);
+    assert_eq!(settle(&mut sky, &mut f), 2.0 * from);
+    f.steps_back(mars, 9.0 * from);
+    assert_eq!(settle(&mut sky, &mut f), 3.0 * from);
+    f.zoom(2.0, None, (960.0, 540.0), SIZE, &sky.things());
+    let chosen = settle(&mut sky, &mut f);
+    assert!(chosen < 2.9 * from);
+    f.steps_back(mars, 9.0 * from);
+    assert_eq!(
+        settle(&mut sky, &mut f),
+        chosen,
+        "somebody wants to be there"
+    );
+    // The next hit begins anew, from where the camera is then.
+    f.is_hit();
+    f.steps_back(mars, 9.0 * chosen);
+    assert_eq!(settle(&mut sky, &mut f), 3.0 * chosen);
+}
+
+/// What is left of a world that broke is flown to if it is not in the middle any more, but not
+/// if somebody has used the wheel.
+#[test]
+fn what_is_left_is_found_again() {
+    for wheel in [false, true] {
+        let (mut sky, mut f) = (Sky::new(), Flight::new());
+        sky.speed = 0.0;
+        let mars = Who::Drawn(World::Mars);
+        sky.frame(&mut f, FRAME);
+        f.fly(mars, &sky.things());
+        let settle = |sky: &mut Sky, f: &mut Flight| {
+            for _ in 0..60 * 60 {
+                sky.frame(f, FRAME);
+            }
+        };
+        settle(&mut sky, &mut f);
+        f.is_hit();
+        f.finds_again(&sky.things());
+        assert!(!f.flies(), "it is there");
+        // The world is somewhere else, and the camera has stayed.
+        f.carried(mars, DVec3::new(0.0, 0.0, f.goal.distance));
+        sky.frame(&mut f, FRAME);
+        if wheel {
+            f.zoom(-1.0, None, (0.0, 0.0), SIZE, &sky.things());
+        }
+        f.finds_again(&sky.things());
+        assert_eq!(f.flies(), !wheel);
+        settle(&mut sky, &mut f);
+        assert_eq!(f.goal.target == DVec3::ZERO, !wheel);
+    }
+}

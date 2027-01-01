@@ -189,7 +189,15 @@ impl Gfx {
             let (device, queue) = (self.ctx.device.clone(), self.ctx.queue.clone());
             let format = self.config.format;
             let built_in = self.ctx.adapter.get_info().device_type != wgpu::DeviceType::DiscreteGpu;
-            let made = move || HoleMode::new(&device, &queue, format, &Plan::default(), built_in);
+            let gas = (self.gas_star && !built_in).then(|| crate::hole_gas::card(&self.ctx));
+            let made = move || {
+                let plan = Plan::default();
+                let made = HoleMode::new(&device, &queue, format, &plan, built_in);
+                match gas {
+                    Some(card) => made.with_gas(card, format, &plan),
+                    None => made,
+                }
+            };
             self.to_hole.ask(from, made);
         }
         match self.to_hole.look(from) {

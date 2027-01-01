@@ -11,19 +11,20 @@ use crate::render::planet_draw::{self, Face};
 use crate::render::planet_map::Body as Mapped;
 use crate::render::ring_draw::{self, RingNow, has_ring};
 use crate::sun;
+use cosmos_core::Vec3;
 use cosmos_core::belt_run::{Body, FIRST_NEW, GHOST, Look};
 use cosmos_core::saturn::{FROM_KM, TO_KM};
 use cosmos_gpu::belt::{FINE_UNITS, Sight, Stand};
 use cosmos_reference::belt::{AU, YEAR, years};
 use cosmos_reference::planets::{UNIT_KM, World, date_at, date_text, place};
-use cosmos_reference::satellites::{SATELLITES, Satellite};
+use cosmos_reference::satellites::{self, SATELLITES, Satellite};
 use cosmos_reference::system::SHINES;
 use egui::{Color32, FontId, Pos2, Rect, RichText};
 use glam::{DVec2, DVec3};
 use std::collections::HashMap;
 
 mod moon_words;
-mod planet_words;
+pub(super) mod planet_words;
 
 pub const STAR: &str = "the star";
 
@@ -73,6 +74,19 @@ fn a_body(b: &Body, face: impl Fn(World) -> Option<Face>) -> Thing {
         Look::NONE => World::GIANTS.get(b.id as usize).copied(),
         look => World::of(look),
     };
+    if let Some(moon) = satellites::of(b.look) {
+        // How it is turned is said later: that depends on its planet.
+        return Thing {
+            who,
+            r,
+            radius: b.radius,
+            gm: b.gm,
+            star: super::hand::is_star(b),
+            color: moon_color(moon.name),
+            face: None,
+            name: moon.name,
+        };
+    }
     let Some(world) = world else {
         return a_star(who, r, b.gm, "Star");
     };
@@ -133,16 +147,17 @@ fn planet(of: World, all: &[Thing]) -> Option<&Thing> {
         .find(|t| t.name == of.facts().name && !matches!(t.who, Who::Own(_)))
 }
 
-/// The moons of the giants on the day `date`, each beside its planet.
-fn satellites(all: &[Thing], date: f64) -> Vec<Thing> {
-    let one = |(k, m): (u32, Satellite)| {
-        let home = planet(m.of, all)?;
-        let up = home.face.as_ref()?.axes[2];
-        let from = d(m.place(date));
-        // Its own north is that of its orbit, on the side of its planet's.
-        let ahead = d(m.place(date + 0.02));
-        let own = from.cross(ahead).normalize_or(up);
-        let own = if own.dot(up) < 0.0 { -own } else { own };
+/// How a moon of a giant is turned and what stands around it, `from` its planet and going
+/// there in a while to `ahead`.
+fn dressed(m: &Satellite, home: Option<&Thing>, from: DVec3, ahead: DVec3) -> Option<Face> {
+    let body = Mapped::named(m.name)?;
+    let up = home
+        .and_then(|h| h.face.as_ref())
+        .map_or(DVec3::Z, |f| f.axes[2]);
+    // Its own north is that of its orbit, on the side of its planet's.
+    let own = from.cross(ahead).normalize_or(up);
+    let own = if own.dot(up) < 0.0 { -own } else { own };
+    let around = home.map_or(Around::default(), |home| {
         let ring = Hoop {
             up,
             from: FROM_KM as f64 / UNIT_KM,
@@ -150,7 +165,7 @@ fn satellites(all: &[Thing], date: f64) -> Vec<Thing> {
             shade: 0.6,
             lends: 0.62,
         };
-        let around = Around {
+        Around {
             home: Some(Home {
                 r: home.r,
                 radius: home.radius,
@@ -158,8 +173,17 @@ fn satellites(all: &[Thing], date: f64) -> Vec<Thing> {
                 ring: (m.of == World::Saturn).then_some(ring),
             }),
             ..Default::default()
-        };
-        let body = Mapped::named(m.name);
+        }
+    });
+    Some(Face::moon(body, locked(from, own), 0.0, around))
+}
+
+/// The moons of the giants on the day `date`, each beside its planet.
+fn satellites(all: &[Thing], date: f64) -> Vec<Thing> {
+    let one = |(k, m): (u32, Satellite)| {
+        let home = planet(m.of, all)?;
+        home.face.as_ref()?;
+        let (from, ahead) = (d(m.place(date)), d(m.place(date + 0.02)));
         Some(Thing {
             who: Who::Moon(k),
             r: home.r + from,
@@ -167,7 +191,7 @@ fn satellites(all: &[Thing], date: f64) -> Vec<Thing> {
             gm: m.gm(),
             star: false,
             color: moon_color(m.name),
-            face: body.map(|b| Face::moon(b, locked(from, own), 0.0, around)),
+            face: dressed(&m, Some(home), from, ahead),
             name: m.name,
         })
     };
@@ -230,7 +254,7 @@ fn aside(eye: DVec3) -> f64 {
 /// gets darker so that the near ones do not blind: among them, one as far as
 /// some dozen times the usual distance to the nearest is a faint star.
 fn shine(eye: DVec3, asteroids: usize, tall: f64) -> (f64, Stand) {
-    let n = asteroids as f64;
+    let n = asteroids.max(1) as f64;
     let home = 4.2f64;
     let whole = 2.6e5 * home * home / n;
     let away = aside(eye);
@@ -252,6 +276,12 @@ fn shine(eye: DVec3, asteroids: usize, tall: f64) -> (f64, Stand) {
         sizes: [0.0; 2],
     };
     (tall * tall * light / (FINE_UNITS as f64 * gain), stand)
+}
+
+/// Said while the run cannot go on.
+fn stands_still(why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!("Time stands still: {why}. Ctrl + Z goes back, R begins again.")
 }
 
 /// Whether `t` fills a good part of the picture.
@@ -401,12 +431,17 @@ impl BeltMode {
 
     /// The day it is in the picture, if the run began on one.
     pub fn date(&self) -> Option<f64> {
-        let (tick, tau) = match &self.sky {
-            Some(sky) => sky.tick(),
-            None => (self.run.place().tick, self.tau()),
-        };
+        let (tick, tau) = self.drawn_at();
         let start = self.run.record().start().date?;
         Some(date_at(start, tick, tau))
+    }
+
+    /// The tick that the picture is of, and how long after it.
+    pub(super) fn drawn_at(&self) -> (u64, f64) {
+        match &self.sky {
+            Some(sky) => sky.tick(),
+            None => (self.run.place().tick, self.tau()),
+        }
     }
 
     /// The day that the calendar on the wall has at `date`, which is in universal time:
@@ -434,7 +469,7 @@ impl BeltMode {
         let mut all = vec![sun];
         // Without a date nobody knows which way they are turned: then as today.
         let date = self.date();
-        let day = date.unwrap_or(self.day);
+        let day = date.unwrap_or_else(|| self.day_drawn());
         let pace = if self.paused {
             0.0
         } else {
@@ -442,12 +477,40 @@ impl BeltMode {
         };
         let face = |w| Some(Face::new(w, day, pace, self.names.bare));
         all.extend(now.list.iter().map(|b| a_body(b, face)));
+        for b in &now.list {
+            let Some(m) = satellites::of(b.look) else {
+                continue;
+            };
+            let home = planet(m.of, &all).copied();
+            // Without its planet it keeps the side to the Sun.
+            let first = self
+                .host(&now, b)
+                .map_or((Vec3::ZERO, Vec3::ZERO), |p| (p.r, p.v));
+            let (from, goes) = (d(b.r - first.0), d(b.v - first.1));
+            let soon = from + goes * (1e-3 * from.length() / goes.length().max(1e-12));
+            if let Some(t) = all.iter_mut().find(|t| t.who == Who::Run(b.id)) {
+                t.face = dressed(m, home.as_ref(), from, soon);
+                t.name = self.moon_name(b).unwrap_or(t.name);
+            }
+        }
+        if self.is_own() {
+            self.own_things(&mut all, face);
+        }
+        self.turn_remnants(&mut all, pace);
+        self.burn(&mut all);
         if let Some(date) = date {
             if !self.is_whole() {
                 let one = |w| a_world(Who::Drawn(w), w, d(place(w, date)), face(w));
                 all.extend(World::DRAWN.map(one));
             }
-            all.extend(satellites(&all, date));
+            let gone = self.are_bodies();
+            let mut moons = satellites(&all, date);
+            moons.retain(|t| !matches!(t.who, Who::Moon(k) if gone[k as usize]));
+            if let Some((k, at)) = self.held.as_ref().and_then(|h| Some((h.moon?, h.at))) {
+                let own = moons.iter_mut().find(|t| t.who == Who::Moon(k as u32));
+                own.into_iter().for_each(|t| t.r = d(at));
+            }
+            all.extend(moons);
         }
         all.extend(self.own_moons(&all));
         all.extend(self.rocks());
@@ -457,6 +520,9 @@ impl BeltMode {
     /// Years a second: what was asked for, or less near a planet and where a hand comes
     /// near one.
     pub fn pace(&self) -> f64 {
+        if let Some(pace) = self.broken.pace() {
+            return pace;
+        }
         if self.is_riding() {
             return self.flight.pace() * self.near.share();
         }
@@ -466,23 +532,36 @@ impl BeltMode {
 
     /// The star that waits, or is in the hand.
     fn waiting(&self) -> Option<Thing> {
-        let face = |w| Some(Face::new(w, self.day, 0.0, false));
-        let held = self.held.as_ref().filter(|h| h.id.is_none());
+        let day = self.day_drawn();
+        let face = |w| Some(Face::new(w, day, 0.0, false));
+        let held = self.held.as_ref();
+        let held = held.filter(|h| h.id.is_none() && h.moon.is_none());
+        // One that looks like a moon keeps the same side to the Sun.
+        let a_body = |b: &Body| {
+            let (from, mut t) = (d(b.r), a_body(b, face));
+            if let Some(m) = satellites::of(b.look) {
+                let ahead = from + DVec3::Z.cross(from) * 1e-3;
+                t.face = dressed(m, None, from, ahead);
+            }
+            t
+        };
         if let Some(h) = held.filter(|h| h.tray.is_some() && !h.home) {
-            return Some(a_body(&Body { r: h.at, ..h.body }, face));
+            return Some(a_body(&Body { r: h.at, ..h.body }));
         }
         let held = held.filter(|h| h.tray.is_none()).map(|h| h.at);
-        let r = held.or(self.waits).filter(|_| self.room())?;
+        let r = held.or(self.waits).filter(|_| self.room_for(self.kind))?;
         let who = Who::Run(FIRST_NEW - 1);
         if let Some(b) = self.copied.filter(|b| b.look == self.kind) {
-            return Some(a_body(
-                &Body {
-                    id: FIRST_NEW - 1,
-                    r: v(d(r)),
-                    ..b
-                },
-                face,
-            ));
+            let mut t = a_body(&Body {
+                id: FIRST_NEW - 1,
+                r: v(d(r)),
+                ..b
+            });
+            if self.is_own() {
+                // Also a star, which else has the size of its mass.
+                t.radius = b.radius;
+            }
+            return Some(t);
         }
         Some(match World::of(self.kind).filter(|_| self.is_whole()) {
             Some(w) => a_world(who, w, d(r), Some(Face::new(w, self.day, 0.0, false))),
@@ -493,7 +572,11 @@ impl BeltMode {
     /// Move the camera on, with the bodies where they are now.
     pub(super) fn move_camera(&mut self, dt: f64) {
         self.things = self.everything();
+        self.stay_at_moons();
         self.go_along();
+        self.stay_beside_the_middle();
+        self.finds_the_middle();
+        self.turn_to_what_is_left();
         self.flight.update(dt, self.speed, &self.things);
         self.calm_down();
         self.ran = if self.paused { 0.0 } else { self.pace() };
@@ -666,12 +749,7 @@ impl BeltMode {
                     .tries
                     .map(|r| r.with_max_y(r.top()).with_min_y(screen.top())),
             )
-            .chain((!self.names.at_sun).then(|| {
-                let middle = egui::pos2(screen.center().x, screen.top() + 28.0);
-                let back = self.flight.leads_back(&self.things).is_some();
-                let wide = if back { 490.0 } else { 310.0 };
-                Rect::from_center_size(middle, egui::vec2(wide, 56.0))
-            }))
+            .chain((!self.names.at_sun).then(|| self.ways_out(screen)))
             .chain(self.lot.map(|l| l.home))
             .collect();
         let mut dots: Vec<(Pos2, f32)> = vec![];
@@ -707,6 +785,7 @@ impl BeltMode {
             t.who == Who::Own(crate::hand::NEW) || new && t.who == Who::Run(FIRST_NEW - 1)
         };
         all.retain(|t| !(has_ring(t) && fills(t)) && !says(t));
+        all.retain(|t| !self.broken.is_only_a_middle(t.who));
         if self.names.at_sun {
             // Only what one may know in its sky.
             all.retain(|t| {
@@ -729,6 +808,7 @@ impl BeltMode {
             let before = self.names.shown.get(&t.who).copied();
             let text: String = match t.who {
                 Who::Run(id) if id == FIRST_NEW - 1 => match t.star {
+                    true if self.is_own() => "Throw this star".into(),
                     true => "Throw this star at the Sun".into(),
                     false => format!("Throw this {} at something", t.name),
                 },
@@ -826,7 +906,8 @@ impl BeltMode {
     }
 
     /// Whether this one is not in the picture and has its name at the edge.
-    fn is_beyond(&self, t: &Thing, view: &View, ppp: f32, screen: Rect) -> bool {
+    /// One behind the buttons at the top or the list at the left cannot be seen either.
+    pub(super) fn is_beyond(&self, t: &Thing, view: &View, ppp: f32, screen: Rect) -> bool {
         let none = self.names.at_sun || self.names.numbered || self.flight.flies();
         let Some(world) = t.face.map(|f| f.world).filter(|_| !none) else {
             return false;
@@ -845,13 +926,24 @@ impl BeltMode {
         let whole = Rect::from_min_size(Pos2::ZERO, screen.size()).shrink(2.0);
         let place = view.place(t.r);
         let place = place.map(|[x, y, _]| Pos2::new(x as f32 / ppp, y as f32 / ppp));
-        wanted && Self::inside(screen).is_positive() && !place.is_some_and(|p| whole.contains(p))
+        let row = self.ways_out(screen);
+        let covered = |p| row.contains(p) || self.names.tries.is_some_and(|r| r.contains(p));
+        let seen = place.is_some_and(|p| whole.contains(p) && !covered(p));
+        wanted && Self::inside(screen).is_positive() && !seen
+    }
+
+    /// The buttons at the top that lead elsewhere.
+    fn ways_out(&self, screen: Rect) -> Rect {
+        let middle = egui::pos2(screen.center().x, screen.top() + 28.0);
+        let back = self.flight.leads_back(&self.things).is_some();
+        let wide = if back { 680.0 } else { 500.0 };
+        Rect::from_center_size(middle, egui::vec2(wide, 56.0))
     }
 
     /// The names of planets that are not in the picture stand at its edge, on the side where
     /// they are: a stranger does not know that Neptune is there at all, or where the Moon is
     /// when they stand beside the Earth.
-    fn names_beyond(
+    pub(super) fn names_beyond(
         &self,
         painter: &egui::Painter,
         view: &View,
@@ -890,11 +982,12 @@ impl BeltMode {
                 true => egui::vec2(0.0, 24.0),
                 false => egui::vec2(galley.size().x + 14.0, 0.0),
             };
-            let ways = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0];
-            let rects =
-                ways.map(|k| Rect::from_center_size(room.clamp(edge + step * k), 2.0 * half));
+            // As far as past the list at the left.
+            let ways = (0..30).map(|k| if k % 2 == 1 { k / 2 + 1 } else { -k / 2 });
+            let mut rects = ways
+                .map(|k| Rect::from_center_size(room.clamp(edge + step * k as f32), 2.0 * half));
             let free = |r: &Rect| !taken.iter().any(|x| x.intersects(r.expand(3.0)));
-            let Some(rect) = rects.into_iter().find(free) else {
+            let Some(rect) = rects.find(free) else {
                 continue;
             };
             taken.push(rect);
@@ -930,6 +1023,9 @@ impl BeltMode {
 
     /// How fast time runs, and why.
     pub fn pace_words(&self) -> (String, String) {
+        if let Some(words) = self.broken.words() {
+            return (pace_text(self.pace()), words);
+        }
         (pace_text(self.pace() * self.reached), self.why_so())
     }
 
@@ -1004,12 +1100,13 @@ impl BeltMode {
             }
             _ if planet.is_some() => String::new(),
             Some(day) => self.what_is_real(day),
+            None if self.is_own() => super::own::HONEST.to_string(),
             None => super::HONEST.to_string(),
         };
         let words = self.plane.grooves(&self.flight.ring, view).unwrap_or(words);
         const QUIET: Color32 = Color32::from_rgb(196, 202, 212);
         let line = if self.maker.is_some() {
-            let share = 100 * self.run.belt().belt().len() / self.asteroids();
+            let share = 100 * self.run.belt().belt().len() / self.asteroids().max(1);
             let start = self.run.record().start();
             let text = match (start.catalogue, start.date) {
                 _ if self.is_made() => "Getting the graphics card ready".into(),
@@ -1023,8 +1120,13 @@ impl BeltMode {
             Some((text, QUIET))
         } else if self.waits_for_card {
             Some((crate::kernels::WAITS.into(), QUIET))
+        } else if self.broken.waits() {
+            Some((self.broken.waits_for().into(), QUIET))
         } else if let Some(said) = &self.said {
             Some((said.clone(), WARN))
+        } else if let Some(why) = self.run.halted() {
+            // For as long as it stands still, and not only until something else is said.
+            Some((stands_still(why), WARN))
         } else if let Some(news) = self.news.words(self.lived) {
             Some((news.to_string(), WARN))
         } else {
@@ -1038,10 +1140,11 @@ impl BeltMode {
                 false => how,
             };
             let fresh = !self.flight.flown && self.done.words()[0].is_none();
-            let how = fresh
-                .then_some(how)
-                .or_else(|| self.how_here(view))
-                .or_else(|| self.in_a_shadow());
+            let how = match self.is_own() {
+                true => self.own_hint(),
+                false => fresh.then_some(how).or_else(|| self.how_here(view)),
+            };
+            let how = how.or_else(|| self.in_a_shadow());
             let crossed = self.plane.says().map(String::from);
             how.or(crossed).map(|text| (text, QUIET))
         };
@@ -1081,6 +1184,7 @@ impl BeltMode {
     fn show_about(&mut self, ctx: &egui::Context, t: &Thing, up: f32) -> f32 {
         let (name, face) = (t.name, t.face.expect("a face"));
         let yours = matches!(t.who, Who::Own(_));
+        let broken = self.broken.about(t.who);
         let names = &mut self.names;
         let today = self.flight.ring.is_today();
         let area = egui::Area::new(egui::Id::unique("about a planet"))
@@ -1089,9 +1193,10 @@ impl BeltMode {
             ui.set_max_width(520.0);
             ui.vertical(|ui| {
                 if names.about {
-                    let w = match face.moon {
-                        Some(body) => moon_words::words(body, yours),
-                        None => planet_words::words(face.world, face.bare, today),
+                    let w = match (broken, face.moon) {
+                        (Some(w), _) => w,
+                        (None, Some(body)) => moon_words::words(body, yours),
+                        (None, None) => planet_words::words(face.world, face.bare, today),
                     };
                     egui::Frame::window(ui.style()).show(ui, |ui| {
                         ui.label(RichText::new(w.real));

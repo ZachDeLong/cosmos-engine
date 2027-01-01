@@ -239,6 +239,22 @@ fn views(set: &Set, hit: bool) -> Vec<(&'static str, DVec3, DVec3, f32)> {
     if !hit {
         return vec![
             ("whole", far(22.0, 25.0, 4.2), o, 1.0),
+            // As the ring that the game starts with is looked at (`ring_pictures.rs`).
+            ("first-far", far(38.0, 40.0, 3.1), o, 1.0),
+            (
+                "first-start",
+                far(9.0, 20.0, 2.9),
+                far(0.0, 60.0, 0.93),
+                1.0,
+            ),
+            (
+                "first-low",
+                set.place(150.0, 8.0, 25.0),
+                set.place(113.0, 0.0, 45.0),
+                1.0,
+            ),
+            ("first-against", far(14.0, 160.0, 2.8), o, 1.0),
+            ("first-dark", far(-24.0, 60.0, 2.8), o, 1.0),
             ("whole-against", far(22.0, 155.0, 4.2), o, 1.0),
             ("whole-dark", far(-22.0, 155.0, 4.2), o, 1.0),
             (

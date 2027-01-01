@@ -1625,6 +1625,33 @@ impl Hole {
             .collect()
     }
 
+    /// The painted Milky Way.
+    pub fn night(&self) -> wgpu::TextureView {
+        self.sky.clone()
+    }
+
+    /// Light from somewhere else, of this size, to a picture as in the movie look: a star torn
+    /// as gas goes through the same camera.
+    #[allow(clippy::too_many_arguments)]
+    pub fn develop_light(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        enc: &mut wgpu::CommandEncoder,
+        light: &wgpu::TextureView,
+        out: &wgpu::TextureView,
+        size: (u32, u32),
+        gain: f64,
+    ) {
+        self.fit(device, size);
+        self.accurate = false;
+        let targets = self.targets.as_mut().expect("made");
+        self.looks = 1;
+        let own = std::mem::replace(&mut targets.one, light.clone());
+        self.develop(device, queue, enc, out, size, gain);
+        self.targets.as_mut().expect("made").one = own;
+    }
+
     /// From light to a picture, of any size.
     pub fn develop(
         &self,

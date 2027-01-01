@@ -40,10 +40,10 @@ fn share(h: u32) -> f32 {
 
 /// What made-up ground does to a place: how it leans, how much sunlight its walls let
 /// in, and how bright it is.
-struct Fine {
-    lean: Vec3,
-    open: f32,
-    tone: f32,
+pub(crate) struct Fine {
+    pub lean: Vec3,
+    pub open: f32,
+    pub tone: f32,
 }
 
 /// How a bowl of radius 1 looks at `q` radii from its middle: height and slope outwards.
@@ -172,7 +172,7 @@ fn craters(
 }
 
 /// Smooth noise from -1 to 1 about 0, and which way it grows.
-fn rough(p: Vec3) -> Vec4 {
+pub(crate) fn rough(p: Vec3) -> Vec4 {
     let f = p.floor();
     let t = p - f;
     let u = t * t * t * (t * (t * 6.0 - Vec3::splat(15.0)) + Vec3::splat(10.0));
@@ -212,7 +212,7 @@ fn rough(p: Vec3) -> Vec4 {
 }
 
 /// Everything finer than the maps. `pixel`: how wide a pixel is on the ground, in radii.
-fn made_up(g: &Globe, n: Vec3, to: Vec3, up: f32, pixel: f32, slow: bool) -> Fine {
+pub(crate) fn made_up(g: &Globe, n: Vec3, to: Vec3, up: f32, pixel: f32, slow: bool) -> Fine {
     let mut fine = Fine {
         lean: Vec3::ZERO,
         open: 1.0,
@@ -540,9 +540,59 @@ fn past_hills(
     within(open)
 }
 
+/// How much of the Sun's light there still is in the shadow of another moon, and how much wider the
+/// edge of that gets with each length it falls: as on the ring (`open_ring.rs`), and by eye. The Sun
+/// is a dot at Saturn. A knife's edge with nothing behind it looked as if a slice of the moon were
+/// gone, for the ring behind it is as dark.
+const SEEPS: f32 = 0.045;
+const WIDENS: f32 = 0.09;
+
+/// How much sunlight passes another moon, `ball`, on the way to `p`, both in the same lengths, of
+/// which a radius of the ground has `long`. `ragged`: how the edge wanders over its hills, about -1
+/// to 1.
+pub(crate) fn past_other(ball: Vec4, p: Vec3, sun: Vec3, long: f32, ragged: f32) -> f32 {
+    let to = ball.truncate() - p;
+    let along = to.dot(sun);
+    if ball.w <= 0.0 || along <= 0.0 {
+        return 1.0;
+    }
+    // Limit the artistic blur and relief to the size of the caster. Otherwise a
+    // small moon's shadow loses its core as the two moons move apart.
+    let off = (to - sun * along).length() + 0.035 * long.min(ball.w) * ragged;
+    let soft = (0.06 * ball.w + WIDENS * along).min(0.12 * ball.w);
+    SEEPS + (1.0 - SEEPS) * step(ball.w - soft, ball.w + soft, off)
+}
+
+#[test]
+fn a_soft_shadow_keeps_a_dark_core_and_a_lit_exterior() {
+    for radius in [0.05, 0.5, 1.0] {
+        for distance in [0.2, 2.0, 8.0] {
+            let ball = Vec4::new(0.0, 0.0, distance, radius);
+            for relief in [-1.0, 0.0, 1.0] {
+                let light = |x: f32| past_other(ball, Vec3::X * (x * radius), Vec3::Z, 1.0, relief);
+                assert!(light(0.8) < 0.1);
+                assert!(light(1.0) > 0.1 && light(1.0) < 0.99);
+                assert!(light(1.2) > 0.99);
+            }
+        }
+    }
+}
+
+/// How the edge of what a moon has swept bare of the ring wanders over its ground at `n`, about
+/// -1 to 1.
+pub(crate) fn swept(g: &Globe, n: Vec3) -> f32 {
+    if g.plane.w > 0.0 {
+        0.7 * rough(n * 4.7).w + 0.5 * rough(n * 12.0).w
+    } else {
+        0.0
+    }
+}
+
 /// How much sunlight passes the planet and its ring on the way to `p`, all along the
-/// moon's axes and in its radii.
-fn past_planet(g: &Globe, p: Vec3, sun: Vec3) -> f32 {
+/// moon's axes and in its radii. `own`: the same place from the moon's middle, which is `p` but for
+/// a moon that has begun to break and flown on since. `ragged`: how the edge of what it has swept
+/// bare of the ring wanders there, about -1 to 1.
+pub(crate) fn past_planet(g: &Globe, p: Vec3, own: Vec3, sun: Vec3, ragged: f32) -> f32 {
     let radius = g.home.w;
     if radius <= 0.0 {
         return 1.0;
@@ -563,14 +613,21 @@ fn past_planet(g: &Globe, p: Vec3, sun: Vec3) -> f32 {
         if high * rise < 0.0 {
             let r = (from - sun * (high / rise)).length();
             let soft = 0.012 * radius;
-            light *= 1.0 - g.plane.w * in_ring(g, r, soft);
+            // Next to the moon there is no ring left (`stir.rs` where that is drawn), or its
+            // shadow would begin with a line along the belt.
+            let away = (own - sun * (high / rise)).length();
+            // A rough edge must not put an opaque sheet right on the ground.
+            let clearance = step(0.0, 0.16, -(high / rise));
+            let left = step(1.04, 1.80, away + 0.18 * ragged) * clearance;
+            light *= 1.0 - g.plane.w * in_ring(g, r, soft) * left;
         }
     }
     light
 }
 
-/// Light that comes from the planet and the ring to ground that faces `up`.
-fn lent(g: &Globe, p: Vec3, up: Vec3, sun: Vec3) -> Vec3 {
+/// Light that comes from the planet and the ring to ground that faces `up`. `own`: as in
+/// [`past_planet`].
+pub(crate) fn lent(g: &Globe, p: Vec3, own: Vec3, up: Vec3, sun: Vec3) -> Vec3 {
     let radius = g.home.w;
     if radius <= 0.0 {
         return Vec3::splat(g.tint.w);
@@ -593,7 +650,10 @@ fn lent(g: &Globe, p: Vec3, up: Vec3, sun: Vec3) -> Vec3 {
         let (high, rise) = (side.abs(), sun.dot(over));
         // The share that a floor without an end has of the sky over this slope, and the
         // middle of what the slope sees of it: halfway between straight out and down.
-        let down = within(0.5 - 0.5 * up.dot(over));
+        // The two faces meet across the cleared lane. Blend their projected shares
+        // over the same height as their brightness, or a slope flips in one pixel.
+        let face = step(-0.16, 0.16, side) * 2.0 - 1.0;
+        let down = within(0.5 - 0.5 * up.dot(g.plane.truncate()) * face);
         let floor = from + (up - over) * (high / (2.0 * down).max(0.1));
         let there = in_ring(g, floor.length(), (0.012 * radius).max(0.4 * high));
         if there * down > 0.0 {
@@ -603,18 +663,47 @@ fn lent(g: &Globe, p: Vec3, up: Vec3, sun: Vec3) -> Vec3 {
             if along < 0.0 {
                 lit = step(0.95, 1.05, (floor - sun * along).length() / radius);
             }
-            let near = floor + g.home.truncate();
+            let near = floor + g.home.truncate() - (p - own);
             let along = near.dot(sun);
             if along < 0.0 {
                 let off = (near - sun * along).length();
                 lit *= 0.22 + 0.78 * step(0.55, 1.45, off);
             }
-            let sunny = if rise >= 0.0 { 1.0 } else { 0.3 };
+            // From one side to the other without a step at the plane.
+            let bright = if rise >= 0.0 { high } else { -high };
+            let sunny = 0.3 + 0.7 * step(-0.16, 0.16, bright);
             let sunny = sunny * (0.45 + 0.55 * step(0.0, 0.35, rise.abs()));
             light += ice(g) * (g.band.z * sunny * lit * there * down);
         }
     }
     light
+}
+
+#[test]
+fn reflected_ring_light_crosses_the_plane_continuously() {
+    let g = Globe {
+        home: Vec4::new(-30.0, 0.0, 0.0, 12.0),
+        tint: Vec4::ONE,
+        plane: Vec3::Z.extend(0.8),
+        band: Vec4::new(22.0, 36.0, 0.2, 0.0),
+        ..Globe::default()
+    };
+    for sun in [Vec3::Z, -Vec3::Z] {
+        let through = |z| past_planet(&g, Vec3::X + Vec3::Z * z, Vec3::X, sun, 1.0);
+        assert!((through(0.00001) - through(-0.00001)).abs() < 0.0001);
+        assert!(through(-sun.z * 2.0) < 0.3);
+        assert_eq!(through(sun.z * 2.0), 1.0);
+    }
+    for up in [Vec3::Z, -Vec3::Z, Vec3::Y] {
+        for sun in [Vec3::Z, -Vec3::Z] {
+            let bounce = |z| {
+                let p = Vec3::X + Vec3::Z * z;
+                lent(&g, p, p, up, sun).x
+            };
+            let jump = (bounce(0.00001) - bounce(-0.00001)).abs();
+            assert!(jump < 0.0001, "ring light jumped by {jump}");
+        }
+    }
 }
 
 /// The colour of the ring's ice: like the planet's, but paler.
@@ -740,31 +829,31 @@ pub fn moon_fs(
                 fine.tone *= 1.0 - 0.45 * g.heat.y * (-0.35 * q * q * rays).exp();
             }
         }
-        // Where it dips into the ring: grains of ice in front of its flanks, fewer the higher,
-        // and shade close to the ice. No clean cut.
-        let (mut heap, mut shade) = (0.0, 1.0);
+        // Where it stands in the ring: ice of the ring lies along its belt, as on Pan and Atlas,
+        // whose ridges reach 8 to 10 degrees to either side (Charnoz and others 2007). No clean
+        // edge. And what is close to the ring sees less of the sky.
+        let (mut frost, mut shade) = (0.0, 1.0);
         if g.plane.w > 0.0 {
             let from = p - g.home.truncate();
             let high = from.dot(g.plane.truncate()).abs();
-            if high < 0.3 {
+            if high < 0.36 {
                 let there = in_ring(g, from.length(), 0.3);
-                shade = 1.0 - 0.6 * there * (1.0 - step(0.0, 0.3, high));
-                // Single grains, two or three pixels wide as the ring's own are: the peaks of a
-                // noise. From one size to the next they go over little by little.
-                let far = high * 14.0 * (1.0 + 0.5 * rough(n * 17.0).w);
-                let size = (0.42 / pixel.max(1e-5)).log2();
-                let part = size - size.floor();
-                let wave = size.floor().exp2();
-                let one = |wave: f32, much: f32| {
-                    let peak = 0.10 + 0.5 * far + 0.5 * (1.0 - much);
-                    step(peak, peak + 0.2, rough(n * wave).w)
-                };
-                heap = there * within(one(wave, 1.0 - part) + one(2.0 * wave, part));
+                shade = 1.0 - 0.2 * there * (1.0 - step(0.0, 0.3, high));
+                let mut ragged = 0.6 * rough(n * 5.3).w + 0.5 * rough(n * 13.0).w;
+                if !slow {
+                    ragged += 0.4 * rough(n * 31.0).w;
+                }
+                let edge = 0.05 + 0.13 * ragged;
+                frost = there * step(edge + 0.08, edge - 0.08, high) * (0.42 + 0.3 * ragged);
             }
         }
         let slope = lean + fine.lean * g.spot.w;
         let lean = (level - slope).normalize();
         colour *= fine.tone;
+        // Hardly brighter than its own ice, and a little of the ring's colour.
+        let own_light = colour.max_element().max(0.35);
+        let lies = (ice(g) + Vec3::ONE) * (0.55 * own_light);
+        colour += (lies - colour) * within(frost);
         // Dust slides off steep walls, and what is below is brighter: the bright rims that
         // craters have also when the Sun is high. How much is by eye.
         let bare = step(0.10, 0.50, slope.length()) * (1.0 - lobes(g));
@@ -784,7 +873,10 @@ pub fn moon_fs(
             }
         }
         if lit > 0.0 {
-            lit *= past_planet(g, p, sun);
+            lit *= past_planet(g, p, p, sun, swept(g, n));
+            if g.other.w > 0.0 {
+                lit *= past_other(g.other, p, sun, 1.0, rough(n * 9.0).w);
+            }
             let seen = (-lean.dot(dir)).max(0.3 * mu).max(0.02);
             let side = (-sun.dot(dir)).max(-1.0).min(1.0).acos() * (180.0 / PI);
             // Bright ice throws light on and on between its grains, as a wall does.
@@ -794,17 +886,8 @@ pub fn moon_fs(
             let ahead = 1.0 + 2.6 * step(105.0, 165.0, side);
             light = Vec3::splat((dusty + (lit * 1.05 - dusty) * snow) * ahead);
         }
-        light += lent(g, p, lean, sun) * shade;
+        light += lent(g, p, p, lean, sun) * shade;
         ground = colour * light;
-        if heap > 0.0 {
-            // As the ring beside it: its grains stand out of the moon's own shade.
-            let rise = sun.dot(g.plane.truncate());
-            let high = (p - g.home.truncate()).dot(g.plane.truncate());
-            let sunny = if rise * high >= 0.0 { 0.24 } else { 0.08 };
-            let open = 0.35 + 0.65 * step(-0.35, 0.15, mu0);
-            let grain = ice(g) * (sunny * open * past_planet(g, p, sun));
-            ground += (grain - ground) * (0.85 * heap);
-        }
         ground += vec3(1.0, 0.36, 0.10) * hot + vec3(0.6, 0.5, 0.3) * (hot * hot * 0.25);
         ground += g.own.truncate() * (0.0008 * (2.0 / g.sun.w).min(1.0));
     }

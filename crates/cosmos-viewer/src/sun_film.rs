@@ -271,7 +271,7 @@ impl<'a> Studio<'a> {
         size: (u32, u32),
     ) -> Self {
         let (device, queue) = card;
-        let extreme = Extreme::new(card, &pipes, hdr, depth, FORMAT, &star, finish);
+        let extreme = Extreme::new(card, &pipes, hdr, depth, FORMAT, (&star, &|| {}), finish);
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("a frame"),
             size: wgpu::Extent3d {

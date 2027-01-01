@@ -1,3 +1,4 @@
+// Changed for Cosmos Engine. What and why: third_party/README.md of its repository.
 use crate::compute::device_poison::PoisonWatch;
 use crate::{
     CompilerInfo, ParamsTransfer, WgpuResource,
@@ -133,6 +134,7 @@ impl ScheduledWgpuBackend {
     /// Creates a new `ScheduledWgpuBackend` with the given WGPU device, queue, and configurations.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
+        poison: PoisonWatch,
         device: wgpu::Device,
         queue: wgpu::Queue,
         memory_properties: MemoryDeviceProperties,
@@ -149,8 +151,6 @@ impl ScheduledWgpuBackend {
             wgpu::Backend::Metal => TimestampQuerySetBudget::metal(),
             _ => TimestampQuerySetBudget::unbounded(),
         });
-
-        let poison = PoisonWatch::watch(&device);
 
         // Only Vulkan's integrated GPUs map their buffers, and a mapped write has to see the writes
         // every stream queued.

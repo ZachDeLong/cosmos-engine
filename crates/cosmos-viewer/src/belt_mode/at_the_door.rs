@@ -1533,6 +1533,8 @@ fn a_journey_is_saved_and_opened_again() {
         return;
     };
     let dir = std::env::temp_dir().join(format!("journey-{}", std::process::id()));
+    // Of another run that had the same number.
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut hall = Hall::new(ctx, 20_000, 200_000);
     hall.belt.path = dir.join(FILE).display().to_string();

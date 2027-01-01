@@ -595,7 +595,7 @@ fn heights(data: &[u8], mut size: usize) -> Vec<Vec<u8>> {
 }
 
 /// `x`, which is below 2 in size, as a number of 16 bits (IEEE half), rounded.
-fn short(x: f32) -> u16 {
+pub fn short(x: f32) -> u16 {
     let sign = if x < 0.0 { 0x8000 } else { 0 };
     let a = x.abs().min(1.999);
     if a < 2f32.powi(-14) {

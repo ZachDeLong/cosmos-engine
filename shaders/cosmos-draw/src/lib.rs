@@ -14,8 +14,11 @@
 
 #![no_std]
 
+pub mod first_planet;
 pub mod impact;
+pub mod open_ring;
 pub mod saturn_ring;
+mod stir;
 pub mod worlds;
 
 use spirv_std::glam::{vec2, vec4, Mat4, Vec2, Vec3, Vec4};
@@ -124,20 +127,25 @@ fn past_planet(frame: &Frame, p: Vec3) -> f32 {
     0.07 + 0.93 * smoothstep(1.0 - soft, 1.0 + soft, off)
 }
 
-/// Decoration: the share of sunlight that reaches a point of the planet past
-/// the ring. This does not read the tracers: it is the shadow of an even ring
-/// between the starting radii, so it does not change when a moon stirs the
-/// ring. Summing the real density every frame would cost another pass.
-fn past_ring(frame: &Frame, p: Vec3) -> f32 {
-    let sun = frame.sun.truncate();
-    if p.z >= 0.0 || sun.z <= 0.0 {
+/// Half the angle that the Sun takes up: 0.27 degrees, as on Earth. At Saturn it is a ninth of
+/// that, and no edge of a shadow would be soft.
+const SUN_HALF: f32 = 0.0047;
+
+/// The share of the Sun that is seen from `p` past a ball. `soft`: over how much the light is
+/// taken together, to either side.
+fn past_ball(p: Vec3, middle: Vec3, radius: f32, sun: Vec3, soft: f32) -> f32 {
+    let to = middle - p;
+    let along = to.dot(sun);
+    if along <= 0.0 {
         return 1.0;
     }
-    let r = (p - sun * (p.z / sun.z)).length();
-    let soft = 0.012;
-    let ring = smoothstep(frame.light.y - soft, frame.light.y + soft, r)
-        * (1.0 - smoothstep(frame.light.z - soft, frame.light.z + soft, r));
-    1.0 - 0.78 * ring
+    let half = SUN_HALF * along + soft + 1e-7;
+    let miss = (to - sun * along).length();
+    let x = ((miss - radius) / half).max(-1.0).min(1.0);
+    let out = 0.5 + (x * (1.0 - x * x).max(0.0).sqrt() + x.asin()) / core::f32::consts::PI;
+    // A ball smaller than the Sun leaves some of it all round.
+    let most = (radius / half).min(1.0);
+    1.0 - most * most * (1.0 - out)
 }
 
 fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
@@ -207,87 +215,6 @@ fn diverging(t: f32) -> Vec3 {
     } else {
         neutral + (pos - neutral) * a
     }
-}
-
-/// One camera-facing sprite per tracer (instance), six vertices each.
-#[spirv(vertex)]
-pub fn ring_vs(
-    #[spirv(vertex_index)] vertex_index: u32,
-    #[spirv(instance_index)] instance_index: u32,
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] pos: &[Vec4],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] vel: &[Vec4],
-    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
-    #[spirv(position)] out_pos: &mut Vec4,
-    out_uv: &mut Vec2,
-    out_color: &mut Vec4,
-) {
-    let p = pos[instance_index as usize];
-    let v = vel[instance_index as usize];
-    // Display-only sub-step: advance along the tracer's own angular rate.
-    let r2 = p.x * p.x + p.y * p.y;
-    let omega = (p.x * v.y - p.y * v.x) / r2;
-    let (s, c) = (omega * frame.p0.w).sin_cos();
-    let x = c * p.x - s * p.y;
-    let y = s * p.x + c * p.y;
-    let mut clip = frame.view_proj * vec4(x, y, p.z, 1.0);
-    let corner = quad_corner(vertex_index);
-    let px = frame.p0.z;
-    clip.x += corner.x * px * 2.0 / frame.p0.x * clip.w;
-    clip.y += corner.y * px * 2.0 / frame.p0.y * clip.w;
-    *out_pos = clip;
-    *out_uv = corner;
-
-    let intensity = frame.p1.x;
-    let mut rgb = ring_color(frame, r2.sqrt());
-    // Marked: the tracer has passed close to a moon (ADR-038).
-    if v.w > 0.5 {
-        rgb = mark_color(frame, r2.sqrt());
-    }
-    // 1 but for particles that have splashed off a solid moon (ADR-043).
-    rgb *= past_planet(frame, Vec3::new(x, y, p.z)) * p.w;
-    if frame.p1.y > 0.5 {
-        // Measured radial velocity as a fraction of orbital speed.
-        let speed = (v.x * v.x + v.y * v.y).sqrt();
-        let vr = (p.x * v.x + p.y * v.y) / (r2.sqrt() * speed);
-        rgb = diverging(vr * frame.p1.z);
-    }
-    *out_color = (rgb * intensity).extend(1.0);
-}
-
-#[spirv(fragment)]
-pub fn ring_fs(uv: Vec2, color: Vec4, out: &mut Vec4) {
-    let falloff = (-2.8 * uv.dot(uv)).exp();
-    *out = (color.truncate() * falloff).extend(0.0);
-}
-
-/// A large ring's light (ADR-039), drawn as a full-screen triangle over the
-/// scene. `image` holds two planes of counters, one per pixel each: by density
-/// the light of unmarked and marked tracers; by radial velocity all light, and
-/// light times its place on the colour scale, 0 to 32.
-#[spirv(fragment)]
-pub fn light_fs(
-    #[spirv(frag_coord)] at: Vec4,
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] image: &[u32],
-    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
-    out: &mut Vec4,
-) {
-    let row = frame.p0.x as u32;
-    let plane = row * frame.p0.y as u32;
-    let i = at.y as u32 * row + at.x as u32;
-    let first = image[i as usize] as f32;
-    let second = image[(i + plane) as usize] as f32;
-    // The ring lies in the plane z = 0.
-    let eye = frame.eye.truncate();
-    let dir = ray(frame, at);
-    let p = eye - dir * (eye.z / dir.z);
-    let r = p.length();
-    let mut rgb = ring_color(frame, r) * first + mark_color(frame, r) * second;
-    rgb *= past_planet(frame, p);
-    if frame.p1.y > 0.5 {
-        let t = second / first.max(1.0) / 16.0 - 1.0;
-        rgb = diverging(t) * first;
-    }
-    *out = (rgb * frame.light.x).extend(0.0);
 }
 
 /// Sphere impostors: the planet (instance 0) and the moons. `discs[2i]` =
@@ -366,28 +293,6 @@ fn daylight(mu: f32) -> f32 {
     1.14 * x * x / (x + 0.14)
 }
 
-/// Decoration: cloud bands by latitude. `pixel` fades detail too fine to show.
-fn bands(n: Vec3, pixel: f32) -> Vec3 {
-    let stir = noise(Vec3::new(n.x * 4.0, n.y * 4.0, n.z * 16.0)) - 0.5;
-    let fine = noise(Vec3::new(n.x * 11.0, n.y * 11.0, n.z * 70.0)) - 0.5;
-    let detail = (1.0 - pixel * 25.0).max(0.0);
-    let z = n.z + stir * 0.018 + fine * 0.006 * detail;
-    let wave = 0.42 * (z * 9.0 + 0.9).sin()
-        + 0.30 * (z * 21.0 + 2.1).sin()
-        + (0.20 * (z * 43.0 + 0.4).sin() + 0.12 * (z * 88.0 + 1.3).sin()) * detail;
-    let t = 0.5 + 0.55 * wave + 0.16 * fine * detail;
-    let tan = Vec3::new(0.50, 0.33, 0.165);
-    let cream = Vec3::new(0.88, 0.70, 0.44);
-    let mut c = mix(tan, cream, t.max(0.0).min(1.0));
-    // The poles are greyer and a little darker.
-    c = mix(
-        c,
-        Vec3::new(0.40, 0.37, 0.29),
-        0.75 * smoothstep(0.72, 0.98, z.abs()),
-    );
-    c
-}
-
 #[spirv(fragment)]
 pub fn disc_fs(
     #[spirv(frag_coord)] at: Vec4,
@@ -403,57 +308,13 @@ pub fn disc_fs(
         spirv_std::arch::kill();
     }
     let n = hit.normal;
-    let day = daylight(n.dot(frame.sun.truncate()));
-    let mut sun = day;
-    if color.w > 0.5 {
-        sun *= past_ring(frame, n * disc.w);
-    }
-    let facing = (-n.dot(dir)).max(0.0);
-    let rgb = if color.w > 0.5 {
-        let rim = (1.0 - facing).powf(3.5) * sun;
-        let limb = 0.55 + 0.45 * facing.sqrt();
-        // Low sun is warmer, as through more air.
-        let low = mix(
-            Vec3::new(1.0, 0.66, 0.42),
-            Vec3::ONE,
-            smoothstep(0.0, 0.35, day),
-        );
-        bands(unturned(frame, n), hit.pixel) * low * (1.75 * sun * limb)
-            + Vec3::new(0.55, 0.72, 1.0) * (0.42 * rim)
-            + Vec3::new(0.0022, 0.0028, 0.0045)
-    } else {
-        sun *= past_planet(frame, disc.truncate() + n * disc.w);
-        // A moon is a handle, so its night side stays visible.
-        let n = unturned(frame, n);
-        let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
-        color.truncate() * (spots * (0.10 + 1.25 * sun))
-    };
+    let mut sun = daylight(n.dot(frame.sun.truncate()));
+    sun *= past_planet(frame, disc.truncate() + n * disc.w);
+    // A moon is a handle, so its night side stays visible.
+    let n = unturned(frame, n);
+    let spots = 0.72 + 0.5 * noise(n * 3.5) * noise(n * 8.0 + Vec3::splat(7.0));
+    let rgb = color.truncate() * (spots * (0.10 + 1.25 * sun));
     *out = (rgb * cover).extend(cover);
-}
-
-/// Decoration: the planet's atmosphere just outside its outline.
-#[spirv(fragment)]
-pub fn halo_fs(
-    #[spirv(frag_coord)] at: Vec4,
-    #[spirv(uniform, descriptor_set = 0, binding = 2)] frame: &Frame,
-    disc: Vec4,
-    _color: Vec4,
-    out: &mut Vec4,
-) {
-    let dir = ray(frame, at).normalize();
-    // From the lowest point ahead to the planet's centre. Looking up from close
-    // by that is where the camera is, and the glow fades towards the zenith.
-    let to = disc.truncate() - frame.eye.truncate();
-    let along = to.dot(dir);
-    let down = to - dir * along.max(0.0);
-    let high = down.length() / disc.w - 1.0;
-    if high <= 0.0 || high > 0.2 {
-        spirv_std::arch::kill();
-    }
-    let sun = daylight(0.08 - down.normalize().dot(frame.sun.truncate()));
-    let glow = 0.17 * (-high / 0.014).exp() + 0.025 * (-high / 0.05).exp();
-    let share = smoothstep(-0.35, 0.35, along / disc.w);
-    *out = (Vec3::new(0.50, 0.68, 1.0) * (glow * sun * share)).extend(0.0);
 }
 
 /// Line strip through `points` in world space (a moon's orbit; w: brightness).

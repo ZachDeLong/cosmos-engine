@@ -27,6 +27,7 @@ fn moon(name: &str, scar: Option<Scar>) -> Thing {
         scar,
         dim: 0.0,
         line: 0.0,
+        other: None,
     };
     Thing {
         who: Who::Moon(0),
@@ -256,6 +257,114 @@ fn a_hill_stands_and_throws_a_shadow() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// A moon in the ring of its planet has swept bare what is next to it, so the ring's shadow and
+/// the light the ring lends do not begin with a line along its belt. Farther down the shadow is
+/// there as ever.
+#[test]
+fn the_ring_draws_no_line_around_a_moon_in_it() {
+    let Some((ctx, _turn)) = test_gpu::turn() else {
+        return;
+    };
+    let mut easel = Easel::new(ctx);
+    let plain = moon("Rhea", None);
+    let sun = -plain.r.normalize();
+    // The Sun is 12 degrees over the ring.
+    let side = sun.any_orthonormal_vector();
+    let up = (sun.cross(side) + sun * 0.21).normalize();
+    // Beside the planet, or it would stand in its shadow.
+    let from = side * (1e5 / UNIT_KM);
+    let with = |shade, lends| {
+        let around = Around {
+            home: Some(Home {
+                r: plain.r - from,
+                radius: 6e4 / UNIT_KM,
+                tint: [0.6, 0.5, 0.4],
+                ring: Some(Hoop {
+                    up,
+                    from: 7e4 / UNIT_KM,
+                    to: 1.4e5 / UNIT_KM,
+                    shade,
+                    lends,
+                }),
+            }),
+            scar: None,
+            dim: 0.0,
+            line: 0.0,
+            other: None,
+        };
+        let body = Body::named("Rhea").unwrap();
+        Thing {
+            face: Some(Face::moon(body, locked(from, up), 0.0, around)),
+            ..plain
+        }
+    };
+    let (ring, none) = (with(0.6, 0.62), with(0.0, 0.0));
+    let view = camera(&ring, sun, 3.0);
+    easel.ready(&view, &[ring], false);
+    let (seen, bare) = (easel.draw(&view, &[ring]), easel.draw(&view, &[none]));
+    let forth = (sun - up * sun.dot(up)).normalize();
+    let ahead = up.cross(forth);
+    // How much of the light is left at `high` radii over the ring, on the whole width of the belt.
+    let left = |high: f64| {
+        let one = |k: i32| {
+            let (s, c) = (k as f64 * 0.02).sin_cos();
+            let flat = (1.0 - high * high).sqrt();
+            let p = ring.r + ((forth * c + ahead * s) * flat + up * high) * ring.radius;
+            let [x, y, _] = view.place(p).unwrap();
+            let at = y as usize * SIZE.0 as usize + x as usize;
+            let light = |c: &[f32; 4]| (c[0] + c[1] + c[2]) as f64;
+            light(&seen[at]) / light(&bare[at])
+        };
+        (-40..=40).map(one).sum::<f64>() / 81.0
+    };
+    let (over, under, deep) = (left(0.025), left(-0.025), left(-0.55));
+    println!("light over the ring {over:.2}, under it {under:.2}, deep {deep:.2}");
+    assert!((over - under) / over < 0.15, "a line: {over} {under}");
+    assert!(deep < 0.5 * over, "no shadow of the ring: {deep}");
+}
+
+/// Two moons that come close to each other: one that stands in the other's Sun throws its shadow on
+/// it, as wide as itself, and one behind it throws none. It came at once when the two broke.
+#[test]
+fn a_moon_throws_its_shadow_on_another() {
+    let Some((ctx, _turn)) = test_gpu::turn() else {
+        return;
+    };
+    let mut easel = Easel::new(ctx);
+    let mut one = moon("Rhea", None);
+    // Without the planet, which has a shadow and light of its own.
+    one.face.as_mut().unwrap().around.home = None;
+    let sun = -one.r.normalize();
+    let side = sun.any_orthonormal_vector();
+    let with = |to: DVec3| {
+        let mut t = one;
+        t.face.as_mut().unwrap().around.other = Some((t.r + to * t.radius, 0.5 * t.radius));
+        t
+    };
+    let view = camera(&one, sun, 3.0);
+    easel.ready(&view, &[one], false);
+    let bare = easel.draw(&view, &[one]);
+    let mut left = |to: DVec3, at: f64| {
+        let seen = easel.draw(&view, &[with(to)]);
+        let p = one.r + (side * at + sun * (1.0 - at * at).sqrt()) * one.radius;
+        let [x, y, _] = view.place(p).unwrap();
+        let k = y as usize * SIZE.0 as usize + x as usize;
+        let light = |c: &[f32; 4]| c[0] + c[1] + c[2];
+        light(&seen[k]) / light(&bare[k])
+    };
+    let before = sun * 2.5 + side * 0.3;
+    let (middle, edge, beside) = (left(before, 0.3), left(before, 0.7), left(before, -0.4));
+    let behind = left(-before, 0.3);
+    println!(
+        "light in the shadow {middle:.3}, near its edge {edge:.3}, beside {beside:.3}, {behind:.3}"
+    );
+    assert!(middle < 0.1 && edge < 0.1, "no shadow: {middle} {edge}");
+    assert!(
+        beside > 0.99 && behind > 0.99,
+        "a shadow where none is: {beside} {behind}"
+    );
+}
+
 /// What fell on it glows where it fell, seen by night.
 #[test]
 fn a_mark_glows_where_it_is() {
@@ -444,6 +553,7 @@ fn eight_faces_do_not_flicker() {
                 id: k as u32 + 1,
                 at: DVec3::new(turn.cos(), turn.sin(), 0.0) * 0.5,
                 radius: disc_radius(*gm),
+                face: disc_radius(*gm),
             }
         };
         let all: Vec<_> = masses.iter().enumerate().map(one).collect();

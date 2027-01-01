@@ -15,7 +15,7 @@ use crate::camera::{Camera, Pose};
 use crate::frame_log::{self, At, What};
 use crate::gpu_time::GpuTime;
 use crate::hud::{self, ACCENT, BAD, DIM, WARN, count_text};
-use crate::patch_draw::{PIXELS, PatchDraw, Scene, UNIT};
+use crate::patch_draw::{HEIGHT, PIXELS, PatchDraw, Scene, UNIT};
 use crate::patch_load::{Loader, Made, Stages, make, time_pairs};
 use crate::patch_pace::{Fineness, OnCard, Pace};
 use crate::{Args, Gfx, Pressed, RECORD_FROM, SETTLE, bench, loading, pressed, record};
@@ -23,6 +23,7 @@ use cosmos_gpu::GpuContext;
 use cosmos_gpu::mesh::{Shape, wavelength};
 use cosmos_gpu::patch::{Gravity, Patch, Setup, Shown, side, step_ms};
 use cosmos_gpu::patch_fit::MOST_PAIRS;
+use cosmos_gpu::sizes::Sizes;
 use egui::{Color32, RichText};
 use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -43,6 +44,13 @@ const COUNTS: [usize; 10] = [
     5_000, 15_000, 30_000, 45_000, 60_000, 100_000, 250_000, 500_000, 1_000_000, 2_000_000,
 ];
 
+/// Largest over smallest radius to choose from, and what the list says.
+const RATIOS: [(f64, &str); 3] = [
+    (1.0, "all of one size"),
+    (5.0, "from 1 to 5"),
+    (10.0, "from 1 to 10"),
+];
+
 /// With steps longer than this, in ms, frames are held to 60 a second. Without
 /// that, frames with a step and quick ones without take turns, and motion looks
 /// uneven although every position is right. The monitor waits for the rest of a
@@ -60,11 +68,33 @@ const SPEED: Range = 0.005..=4.0;
 
 const MARGIN: f32 = 14.0;
 const HONEST: &str = "Exploratory: no accuracy claim. The patch repeats at its edges.";
-/// What that means, and in the panel.
-const ABOUT: &str = "Particles are drawn at the size they collide with. Too far away to see single \
-     ones, the picture shows the light of all of them together. Overlapping ones are pushed apart \
-     (push = 10), or they would sink into each other. Colours, surfaces, light and the planet are \
-     decoration. One size, no spin or friction, nothing sticks or breaks.";
+/// What that means, and in the panel, for particles whose sizes differ this much.
+fn about(ratio: f64) -> String {
+    let (sizes, missing) = match ratio > 1.0 {
+        true => (
+            format!(
+                "from 1 to {ratio} in size, with far more small ones than large ones, as measured \
+                 in the real ring"
+            ),
+            "Smaller stones, which the real ring has too, are missing here.",
+        ),
+        false => (
+            "all of one size".into(),
+            "The real ring also has many smaller stones between them, which are missing here.",
+        ),
+    };
+    format!(
+        "What collides are hard balls, {sizes}, with no spin or friction, and nothing sticks or \
+         breaks. They are drawn as lumps of ice of about the same size: no bump or hollow is more \
+         than a quarter of the ball's radius off its surface. Nobody has seen a piece of the ring \
+         up close, so the shapes are made up, and so is which piece is brighter than the next. \
+         Their colour, and how bright they are from each side, are measured. {missing} Loose dust \
+         is not drawn, because the ring has next to none: fine grains stick to the pieces. Too \
+         far away to see single ones, the picture shows the light of all of them together. \
+         Overlapping ones are pushed apart (push = 10), or they would sink into each other. The \
+         planet is decoration."
+    )
+}
 /// Which gravity is on.
 const PAIRS: &str = "Gravity: every particle pulls on every other one.";
 const MESH: &str = "Gravity: near particles pull one by one, far ones in groups.";
@@ -76,6 +106,8 @@ pub struct Choice {
     pub particles: usize,
     /// Optical depth: all particles' cross-sections over the patch's area.
     pub density: f64,
+    /// Radius of the largest particle over that of the smallest. 1 is equal ones.
+    pub ratio: f64,
     pub bounce: f64,
     /// Hill radius of a touching pair over the sum of its radii. It grows with
     /// the distance from the planet.
@@ -89,6 +121,7 @@ impl Default for Choice {
         Self {
             particles: 60_000,
             density: 0.5,
+            ratio: 1.0,
             bounce: 0.5,
             hill: 0.81,
             gravity: true,
@@ -110,7 +143,23 @@ impl Choice {
         }
     }
 
-    /// Side of the patch in particle radii.
+    /// Of the particles, or `None` if they are equal.
+    pub fn sizes(&self) -> Option<Sizes> {
+        (self.ratio > 1.0).then(|| Sizes::new(self.ratio))
+    }
+
+    /// How much larger the Hill ratio of equal particles would be in a ring as
+    /// heavy as this one, to go by for clumps.
+    pub fn heavier(&self) -> f64 {
+        self.mass().cbrt()
+    }
+
+    /// How many times as heavy the ring is as one of equal pieces that covers as much.
+    fn mass(&self) -> f64 {
+        self.sizes().map_or(1.0, |s| s.mass())
+    }
+
+    /// Side of the patch in particle radii, root mean square.
     fn size(&self) -> f64 {
         side(self.particles, self.density)
     }
@@ -118,11 +167,14 @@ impl Choice {
     /// Device bytes that have to be free for a patch like this, whichever
     /// gravity suits the card.
     pub fn bytes(&self) -> u64 {
-        /// Left for whatever else needs some.
-        const SPARE: u64 = 200 << 20;
+        /// Left for whatever else needs some, about 150 MB of it for the shapes of the
+        /// pieces.
+        const SPARE: u64 = 300 << 20;
         let (n, size) = (self.particles, self.size());
-        let shapes = Shape::candidates(size, n, MOST_HILL).into_iter();
-        let with = shapes.map(|s| Patch::bytes(n, size, Some(s))).max();
+        let shapes = Shape::candidates(size, n, MOST_HILL * self.heavier()).into_iter();
+        let with = shapes
+            .map(|s| Patch::bytes(n, size, self.sizes(), Some(s)))
+            .max();
         // And two copies to go back to: before a boulder's last throw, and before
         // it was taken from the ring for another one.
         SPARE + 2 * 32 * n as u64 + with.expect("at least one shape")
@@ -132,9 +184,13 @@ impl Choice {
     /// how far apart clumps are, in radii. Both for drawing.
     fn heap(&self, gravity: Gravity) -> [f64; 2] {
         match gravity {
-            Gravity::Off => [1.7, 0.0],
+            // Small ones reach higher than large ones.
+            Gravity::Off => [1.7 * (0.8 + 0.2 * self.ratio), 0.0],
             _ => {
-                let clumps = wavelength(self.size(), self.particles, self.hill);
+                let hill = self.hill * self.heavier();
+                let clumps = wavelength(self.size(), self.particles, hill);
+                // Of many sizes the small ones fly far higher (EXP-061), but clumps are
+                // made of all. Far away this looked most like all pieces drawn.
                 [(0.045 * clumps).max(1.2), clumps]
             }
         }
@@ -147,13 +203,13 @@ impl Choice {
 
     /// Whether both need the same patch.
     fn same_patch(&self, other: &Self) -> bool {
-        (self.particles, self.density) == (other.particles, other.density)
+        (self.particles, self.density, self.ratio) == (other.particles, other.density, other.ratio)
     }
 
     /// About how many milliseconds a step takes on an RTX 5060 Ti.
     fn step_ms(&self) -> f64 {
         let (n, size) = (self.particles, self.size());
-        let mesh = Gravity::Mesh(Shape::fit(size, n, MOST_HILL));
+        let mesh = Gravity::Mesh(Shape::fit(size, n, MOST_HILL * self.heavier()));
         let with = |gravity| step_ms(n, size, gravity);
         match self.gravity {
             false => with(Gravity::Off),
@@ -173,6 +229,9 @@ impl Choice {
                 self.particles = (1_000..=most).contains(&n).then_some(n)?;
             }
             "density" => self.density = within(DENSITY)?,
+            "sizes" => {
+                self.ratio = number.filter(|x| *x == 1.0 || (1.5..=Sizes::MOST).contains(x))?;
+            }
             "bounce" => self.bounce = within(BOUNCE)?,
             "hill" => self.hill = within(HILL)?,
             "speed" => self.speed = within(SPEED)?,
@@ -215,7 +274,7 @@ pub struct Plan {
 
 impl Plan {
     pub const USAGE: &str = "--patch-set KEY=VALUE or --patch-at SECOND:KEY=VALUE, with \
-        particles, density, bounce, hill, speed or gravity=on|off; --patch-set also takes \
+        particles, density, sizes (largest over smallest radius), bounce, hill, speed or gravity=on|off; --patch-set also takes \
         warm=STEPS and view=YAW,PITCH,DISTANCE, and --patch-at SECOND:close, \
         SECOND:throw=RADIUS,SPEED,DEGREES (0 is away from the planet, 90 along the orbit) and \
         SECOND:boulder=here|again|out";
@@ -471,6 +530,7 @@ impl PatchMode {
         self.watch = None;
         self.choice.particles = self.started.particles;
         self.choice.density = self.started.density;
+        self.choice.ratio = self.started.ratio;
     }
 
     /// Do one more pass of the new patch's first step, hidden, and let it take
@@ -592,6 +652,7 @@ impl PatchMode {
         let c = Choice {
             particles,
             density: self.started.density,
+            ratio: self.started.ratio,
             ..self.choice
         };
         let more = MORE * 1e-6 * (particles as f64 - self.started.particles as f64);
@@ -727,6 +788,7 @@ impl PatchMode {
         Scene {
             shown,
             particles: self.patch.len(),
+            sizes: self.patch.sizes(),
             size: self.patch.setup().size,
             camera,
             home: self.home,
@@ -734,7 +796,8 @@ impl PatchMode {
             exposure: self.exposure,
             height: heap[0] as f32,
             clumps: heap[1] as f32,
-            top: self.boulder_spray(),
+            // Small ones fly higher than any do where all are of one size.
+            top: (self.boulder_spray()).max(HEIGHT * drawn.mass() as f32),
             share: self.fineness.share() as f32,
         }
     }
@@ -762,7 +825,7 @@ impl PatchMode {
                     .show(ui, |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new(gravity).color(ACCENT));
-                            hud::note(ui, HONEST, &[ABOUT.into()]);
+                            hud::note(ui, HONEST, &[about(self.started.ratio)]);
                         });
                     });
             });
@@ -897,10 +960,24 @@ impl PatchMode {
         note(ui, "The share of its speed that a head-on pair keeps.");
         ui.add_space(6.0);
         ui.separator();
-        note(ui, "These two start a new patch:");
+        note(ui, "These three start a new patch:");
         ui.horizontal(|ui| {
             ui.label(title("Particles"));
             self.count_list(ui);
+        });
+        ui.horizontal(|ui| {
+            ui.label(title("Sizes"));
+            let name = |ratio: f64| {
+                let known = RATIOS.iter().find(|r| r.0 == ratio);
+                known.map_or(format!("from 1 to {ratio}"), |r| r.1.into())
+            };
+            egui::ComboBox::from_id_salt("patch sizes")
+                .selected_text(name(self.choice.ratio))
+                .show_ui(ui, |ui| {
+                    for (ratio, text) in RATIOS {
+                        ui.selectable_value(&mut self.choice.ratio, ratio, text);
+                    }
+                });
         });
         ui.label(title("Density (optical depth)"));
         let id = ui.scope_id().with("density");
@@ -926,7 +1003,7 @@ impl PatchMode {
             ui,
             "Drag: turn · Right drag: move · Wheel: zoom\nSpace pause · G gravity · R start again · C view\nB boulder · Ctrl + Z throw it again · [ ] speed · H panels",
         );
-        note(ui, ABOUT);
+        note(ui, &about(self.started.ratio));
     }
 
     /// Find out how much memory is free when the list of numbers opens, and
@@ -1105,7 +1182,9 @@ impl Gfx {
         }
         p.bare = args.record.as_ref().is_some_and(|r| !r.hud);
         p.show_hud &= !p.bare;
-        if p.frames > SETTLE {
+        // Only a scripted run tells of them at its end. Else they would grow for hours.
+        let counts = p.frames > SETTLE && args.record.is_some();
+        if counts {
             p.times.push(real_dt * 1e3);
         }
         let mut back = false;
@@ -1125,7 +1204,7 @@ impl Gfx {
         p.follow_choice(&self.ctx, &mut self.patch_loader);
         let parts = p.gpu.take();
         p.learn(&parts);
-        if p.frames > SETTLE {
+        if counts {
             p.parts.push(parts);
         }
         let mark = |p: &mut PatchMode, name| {
@@ -1259,7 +1338,7 @@ impl Gfx {
         p.gpu.end(&mut enc);
         frame_log::now(At::Submit);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
-        p.gpu.after_submit();
+        self.in_flight = p.gpu.after_submit().or(self.in_flight.take());
         p.boulder_submitted();
         for id in out.textures_delta.free.drain() {
             self.egui_renderer.free_texture(&id);
@@ -1592,7 +1671,7 @@ mod tests {
             show(p, vec![]);
             show(p, vec![])
         };
-        let means = |all: &[(String, egui::Pos2)]| all.iter().any(|t| t.0 == ABOUT);
+        let means = |all: &[(String, egui::Pos2)]| all.iter().any(|t| t.0 == about(1.0));
         assert!(means(&click(&mut p, HONEST)) && !means(&click(&mut p, HONEST)));
         assert!(click(&mut p, "Numbers").len() > 20 && p.show_hud);
         (p.show_hud, p.bare) = (false, true);

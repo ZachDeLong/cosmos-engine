@@ -7,10 +7,13 @@ members = [
     "crates/cosmos-bench",
     "crates/cosmos-gpu",
     "crates/cosmos-viewer",
+    "crates/cosmos-gas",
+    "crates/cosmos-crash",
+    "crates/cosmos-rock",
 ]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
@@ -32,7 +35,8 @@ float_cmp = "allow"
 # wgpu-hal 30.0.2 with one mend of wgpu's own that no release has yet: on Windows a
 # picture that came more than a second late lost the device, and the viewer with it.
 # See third_party/README.md. It goes when wgpu here is a version that has the mend.
-# cubecl-wgpu 0.11.4 with one of ours: its waiting for the card held up pictures. Also there.
+# cubecl-wgpu 0.11.4 with two of ours: its waiting for the card held up pictures, and so
+# did its compiling. Also there.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
 cubecl-wgpu = { path = "third_party/cubecl-wgpu" }

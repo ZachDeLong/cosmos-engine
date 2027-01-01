@@ -9,7 +9,7 @@ use cosmos_core::replay::{ENCOUNTER_HILL_FACTOR, Header};
 use cosmos_core::run4::TracerMethod;
 use cosmos_core::session::RingBackend;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::rehearsal::{Aside, Rehearsal, SprayRehearsal};
+use cosmos_gpu::rehearsal::{Aside, Rehearsal};
 use cosmos_gpu::ring_session::GpuRing;
 use cosmos_reference::moons::MAX_MOONS;
 use std::collections::HashMap;
@@ -349,12 +349,12 @@ fn heard() -> Vec<(String, String)> {
 }
 
 /// Nobody has to pay for a switch that is off: what a ring needs to stop the spray is not
-/// compiled with the rest. Once it is wanted, all that the window will need is compiled
-/// on another device before.
+/// compiled with the rest. Once it is wanted, whoever stands beside the window can compile
+/// all that it will need, and then the window compiles nothing.
 #[test]
 fn the_kernels_for_the_spray_are_compiled_only_when_wanted() {
     let Some((ctx, _turn)) = listen() else { return };
-    let aside = Aside::default();
+    let beside = ctx.beside().expect("a second thread");
     let of_spray = |all: &[(String, String)]| {
         let own = |name: &str| SHORT.contains(&name) || name == "show";
         // The ring's own kernels read the zone then, and have 15 buffers instead of 11 or 13.
@@ -363,42 +363,65 @@ fn the_kernels_for_the_spray_are_compiled_only_when_wanted() {
         let some = |(n, t): &&(String, String)| own(n) || solid(n) && zoned(t);
         all.iter().filter(some).count()
     };
-    let rehearsal = Rehearsal::start(&ctx, &aside);
+    let rehearsal = Rehearsal::start(&ctx, &Aside::default());
     while !rehearsal.is_over() {
         std::thread::sleep(Duration::from_millis(5));
     }
-    let mut known = heard();
+    let known = heard();
     println!("{} kernels for every ring", known.len());
     assert!(known.len() > 100, "{}", known.len());
     assert_eq!(of_spray(&known), 0);
     let (h, sc) = Header::ring_scenario(5, 4096).unwrap();
     for large in [false, true] {
-        let spray = SprayRehearsal::start(&ctx, &aside, large);
-        while spray.moons() <= MAX_MOONS {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let more = heard();
-        println!("{} more for the spray, large: {large}", more.len());
-        known.extend(more);
-        let mut ring = match large {
-            true => GpuRing::compact(&ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, 2048).unwrap(),
-            false => GpuRing::plain(&ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).unwrap(),
+        // The same ring twice: what each of them needs, the one beside the window first.
+        let needs = |ctx: &GpuContext| {
+            let mut ring = match large {
+                true => GpuRing::compact(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, 2048).unwrap(),
+                false => GpuRing::plain(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).unwrap(),
+            };
+            ring.set_method(TracerMethod::Solid).unwrap();
+            cubecl::future::block_on(ctx.client.sync()).unwrap();
+            heard();
+            for moons in 0..=MAX_MOONS {
+                let more = |&form: &usize| !ring.sim.prepare_solid(&ctx.client, moons, form, true);
+                (0..).find(more).unwrap();
+            }
+            cubecl::future::block_on(ctx.client.sync()).unwrap();
+            heard()
         };
-        ring.set_method(TracerMethod::Solid).unwrap();
-        cubecl::future::block_on(ctx.client.sync()).unwrap();
-        heard();
-        for moons in 0..=MAX_MOONS {
-            let more = |&form: &usize| !ring.sim.prepare_solid(&ctx.client, moons, form, true);
-            (0..).find(more).unwrap();
-        }
-        cubecl::future::block_on(ctx.client.sync()).unwrap();
-        let needed = heard();
-        assert!(of_spray(&needed) > 20, "{}", of_spray(&needed));
-        for one in &needed {
-            assert!(known.contains(one), "{} is not known", one.0);
-        }
+        let more = needs(&beside);
+        println!("{} more for the spray, large: {large}", more.len());
+        assert!(of_spray(&more) > 20, "{}", of_spray(&more));
+        let late: Vec<_> = needs(&ctx).into_iter().map(|k| k.0).collect();
+        assert!(late.is_empty(), "the window compiled {late:?}");
     }
     log::set_max_level(log::LevelFilter::Off);
+}
+
+/// wgpu gives the first device of every instance the same number. A kernel compiled for one
+/// device must not go to another.
+#[test]
+fn another_device_compiles_its_own_kernels() {
+    let Some((one, _turn)) = listen() else { return };
+    log::set_max_level(log::LevelFilter::Off);
+    let two = GpuContext::new().expect("a second device");
+    let (h, sc) = Header::ring_scenario(5, 4096).unwrap();
+    let play = |ctx: &GpuContext| {
+        let mut ring = GpuRing::plain(ctx, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).unwrap();
+        ring.advance(3).unwrap();
+        cubecl::future::block_on(ctx.client.sync()).unwrap();
+        let made = ctx.kernels_made();
+        assert!(!made.is_empty() && made.iter().all(|m| m.server == 0 && m.size > 0));
+        made.len()
+    };
+    assert_eq!(play(&one), play(&two));
+    // One more on the same device compiles nothing.
+    let beside = one.beside().expect("a second thread");
+    let known = one.kernels_made().len();
+    let mut ring = GpuRing::plain(&beside, &sc, h.dt, ENCOUNTER_HILL_FACTOR, None).unwrap();
+    ring.advance(3).unwrap();
+    cubecl::future::block_on(beside.client.sync()).unwrap();
+    assert_eq!(one.kernels_made().len(), known);
 }
 
 /// Nvidia's driver changes how it rounds while a program runs, where the text leaves

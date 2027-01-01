@@ -20,9 +20,13 @@
 //! ([`Flight::rouse`]). How fast time runs is no part of a run, so it is the same
 //! however one flies.
 
+use super::flight_draw::light;
 use super::planet_draw::{Face, airless};
 use super::ring_draw::{self, RingNow};
 use crate::camera::Roll;
+use cosmos_core::Vec3;
+use cosmos_core::belt_run::GHOST;
+use cosmos_reference::coming::reach;
 use cosmos_reference::planets::{UNIT_KM, World, unit_days};
 use cosmos_reference::satellites::SATELLITES;
 use cosmos_reference::turning::spin;
@@ -259,9 +263,10 @@ fn rounds(eye: DVec3, all: &[Thing], round: f64) -> f64 {
 /// How fast time runs for a camera that comes to `eye`, at most, in years a second.
 pub fn calm(eye: DVec3, all: &[Thing]) -> f64 {
     let turn = |t: &Thing| {
-        let world = t.face.filter(|f| f.moon.is_none())?.world;
+        let face = t.face?;
+        let known = || face.moon.is_none().then(|| spin(face.world));
         let far = (t.r - eye).length() / (BESIDE * t.radius);
-        let day = TAU / spin(world).abs() / 365.25;
+        let day = TAU / face.spins.or_else(known)?.abs() / 365.25;
         Some(day / TURN * far.max(1.0).powf(1.5))
     };
     let turns = all.iter().filter(|t| !t.star).filter_map(turn);
@@ -518,14 +523,14 @@ struct Trip {
 
 /// From how far beside the Sun's side, and from how high, one sees the Moon beside the Earth
 /// when `to` is the Earth and `end` the place to stand. `None`: only from its night side, or
-/// there is no Moon.
-fn with_the_moon(to: Who, end: &Pose, all: &[Thing]) -> Option<[f64; 2]> {
+/// there is no Moon. `day`: the way to its light.
+fn with_the_moon(to: Who, end: &Pose, all: &[Thing], day: DVec3) -> Option<[f64; 2]> {
     /// The farthest round from the Sun's side: half of what one sees is day there.
     const FARTHEST: i32 = 28;
     let is = |t: &&Thing, w| t.face.is_some_and(|f| f.world == w);
     let earth = all.iter().find(|t| t.who == to && is(t, World::Earth))?;
     let moon = all.iter().find(|t| is(t, World::Moon))?;
-    let sun = angles(-earth.r)[0];
+    let sun = angles(day)[0];
     // In no window it is wider over its height than that in ours.
     let tan = (0.5 * FOV_Y).tan();
     let ways = (-FARTHEST..=FARTHEST).flat_map(|k| (-5..=6).map(move |p| (k, p)));
@@ -550,14 +555,14 @@ fn with_the_moon(to: Who, end: &Pose, all: &[Thing]) -> Option<[f64; 2]> {
 }
 
 /// From how far beside the Sun's side, and from how high, one sees what a body is known for,
-/// as well as the day allows. Part of it is in the night, as from everywhere else.
-fn with_its_face(to: Who, all: &[Thing]) -> Option<[f64; 2]> {
+/// as well as the day allows, with its light in the direction `day`. Part of it is in the night, as from everywhere else.
+fn with_its_face(to: Who, all: &[Thing], day: DVec3) -> Option<[f64; 2]> {
     let t = all.iter().find(|t| t.who == to)?;
     let face = t.face?;
     let [east, north] = airless::known_for(face.body())?.map(f64::to_radians);
     let ((s, c), (up, flat)) = (east.sin_cos(), north.sin_cos());
     let known = (face.axes[0] * c + face.axes[1] * s) * flat + face.axes[2] * up;
-    let (sun, noon) = (angles(-t.r)[0], (-t.r).normalize());
+    let (sun, noon) = (angles(day)[0], day.normalize());
     let ways = (-24..=24).flat_map(|k| (-20..=20).map(move |p| [0.05 * k as f64, 0.05 * p as f64]));
     let ways = ways.filter_map(|[off, pitch]| {
         let way = toward(sun + off, pitch);
@@ -587,6 +592,11 @@ fn round(p0: DVec3, r1: DVec3, end: &Pose, yaw: f64, (share, left): (f64, f64)) 
 pub struct Flight {
     /// The body the camera belongs to.
     at: Who,
+    /// What all goes round, and what the overview is of: the Sun, or in a system of the
+    /// player's own without one the heaviest star that is left.
+    middle: Who,
+    /// Day is where the brightest star stands, which need not be the one in the middle.
+    pub many_stars: bool,
     goal: Pose,
     now: Pose,
     /// The view turned away from the target, by right drag.
@@ -618,6 +628,10 @@ pub struct Flight {
     eases: bool,
     /// Has anybody flown yet?
     pub flown: bool,
+    /// Somebody has chosen how far away to be since the two at which the camera is have met.
+    chosen: bool,
+    /// How far away that was as they met.
+    met_from: f64,
     /// Saturn's ring as it is now. The wheel comes down on it.
     pub ring: RingNow,
     /// Whoever comes from the ring of particles may have had another way up.
@@ -628,6 +642,8 @@ impl Flight {
     pub fn new() -> Self {
         Self {
             at: Who::Sun,
+            middle: Who::Sun,
+            many_stars: false,
             goal: HOME,
             now: HOME,
             look: [0.0; 2],
@@ -646,6 +662,8 @@ impl Flight {
             late: false,
             eases: false,
             flown: false,
+            chosen: false,
+            met_from: HOME.distance,
             ring: RingNow::default(),
             roll: Roll::default(),
         }
@@ -839,9 +857,75 @@ impl Flight {
         }
     }
 
+    /// Something has hit the body at which the camera is.
+    pub fn is_hit(&mut self) {
+        let far = self.trip.map_or(self.goal, |t| t.end).distance;
+        (self.chosen, self.met_from) = (false, far);
+    }
+
+    /// Farther away from `who`, to `far` from it, where a cloud would close in around the
+    /// camera; at most three times as far as it was. Not once somebody has used the wheel,
+    /// for then they know where they want to be.
+    pub fn steps_back(&mut self, who: Who, far: f64) {
+        let far = far.min(3.0 * self.met_from);
+        if self.at == who && self.trip.is_none() && !self.chosen && self.goal.distance < far {
+            self.goal.distance = far;
+        }
+    }
+
+    /// Fly to the body that the camera belongs to if it is not in the middle of the picture any
+    /// more: what is left of a world that broke. Not if somebody has used the wheel since.
+    pub fn finds_again(&mut self, all: &[Thing]) {
+        let to = self.place_of(all, self.at) - self.eye.0;
+        let ahead = -toward(self.back[0], self.back[1]);
+        if self.trip.is_none() && !self.chosen && to.angle_between(ahead) > 0.3 * FOV_Y {
+            self.fly(self.at, all);
+        }
+    }
+
+    /// What was `from` is `to` from now on: nothing moves.
+    pub fn becomes(&mut self, from: Who, to: Who) {
+        let own = self.was.iter_mut().map(|w| &mut w.0).chain([&mut self.at]);
+        let trip = self.trip.iter_mut().flat_map(|t| [&mut t.from, &mut t.to]);
+        own.chain(trip)
+            .filter(|w| **w == from)
+            .for_each(|w| *w = to);
+    }
+
+    pub fn middle(&self) -> Who {
+        self.middle
+    }
+
+    /// `who` is in the middle from now on. Whoever looks at all of them goes there, and looks
+    /// from the same side; so does whoever was at a star that is gone.
+    pub fn goes_round(&mut self, who: Who, all: &[Thing]) {
+        let was = std::mem::replace(&mut self.middle, who);
+        if self.trip.map_or(self.at, |t| t.to) != was {
+            return;
+        }
+        let gone = find(all, was).is_none_or(|t| t.gm <= 2.0 * GHOST);
+        let end = match (self.visits, self.trip) {
+            (true, _) if gone => self.overview,
+            (false, Some(t)) if who != was => t.end,
+            (false, None) if who != was => self.goal,
+            _ => return,
+        };
+        self.visits = false;
+        self.set_out(who, end, None, all);
+    }
+
+    /// The way from `r` to where its light comes from.
+    fn day(&self, all: &[Thing], r: DVec3) -> DVec3 {
+        let light = match self.many_stars {
+            true => light(all, r),
+            false => -r,
+        };
+        if light == DVec3::ZERO { -r } else { light }
+    }
+
     /// Keep the overview before leaving it.
     fn leave_overview(&mut self) {
-        if self.at == Who::Sun && !self.visits && self.trip.is_none() {
+        if self.at == self.middle && !self.visits && self.trip.is_none() {
             self.overview = self.goal;
         }
         self.visits = true;
@@ -862,27 +946,32 @@ impl Flight {
         let from = angles(self.eye.0 - t.r);
         let [mut yaw, mut pitch] = from;
         let mut day = None;
+        let light = self.day(all, t.r);
         if t.star {
             pitch = pitch.clamp(-1.0, 1.0);
         } else {
             // Where a part of it is in the night, but most is not.
-            let sun = angles(-t.r);
+            let sun = angles(light);
             let off = within(yaw, sun[0]) - sun[0];
             let off = off.abs().clamp(0.75, 1.2).copysign(off);
             (yaw, day) = (sun[0] + off, Some(off));
             pitch = pitch.clamp(0.12, 0.42);
         }
-        let its = with_its_face(to, all);
+        let its = with_its_face(to, all, light);
         if let Some([off, high]) = its {
-            (yaw, day, pitch) = (angles(-t.r)[0] + off, Some(off), high);
+            (yaw, day, pitch) = (angles(light)[0] + off, Some(off), high);
         }
-        if let Some(way) = t.face.and_then(|f| over_the_ring(&f, t.r, self.eye.0)) {
+        if let Some(way) = t
+            .face
+            .and_then(|f| over_the_ring(&f, light, self.eye.0 - t.r))
+        {
             [yaw, pitch] = angles(way);
-            let sun = angles(-t.r)[0];
+            let sun = angles(light)[0];
             day = Some(within(yaw, sun) - sun);
             distance = SEES_RING * t.radius;
         }
         let distance = distance.max(least);
+        (self.chosen, self.met_from) = (false, distance);
         self.leave_overview();
         self.flown = true;
         let end = Pose {
@@ -935,7 +1024,7 @@ impl Flight {
             return false;
         }
         self.visits = false;
-        self.set_out(Who::Sun, self.overview, None, all);
+        self.set_out(self.middle, self.overview, None, all);
         true
     }
 
@@ -943,7 +1032,7 @@ impl Flight {
     pub fn home(&mut self, all: &[Thing]) {
         self.visits = false;
         self.overview = HOME;
-        self.set_out(Who::Sun, HOME, None, all);
+        self.set_out(self.middle, HOME, None, all);
     }
 
     fn set_out(&mut self, to: Who, end: Pose, day: Option<f64>, all: &[Thing]) {
@@ -998,6 +1087,7 @@ impl Flight {
         t.time += dt;
         t.start += self.drift * dt;
         let (r0, r1) = (self.place_of(all, t.from), self.place_of(all, t.to));
+        let light = self.day(all, r1);
         let done = t.time >= t.way.time;
         let left = if done { 0.0 } else { t.way.left(t.time) };
         // As soon as time is slow enough for the Moon, or the side that is known, to be
@@ -1005,12 +1095,12 @@ impl Flight {
         if (t.time - dt..t.time).contains(&SLOWS)
             && t.day.is_some()
             && let Some([off, pitch]) =
-                with_the_moon(t.to, &t.end, all).or_else(|| with_its_face(t.to, all))
+                with_the_moon(t.to, &t.end, all, light).or_else(|| with_its_face(t.to, all, light))
         {
             (t.day, t.end.pitch) = (Some(off), pitch);
         }
         if let Some(off) = t.day {
-            t.end.yaw = within(angles(-r1)[0] + off, t.end.yaw);
+            t.end.yaw = within(angles(light)[0] + off, t.end.yaw);
         }
         let (p0, p1) = (r0 + t.start, r1 + t.end.eye());
         let eye = match t.comes.as_mut() {
@@ -1102,12 +1192,12 @@ impl Flight {
         self.was = next.collect();
     }
 
-    /// What a flight left is gone. It goes on, from the same place at the Sun.
+    /// What a flight left is gone. It goes on, from the same place at what is in the middle.
     fn leave_from_there(&mut self, all: &[Thing]) {
         let Some(mut t) = self.trip else { return };
-        let ((r, v), sun) = (self.before(t.from), self.before(Who::Sun));
-        t.start += r - self.place_of(all, Who::Sun);
-        t.from = Who::Sun;
+        let ((r, v), sun) = (self.before(t.from), self.before(self.middle));
+        t.start += r - self.place_of(all, self.middle);
+        t.from = self.middle;
         let far = (self.eye.0 - r).length();
         self.drift = (self.drift + v - sun.1).clamp_length_max(GLIDE * far / DRIFT);
         self.trip = Some(t);
@@ -1115,19 +1205,20 @@ impl Flight {
 
     /// Belong to the Sun from where the camera is, looking the same way.
     fn stay(&mut self, all: &[Thing]) {
-        let far = (self.eye.0.length() * 0.5).clamp(1e-3, FARTHEST);
+        let eye = self.eye.0 - self.place_of(all, self.middle);
+        let far = (eye.length() * 0.5).clamp(1e-3, FARTHEST);
         let here = Pose {
-            target: self.eye.0 - toward(self.back[0], self.back[1]) * far,
+            target: eye - toward(self.back[0], self.back[1]) * far,
             yaw: self.back[0],
             pitch: self.back[1],
             distance: far,
         };
-        (self.goal, self.now, self.at) = (here, here, Who::Sun);
+        (self.goal, self.now, self.at) = (here, here, self.middle);
         (self.look, self.looks) = ([0.0; 2], [0.0; 2]);
         (self.trip, self.drift) = (None, DVec3::ZERO);
         // And then back among the planets.
         self.visits = false;
-        self.set_out(Who::Sun, self.overview, None, all);
+        self.set_out(self.middle, self.overview, None, all);
     }
 
     // ------------------------------------------------------------ the hand
@@ -1172,10 +1263,11 @@ impl Flight {
         if self.trip.is_some() || !steps.is_finite() {
             return;
         }
+        self.chosen = true;
         if steps < 0.0 {
             return self.farther(-steps, all);
         }
-        if let Some(who) = over.filter(|w| *w != self.at || *w == Who::Sun) {
+        if let Some(who) = over.filter(|w| *w != self.at || *w == self.middle) {
             self.leave_overview();
             if who != self.at {
                 self.over = 1.0;
@@ -1256,17 +1348,17 @@ impl Flight {
     /// Far enough from a body the camera belongs to what that goes about.
     fn leave_far_behind(&mut self, all: &[Thing]) {
         let up = match self.at {
-            Who::Sun => {
+            w if w == self.middle => {
                 // Out here one is among the planets again.
                 self.visits &= self.goal.distance < 1.0;
                 return;
             }
-            w => goes_about(w, all).unwrap_or(Who::Sun),
+            w => goes_about(w, all).unwrap_or(self.middle),
         };
         let away = (self.place_of(all, self.at) - self.place_of(all, up)).length();
         if self.goal.eye().length() > 0.35 * away {
             self.hand_over(up, all);
-            self.visits = up != Who::Sun;
+            self.visits = up != self.middle;
         }
     }
 
@@ -1296,18 +1388,18 @@ impl Flight {
     }
 }
 
-/// For Saturn at `r`: the way from there to where its ring looks best, on the side
-/// of the Sun that a camera at `eye` is on.
-fn over_the_ring(face: &Face, r: DVec3, eye: DVec3) -> Option<DVec3> {
+/// For Saturn with its light in the direction `day`: the way from there to where its ring looks
+/// best, on the side of that light that a camera at `eye` from there is on.
+fn over_the_ring(face: &Face, day: DVec3, eye: DVec3) -> Option<DVec3> {
     if face.world != World::Saturn {
         return None;
     }
     let north = ring_draw::axes(face)[2];
-    let sun = -r.normalize();
+    let sun = day.normalize();
     let high = north.dot(sun);
     let to_sun = (sun - north * high).normalize_or(DVec3::X);
     let beside = north.cross(to_sun);
-    let beside = beside * 1f64.copysign(beside.dot(eye - r));
+    let beside = beside * 1f64.copysign(beside.dot(eye));
     let along = to_sun * BESIDE_SUN.cos() + beside * BESIDE_SUN.sin();
     let up = north * 1f64.copysign(high);
     Some(along * OVER_RING.cos() + up * OVER_RING.sin())
@@ -1378,12 +1470,19 @@ pub fn goes_about(who: Who, all: &[Thing]) -> Option<Who> {
         Who::Run(_) => {
             let t = find(all, who)?;
             let sun = find(all, Who::Sun).map_or(1.0, |s| s.gm);
-            let holds = |p: &&Thing| {
-                let rules = p.r.length() * (p.gm / (3.0 * sun)).cbrt();
-                p.who != who && !p.star && p.gm > 5.0 * t.gm && (p.r - t.r).length() < 0.6 * rules
+            let place = |r: DVec3| Vec3::new(r.x, r.y, r.z);
+            let run = || all.iter().filter(|p| matches!(p.who, Who::Run(_)));
+            let rules = |p: &Thing| {
+                let others = run().filter(|q| q.who != p.who);
+                reach(sun, (p.gm, place(p.r)), others.map(|q| (q.gm, place(q.r))))
             };
-            let run = all.iter().filter(|p| matches!(p.who, Who::Run(_)));
-            let least = run.filter(holds).min_by(|a, b| a.gm.total_cmp(&b.gm));
+            let holds = |p: &&Thing| {
+                p.who != who
+                    && !p.star
+                    && p.gm > 5.0 * t.gm
+                    && (p.r - t.r).length() < 0.6 * rules(p)
+            };
+            let least = run().filter(holds).min_by(|a, b| a.gm.total_cmp(&b.gm));
             least.filter(|_| !t.star).map(|p| p.who)
         }
         Who::Drawn(World::Moon) => Some(Who::Drawn(World::Earth)),

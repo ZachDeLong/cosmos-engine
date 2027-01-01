@@ -24,6 +24,11 @@ pub struct Far {
     pub depth: f32,
 }
 
+/// Pieces up to this many times as large as those of radius 1 are drawn at their own
+/// size as much further away. There are few larger ones, which start to thin out
+/// then too: the further that goes, the more have to be sent to the card.
+pub const LARGE: f32 = 1.6;
+
 /// Optical depth along the line of sight that hides everything behind it, even
 /// if it is gathered in clumps.
 const OPAQUE: f32 = 15.0;

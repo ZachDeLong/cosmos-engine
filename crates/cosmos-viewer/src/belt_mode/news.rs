@@ -122,8 +122,8 @@ impl BeltMode {
     /// The record has it now that `id` met something.
     pub(super) fn ended(&mut self, id: u32, how: End) {
         let whole = self.run.belt().heavies().whole.as_ref();
-        let met = whole.and_then(|w| w.lately.iter().rev().find(|m| m.1.lost.id == id));
-        match met.map(|m| m.1) {
+        let met = whole.and_then(|w| w.lately.iter().rev().find(|m| m.met.lost.id == id));
+        match met.map(|m| m.met) {
             Some(met) => self.met(&met, true),
             None => self.say_for_a_while(self.end_text(id, how)),
         }
@@ -136,7 +136,10 @@ impl BeltMode {
         self.news.heard.push(met.lost.id);
         if tell {
             self.say_for_a_while(self.met_text(met));
-            self.flash(met);
+            // The pieces show it themselves.
+            if !self.broken.shows() {
+                self.flash(met);
+            }
         }
     }
 
@@ -170,10 +173,18 @@ impl BeltMode {
         let all = self.system();
         let mass: f64 = all.sun + all.list.iter().map(|b| b.gm).sum::<f64>();
         let mut told = None;
-        for b in &all.list {
-            let far = b.r.norm();
-            let free = 0.5 * b.v.norm2() > mass / far;
-            let does = match free && far > OUT && b.r.dot(b.v) > 0.0 {
+        // Where the middle is empty, from the star that is left.
+        let lead = cosmos_reference::own::lead(&all, None).filter(|_| self.is_own());
+        let (r, v) = lead.map_or((Vec3::ZERO, Vec3::ZERO), |l| (l.r, l.v));
+        for b in all
+            .list
+            .iter()
+            .filter(|b| lead.is_none_or(|l| l.id != b.id))
+        {
+            let (r, v) = (b.r - r, b.v - v);
+            let far = r.norm();
+            let free = 0.5 * v.norm2() > mass / far;
+            let does = match free && far > OUT && r.dot(v) > 0.0 {
                 true => Does::Leaves,
                 false => Does::GoesRound(about(&all, b)),
             };
@@ -193,6 +204,7 @@ impl BeltMode {
         if let Some((id, was, does)) = told {
             let who = self.called(id);
             let text = match (was, does) {
+                (_, Does::Leaves) if self.is_own() => format!("{who} leaves for good"),
                 (_, Does::Leaves) => format!("{who} leaves the solar system for good"),
                 (Does::GoesRound(old), Does::GoesRound(SUN)) if old != SUN => match all.get(old) {
                     Some(_) => format!("{} has lost {who}", self.called(old)),
@@ -219,6 +231,8 @@ impl BeltMode {
         let mut pairs = pairs.filter(|(a, b)| a.id != b.id);
         let pair = pairs.find(|(a, b)| near(a, b.gm, b.radius, (a.r - b.r).norm()));
         let pair = pair.map(|(a, b)| (a.id, b.id)).or(by_sun);
+        // Those that are about to break do so in the picture.
+        let pair = pair.filter(|_| !self.broken.is_near());
         if let Some((small, by)) = pair.filter(|p| !self.news.torn.contains(p)) {
             self.news.torn.push((small, by));
             let (small, by) = (self.called(small), self.called(by));

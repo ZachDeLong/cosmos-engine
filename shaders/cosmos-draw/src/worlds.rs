@@ -66,11 +66,13 @@ pub fn world_fs(
     disc *= 0.72 + 0.28 * facing.sqrt();
     let off = Vec3::new(at.x - spot.x, at.y - spot.y, 0.0).length();
     let round = (2.4 * scale(frame) - off + 0.5).max(0.0).min(1.0) * color.w;
-    let dot = round * (1.0 - cover);
-    if cover + dot <= 0.004 {
+    // It lies over the ball, or it would be a ring around it.
+    let hides = cover + (1.0 - cover) * round;
+    if hides <= 0.004 {
         spirv_std::arch::kill();
     }
-    *out = (disc * cover + own * dot).extend(cover + dot);
+    let ball = disc * cover;
+    *out = (ball + (own - ball) * round).extend(hides);
 }
 
 /// The light of the asteroids: `image` holds two planes of counters, those bound

@@ -145,10 +145,14 @@ impl World {
 /// rule of thumb: as dense as the real one if it is lighter, pressed together if it is
 /// heavier, never much larger than Jupiter, and from 0.08 Suns on a star.
 pub fn radius_of(look: Look, gm: f64) -> f64 {
-    let Some(world) = World::of(look).filter(|_| gm < SHINES) else {
+    let real = match crate::satellites::of(look) {
+        Some(moon) => Some((moon.radius(), moon.gm())),
+        None => World::of(look).map(|w| (w.radius(), w.gm())),
+    };
+    let Some((own, real)) = real.filter(|_| gm < SHINES) else {
         return star_radius(gm);
     };
-    let (own, by) = (world.radius(), gm / world.gm());
+    let by = gm / real;
     if by <= 1.0 {
         return own * detmath::cbrt(by);
     }

@@ -4,7 +4,7 @@
 
 use crate::GpuContext;
 use crate::asleep::Asleep;
-use crate::belt::{Belt, PARTS, Saved, Sight, Stand, WORDS};
+use crate::belt::{Belt, Block, PARTS, Saved, Sight, Stand, WORDS};
 use cosmos_core::Vec3;
 use cosmos_core::belt_run::{Deed, MAX_ASTEROIDS, Start};
 use cosmos_reference::belt::{Asteroid, Heavies};
@@ -105,6 +105,25 @@ fn how_many(bodies: usize, fewer: usize, k: usize) -> usize {
     }
 }
 
+/// For how many bodies kernels are made ahead, and up to how many fewer than at the start. More
+/// are possible, but few will ever throw so many heavy things at once: then a frame waits for a
+/// kernel.
+fn ahead_for(whole: bool, bodies: usize) -> (usize, usize) {
+    match whole {
+        true => (MOST_READY, bodies.saturating_sub(1).min(FEWER)),
+        false => (MAX_MOONS, 0),
+    }
+}
+
+/// How many calls of [`CardBelt::prepare`] there are something to do for, in a run that begins
+/// so.
+pub fn kernels_for(start: &Start) -> usize {
+    let bodies = heavies(start).moons.list.len();
+    let (most, fewer) = ahead_for(start.whole, bodies);
+    let made = |k: &usize| how_many(bodies, fewer, *k) <= most;
+    PARTS * (0..).take_while(made).count()
+}
+
 #[test]
 fn kernels_are_made_for_fewer_bodies_too() {
     let all = |fewer| [0, 1, 2, 3, 4, 5].map(|k| how_many(7, fewer, k));
@@ -139,6 +158,11 @@ impl CardBelt {
         self.belt.add(&self.ctx.client, part);
     }
 
+    /// See [`Belt::put`].
+    pub fn put(&mut self, block: Block) {
+        self.belt.put(block);
+    }
+
     /// What to draw at the end of the next steps. Without this nothing is.
     pub fn look(&mut self, see: Option<Sight>) {
         self.see = see;
@@ -160,20 +184,9 @@ impl CardBelt {
     /// will be needed: those for `bodies` first, then for one more, for one or two fewer
     /// (a planet that falls into the Sun), and so on. `false`: there are none left.
     pub fn prepare(&self, bodies: usize, call: usize) -> bool {
-        let fewer = if self.belt.heavies.whole.is_some() {
-            bodies.saturating_sub(1).min(FEWER)
-        } else {
-            0
-        };
+        let (most, fewer) = ahead_for(self.belt.heavies.whole.is_some(), bodies);
         let nb = how_many(bodies, fewer, call / PARTS);
         let part = call % PARTS;
-        // More are possible, but few will ever throw so many heavy things at once: then
-        // a frame waits for a kernel.
-        let most = if self.belt.heavies.whole.is_some() {
-            MOST_READY
-        } else {
-            MAX_MOONS
-        };
         if nb <= most {
             self.belt.prepare(&self.ctx.client, nb, part);
         }

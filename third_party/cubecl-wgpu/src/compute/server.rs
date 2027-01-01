@@ -1,3 +1,4 @@
+// Changed for Cosmos Engine. What and why: third_party/README.md of its repository.
 use cubecl_core::server::{DeviceCaptures, ServerStorage};
 use cubecl_server::kernel::BufferIOAttr;
 use cubecl_server::kernel::DebugInformation;
@@ -5,6 +6,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 
 use super::graph::WgpuGraph;
+use super::shared::{Claim, Shared};
 use super::storage::{WgpuResource, WgpuStorage};
 use crate::WgpuCompiler;
 use crate::backend::ModuleSource;
@@ -89,6 +91,9 @@ pub struct WgpuServer<C: WgpuCompiler> {
     /// The pipelines built so far, in front of the SPIR-V store when there is
     /// one.
     pipelines: CompilationCache<KernelId, PipelineEntry>,
+    /// Cosmos Engine: what this server has in common with others on its device, and its
+    /// number among them. See `shared`.
+    shared: (Arc<Shared>, usize),
     scheduler: SchedulerMultiStream<ScheduledWgpuBackend>,
     #[cfg(feature = "spirv")]
     pub(crate) spirv_cache: Option<Store<(u64, KernelCacheKey), cubecl_spirv::SpirvCacheEntry>>,
@@ -143,7 +148,9 @@ impl<C: WgpuCompiler> WgpuServer<C> {
     ) -> Self {
         #[cfg(feature = "spirv")]
         let adapter_info = device.adapter_info();
+        let shared = Shared::of(&device);
         let backend_scheduler = ScheduledWgpuBackend::new(
+            shared.0.poison.clone(),
             device.clone(),
             queue.clone(),
             memory_properties,
@@ -177,6 +184,7 @@ impl<C: WgpuCompiler> WgpuServer<C> {
             streams_pool: Vec::new(),
             device,
             pipelines,
+            shared,
             scheduler: SchedulerMultiStream::new(
                 utilities.logger.clone(),
                 backend_scheduler,
@@ -243,10 +251,22 @@ impl<C: WgpuCompiler> WgpuServer<C> {
             return Ok(pipeline.clone());
         }
 
+        // Cosmos Engine: another server on this device may have made it, or be at it.
+        let (shared, number) = (self.shared.0.clone(), self.shared.1);
+        let making = match shared.claim(&kernel_id, number) {
+            Claim::Ready(entry) => {
+                self.pipelines.insert(kernel_id, entry.clone());
+                return Ok(entry);
+            }
+            Claim::Mine(making) => making,
+        };
+        let began = std::time::Instant::now();
+
         let mut recording = CompilationRecording::new(&kernel_id);
         let cached = self.load_cached_pipeline(&kernel_id, bindings, mode)?;
 
         if let Some(Ok(pipeline)) = cached {
+            making.done(pipeline.clone());
             self.pipelines.insert(kernel_id, pipeline.clone());
             recording.loaded();
             return Ok(pipeline);
@@ -302,6 +322,7 @@ impl<C: WgpuCompiler> WgpuServer<C> {
         //     }
         // }
 
+        let lowering = began.elapsed();
         let module = self.create_module(
             &compiled.entrypoint_name,
             kernel_id.cube_dim.into(),
@@ -313,6 +334,15 @@ impl<C: WgpuCompiler> WgpuServer<C> {
             kernel_id.clone(),
             (pipeline.clone(), compiler_info, io.clone()),
         );
+        making.done((pipeline.clone(), compiler_info, io.clone()));
+        let size = match repr {
+            #[cfg(feature = "spirv")]
+            Some(crate::AutoRepresentationRef::SpirV(k)) => 4 * k.assembled_module.len(),
+            _ => compiled.source.len(),
+        };
+        let building = began.elapsed() - lowering;
+        let took = [lowering, building, std::time::Duration::ZERO];
+        shared.note(&kernel_id, number, size, took);
 
         recording.source(&compiled.source);
 

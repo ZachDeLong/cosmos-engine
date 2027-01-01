@@ -84,7 +84,7 @@ impl Coming {
         let desk = self.desk.get_or_insert_with(|| {
             let desk = Arc::new((Mutex::new(Desk::default()), Condvar::new()));
             let there = desk.clone();
-            let thread = std::thread::Builder::new().name("the way to come".into());
+            let thread = std::thread::Builder::new().name(crate::fatal::WAY_TO_COME.into());
             // Without it there is no line, and everything else goes on.
             let _ = thread.spawn(move || work(&there));
             desk

@@ -290,7 +290,7 @@ impl Easel {
             &self.target.create_view(&Default::default()),
             self.size,
             &frame,
-            RingSource::Light(self.ring.as_entire_buffer_binding()),
+            RingSource::Light(self.ring.as_entire_buffer_binding(), 10_000_000),
             true,
         );
         self.time.end(&mut enc);

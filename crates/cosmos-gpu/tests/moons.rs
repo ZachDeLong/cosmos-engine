@@ -375,6 +375,48 @@ fn a_run_with_several_moons_plays_back_to_the_same_words() {
     busy_run(ctx, 12, 20_001, None);
 }
 
+/// Two moons that broke are, from their step on, the two that were left; also after going back,
+/// and from a file. Head-on nothing is left, and the ring goes on without them.
+#[test]
+fn a_run_with_a_break_plays_back_to_the_same_words() {
+    let _g = exclusive();
+    let Some(ctx) = context() else { return };
+    let still = [0.0; 2];
+    for (chunk, left) in [(Some(2_000), 2), (None, 2), (None, 0)] {
+        let (header, sc) = Header::ring_scenario(12, 5_000).unwrap();
+        let ring = ring(ctx, &sc, header.dt, chunk);
+        let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+        s.use_method(TracerMethod::AboutMoons).unwrap();
+        s.throw_moon([0.7, 0.0], still).unwrap();
+        assert_eq!(s.add_moon(1e-5, [0.7, 0.001], still), Ok(1));
+        s.frame(1).unwrap();
+        s.frame(2).unwrap();
+        let mut stops = vec![(s.tick(), sum(&s))];
+        s.frame(1).unwrap();
+        let one = s.moons().unwrap();
+        assert_eq!(one.len(), 1);
+        let (at, v) = (one[0].pos, one[0].vel);
+        // On orbits that no player could give them.
+        let some = [
+            (0.7e-5, at.map(|x| x * 1.08), v.map(|x| x * 1.25)),
+            (0.6e-5, at.map(|x| x * 0.92), v.map(|x| x * 0.8)),
+        ];
+        s.break_moon(one[0].id, &some[..left]).unwrap();
+        let now = s.moons().unwrap();
+        assert_eq!(now.len(), left);
+        for (m, (mass, pos, vel)) in now.iter().zip(&some) {
+            assert_eq!((m.mass, m.pos, m.vel), (*mass, *pos, *vel));
+        }
+        for b in [1, 30, 9] {
+            s.frame(b).unwrap();
+            stops.push((s.tick(), sum(&s)));
+        }
+        let (bytes, moons) = (s.encode().unwrap(), s.moons().unwrap());
+        drop(s);
+        replay_every_way(ctx, &bytes, chunk, &stops, &moons);
+    }
+}
+
 /// "Done when" check 2 without the separate process.
 #[test]
 #[ignore = "1M and 50M tracers: minutes and several GB"]

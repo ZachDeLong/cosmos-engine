@@ -42,7 +42,7 @@ fn change(masses: &mut Vec<(u32, f64)>, e: &MoonEvent) -> (f64, f64) {
             masses.push((first.id, first.mass));
             (first.mass, first.mass)
         }
-        MoonEvent::Add { moon, .. } => {
+        MoonEvent::Add { moon, .. } | MoonEvent::Split { moon, .. } => {
             masses.push((moon.id, moon.mass));
             (0.0, moon.mass)
         }
@@ -55,6 +55,12 @@ fn change(masses: &mut Vec<(u32, f64)>, e: &MoonEvent) -> (f64, f64) {
         MoonEvent::Move { id, .. } => {
             let mass = at(masses, id).map_or(0.0, |k| masses[k].1);
             (mass, mass)
+        }
+        MoonEvent::Left { moon, .. } => {
+            let Some(k) = at(masses, moon.id) else {
+                return (0.0, moon.mass);
+            };
+            (std::mem::replace(&mut masses[k].1, moon.mass), moon.mass)
         }
         // Not about a moon.
         MoonEvent::Density { .. } => (0.0, 0.0),

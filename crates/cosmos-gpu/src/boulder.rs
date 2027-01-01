@@ -245,7 +245,10 @@ fn travel(
     keep: f32,
     push: f32,
     pull: f32,
+    low: f32,
+    span: f32,
     #[comptime] sort: bool,
+    #[comptime] sized: bool,
 ) {
     let marks = Shared::<[Atomic<u32>]>::new_slice(7usize);
     let mut pulls = Shared::<[f32]>::new_slice(CUBE as usize * 6);
@@ -265,7 +268,15 @@ fn travel(
     if i < n {
         let b = body[0];
         let bv = body[1];
-        let reach = b.extract(3usize) + 1.0f32;
+        let p = pos[i as usize];
+        // The particle's own radius and mass.
+        let mut own = 1.0f32;
+        let mut light = 1.0f32;
+        if comptime![sized] {
+            own = own_radius(p.extract(3usize), low, span);
+            light = own * own * own;
+        }
+        let reach = b.extract(3usize) + own;
         let mass = bv.extract(3usize);
         let bw = way(
             b.extract(0usize),
@@ -277,7 +288,6 @@ fn travel(
             s,
             c1,
         );
-        let p = pos[i as usize];
         let q = vel[i as usize];
         let x = p.extract(0usize);
         let y = p.extract(1usize);
@@ -331,7 +341,7 @@ fn travel(
                         apart = least;
                     }
                     // The part of it that the particle gets, over r.
-                    let j = mass / (mass + 1.0f32) * (apart - open) / r;
+                    let j = mass / (mass + light) * (apart - open) / r;
                     let left = (1.0f32 - part) * dt;
                     let jx = j * tx;
                     let jy = j * ty;
@@ -345,6 +355,15 @@ fn travel(
                     ex += jx * left;
                     ey += jy * left;
                     ez += jz * left;
+                    // And the boulder the same momentum.
+                    let mut jx = jx;
+                    let mut jy = jy;
+                    let mut jz = jz;
+                    if comptime![sized] {
+                        jx *= light;
+                        jy *= light;
+                        jz *= light;
+                    }
                     marks[0usize].fetch_add(whole(jx, HIT_UNIT));
                     marks[1usize].fetch_add(whole(jy, HIT_UNIT));
                     marks[2usize].fetch_add(whole(jz, HIT_UNIT));
@@ -367,6 +386,15 @@ fn travel(
         nu -= mass * cx;
         nv -= mass * cy;
         nw -= mass * cz;
+        if comptime![sized] {
+            // What the boulder gets of it.
+            ax *= light;
+            ay *= light;
+            az *= light;
+            cx *= light;
+            cy *= light;
+            cz *= light;
+        }
         let k = f32::round(nx * per);
         nx -= k * size;
         ny += k * shift;
@@ -523,6 +551,9 @@ fn between_with(
     from: f32,
     slid: f32,
     keep: f32,
+    low: f32,
+    span: f32,
+    #[comptime] sized: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
     let b = body[0];
@@ -573,7 +604,11 @@ fn between_with(
         let gx = g.x - bw.x;
         let gy = g.y - bw.y + turn * slid;
         let gz = g.z - bw.z;
-        let part = touch(dx, dy, dz, gx, gy, gz, b.extract(3usize) + 1.0f32);
+        let mut own = 1.0f32;
+        if comptime![sized] {
+            own = own_radius(p.extract(3usize), low, span);
+        }
+        let part = touch(dx, dy, dz, gx, gy, gz, b.extract(3usize) + own);
         if part <= 1.0f32 {
             let tx = dx + part * gx;
             let ty = dy + part * gy;
@@ -627,6 +662,10 @@ fn make_room(
     per: f32,
     shift: f32,
     seed: u32,
+    low: f32,
+    span: f32,
+    most: f32,
+    #[comptime] sized: bool,
 ) {
     let i = ABSOLUTE_POS as u32;
     if i < n {
@@ -636,7 +675,11 @@ fn make_room(
         let mut y = p.extract(1usize);
         let z = p.extract(2usize);
         let number = p.extract(3usize) as u32;
-        let reach = at.extract(3usize) + 1.0f32;
+        let mut own = 1.0f32;
+        if comptime![sized] {
+            own = own_radius(p.extract(3usize), low, span);
+        }
+        let reach = at.extract(3usize) + own;
         if from_ball(x, y, z, at, size, per, shift) < reach * reach {
             let mut found = false;
             let mut k = 0u32;
@@ -644,7 +687,11 @@ fn make_room(
                 let a = (chance(number, 2u32 * k, seed) - 0.5f32) * size;
                 let b = (chance(number, 2u32 * k + 1u32, seed) - 0.5f32) * size;
                 let far = from_ball(a, b, z, at, size, per, shift) >= reach * reach;
-                if far && is_free(pos, start, a, b, z, m, size, per, shift) {
+                if far
+                    && is_free(
+                        pos, start, a, b, z, own, m, size, per, shift, low, span, most, sized,
+                    )
+                {
                     found = true;
                 }
                 // The last try stands, free or not. Contacts push it out.
@@ -670,8 +717,9 @@ fn from_ball(x: f32, y: f32, z: f32, at: V4, size: f32, per: f32, shift: f32) ->
     dx * dx + dy * dy + dz * dz
 }
 
-/// Whether a particle at this place would touch none of the sorted ones. The
-/// same nine cells as in [`contacts`].
+/// Whether a particle of radius `own` at this place would touch none of the sorted
+/// ones. The same nine cells as in [`contacts`], or for pieces of many sizes all
+/// from which the largest, of radius `most`, may touch it.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn is_free(
@@ -680,29 +728,38 @@ fn is_free(
     x: f32,
     y: f32,
     z: f32,
+    own: f32,
     m: u32,
     size: f32,
     per: f32,
     shift: f32,
+    low: f32,
+    span: f32,
+    most: f32,
+    #[comptime] sized: bool,
 ) -> bool {
     let mut free = true;
+    let mut around = 1u32;
+    if comptime![sized] {
+        around = u32::cast_from(f32::ceil((own + most) * per * f32::cast_from(m)));
+    }
     let cx = cell(x, per, m);
-    for d in 0..3u32 {
+    for d in 0..2u32 * around + 1u32 {
         let mut col = cx + d;
         let mut turn = 0.0f32;
-        if col == 0u32 {
-            col = m;
+        if col < around {
+            col += m;
             turn = 1.0f32;
-        } else if col == m + 1u32 {
-            col = 1u32;
+        } else if col >= m + around {
+            col -= m;
             turn = -1.0f32;
         }
-        col -= 1u32;
+        col -= around;
         let mut near = y - turn * shift;
         near -= size * f32::round(near * per);
         let cy = cell(near, per, m);
-        for e in 0..3u32 {
-            let line = (cy + e + m - 1u32) % m;
+        for e in 0..2u32 * around + 1u32 {
+            let line = (cy + e + m - around) % m;
             let c = col * m + line;
             for j in start[c as usize]..start[(c + 1u32) as usize] {
                 let o = pos[j as usize];
@@ -710,7 +767,12 @@ fn is_free(
                 let mut dy = y - o.extract(1usize) - turn * shift;
                 dy -= size * f32::round(dy * per);
                 let dz = z - o.extract(2usize);
-                if dx * dx + dy * dy + dz * dz < 4.0f32 {
+                let mut touch2 = 4.0f32;
+                if comptime![sized] {
+                    let touch = own + own_radius(o.extract(3usize), low, span);
+                    touch2 = touch * touch;
+                }
+                if dx * dx + dy * dy + dz * dz < touch2 {
                     free = false;
                 }
             }
@@ -772,6 +834,10 @@ impl Patch {
             (1.0 / size) as f32,
             self.shift as f32,
             seed,
+            self.law()[0],
+            self.law()[1],
+            self.sizes.map_or(1.0, |s| s.most()) as f32,
+            self.sizes.is_some(),
         );
         std::mem::swap(&mut self.vel, &mut self.vel_other);
         // Those that were moved are not in their cells any more.
@@ -946,7 +1012,10 @@ impl Patch {
             self.setup.restitution as f32,
             self.setup.push as f32,
             pull as f32,
+            self.law()[0],
+            self.law()[1],
             sort,
+            self.sizes.is_some(),
         );
         absorb::launch(
             client,
@@ -996,6 +1065,9 @@ impl Patch {
             from as f32,
             (1.5 * size * ahead) as f32,
             self.setup.restitution as f32,
+            self.law()[0],
+            self.law()[1],
+            self.sizes.is_some(),
         );
     }
 }

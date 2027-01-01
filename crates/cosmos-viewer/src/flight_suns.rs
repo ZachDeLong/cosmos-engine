@@ -320,8 +320,9 @@ impl Suns {
         self.clock.end(enc);
     }
 
-    pub fn after_submit(&mut self) {
-        self.clock.after_submit();
+    /// What to wait for, if it is not the frame: see [`GpuTime::after_submit`].
+    pub fn after_submit(&mut self) -> Option<wgpu::SubmissionIndex> {
+        self.clock.after_submit()
     }
 
     /// Paint what the stars among `things` need for a picture from `view`.

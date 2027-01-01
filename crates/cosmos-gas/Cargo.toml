@@ -1,0 +1,28 @@
+[package]
+name = "cosmos-gas"
+description = "A trial: gas that pushes on itself, thrown at a black hole. Not part of the game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The game's sun (src/lib.rs) brings unit tests that need the viewer. Ours are in tests/.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+bytemuck = "1.25"
+cosmos-gpu.workspace = true
+glam = { version = "0.34.3", features = ["bytemuck"] }
+png = "0.18.1"
+wgpu = { version = "=30.0.2", features = ["spirv"] }
+# The versions of the viewer.
+egui = { version = "=0.38.1", features = ["default_fonts"] }
+egui-wgpu = { version = "=0.38.1", default-features = false }
+egui-winit = { version = "=0.38.1", default-features = false }
+winit = "=0.30.13"
+
+[lints]
+workspace = true

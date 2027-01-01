@@ -1,0 +1,34 @@
+c05r10: 3 runs of ours, 3 of REBOUND
+  kind 1: height 7.464 / 7.542 = -1.0% ± 0.1  speed 8.147 / 8.221 = -0.9% ± 0.2
+  kind 2: height 4.985 / 5.029 = -0.9% ± 0.4  speed 5.255 / 5.304 = -0.9% ± 0.2
+  kind 3: height 3.491 / 3.514 = -0.7% ± 0.5  speed 3.684 / 3.706 = -0.6% ± 0.4
+  kind 4: height 2.193 / 2.240 = -2.1% ± 0.7  speed 2.617 / 2.647 = -1.1% ± 0.7
+c05r5: 3 runs of ours, 3 of REBOUND
+  kind 1: height 4.274 / 4.284 = -0.2% ± 0.2  speed 4.494 / 4.506 = -0.3% ± 0.2
+  kind 2: height 3.114 / 3.107 = +0.2% ± 0.4  speed 3.165 / 3.159 = +0.2% ± 0.5
+  kind 3: height 2.227 / 2.232 = -0.2% ± 0.5  speed 2.261 / 2.271 = -0.4% ± 0.5
+  kind 4: height 1.477 / 1.499 = -1.5% ± 0.5  speed 1.632 / 1.646 = -0.8% ± 0.7
+c15r10: 3 runs of ours, 3 of REBOUND
+  kind 1: height 5.968 / 5.952 = +0.3% ± 0.3  speed 5.526 / 5.517 = +0.2% ± 0.4
+  kind 2: height 4.649 / 4.641 = +0.2% ± 0.3  speed 3.854 / 3.844 = +0.3% ± 0.3
+  kind 3: height 3.926 / 3.916 = +0.3% ± 0.5  speed 2.969 / 2.960 = +0.3% ± 0.4
+  kind 4: height 2.836 / 2.832 = +0.1% ± 0.4  speed 2.239 / 2.240 = -0.0% ± 0.3
+c15r5: 3 runs of ours, 3 of REBOUND
+  kind 1: height 3.732 / 3.737 = -0.1% ± 0.2  speed 3.069 / 3.078 = -0.3% ± 0.2
+  kind 2: height 3.096 / 3.099 = -0.1% ± 0.2  speed 2.263 / 2.268 = -0.2% ± 0.1
+  kind 3: height 2.567 / 2.565 = +0.1% ± 0.2  speed 1.719 / 1.719 = +0.0% ± 0.2
+  kind 4: height 1.861 / 1.858 = +0.2% ± 0.3  speed 1.294 / 1.297 = -0.2% ± 0.3
+g05r10: 2 runs of ours, 2 of REBOUND
+  kind 1: height 14.163 / 14.565 = -2.8% ± 2.0  speed 20.150 / 20.955 = -3.8% ± 1.5
+  kind 2: height 8.177 / 8.378 = -2.4% ± 2.3  speed 13.211 / 13.651 = -3.2% ± 1.4
+  kind 3: height 5.263 / 5.351 = -1.6% ± 2.5  speed 10.058 / 10.325 = -2.6% ± 1.3
+  kind 4: height 3.376 / 3.451 = -2.2% ± 0.4  speed 8.479 / 8.747 = -3.1% ± 0.6
+g05r5: 8 runs of ours, 4 of REBOUND
+  kind 1: height 7.276 / 7.588 = -4.1% ± 1.4  speed 11.240 / 11.805 = -4.8% ± 1.2
+  kind 2: height 4.696 / 4.854 = -3.3% ± 1.5  speed 8.328 / 8.708 = -4.4% ± 1.3
+  kind 3: height 3.188 / 3.284 = -2.9% ± 1.4  speed 6.815 / 7.141 = -4.6% ± 1.2
+  kind 4: height 2.179 / 2.227 = -2.2% ± 1.1  speed 6.112 / 6.440 = -5.1% ± 1.3
+k05r1: 3 runs of ours, 3 of REBOUND
+  kind 1: height 1.739 / 1.740 = -0.0% ± 0.1  speed 1.667 / 1.668 = -0.1% ± 0.2
+kg05r1: 2 runs of ours, 2 of REBOUND
+  kind 1: height 2.219 / 2.265 = -2.0% ± 2.4  speed 5.260 / 5.451 = -3.5% ± 3.1

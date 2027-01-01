@@ -146,8 +146,13 @@ pub(super) fn beside(rows: &[Row], at: Who, all: bool, on: bool) -> Option<Who> 
 impl BeltMode {
     // ------------------------------------------------------------- the way there
 
-    fn rows(&self) -> Vec<Row> {
-        rows(&self.things, self.flight.at(), self.names.more)
+    pub(super) fn rows(&self) -> Vec<Row> {
+        let mut all = rows(&self.things, self.flight.at(), self.names.more);
+        if self.is_own() && self.is_middle_empty() {
+            // Nothing is where that line would lead.
+            all.retain(|r| r.to != To::World(Who::Sun));
+        }
+        all
     }
 
     fn travel(&mut self, to: To) {
@@ -277,8 +282,20 @@ impl BeltMode {
     }
 
     pub fn change_pace(&mut self, faster: bool) {
+        if self.broken.shows() {
+            // Then the pieces set the time.
+            return self.broken.hurry(faster);
+        }
         if let Some(to) = next_pace(self.asked_pace(), faster) {
             self.ask_pace(to);
+        }
+    }
+
+    /// Whether [`Self::change_pace`] has something to do.
+    pub fn can_change_pace(&self, faster: bool) -> bool {
+        match self.broken.shows() {
+            true => self.broken.can(faster),
+            false => next_pace(self.asked_pace(), faster).is_some(),
         }
     }
 

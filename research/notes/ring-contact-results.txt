@@ -1,0 +1,238 @@
+Raw output behind ring-contact.md, 30 Dec 2026. t0: shaders and pictures as before; the opening at its moments, 2560x1440.
+
+# Pictures, 1080x1920, 10M (python ring-contact.py n10)
+at-1.60: burnt 0.000%, over 235 0.000%
+    gap +5.125 radii
+    its shadow: 10-90% in 12 px, wanders 0.061 r (75 px)
+    moon 1 r 64 px: contrast 0.08, a line on 2%, wanders 0.105 r (127 px)
+    its shadow: 10-90% in 8 px, wanders 0.138 r (108 px)
+at-2.00: burnt 0.000%, over 235 0.000%
+    gap +3.639 radii
+    moon 0 r 69 px: contrast 0.03, a line on 3%, wanders 0.117 r (183 px)
+    its shadow: 10-90% in 12 px, wanders 0.081 r (119 px)
+    moon 1 r 63 px: contrast 0.06, a line on 2%, wanders 0.122 r (125 px)
+    its shadow: 10-90% in 7 px, wanders 0.087 r (110 px)
+at-2.30: burnt 0.000%, over 235 0.000%
+    gap +2.594 radii
+    moon 0 r 67 px: contrast 0.07, a line on 2%, wanders 0.097 r (133 px)
+    its shadow: 10-90% in 9 px, wanders 0.094 r (145 px)
+    moon 1 r 62 px: contrast 0.07, a line on 7%, wanders 0.121 r (123 px)
+    its shadow: 10-90% in 10 px, wanders 0.088 r (132 px)
+at-2.60: burnt 0.000%, over 235 0.000%
+    gap +1.609 radii
+    moon 0 r 64 px: contrast 0.09, a line on 3%, wanders 0.104 r (129 px)
+    its shadow: 10-90% in 15 px, wanders 0.108 r (161 px)
+    moon 1 r 61 px: contrast 0.09, a line on 8%, wanders 0.116 r (120 px)
+    its shadow: 10-90% in 7 px, wanders 0.087 r (121 px)
+at-2.80: burnt 0.000%, over 235 0.000%
+    gap +0.982 radii
+    moon 0 r 63 px: contrast 0.09, a line on 3%, wanders 0.089 r (126 px)
+    its shadow: 10-90% in 10 px, wanders 0.085 r (171 px)
+    moon 1 r 60 px: contrast 0.08, a line on 4%, wanders 0.099 r (113 px)
+    its shadow: 10-90% in 6 px, wanders 0.098 r (51 px)
+at-3.20: burnt 0.000%, over 235 0.000%
+    moon 0 r 75 px: contrast 0.08, a line on 3%, wanders 0.121 r (153 px)
+    its shadow: 10-90% in 9 px, wanders 0.054 r (220 px)
+at-5.00: burnt 0.000%, over 235 0.000%
+    moon 0 r 60 px: contrast 0.15, a line on 6%, wanders 0.115 r (127 px)
+    its shadow: 10-90% in 9 px, wanders 0.108 r (251 px)
+
+# RTX 5060 Ti, 1M, in turn: before, now, before, now
+compilers: 0
+at-2.00        median   1.12 ms, 95%   1.24; scene and tone 0.29
+at-2.60        median   1.04 ms, 95%   1.15; scene and tone 0.31
+at-5.00        median   1.89 ms, 95%   2.75; scene and tone 0.42
+at-2.00        median   1.18 ms, 95%   1.32; scene and tone 0.38
+at-2.60        median   1.17 ms, 95%   2.14; scene and tone 0.40
+at-5.00        median   1.83 ms, 95%   2.09; scene and tone 0.46
+at-2.00        median   1.16 ms, 95%   1.25; scene and tone 0.30
+at-2.60        median   1.01 ms, 95%   1.16; scene and tone 0.30
+at-5.00        median   1.87 ms, 95%   2.81; scene and tone 0.42
+at-2.00        median   1.13 ms, 95%   1.27; scene and tone 0.38
+at-2.60        median   1.17 ms, 95%   1.53; scene and tone 0.39
+at-5.00        median   1.82 ms, 95%   2.01; scene and tone 0.46
+
+# RTX 5060 Ti, 10M, before the shader was split in two, the same order
+at-2.00        median   2.65 ms, 95%   3.39; scene and tone 0.31
+at-2.60        median   2.59 ms, 95%   2.73; scene and tone 0.31
+at-5.00        median   3.21 ms, 95%   3.50; scene and tone 0.43
+at-2.00        median   2.72 ms, 95%   2.86; scene and tone 0.41
+at-2.60        median   2.73 ms, 95%   2.89; scene and tone 0.42
+at-5.00        median   3.24 ms, 95%   3.37; scene and tone 0.51
+at-2.00        median   2.60 ms, 95%   2.73; scene and tone 0.30
+at-2.60        median   2.62 ms, 95%   2.72; scene and tone 0.32
+at-5.00        median   3.21 ms, 95%   3.43; scene and tone 0.43
+at-2.00        median   2.72 ms, 95%   3.54; scene and tone 0.40
+at-2.60        median   2.72 ms, 95%   2.86; scene and tone 0.43
+at-5.00        median   3.25 ms, 95%   3.39; scene and tone 0.51
+compilers: 0
+
+# Built-in Radeon, 1M, at 2.6 s: one shader. v1: what moons do is not in it; v2, v3: two other suspects taken out; vs: leaner
+compilers: 0
+at-2.60        median  33.02 ms, 95%  35.16; scene and tone 17.88
+s-t0 after 15 s
+at-2.60        median  33.94 ms, 95%  35.88; scene and tone 16.77
+s-v1 after 32 s
+at-2.60        median  42.74 ms, 95%  44.45; scene and tone 25.42
+s-v2 after 53 s
+at-2.60        median  43.53 ms, 95%  45.42; scene and tone 26.93
+s-v3 after 73 s
+at-2.60        median  43.15 ms, 95%  45.05; scene and tone 26.41
+s-vs after 91 s
+at-2.60        median  33.34 ms, 95%  35.33; scene and tone 16.45
+s-t0 after 106 s
+at-2.60        median  33.96 ms, 95%  35.95; scene and tone 16.33
+s-v1 after 121 s
+at-2.60        median  43.63 ms, 95%  45.38; scene and tone 25.35
+s-v2 after 140 s
+at-2.60        median  43.32 ms, 95%  45.07; scene and tone 25.45
+s-v3 after 158 s
+at-2.60        median  43.49 ms, 95%  45.45; scene and tone 27.81
+s-vs after 176 s
+compilers: 0
+
+# Built-in Radeon, 1M, at 2.6 s: two shaders. sf: the full look; sl: the lean one, which is what slow cards get
+compilers: 0
+at-2.60        median  32.89 ms, 95%  34.64; scene and tone 15.59
+s-t0 after 15 s
+at-2.60        median  40.12 ms, 95%  41.98; scene and tone 22.68
+s-sf after 35 s
+at-2.60        median  35.20 ms, 95%  36.87; scene and tone 17.78
+s-sl after 52 s
+at-2.60        median  33.34 ms, 95%  35.08; scene and tone 15.61
+s-t0 after 67 s
+at-2.60        median  39.98 ms, 95%  42.08; scene and tone 24.66
+s-sf after 84 s
+at-2.60        median  35.40 ms, 95%  37.13; scene and tone 18.75
+s-sl after 100 s
+compilers: 0
+
+# Change from picture to picture at the touch, film, 30 a second
+old: 20.61 at 2.70 s, usual 1.01, over 235 at most 1.980%
+new: 1.24 at 3.13 s, usual 1.06, over 235 at most 0.000%
+
+# Merged with moons that break. RTX, 1M then 10M: before, now, before, now
+compilers: 0
+at-2.00        median   1.13 ms, 95%   1.24; scene and tone 0.32
+at-2.60        median   1.01 ms, 95%   1.25; scene and tone 0.30
+at-5.00        median   1.83 ms, 95%   2.70; scene and tone 0.42
+at-2.00        median   1.24 ms, 95%   1.37; scene and tone 0.40
+at-2.60        median   1.09 ms, 95%   1.35; scene and tone 0.39
+at-5.00        median   1.77 ms, 95%   1.95; scene and tone 0.47
+at-2.00        median   0.99 ms, 95%   1.11; scene and tone 0.30
+at-2.60        median   1.01 ms, 95%   1.13; scene and tone 0.31
+at-5.00        median   1.80 ms, 95%   2.69; scene and tone 0.42
+at-2.00        median   1.20 ms, 95%   1.37; scene and tone 0.37
+at-2.60        median   1.11 ms, 95%   1.26; scene and tone 0.38
+at-5.00        median   1.79 ms, 95%   2.06; scene and tone 0.47
+compilers: 0
+compilers: 0
+at-2.00        median   2.59 ms, 95%   3.36; scene and tone 0.30
+at-2.60        median   2.60 ms, 95%   2.71; scene and tone 0.31
+at-5.00        median   3.17 ms, 95%   3.36; scene and tone 0.43
+at-2.00        median   2.79 ms, 95%   3.48; scene and tone 0.39
+at-2.60        median   2.69 ms, 95%   2.82; scene and tone 0.40
+at-5.00        median   3.21 ms, 95%   3.35; scene and tone 0.48
+at-2.00        median   2.61 ms, 95%   2.71; scene and tone 0.31
+at-2.60        median   2.59 ms, 95%   2.65; scene and tone 0.32
+at-5.00        median   3.18 ms, 95%   3.42; scene and tone 0.43
+at-2.00        median   2.74 ms, 95%   3.47; scene and tone 0.38
+at-2.60        median   2.70 ms, 95%   2.86; scene and tone 0.41
+at-5.00        median   3.22 ms, 95%   3.35; scene and tone 0.49
+compilers: 0
+
+# Built-in, 1M, at 2.6 s: before, now, before, now
+compilers: 0
+at-2.60        median  34.09 ms, 95%  35.44; scene and tone 18.52
+at-2.60        median  35.98 ms, 95%  38.00; scene and tone 20.38
+at-2.60        median  33.55 ms, 95%  35.40; scene and tone 16.35
+at-2.60        median  36.36 ms, 95%  38.05; scene and tone 20.17
+compilers: 0
+
+Third round: p5 = new look, old view, 10M, before the grains. Times: q1m, q10m, qslow (t0 = before all this, n8 = new look, old view).
+p5 at-1.60: burnt 0.000%, over 235 0.000%
+    gap +5.125 radii
+    its shadow: 10-90% in 26 px, far to near 1.0, wanders 0.055 r, light in it 11.8% (74 px)
+    moon 1 r 64 px: contrast 0.11, a line on 6%, wanders 0.089 r (127 px)
+    its shadow: 10-90% in 10 px, far to near 0.7, wanders 0.033 r, light in it 22.2% (100 px)
+p5 at-2.00: burnt 0.000%, over 235 0.000%
+    gap +3.639 radii
+    moon 0 r 69 px: contrast 0.03, a line on 3%, wanders 0.114 r (183 px)
+    its shadow: 10-90% in 13 px, far to near 0.6, wanders 0.090 r, light in it 6.6% (92 px)
+    moon 1 r 63 px: contrast 0.10, a line on 5%, wanders 0.106 r (125 px)
+    its shadow: 10-90% in 10 px, far to near 1.5, wanders 0.056 r, light in it 16.8% (126 px)
+p5 at-2.30: burnt 0.000%, over 235 0.000%
+    gap +2.594 radii
+    moon 0 r 67 px: contrast 0.06, a line on 5%, wanders 0.101 r (133 px)
+    its shadow: 10-90% in 14 px, far to near 2.3, wanders 0.075 r, light in it 6.9% (129 px)
+    moon 1 r 62 px: contrast 0.10, a line on 7%, wanders 0.105 r (123 px)
+    its shadow: 10-90% in 13 px, far to near 1.4, wanders 0.062 r, light in it 11.4% (136 px)
+p5 at-2.60: burnt 0.000%, over 235 0.000%
+    gap +1.609 radii
+    moon 0 r 64 px: contrast 0.07, a line on 2%, wanders 0.111 r (129 px)
+    its shadow: 10-90% in 19 px, far to near 2.1, wanders 0.062 r, light in it 6.1% (160 px)
+    moon 1 r 61 px: contrast 0.09, a line on 6%, wanders 0.104 r (120 px)
+    its shadow: 10-90% in 10 px, far to near 2.1, wanders 0.063 r, light in it 10.8% (126 px)
+p5 at-2.80: burnt 0.000%, over 235 0.000%
+    gap +0.982 radii
+    moon 0 r 63 px: contrast 0.07, a line on 4%, wanders 0.094 r (126 px)
+    its shadow: 10-90% in 17 px, far to near 1.1, wanders 0.074 r, light in it 6.3% (170 px)
+    moon 1 r 60 px: contrast 0.09, a line on 8%, wanders 0.099 r (113 px)
+    its shadow: 10-90% in 8 px, far to near 2.8, wanders 0.102 r, light in it 26.8% (55 px)
+p5 at-3.20: burnt 0.000%, over 235 0.000%
+    moon 0 r 74 px: contrast 0.06, a line on 5%, wanders 0.118 r (150 px)
+    its shadow: 10-90% in 16 px, far to near 1.9, wanders 0.049 r, light in it 5.8% (218 px)
+    lane's edge -1: wanders 0.014 r, 80-20% in 18 px, hard on 0% (90 places)
+    lane's edge +1: wanders 0.172 r, 80-20% in 48 px, hard on 0% (175 places)
+p5 at-5.00: burnt 0.000%, over 235 0.000%
+    moon 0 r 60 px: contrast 0.12, a line on 2%, wanders 0.118 r (127 px)
+    its shadow: 10-90% in 12 px, far to near 2.6, wanders 0.103 r, light in it 17.3% (218 px)
+    lane's edge -1: wanders 0.092 r, 80-20% in 12 px, hard on 1% (191 places)
+    lane's edge +1: wanders 0.061 r, 80-20% in 15 px, hard on 14% (196 places)
+q1m
+try 1: compilers: 0 compilers: 0 
+at-2.00        median   1.10 ms, 95%   1.30; scene and tone 0.31
+at-2.60        median   1.38 ms, 95%   1.82; scene and tone 0.31
+at-5.00        median   2.01 ms, 95%   2.91; scene and tone 0.43
+tm after 6 s
+at-2.00        median   1.31 ms, 95%   1.59; scene and tone 0.39
+at-2.60        median   1.27 ms, 95%   1.67; scene and tone 0.40
+at-5.00        median   2.28 ms, 95%   2.74; scene and tone 0.49
+tm after 16 s
+at-2.00        median   1.35 ms, 95%   1.78; scene and tone 0.30
+at-2.60        median   1.39 ms, 95%   1.85; scene and tone 0.30
+at-5.00        median   2.21 ms, 95%   2.95; scene and tone 0.43
+tm after 22 s
+at-2.00        median   1.49 ms, 95%   2.04; scene and tone 0.38
+at-2.60        median   1.61 ms, 95%   2.25; scene and tone 0.41
+at-5.00        median   2.41 ms, 95%   2.90; scene and tone 0.49
+tm after 28 s
+q10m
+try 1: compilers: 0 compilers: 0 
+at-2.00        median   2.77 ms, 95%   4.07; scene and tone 0.31
+at-2.60        median   2.70 ms, 95%   3.20; scene and tone 0.31
+at-5.00        median   3.35 ms, 95%   3.90; scene and tone 0.44
+tm after 7 s
+at-2.00        median   3.01 ms, 95%   4.30; scene and tone 0.40
+at-2.60        median   2.84 ms, 95%   3.35; scene and tone 0.42
+at-5.00        median   3.39 ms, 95%   3.98; scene and tone 0.50
+tm after 15 s
+at-2.00        median   2.70 ms, 95%   3.16; scene and tone 0.31
+at-2.60        median   2.72 ms, 95%   3.22; scene and tone 0.31
+at-5.00        median   3.33 ms, 95%   3.88; scene and tone 0.43
+tm after 21 s
+at-2.00        median   3.10 ms, 95%   4.18; scene and tone 0.40
+at-2.60        median   2.83 ms, 95%   3.31; scene and tone 0.42
+at-5.00        median   3.38 ms, 95%   4.03; scene and tone 0.97
+tm after 28 s
+qslow
+try 1: compilers: 7 compilers: 2 
+try 2: compilers: 0 
+at-2.60        median  51.02 ms, 95%  72.12; scene and tone 14.70
+s-t0 after 39 s
+at-2.60        median  60.78 ms, 95%  80.80; scene and tone 19.14
+s-n8 after 72 s
+at-2.60        median  44.67 ms, 95%  72.15; scene and tone 15.22
+s-t0 after 103 s
+at-2.60        median  53.32 ms, 95%  70.41; scene and tone 19.27
+s-n8 after 131 s

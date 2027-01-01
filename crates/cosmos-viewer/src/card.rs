@@ -8,7 +8,6 @@ use crate::hand;
 use crate::hud::{Actions, Display};
 use crate::sim::Clock;
 use crate::tray;
-use cosmos_core::run4::MAX_MOONS;
 use cosmos_core::scenario::RingKind;
 use cosmos_reference::moons::{Moon, disc_radius};
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, vec2};
@@ -417,7 +416,7 @@ fn moon(
     let mass = card.slide.map_or(shown.moon.gm, |s| s.0);
     _ = d.front.balls.now(ctx, 0);
     let ball = d.front.balls.of(id, mass);
-    let full = clock.moon_count() >= MAX_MOONS;
+    let full = clock.is_full();
     glass(ctx, rect, &deeds::name(id), |ui| {
         let left = rect.left() + PAD;
         let font = FontId::proportional(14.5);

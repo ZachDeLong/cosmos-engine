@@ -10,6 +10,8 @@ use super::planet_draw::Face;
 use super::planet_draw::airless::{Around, Home, Hoop, Scar, best_out, locked};
 use super::planet_map::Body;
 use cosmos_core::Vec3;
+use cosmos_core::replay::Event;
+use cosmos_core::run4::MoonEvent;
 use cosmos_core::scenario::RING_MOON_A;
 use cosmos_reference::moons::{Impact, Moon, Moons, disc_radius};
 use glam::DVec3;
@@ -20,6 +22,9 @@ pub struct Own {
     pub id: u32,
     pub at: DVec3,
     pub radius: f64,
+    /// The radius that says whose face it has: what it was before it swallowed others, or it
+    /// would be another moon from one picture to the next ([`Faces`]).
+    pub face: f64,
 }
 
 impl Own {
@@ -28,6 +33,7 @@ impl Own {
             id: m.id,
             at: along(m.r),
             radius: disc_radius(m.gm),
+            face: disc_radius(m.gm),
         }
     }
 }
@@ -46,8 +52,65 @@ pub fn sink(own: &mut Vec<Own>, then: &Moons, tau: f64) {
                     id: s.id,
                     at: along(s.at),
                     radius: s.small,
+                    face: s.small,
                 },
             );
+        }
+    }
+}
+
+/// How each of `own` moves along the ring, if it is one of `all`. One in the hand, and one that
+/// has just gone into another, goes round with the ring.
+pub fn speeds(own: &[Own], all: &[Moon]) -> Vec<[f64; 2]> {
+    let one = |o: &Own| match all.iter().find(|m| m.id == o.id) {
+        Some(m) => [m.v.x, m.v.y],
+        None => {
+            let r = o.at.length().max(1e-3);
+            [-o.at.y, o.at.x].map(|x| x / (r * r.sqrt()))
+        }
+    };
+    own.iter().map(one).collect()
+}
+
+/// How heavy a player made each moon of a run, for its face. Moons that swallow others get
+/// heavier, and keep the face they had.
+#[derive(Debug, Default)]
+pub struct Faces {
+    run: u64,
+    /// So many events of the run have been read.
+    read: usize,
+    all: Vec<(u32, f64)>,
+}
+
+impl Faces {
+    /// Read on in what has happened in run `run` so far: `events`.
+    pub fn read(&mut self, run: u64, events: &[Event]) {
+        if run != self.run || events.len() < self.read {
+            *self = Self {
+                run,
+                ..Self::default()
+            };
+        }
+        for e in &events[self.read..] {
+            let (id, gm) = match e {
+                Event::Edit(e) => (0, e.after),
+                Event::Moons(MoonEvent::HandOver { first: m, .. })
+                | Event::Moons(MoonEvent::Add { moon: m, .. }) => (m.id, m.mass),
+                Event::Moons(MoonEvent::Mass { id, after, .. }) => (*id, *after),
+                _ => continue,
+            };
+            self.all.retain(|m| m.0 != id);
+            self.all.push((id, gm));
+        }
+        self.read = events.len();
+    }
+
+    /// Give each of `own` its face.
+    pub fn put_on(&self, own: &mut [Own]) {
+        for o in own {
+            if let Some((_, gm)) = self.all.iter().find(|m| m.0 == o.id) {
+                o.face = disc_radius(*gm);
+            }
         }
     }
 }
@@ -120,7 +183,7 @@ fn mark(i: &Impact, age: f64) -> Option<Mark> {
         id,
         to: DVec3::from(axes.map(|a| a.dot(along(i.normal)))),
         radius: (0.20 * super::impact::size(i).powf(0.6)).clamp(0.12, 0.36) as f32,
-        hot: (3.2 * (-t / 0.45).exp()) as f32,
+        hot: (3.2 * (-t / 0.45).exp() * super::impact::glows(i.speed.norm())) as f32,
         there: there as f32,
     })
 }
@@ -154,10 +217,16 @@ impl Middle {
 
     /// `moons` as things to be drawn. `line`: see [`Line`].
     pub fn things(&self, moons: &[Own], marks: &[Mark], line: Line) -> Vec<Thing> {
-        moons.iter().map(|m| self.thing(m, marks, line)).collect()
+        let one = |m: &Own| {
+            let far = |o: &&Own| o.at.distance_squared(m.at);
+            let others = moons.iter().filter(|o| o.id != m.id);
+            let other = others.min_by(|a, b| far(a).total_cmp(&far(b)));
+            self.thing(m, other, marks, line)
+        };
+        moons.iter().map(one).collect()
     }
 
-    fn thing(&self, m: &Own, marks: &[Mark], line: Line) -> Thing {
+    fn thing(&self, m: &Own, other: Option<&Own>, marks: &[Mark], line: Line) -> Thing {
         let axes = locked(m.at, DVec3::Z).map(|a| self.out(a));
         let mark = marks.iter().find(|k| k.id == m.id);
         let around = Around {
@@ -170,7 +239,9 @@ impl Middle {
                     from: self.ring[0] * self.long,
                     to: self.ring[1] * self.long,
                     shade: self.shade,
-                    lends: 0.62,
+                    // This ring is a tenth as thick as Saturn's and shown the brighter for it.
+                    // A moon that got as much light from it as it seems to have looked like glass.
+                    lends: 0.07,
                 }),
             }),
             scar: mark.map(|k| Scar {
@@ -181,8 +252,9 @@ impl Middle {
             }),
             dim: self.dim,
             line: line.filter(|l| l.0 == m.id).map_or(0.0, |l| l.1),
+            other: other.map(|o| (self.r + self.out(o.at) * self.long, o.radius * self.long)),
         };
-        let body = looks_like(m.id, m.radius);
+        let body = looks_like(m.id, m.face);
         Thing {
             who: Who::Own(m.id),
             r: self.r + self.out(m.at) * self.long,
@@ -220,6 +292,64 @@ mod tests {
     use super::super::planet_draw::airless::best_side;
     use super::*;
 
+    /// Two small moons that have become one weigh as much as a middling one, and the one that is
+    /// left keeps its face. It was another moon from one picture to the next.
+    #[test]
+    fn a_moon_that_swallows_another_keeps_its_face() {
+        use cosmos_core::run4::{End, MoonState};
+        let moon = |id| MoonState {
+            id,
+            mass: 1e-5,
+            pos: [0.7, 0.0],
+            vel: [0.0, 1.0],
+        };
+        let how = End::Merged { into: 0 };
+        let mut all = vec![
+            Event::Moons(MoonEvent::HandOver {
+                tick: 0,
+                first: moon(0),
+            }),
+            Event::Moons(MoonEvent::Add {
+                tick: 0,
+                moon: moon(1),
+            }),
+            Event::Advance(30),
+            Event::Moons(MoonEvent::Ended {
+                tick: 30,
+                id: 1,
+                how,
+            }),
+        ];
+        let mut faces = Faces::default();
+        let mut face = |all: &[Event], gm: f64| {
+            faces.read(7, all);
+            let mut own = [Own::of(&Moon {
+                id: 0,
+                gm,
+                r: Vec3::new(0.7, 0.0, 0.0),
+                v: Vec3::ZERO,
+            })];
+            faces.put_on(&mut own);
+            looks_like(0, own[0].face)
+        };
+        let before = face(&all[..3], 1e-5);
+        assert_eq!(face(&all, 2e-5), before);
+        assert_ne!(
+            looks_like(0, disc_radius(2e-5)),
+            before,
+            "or nothing is shown"
+        );
+        // One that the player makes heavier is another one, and on the way back it is not.
+        all.push(Event::Moons(MoonEvent::Mass {
+            tick: 31,
+            id: 0,
+            before: 2e-5,
+            after: 1e-4,
+        }));
+        assert_ne!(face(&all, 1e-4), before);
+        assert_eq!(face(&all[..3], 1e-5), before);
+    }
+
     #[test]
     fn size_says_what_a_moon_looks_like() {
         let of = |id, gm| looks_like(id, disc_radius(gm)).name();
@@ -256,7 +386,8 @@ mod tests {
     fn a_mark_stays_on_its_ground_and_fades() {
         let a = Moon::circular(0, 1e-5, Vec3::new(0.7, 0.0, 0.0), 1.0);
         let r = a.r + Vec3::new(0.08, 0.0, 0.0);
-        let v = a.v - Vec3::new(0.3, 0.0, 0.0);
+        // So fast that ice glows.
+        let v = a.v - Vec3::new(1.0, 0.0, 0.0);
         let start = Moons::new(1.0, 0.16, vec![a, Moon { id: 1, r, v, ..a }]);
         let mut seen: Vec<Mark> = vec![];
         let mut last = 1.0;

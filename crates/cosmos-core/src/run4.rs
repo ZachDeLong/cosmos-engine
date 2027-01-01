@@ -57,6 +57,10 @@
 //!                                method 4. What splashes off a moon hits a
 //!                                ring of this depth (ADR-048), or with 0, as
 //!                                at the start, passes through it
+//!                    9 left      tick u64, moon: what is left of a moon that
+//!                                broke, which it is from now on
+//!                   10 split     tick u64, moon: a new one, of the mass that
+//!                                the breaks at this tick have set free
 //! final tick       u64
 //! moons hash       u64      of the moons at the final tick. 0 without a
 //!                               hand-over: the exact orbit of one moon calls
@@ -213,7 +217,21 @@ pub enum MoonEvent {
         tick: u64,
         depth: f64,
     },
+    /// Two moons hit each other so hard that they broke. The one that they were made
+    /// into is from now on only what is left of it, there and as fast as this says.
+    Left {
+        tick: u64,
+        moon: MoonState,
+    },
+    /// Another moon that is left of the same break. It is made of what the first is not.
+    Split {
+        tick: u64,
+        moon: MoonState,
+    },
 }
+
+/// How far from the planet what is left of a break may be.
+const LEFT: std::ops::RangeInclusive<f64> = 0.31..=1.15;
 
 /// The highest optical depth of a ring that stops the spray.
 pub const MOST_DENSE: f64 = 1.5;
@@ -263,6 +281,18 @@ fn check_place(seq: u64, mass: f64, pos: [f64; 2], vel: [f64; 2]) -> Result<(), 
     m.check(seq, mass)
 }
 
+/// What a break leaves may be on any orbit: nobody has put it there.
+fn check_left(seq: u64, m: &MoonState) -> Result<(), ReplayError> {
+    check_mass(seq, m.mass)?;
+    let near = LEFT.contains(&m.pos[0].hypot(m.pos[1]));
+    let slow = m.vel[0].hypot(m.vel[1]) < 5.0;
+    if m.mass > 0.0 && near && slow {
+        return Ok(());
+    }
+    let why = "what is left of a moon cannot be there";
+    Err(ReplayError::InvalidMove { seq, why })
+}
+
 impl MoonEvent {
     pub fn tick(&self) -> u64 {
         match *self {
@@ -272,6 +302,8 @@ impl MoonEvent {
             | Self::Add { tick, .. }
             | Self::Remove { tick, .. }
             | Self::Density { tick, .. }
+            | Self::Left { tick, .. }
+            | Self::Split { tick, .. }
             | Self::Ended { tick, .. } => tick,
         }
     }
@@ -292,6 +324,8 @@ pub(crate) struct Living {
     last_end: Option<u64>,
     /// The ring's optical depth for splashes.
     pub density: f64,
+    /// Mass that breaks have set free at this tick.
+    loose: f64,
 }
 
 impl Living {
@@ -303,6 +337,7 @@ impl Living {
             tick: 0,
             last_end: None,
             density: 0.0,
+            loose: 0.0,
         };
         if let Start::Moons(list) = start {
             new.several = true;
@@ -351,6 +386,7 @@ impl Living {
         let tick = match *e {
             Event::Advance(0) => return Err(ReplayError::ZeroAdvance { seq }),
             Event::Advance(steps) => {
+                self.loose = 0.0;
                 self.last_end = Some(self.tick.saturating_add(1));
                 let end = self.tick.checked_add(steps);
                 self.tick = end.ok_or(ReplayError::Overflow { seq })?;
@@ -437,6 +473,31 @@ impl Living {
             }
             Event::Moons(MoonEvent::Remove { id, .. }) => {
                 self.alive.remove(self.at(seq, id)?);
+            }
+            Event::Moons(MoonEvent::Left { moon, .. }) => {
+                check_left(seq, &moon)?;
+                let k = self.at(seq, moon.id)?;
+                let gone = self.alive[k].1 - moon.mass;
+                if gone < 0.0 {
+                    return bad("more is left than there was");
+                }
+                self.loose += gone;
+                self.alive[k].1 = moon.mass;
+            }
+            Event::Moons(MoonEvent::Split { moon, .. }) => {
+                if self.alive.len() >= MAX_MOONS {
+                    return bad("there are eight moons already");
+                }
+                if moon.id != self.next {
+                    return bad("the new moon has the wrong number");
+                }
+                check_left(seq, &moon)?;
+                if moon.mass > self.loose {
+                    return bad("more is left than there was");
+                }
+                self.loose -= moon.mass;
+                self.next += 1;
+                self.alive.push((moon.id, moon.mass));
             }
             Event::Moons(MoonEvent::Ended { .. }) => unreachable!("taken above"),
         }
@@ -726,6 +787,14 @@ impl Out {
                 self.tag(8, tick);
                 self.f64s(&[depth]);
             }
+            Event::Moons(MoonEvent::Left { tick, moon }) => {
+                self.tag(9, tick);
+                self.moon(&moon);
+            }
+            Event::Moons(MoonEvent::Split { tick, moon }) => {
+                self.tag(10, tick);
+                self.moon(&moon);
+            }
             Event::Moons(MoonEvent::Ended { tick, id, how }) => {
                 self.tag(7, tick);
                 self.u32(id);
@@ -818,6 +887,14 @@ fn event(r: &mut Reader, several: bool) -> Result<Event, ReplayError> {
         8 => Event::Moons(MoonEvent::Density {
             tick,
             depth: r.f64()?,
+        }),
+        9 => Event::Moons(MoonEvent::Left {
+            tick,
+            moon: moon(r)?,
+        }),
+        10 => Event::Moons(MoonEvent::Split {
+            tick,
+            moon: moon(r)?,
         }),
         code => {
             return Err(ReplayError::UnknownCode {
@@ -1089,6 +1166,44 @@ mod tests {
 
     /// A moon that is added, or that a run starts with, has to be within 1 in
     /// either format. Only a move may start farther out (ADR-053).
+    /// What is left of a break may be on an orbit that no player could give a moon, comes
+    /// back from the file to the bit, and is never more than there was.
+    #[test]
+    fn a_break_leaves_no_more_than_there_was() {
+        let (part, events) = sample();
+        let before = build(part.clone(), events.clone()).unwrap();
+        let mut living = Living::new(before.header(), &part.start).unwrap();
+        for (k, e) in (0..).zip(&events) {
+            living.take(k, e).unwrap();
+        }
+        let (id, mass) = living.alive[0];
+        let (tick, next) = (living.tick, living.next);
+        // It comes as near as 0.39 on this orbit.
+        let state = |id, mass| MoonState {
+            id,
+            mass,
+            pos: [0.7, 0.1],
+            vel: [0.2, 0.9],
+        };
+        let left = |share: f64| {
+            let moon = state(id, mass * share);
+            Event::Moons(MoonEvent::Left { tick, moon })
+        };
+        let split = |share: f64| {
+            let moon = state(next, mass * share);
+            Event::Moons(MoonEvent::Split { tick, moon })
+        };
+        let with = |more: &[Event]| build(part.clone(), [&events[..], more].concat());
+        let fine = with(&[left(0.4), split(0.35), Event::Advance(3)]).unwrap();
+        let again = Replay::decode(&fine.encode()).unwrap();
+        assert_eq!(fine.events(), again.events());
+        assert!(with(&[left(1.1)]).is_err());
+        assert!(with(&[left(0.4), split(0.7)]).is_err());
+        // Without a break there is nothing to make one of, nor a step later.
+        assert!(with(&[split(0.1)]).is_err());
+        assert!(with(&[left(0.4), Event::Advance(1), split(0.1)]).is_err());
+    }
+
     #[test]
     fn a_new_moon_is_never_far_out() {
         for (r, fits) in [(1.0, true), (1.05, false), (1.3, false)] {

@@ -9,7 +9,7 @@ use crate::planets::unit_days;
 use crate::system::{Met, System};
 use crate::whole::time;
 use cosmos_core::Vec3;
-use cosmos_core::belt_run::{Body, DAY, SUN};
+use cosmos_core::belt_run::{Body, DAY, GHOST, SUN};
 
 /// How it goes on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,12 +81,30 @@ pub fn rules(sun: f64, gm: f64, r: Vec3) -> f64 {
     r.norm() * cosmos_core::detmath::cbrt(gm / (3.0 * sun))
 }
 
+/// How far something at `r` with the mass `gm` rules, where each of `others` has a mass and a
+/// place too: as far as the middle and every one that is as heavy or heavier leave to it. A
+/// middle that was put away takes nothing. If nobody does it rules everything.
+pub fn reach(sun: f64, (gm, r): (f64, Vec3), others: impl Iterator<Item = (f64, Vec3)>) -> f64 {
+    let middle = match sun > 2.0 * GHOST {
+        true => rules(sun, gm, r),
+        false => f64::INFINITY,
+    };
+    let others = others.filter(|q| q.0 >= gm && q.1 != r);
+    others.fold(middle, |least, q| least.min(rules(q.0, gm, r - q.1)))
+}
+
+/// The same of the body `p` among `all`.
+pub fn reach_in(all: &System, p: &Body) -> f64 {
+    let others = all.list.iter().filter(|q| q.id != p.id);
+    reach(all.sun, (p.gm, p.r), others.map(|q| (q.gm, q.r)))
+}
+
 /// What the body `b` goes about: the lightest that holds it, or the Sun.
 pub fn about(all: &System, b: &Body) -> u32 {
     let holds = |p: &&Body| {
         let far = (b.r - p.r).norm();
         let free = 0.5 * (b.v - p.v).norm2() - (p.gm + b.gm) / far;
-        p.id != b.id && p.gm > b.gm && free < 0.0 && far < 0.7 * rules(all.sun, p.gm, p.r)
+        p.id != b.id && p.gm > b.gm && free < 0.0 && far < 0.7 * reach_in(all, p)
     };
     let least = all.list.iter().filter(holds);
     least
@@ -98,7 +116,7 @@ pub fn about(all: &System, b: &Body) -> u32 {
 fn from_where(all: &System, b: &Body) -> u32 {
     let near = |p: &&Body| {
         let far = (b.r - p.r).norm();
-        p.id != b.id && p.gm > b.gm && far < NEAR * rules(all.sun, p.gm, p.r)
+        p.id != b.id && p.gm > b.gm && far < NEAR * reach_in(all, p)
     };
     let least = all.list.iter().filter(near);
     let least = least.min_by(|x, y| x.gm.total_cmp(&y.gm));
@@ -183,7 +201,7 @@ impl Coming {
     fn far_round(&mut self, r: Vec3, v: Vec3) {
         let gm: f64 = self.all.sun + self.all.list.iter().map(|b| b.gm).sum::<f64>();
         let energy = 0.5 * v.norm2() - gm / r.norm();
-        if self.end == End::Open && self.about == SUN && energy < 0.0 {
+        if self.end == End::Open && self.edge().is_infinite() && energy < 0.0 {
             let a = -0.5 * gm / energy;
             let days = std::f64::consts::TAU * (a * a * a / gm).sqrt() * unit_days();
             self.end = End::Round { days };
@@ -271,12 +289,19 @@ impl Coming {
         false
     }
 
+    /// How far what it goes about rules. Nothing takes anything from what is in the middle, or
+    /// from the heaviest if nothing is there.
+    fn edge(&self) -> f64 {
+        let about = self.all.get(self.about);
+        about.map_or(f64::INFINITY, |p| reach_in(&self.all, p))
+    }
+
     /// Whether it goes away for good.
     fn look_out(&mut self, r: Vec3, v: Vec3) {
         let days = self.days();
-        if self.about != SUN {
-            let (gm, p, _) = at(&self.all, self.about).expect("it is there");
-            if r.norm() > 1.5 * rules(self.all.sun, gm, p) {
+        let edge = self.edge();
+        if edge.is_finite() {
+            if r.norm() > 1.5 * edge {
                 self.end = End::Loses {
                     what: self.about,
                     days,

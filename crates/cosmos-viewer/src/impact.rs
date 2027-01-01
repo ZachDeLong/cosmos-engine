@@ -78,6 +78,20 @@ fn heat(speed: f64) -> f64 {
     (speed / 0.55).powf(0.55).clamp(0.10, 1.0)
 }
 
+/// Kilometres a second for the ring's unit of speed, if the planet were Saturn: 60,268 km for its
+/// disc, and its mass.
+const KMS: f64 = 13.74;
+
+/// How much ice that hits ice at this speed glows, 0 to 1. A shock at 4 km/s heats it to some
+/// 690 K and one at 8 to 2,100 (tables of water, research/notes/true-rock.md), and next to ice in
+/// the Sun nothing is seen to glow below some 1,250 K. So moons that meet as they do in the
+/// opening, at 4.8 km/s, throw up white powder in the Sun and no light
+/// (research/notes/ring-contact.md).
+pub fn glows(speed: f64) -> f64 {
+    let kelvin = 690.0 * (speed * KMS / 4.0).powf(1.6);
+    ease(1250.0, 2600.0, kelvin)
+}
+
 /// Of two moons that are one of mass `gm` now, which share came with the one that ended.
 fn share(i: &Impact, gm: f64) -> f64 {
     let shared = 2.0 * i.energy / i.speed.norm2().max(1e-6);
@@ -110,7 +124,8 @@ fn hit(i: &Impact, age: f64, now: Option<(Vec3, f64)>) -> Option<Hit> {
         true => disc_radius(2.0 * i.energy / (speed * speed)),
         false => disc_radius(share * gm),
     };
-    let hot = heat(speed);
+    // Clouds of the planet burn, ice on ice hardly ever.
+    let hot = heat(speed) * if planet { 1.0 } else { glows(speed) };
     let wide = small * (0.55 + 0.45 * size(i).min(2.0)) * if planet { 1.5 } else { 1.0 };
     let normal = if i.normal.norm() > 0.0 {
         i.normal
@@ -931,9 +946,13 @@ mod tests {
     /// Two moons that touch within the first few steps, `aside` radii off
     /// centre.
     fn crash(aside: f64) -> Moons {
+        crash_at(0.3, aside)
+    }
+
+    fn crash_at(speed: f64, aside: f64) -> Moons {
         let a = Moon::circular(0, 1e-5, Vec3::new(0.7, 0.0, 0.0), 1.0);
         let r = a.r + Vec3::new(0.08, aside * MOON_DISC, 0.0);
-        let v = a.v - Vec3::new(0.3, 0.0, 0.0);
+        let v = a.v - Vec3::new(speed, 0.0, 0.0);
         let b = Moon { id: 1, r, v, ..a };
         Moons::new(1.0, DT, vec![a, b])
     }
@@ -1015,10 +1034,27 @@ mod tests {
         println!("at most {most:.1e} of the distance off");
     }
 
-    /// Nothing is drawn before the discs touch, and the flash is there at once.
+    /// Ice that meets ice at 4.8 km/s, as in the opening, is some 920 K hot in the shock and gives
+    /// no light that one could see beside ice in the Sun: no flash, no glow, nothing molten.
+    #[test]
+    fn slow_moons_of_ice_meet_without_a_flash() {
+        assert_eq!((glows(0.30), glows(0.35)), (0.0, 0.0));
+        assert!(glows(0.45) < 0.25 && glows(1.0) > 0.99);
+        let m = crash(0.5);
+        for age in [1e-6, 0.01, 0.1, 0.5] {
+            let tau = m.at(DT * 0.999).impacts[0].at * DT + age;
+            let all = scene(&m.at(tau), tau);
+            let Hit(h) = all[0];
+            assert_eq!((h[9], h[6][2]), ([0.0; 4], 0.0), "{h:?}");
+            // The powder is there all the same.
+            assert!(h[7][0] > 0.0);
+        }
+    }
+
+    /// Nothing is drawn before the discs touch, and the flash of a fast hit is there at once.
     #[test]
     fn the_flash_comes_with_the_merger() {
-        let m = crash(0.5);
+        let m = crash_at(1.0, 0.5);
         let after = |tau: f64| {
             let then = m.at(tau);
             (then.list.len(), scene(&then, tau))
@@ -1089,8 +1125,9 @@ mod tests {
     /// Harder hits are larger, faster ones hotter, and more flies on in a graze.
     #[test]
     fn hits_differ_by_speed_angle_and_size() {
+        // So fast that ice glows.
         let of = |aside| {
-            let mut m = crash(aside);
+            let mut m = crash_at(1.0, aside);
             while m.impacts.is_empty() {
                 assert!(m.step().len() < 2);
             }

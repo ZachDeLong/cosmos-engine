@@ -1876,6 +1876,34 @@ impl Player {
         self.next == self.replay.events.len()
     }
 
+    /// How many moons there are after each recorded change of that number, `now` being the
+    /// present one: as far as a batch that starts at most `steps` from here.
+    pub fn moons_ahead(&self, now: usize, steps: u64) -> impl Iterator<Item = usize> + '_ {
+        let last = self.tick.saturating_add(steps);
+        let (mut tick, mut moons) = (self.tick, now);
+        let ahead = self.replay.events[self.next..].iter();
+        let near = ahead.take_while(move |e| match e {
+            Event::Advance(n) => {
+                let start = tick;
+                tick = tick.saturating_add(*n);
+                start <= last
+            }
+            _ => true,
+        });
+        near.filter_map(move |e| {
+            let before = moons;
+            moons = match e {
+                Event::Moons(MoonEvent::HandOver { .. }) => 1,
+                Event::Moons(MoonEvent::Add { .. } | MoonEvent::Split { .. }) => moons + 1,
+                Event::Moons(MoonEvent::Remove { .. } | MoonEvent::Ended { .. }) => {
+                    moons.saturating_sub(1)
+                }
+                _ => moons,
+            };
+            (moons != before).then_some(moons)
+        })
+    }
+
     /// Length of the next recorded batch, if any remains.
     pub fn next_batch(&self) -> Option<u64> {
         self.replay.events[self.next..]

@@ -465,94 +465,131 @@ fn dropped(mut s: Session<GpuRing>) {
     assert_eq!(sum.lost_tracers > 1000, many, "{sum:?}");
 }
 
-/// Design check 4 of ADR-038: on the GPU at 10,000 tracers, the marked set
-/// differs from the f64 method's by under 1%, and no radial bin of the ring
-/// by more than 10%. The moons are those of `research/notes/moon-throw.md`
-/// (part 2) and the drags checked for ADR-037. Bins are 0.02 wide from 0.50
-/// to 0.90, as in the note, where f64 has at least 100 tracers. With steps
-/// about the moon close tracers really scatter and no two methods agree on each
-/// of them, so there it takes 20,000 tracers and bins of at least 1,000.
+/// Design check 4 of ADR-038: on the GPU the marked set differs from the f64 method's by
+/// under 1%, and no radial bin of the ring by more than 10%. The moons are those of
+/// `research/notes/moon-throw.md` (part 2) and the drags checked for ADR-037. Bins are 0.02
+/// wide from 0.50 to 0.90, as in the note, where f64 has at least one tracer in a hundred.
+///
+/// The design had 10,000 tracers. That is too few to tell a fault from chance: behind the
+/// heaviest moon, f64 runs whose start is nudged by as much as f32 rounds differ from each
+/// other by 7 to 22% in the worst bin, 12 of 14 by more than 10%. The RTX had 8.5% there and
+/// the graphics built into a Ryzen 11.5%. With ten times as many they differ by 4.3% at most,
+/// and a moon that pulls a tenth too strongly by 23% (`examples/moon_scatter.rs`,
+/// `research/notes/built-in-card.md`). With steps about the moon close tracers really
+/// scatter, and only bins with one in twenty are compared.
 #[test]
 fn marked_set_and_density_match_the_f64_method() {
     let _g = exclusive();
     let Some(ctx) = context() else { return };
-    match_f64(ctx, TracerMethod::Kicks, 10_000, 100);
-    match_f64(ctx, TracerMethod::AboutMoons, 20_000, 1000);
+    match_f64(ctx, TracerMethod::Kicks, 100_000, 1000);
+    match_f64(ctx, TracerMethod::AboutMoons, 100_000, 5000);
+}
+
+/// Orbit size, eccentricity and mass of a moon.
+type Thrown = (f64, f64, f64);
+
+const THROWN: [Thrown; 10] = [
+    (0.7, 0.0, 1e-5),
+    (0.7, 0.0, 1e-4),
+    (0.7, 0.0, 1e-6),
+    (0.6, 0.0, 1e-5),
+    (0.85, 0.0, 1e-5),
+    (0.7, 0.2, 1e-5),
+    (0.643, 0.3, 1e-5),
+    (0.7, 0.2, 1e-6),
+    (0.8, 0.3, 1e-4),
+    (0.7, 0.1, 3e-4),
+];
+
+/// Twenty starting-moon periods with such a moon, let go at its nearest point.
+fn throw_and_run<B: RingBackend>(s: &mut Session<B>, (a, e, mass): Thrown)
+where
+    B::Error: std::fmt::Debug,
+{
+    let r: f64 = a * (1.0 - e);
+    let v = ((1.0 + mass) * (1.0 + e) / r).sqrt();
+    s.frame(40).unwrap();
+    s.edit_moon_mass(mass).unwrap();
+    s.place_moon([r, 0.0], [0.0, v]).unwrap();
+    s.frame(785).unwrap();
+}
+
+/// What is left of a ring: how many are in each bin, who passed close, who is lost.
+struct Left {
+    bins: [i64; 20],
+    close: Vec<bool>,
+    lost: Vec<bool>,
+}
+
+impl Left {
+    fn new(radius: impl Iterator<Item = f64>, close: Vec<bool>, lost: Vec<bool>) -> Self {
+        let mut bins = [0; 20];
+        for r in radius {
+            let k = ((r - 0.5) / 0.02).floor();
+            if (0.0..20.0).contains(&k) {
+                bins[k as usize] += 1;
+            }
+        }
+        Self { bins, close, lost }
+    }
+
+    fn of_f64(moon: Thrown, method: TracerMethod, n: usize) -> Self {
+        let (header, sc) = Header::ring_scenario(12, n as u64).unwrap();
+        let ring = CpuRing::new(&sc, header.dt).unwrap();
+        let mut s = Session::record(ring, header, Receipt::default()).unwrap();
+        s.use_method(method).unwrap();
+        throw_and_run(&mut s, moon);
+        let ring = s.backend();
+        let lost = (0..n).map(|i| ring.gone(i)).collect();
+        Self::new(
+            ring.wh.r.iter().map(|r| r.norm()),
+            ring.passed_close.clone(),
+            lost,
+        )
+    }
+
+    fn of_card(ctx: &GpuContext, moon: Thrown, method: TracerMethod, n: usize) -> Self {
+        let mut s = record_by(ctx, 12, n as u64, method);
+        throw_and_run(&mut s, moon);
+        let (ring, words) = (s.backend(), close_words(s.backend()));
+        let (pos, _) = ring.sim.read_outputs(ring.client());
+        Self::new(
+            pos.iter().map(|p| f64::from(p[0]).hypot(f64::from(p[1]))),
+            words.iter().map(|w| *w > 0).collect(),
+            words.iter().map(|w| *w == 2).collect(),
+        )
+    }
 }
 
 fn match_f64(ctx: &GpuContext, method: TracerMethod, n: usize, least: i64) {
     println!("{method:?}");
+    let right: Vec<Left> = std::thread::scope(|s| {
+        let hands = THROWN.map(|m| s.spawn(move || Left::of_f64(m, method, n)));
+        hands.map(|h| h.join().unwrap()).into()
+    });
     let mut worst = Vec::new();
-    for (a, e, mass) in [
-        (0.7, 0.0, 1e-5),
-        (0.7, 0.0, 1e-4),
-        (0.7, 0.0, 1e-6),
-        (0.6, 0.0, 1e-5),
-        (0.85, 0.0, 1e-5),
-        (0.7, 0.2, 1e-5),
-        (0.643, 0.3, 1e-5),
-        (0.7, 0.2, 1e-6),
-        (0.8, 0.3, 1e-4),
-        (0.7, 0.1, 3e-4),
-    ] {
-        let (header, sc) = Header::ring_scenario(12, n as u64).unwrap();
-        let mut gpu = record_by(ctx, 12, n as u64, method);
-        let mut cpu = Session::record(
-            CpuRing::new(&sc, header.dt).unwrap(),
-            header,
-            Receipt::default(),
-        )
-        .unwrap();
-        cpu.use_method(method).unwrap();
-        // Let go at the nearest point.
-        let r: f64 = a * (1.0 - e);
-        let v = ((1.0 + mass) * (1.0 + e) / r).sqrt();
-        gpu.frame(40).unwrap();
-        cpu.frame(40).unwrap();
-        gpu.edit_moon_mass(mass).unwrap();
-        cpu.edit_moon_mass(mass).unwrap();
-        gpu.place_moon([r, 0.0], [0.0, v]).unwrap();
-        cpu.place_moon([r, 0.0], [0.0, v]).unwrap();
-        // Twenty starting-moon periods.
-        gpu.frame(785).unwrap();
-        cpu.frame(785).unwrap();
-        let g = close_words(gpu.backend());
-        let cpu = cpu.backend();
-        let lost = |i: usize| cpu.gone(i);
-        let differ = (0..n)
-            .filter(|&i| (g[i] > 0) != cpu.passed_close[i])
-            .count();
-        let lost_differ = (0..n).filter(|&i| (g[i] == 2) != lost(i)).count();
-        let (pos, _) = gpu.backend().sim.read_outputs(gpu.backend().client());
-        let bins = |radius: &dyn Fn(usize) -> f64| {
-            let mut h = [0i64; 20];
-            for i in 0..n {
-                let k = ((radius(i) - 0.5) / 0.02).floor();
-                if (0.0..20.0).contains(&k) {
-                    h[k as usize] += 1;
-                }
-            }
-            h
-        };
-        let hg = bins(&|i| (pos[i][0] as f64).hypot(pos[i][1] as f64));
-        let hc = bins(&|i| cpu.wh.r[i].norm());
-        let off = hg
-            .iter()
-            .zip(&hc)
-            .filter(|(_, c)| **c >= least)
-            .map(|(g, c)| (g - c).abs() as f64 / *c as f64)
+    for (moon, f) in THROWN.into_iter().zip(right) {
+        let g = Left::of_card(ctx, moon, method, n);
+        let count = |x: &[bool]| x.iter().filter(|x| **x).count();
+        let differ = |a: &[bool], b: &[bool]| a.iter().zip(b).filter(|(a, b)| a != b).count();
+        let marks = differ(&g.close, &f.close) as f64 / n as f64;
+        let off = (g.bins.iter().zip(&f.bins))
+            .filter(|(_, f)| **f >= least)
+            .map(|(g, f)| (g - f).abs() as f64 / *f as f64)
             .fold(0.0, f64::max);
+        let (a, e, mass) = moon;
         println!(
-            "a {a}, e {e}, mass {mass:e}: marked GPU {} f64 {}, disagree {differ} ({:.3}%); lost GPU {} f64 {}, disagree {lost_differ}; worst bin {:.1}%",
-            g.iter().filter(|w| **w > 0).count(),
-            cpu.passed_close.iter().filter(|x| **x).count(),
-            100.0 * differ as f64 / n as f64,
-            g.iter().filter(|w| **w == 2).count(),
-            (0..n).filter(|&i| lost(i)).count(),
+            "a {a}, e {e}, mass {mass:e}: marked GPU {} f64 {}, disagree {:.3}%; lost GPU {} f64 {}, disagree {}; worst bin {:.1}%",
+            count(&g.close),
+            count(&f.close),
+            100.0 * marks,
+            count(&g.lost),
+            count(&f.lost),
+            differ(&g.lost, &f.lost),
             100.0 * off,
         );
-        assert!(g.iter().any(|w| *w > 0));
-        worst.push((a, e, mass, differ as f64 / n as f64, off));
+        assert!(count(&g.close) > 0);
+        worst.push((a, e, mass, marks, off));
     }
     for (a, e, mass, differ, off) in worst {
         assert!(

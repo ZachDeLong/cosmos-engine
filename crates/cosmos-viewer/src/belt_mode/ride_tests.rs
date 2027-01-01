@@ -6,7 +6,12 @@ const FRAME: f64 = 1.0 / 60.0;
 
 fn begin(ctx: &'static GpuContext) -> (Stage, BeltMode) {
     let mut stage = Stage::new(ctx);
-    let mut b = BeltMode::new(ctx, &few(1000));
+    // Worlds that join: one that breaks has a pace and words of its own before they touch.
+    let plan = Plan {
+        breaks: false,
+        ..few(1000)
+    };
+    let mut b = BeltMode::new(ctx, &plan);
     stage.ready(&mut b);
     stage.frames(&mut b, 5);
     (stage, b)

@@ -70,7 +70,7 @@ impl<'a> Stage<'a> {
             view_formats: &[],
         });
         Self {
-            extreme: Extreme::new(card, pipes, HDR, DEPTH, WINDOW, &star, finish),
+            extreme: Extreme::new(card, pipes, HDR, DEPTH, WINDOW, (&star, &|| {}), finish),
             sun: Sun::new(card.0, card.1, pipes, star, SMALL),
             card,
             pipes,

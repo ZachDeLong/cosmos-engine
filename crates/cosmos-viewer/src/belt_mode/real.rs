@@ -22,6 +22,8 @@ pub enum Which {
     /// Every one whose orbit is known well enough.
     Known,
     MadeUp(usize),
+    /// None: a system that the player builds.
+    Own,
 }
 
 /// The file that came with the program, read once. An error is for the player:

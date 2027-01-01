@@ -1,14 +1,16 @@
-//! Draws a ring patch (`cosmos_gpu::patch`) as lit spheres, with as many of
+//! Draws a ring patch (`cosmos_gpu::patch`) as lit lumps of ice, with as many of
 //! its images around it as the view needs. The shaders are Rust too, in
 //! `shaders/cosmos-patch`; that file says what each pass does. Particles are
 //! read from the simulation's own buffers.
 
 use crate::camera::{Camera, Pose};
 use crate::gpu_time::GpuTime;
+use crate::patch_shapes::Shapes;
 use crate::render::{DEPTH_FORMAT, FrameUniform, HDR_FORMAT, Renderer};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::patch::{Cover, Shown};
 use cosmos_gpu::render::SharedAllocation;
+use cosmos_gpu::sizes::Sizes;
 use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
 
 // The shaders use all of it, and they have no `clamp`.
@@ -63,6 +65,9 @@ const SMALLEST: f32 = 1.25;
 /// Further away than that, the light of all particles together takes the place
 /// of this much of the picture. The rest keeps the look of single ones.
 const TOGETHER: f32 = 0.8;
+/// The same for pieces of many sizes. A few large ones that stand for many are a
+/// coarser grain, and drown what lies under it sooner.
+const TOGETHER_MIXED: f32 = 0.92;
 /// The ring has thinned out to nothing this many pixels below the horizon, seen
 /// from `LOW` radii above the plane or more. It starts at `THIN` times as many.
 const HORIZON: f32 = 4.0;
@@ -96,6 +101,8 @@ const PLANET: f32 = 0.30;
 pub struct Scene<'a> {
     pub shown: &'a Shown,
     pub particles: usize,
+    /// Of the particles, or `None` if all have radius 1.
+    pub sizes: Option<Sizes>,
     /// Side of the patch in particle radii.
     pub size: f64,
     pub camera: &'a Camera,
@@ -123,6 +130,8 @@ struct Targets {
     /// Which sphere each pixel shows: image times particles + slot + 1.
     #[cfg(test)]
     id_texture: wgpu::Texture,
+    #[cfg(test)]
+    hdr_texture: wgpu::Texture,
     hdr: wgpu::TextureView,
     depth: wgpu::TextureView,
     ids: wgpu::TextureView,
@@ -152,6 +161,11 @@ pub struct PatchDraw {
     sun_map: wgpu::TextureView,
     near_map: wgpu::TextureView,
     sampler: wgpu::Sampler,
+    /// What the pieces look like, and whether this card draws them in the
+    /// simpler grade: outlines and large relief, but no frost and no shadow of a
+    /// piece on itself.
+    shapes: Shapes,
+    pub simple: bool,
     /// Format of the window, and what enlarges a smaller picture to it, once
     /// that was needed.
     format: wgpu::TextureFormat,
@@ -322,7 +336,8 @@ fn pass<'e>(
             depth_ops: Some(wgpu::Operations {
                 // Infinitely far away.
                 load: wgpu::LoadOp::Clear(0.0),
-                store: wgpu::StoreOp::Discard,
+                // The light is worked out at the place that it tells.
+                store: wgpu::StoreOp::Store,
             }),
             stencil_ops: None,
         }),
@@ -374,6 +389,8 @@ struct Look {
     /// drawn.
     top: f32,
     beside: f32,
+    /// Radius of the largest particle.
+    most: f32,
 }
 
 impl Look {
@@ -396,12 +413,15 @@ impl Look {
             far,
             top: HEIGHT,
             beside: BEYOND * size as f32,
+            most: 1.0,
         }
     }
 
-    /// With particles as high as `top` and a boulder of this radius.
-    fn with(self, top: f32, radius: f32) -> Self {
+    /// With particles as high as `top` and as large as `most`, and a boulder of
+    /// this radius.
+    fn with(self, top: f32, radius: f32, most: f32) -> Self {
         Self {
+            most,
             top: top.max(radius),
             beside: self.beside + radius,
             ..self
@@ -429,7 +449,7 @@ impl Look {
         // With what is just outside, and the size of the largest sphere there.
         let to = (at - self.eye).truncate().abs();
         let largest = ((to + half).length() / self.far.from).max(1.0);
-        let half = half + self.beside + 2.0 * largest;
+        let half = half + self.beside + 2.0 * largest * self.most;
         let away = (to - half)
             .max(Vec2::ZERO)
             .extend(self.eye.z.abs() - self.top)
@@ -458,7 +478,7 @@ impl Look {
     /// one range, or two over the edge of the patch.
     fn shading(&self, near: &Near, m: u32) -> Vec<[u32; 2]> {
         let sun = SUN.normalize();
-        let slant = (sun.x.abs() * self.top + 1.0) / sun.z;
+        let slant = (sun.x.abs() * self.top + self.most) / sun.z;
         let reach = near.half + slant + self.beside;
         let wide = (2.0 * reach as f64 / self.size * f64::from(m)) as u32 + 2;
         if wide >= m {
@@ -495,7 +515,11 @@ impl Look {
             }
             return;
         }
-        let limit = Far::limit(self.far.share(away)).min(1.0);
+        let far = Far {
+            from: self.far.from * self.most.min(far::LARGE),
+            ..self.far
+        };
+        let limit = Far::limit(far.share(away)).min(1.0);
         if limit > 0.0 {
             let place = [kx, ky];
             out.push(Seen { at, place, limit });
@@ -535,7 +559,9 @@ struct Near {
 /// The finer sun map covers what a camera at `eye` sees of the ring, up to
 /// `CLOSE` times as far away as the point it looks at, or as far as fits into a
 /// patch of side `side`. `None` if the other map will do, or nothing in view is
-/// that close. A pixel is `pixel` wide at distance 1.
+/// that close. A pixel is `pixel` wide at distance 1, and `most` is the radius of the
+/// largest piece.
+#[allow(clippy::too_many_arguments)]
 fn near_map(
     eye: Vec3,
     right: Vec3,
@@ -544,6 +570,7 @@ fn near_map(
     middle: f32,
     side: f32,
     pixel: f32,
+    most: f32,
 ) -> Option<Near> {
     let wanted = SUN_TEXEL * pixel * middle;
     let too_coarse = side / MAP as f32 / wanted;
@@ -564,7 +591,7 @@ fn near_map(
     });
     // What is above the plane casts its shadow to the side.
     let sun = SUN.normalize();
-    let beside = USUAL * sun.truncate().length() / sun.z + 2.0;
+    let beside = USUAL * sun.truncate().length() / sun.z + 2.0 * most;
     let cover = |most: f32| {
         let at = rays.map(|(dir, hit)| (eye + dir * hit.min(most)).truncate());
         let lo = at.into_iter().reduce(Vec2::min).expect("twelve");
@@ -628,7 +655,8 @@ struct Plan {
 
 /// Plan a frame with a patch of `n` particles for a camera at `eye` that looks
 /// at a point `middle` away and has pixels `pixel` wide at distance 1. Particles
-/// are as high as `top` at most, and there may be a boulder of this `radius`.
+/// are as high as `top` at most, there may be a boulder of this `radius`, and the
+/// last is the radius of the largest particle.
 #[allow(clippy::too_many_arguments)]
 fn plan(
     size: f64,
@@ -638,7 +666,7 @@ fn plan(
     eye: Vec3,
     middle: f32,
     pixel: f32,
-    [top, radius]: [f32; 2],
+    [top, radius, most_of_them]: [f32; 3],
 ) -> Plan {
     let side = size as f32;
     // Every sphere in every image has a number of its own.
@@ -658,7 +686,7 @@ fn plan(
             height: eye.z.abs().max(LAYER),
             depth: n as f32 * std::f32::consts::PI / (side * side),
         };
-        let look = Look::new(size, shift, view_proj, eye, far).with(top, radius);
+        let look = Look::new(size, shift, view_proj, eye, far).with(top, radius, most_of_them);
         let mut images = look.images();
         let groups = group(&mut images, n);
         let spheres = groups.iter().map(|g| (g.images * g.spheres) as usize);
@@ -690,7 +718,7 @@ impl PatchDraw {
                 mapped_at_creation: false,
             })
         };
-        let uniform = make("patch view", 1008, wgpu::BufferUsages::UNIFORM);
+        let uniform = make("patch view", 1024, wgpu::BufferUsages::UNIFORM);
         let images = make(
             "patch images",
             16 * IMAGES as u64,
@@ -702,14 +730,14 @@ impl PatchDraw {
                 entries,
             })
         };
-        let data: Vec<_> = (0..8).map(|k| entry(k, buffer(k == 0))).collect();
+        let data: Vec<_> = (0..9).map(|k| entry(k, buffer(k == 0))).collect();
         let data_layout = layout(&data);
         let smp = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
         let blurred = [entry(2, texture(SMOOTH)), entry(3, smp)];
         let ids = entry(4, texture(wgpu::TextureSampleType::Uint));
         let raw = |k| entry(k, texture(RAW));
         let shrink_layout = layout(&blurred);
-        let shade_layout = layout(&[raw(0), raw(1), ids]);
+        let shade_layout = layout(&[raw(0), raw(1), ids, raw(6)]);
         let final_layout = layout(&[blurred[0], blurred[1], ids, raw(5)]);
 
         // The sun maps keep the highest point, which takes a blend. Not every
@@ -740,12 +768,15 @@ impl PatchDraw {
             pipe.build(device, &module)
         };
         let d = Some(&data_layout);
-        let sun_pipe = build("sun_vs", "sun_fs", &[d], height, highest, false);
-        let near_pipe = build("near_vs", "sun_fs", &[d], height, highest, false);
+        let shapes = Shapes::new(device, &ctx.queue, &module);
+        let look = Some(&shapes.layout);
+        let with = [d, None, look];
+        let sun_pipe = build("sun_vs", "sun_fs", &with, height, highest, false);
+        let near_pipe = build("near_vs", "sun_fs", &with, height, highest, false);
         let groups = [None, Some(&shrink_layout)];
         let shrink_pipe = build("full_vs", "shrink_fs", &groups, HDR_FORMAT, None, false);
         let id_format = wgpu::TextureFormat::R32Uint;
-        let ball_pipe = build("ball_vs", "ball_fs", &[d], id_format, None, true);
+        let ball_pipe = build("ball_vs", "ball_fs", &with, id_format, None, true);
         let boulder_pipes = [
             build(
                 "boulder_sun_vs",
@@ -763,13 +794,13 @@ impl PatchDraw {
                 highest,
                 false,
             ),
-            build("boulder_vs", "ball_fs", &[d], id_format, None, true),
+            build("boulder_vs", "round_fs", &[d], id_format, None, true),
         ];
         let no_boulder = make("no boulder", 32, wgpu::BufferUsages::STORAGE);
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        let groups = [d, Some(&shade_layout)];
+        let groups = [d, Some(&shade_layout), look];
         let shade_pipe = build("full_vs", "shade_fs", &groups, HDR_FORMAT, over, false);
-        let groups = [d, Some(&final_layout)];
+        let groups = [d, Some(&final_layout), look];
         let final_pipe = build("full_vs", "final_fs", &groups, surface, None, false);
 
         let map = |label, size| {
@@ -800,6 +831,8 @@ impl PatchDraw {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
+            shapes,
+            simple: device.adapter_info().device_type != wgpu::DeviceType::DiscreteGpu,
             format: surface,
             enlarge: None,
             targets: None,
@@ -820,10 +853,12 @@ impl PatchDraw {
         let make = |label, format| {
             make_texture(device, label, size, 1, format).create_view(&Default::default())
         };
-        let hdr = make("patch light", HDR_FORMAT);
+        let hdr_texture = make_texture(device, "patch light", size, 1, HDR_FORMAT);
+        let hdr = hdr_texture.create_view(&Default::default());
         let id_format = wgpu::TextureFormat::R32Uint;
         let id_texture = make_texture(device, "patch spheres", size, 1, id_format);
         let ids = id_texture.create_view(&Default::default());
+        let depth = make("patch depth", DEPTH_FORMAT);
         let view = wgpu::BindingResource::TextureView;
         let shade_bind = bind(
             device,
@@ -832,6 +867,7 @@ impl PatchDraw {
                 (0, view(&self.sun_map)),
                 (1, view(&self.near_map)),
                 (4, view(&ids)),
+                (6, view(&depth)),
             ],
         );
         let half = ((size.0 / 2).max(1), (size.1 / 2).max(1));
@@ -869,8 +905,10 @@ impl PatchDraw {
             small: enlarge.then(|| make("patch small", self.format)),
             #[cfg(test)]
             id_texture,
+            #[cfg(test)]
+            hdr_texture,
             hdr,
-            depth: make("patch depth", DEPTH_FORMAT),
+            depth,
             ids,
             shade_bind,
             final_bind,
@@ -910,7 +948,8 @@ impl PatchDraw {
         let (width, shift) = (scene.size, scene.shown.shift);
         let boulder = scene.shown.boulder.as_ref();
         let radius = boulder.map_or(0.0, |b| b.radius as f32);
-        let high = [scene.top, radius];
+        let largest = scene.sizes.map_or(1.0, |s| s.most() as f32);
+        let high = [scene.top, radius, largest];
         let plan = plan(width, shift, n, view_proj, eye, middle, pixel, high);
         self.drawn = (plan.images.len(), plan.spheres);
         #[cfg_attr(not(test), allow(unused_mut))]
@@ -933,11 +972,26 @@ impl PatchDraw {
         let offsets: Vec<_> = images.iter().map(|s| s.at.extend(first(s))).collect();
         ctx.queue.write_buffer(&self.images, 0, &words(&offsets));
 
-        let near = near_map(eye, right, up, [tan * aspect, tan], middle, side, pixel);
+        let near = near_map(
+            eye,
+            right,
+            up,
+            [tan * aspect, tan],
+            middle,
+            side,
+            pixel,
+            largest,
+        );
         let near = near.unwrap_or_default();
-        let texel = (SUN_TEXEL * pixel * middle).min(SUN_RADII);
+        let smallest = scene.sizes.map_or(1.0, |s| s.least() as f32);
+        let texel = (SUN_TEXEL * pixel * middle).min(SUN_RADII * smallest);
         let sun_used = ((side / texel) as u32).clamp(256, MAP);
         let sky = 1.0 - (1.0 - scene.distance.powi(-2)).max(0.0).sqrt();
+        let together = if scene.sizes.is_some() {
+            TOGETHER_MIXED
+        } else {
+            TOGETHER
+        };
         let mut frame: Vec<Vec4> = (0..4).map(|k| view_proj.col(k)).collect();
         frame.extend([
             eye.extend(pixel),
@@ -959,7 +1013,7 @@ impl PatchDraw {
                 scene.shown.cover.side.ilog2() as f32 - 1.0,
                 scene.height,
                 // The larger the pixels, the coarser the grain of the rest.
-                1.0 - (1.0 - TOGETHER) * scene.share,
+                1.0 - (1.0 - together) * scene.share,
             ),
         ]);
         let mut frame = words(&frame);
@@ -967,6 +1021,9 @@ impl PatchDraw {
         let top = (scene.top + 2.0 * radius).ceil() as u32;
         whole.extend((groups.iter()).map(|g| [g.first, g.spheres, (g.spheres == n) as u32, top]));
         frame.extend(whole.as_flattened().iter().flat_map(|k| k.to_le_bytes()));
+        let fine = if self.simple { 0.0 } else { 1.0 };
+        let [low, span] = scene.sizes.map_or([1.0, 0.0], |s| s.law());
+        frame.extend(words(&[Vec4::new(fine, low, span, largest)]));
         ctx.queue.write_buffer(&self.uniform, 0, &frame);
 
         let (shown, bytes) = (scene.shown, 4 * n as u64);
@@ -983,6 +1040,12 @@ impl PatchDraw {
             Some(b) => wgpu::BindingResource::Buffer(b.binding(32)),
             None => self.no_boulder.as_entire_binding(),
         };
+        let large = (scene.shown.large.as_ref())
+            .map(|(lists, len)| (SharedAllocation::of_handle(ctx, lists), 4 * *len as u64));
+        let large = match &large {
+            Some((lists, bytes)) => wgpu::BindingResource::Buffer(lists.binding(*bytes)),
+            None => self.no_boulder.as_entire_binding(),
+        };
         let data = bind(
             &ctx.device,
             &self.data_layout,
@@ -995,6 +1058,7 @@ impl PatchDraw {
                 (5, slots),
                 (6, cover),
                 (7, ball),
+                (8, large),
             ],
         );
         // In large patches most particles are out of view. Of the images that
@@ -1063,6 +1127,7 @@ impl PatchDraw {
             p.set_viewport(0.0, 0.0, used as f32, used as f32, 0.0, 1.0);
             p.set_pipeline(pipe);
             p.set_bind_group(0, &data, &[]);
+            p.set_bind_group(2, &self.shapes.bind, &[]);
             match &columns {
                 Some((_, all)) if name == NEAR_SUN => draw_columns(&mut p, of_images..*all),
                 _ => p.draw(0..3, 0..count),
@@ -1078,6 +1143,7 @@ impl PatchDraw {
             let mut p = pass(encoder, "patch spheres", &t.ids, none, Some(&t.depth));
             p.set_pipeline(&self.ball_pipe);
             p.set_bind_group(0, &data, &[]);
+            p.set_bind_group(2, &self.shapes.bind, &[]);
             for (k, g) in (0..).zip(&groups) {
                 let first = k << GROUP;
                 match columns {
@@ -1095,6 +1161,9 @@ impl PatchDraw {
             p.set_pipeline(pipe);
             p.set_bind_group(0, data, &[]);
             p.set_bind_group(1, group, &[]);
+            if data.is_some() {
+                p.set_bind_group(2, &self.shapes.bind, &[]);
+            }
             p.draw(0..3, 0..1);
         };
         let (shade, last) = (&self.shade_pipe, &self.final_pipe);
@@ -1185,6 +1254,9 @@ fn planet_and_sky(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod creeping;
+    mod pieces;
 
     /// The images drawn are those the simulation collides with: one square out
     /// is `shift` further back.
@@ -1319,7 +1391,16 @@ mod tests {
             let (_, right, up) = cam.matrices(1.78);
             let tan = (0.5 * cam.fov_y).tan();
             let (eye, middle) = (cam.eye() * UNIT, distance * UNIT);
-            let near = near_map(eye, right, up, [1.78 * tan, tan], middle, side, tan / 540.0);
+            let near = near_map(
+                eye,
+                right,
+                up,
+                [1.78 * tan, tan],
+                middle,
+                side,
+                tan / 540.0,
+                1.0,
+            );
             let Near { at, half, texels } = near.expect("the ring is close");
             assert!((256..=NEAR_MAP).contains(&texels));
             assert!(2.0 * half / texels as f32 <= 1.01 * side / MAP as f32);
@@ -1347,7 +1428,7 @@ mod tests {
         let up = Vec3::new(1.0, 0.0, 0.0);
         let near = |high: f32| {
             let eye = Vec3::new(0.0, 0.0, high);
-            near_map(eye, Vec3::NEG_Y, up, [0.61, 0.344], high, side, 6.4e-4)
+            near_map(eye, Vec3::NEG_Y, up, [0.61, 0.344], high, side, 6.4e-4, 1.0)
         };
         assert!(near(200.0).is_none());
         let start = near(195.0).expect("just close enough");
@@ -1384,7 +1465,16 @@ mod tests {
                 for k in 0..40 {
                     let shift = size * k as f64 / 40.0;
                     let (middle, pixel) = (distance * UNIT, tan / 540.0);
-                    let plan = plan(size, shift, n, view_proj, eye, middle, pixel, [HEIGHT, 0.0]);
+                    let plan = plan(
+                        size,
+                        shift,
+                        n,
+                        view_proj,
+                        eye,
+                        middle,
+                        pixel,
+                        [HEIGHT, 0.0, 1.0],
+                    );
                     let images = plan.images.len();
                     assert!(images > 0 && images <= IMAGES, "{images} images of {n}");
                     let highest = images as u64 * u64::from(n);
@@ -1579,6 +1669,7 @@ mod tests {
         let scene = Scene {
             shown: &shown,
             particles: n,
+            sizes: None,
             size,
             camera: &camera,
             home: [0; 2],
@@ -1616,7 +1707,7 @@ mod tests {
     #[test]
     fn what_is_left_out_is_not_missed() {
         use cosmos_gpu::patch::boulder::{Boulder, Moves};
-        use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+        use cosmos_gpu::patch::{Patch, Setup, scatter_sized, side};
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
             return;
         };
@@ -1624,9 +1715,11 @@ mod tests {
         let mut draw = PatchDraw::new(ctx, format);
         assert!(draw.parts, "this card cannot do that");
         let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
-        for (n, steps) in [(20_000, 90), (400_000, 40)] {
+        let mixed = Some(Sizes::new(10.0));
+        for (n, steps, sizes) in [(20_000, 90, None), (400_000, 40, None), (60_000, 60, mixed)] {
             let size = side(n, 0.5);
-            let (pos, vel) = scatter_start(n, size, 0.0, 3);
+            let start = scatter_sized(n, size, 0.0, sizes, 3, &Default::default());
+            let (pos, vel) = start.unwrap_or_else(|e| panic!("{e}"));
             let setup = Setup {
                 size,
                 steps: 500,
@@ -1636,7 +1729,8 @@ mod tests {
                 contacts: true,
                 push: 10.0,
             };
-            let mut patch = Patch::new(&ctx.client, setup, &pos, &vel).expect("patch");
+            let mut patch =
+                Patch::with_sizes(&ctx.client, setup, sizes, &pos, &vel).expect("patch");
             let boulder = Boulder {
                 pos: [0.3 * size, 0.0, 0.0],
                 vel: [250.0, 100.0, 0.0],
@@ -1664,6 +1758,7 @@ mod tests {
                     let scene = Scene {
                         shown: &shown,
                         particles: n,
+                        sizes,
                         size,
                         camera: &camera,
                         home: [0; 2],
@@ -1689,9 +1784,20 @@ mod tests {
 
     /// A patch with clumps, after `steps` steps with gravity.
     fn clumped(ctx: &GpuContext, n: usize, steps: usize) -> cosmos_gpu::patch::Patch {
-        use cosmos_gpu::patch::{Patch, Setup, scatter_start, side};
+        clumped_of(ctx, n, steps, None)
+    }
+
+    /// The same of particles of these sizes.
+    fn clumped_of(
+        ctx: &GpuContext,
+        n: usize,
+        steps: usize,
+        sizes: Option<Sizes>,
+    ) -> cosmos_gpu::patch::Patch {
+        use cosmos_gpu::patch::{Patch, Setup, scatter_sized, side};
         let (size, hill) = (side(n, 0.5), 0.81);
-        let (pos, vel) = scatter_start(n, size, hill, 11);
+        let start = scatter_sized(n, size, hill, sizes, 11, &Default::default());
+        let (pos, vel) = start.unwrap_or_else(|e| panic!("{e}"));
         let setup = Setup {
             size,
             steps: 500,
@@ -1701,7 +1807,7 @@ mod tests {
             contacts: true,
             push: 10.0,
         };
-        let mut patch = Patch::new(&ctx.client, setup, &pos, &vel).expect("patch");
+        let mut patch = Patch::with_sizes(&ctx.client, setup, sizes, &pos, &vel).expect("patch");
         for k in 0..steps {
             patch.step(&ctx.client);
             if k % 50 == 0 {
@@ -1740,6 +1846,16 @@ mod tests {
     /// finer and never coarser.
     #[test]
     fn the_ring_far_away_looks_like_all_its_particles() {
+        far_away(None);
+    }
+
+    /// Small ones thin out sooner than large ones, and that shows no more.
+    #[test]
+    fn a_ring_of_many_sizes_far_away_looks_like_all_of_it() {
+        far_away(Some(Sizes::new(10.0)));
+    }
+
+    fn far_away(sizes: Option<Sizes>) {
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
             return;
         };
@@ -1747,21 +1863,23 @@ mod tests {
         let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
         let mut draw = PatchDraw::new(ctx, format);
         let n = 20_000;
-        let mut patch = clumped(ctx, n, 900);
+        let mut patch = clumped_of(ctx, n, 900, sizes);
+        let heavier = sizes.map_or(1.0, |s| s.mass() as f32);
         let shown = patch.shown(&ctx.client, 0.0);
         let picture = (1920, 1080);
         let mut shoot = |camera: &Camera| {
             let scene = Scene {
                 shown: &shown,
                 particles: n,
+                sizes,
                 size: patch.setup().size,
                 camera,
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
-                height: 1.8,
-                clumps: 40.0,
-                top: HEIGHT,
+                height: 1.8 * heavier,
+                clumps: 40.0 * heavier,
+                top: HEIGHT * heavier,
                 share: 1.0,
             };
             shoot(ctx, &mut draw, &mut backdrop, picture, &scene)
@@ -1824,6 +1942,15 @@ mod tests {
     /// would decide where the few that are drawn lie.
     #[test]
     fn clumps_show_from_far_above() {
+        far_above(None);
+    }
+
+    #[test]
+    fn clumps_of_many_sizes_show_from_far_above() {
+        far_above(Some(Sizes::new(10.0)));
+    }
+
+    fn far_above(sizes: Option<Sizes>) {
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
             return;
         };
@@ -1831,7 +1958,8 @@ mod tests {
         let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
         let mut draw = PatchDraw::new(ctx, format);
         let n = 60_000;
-        let mut patch = clumped(ctx, n, 1500);
+        let mut patch = clumped_of(ctx, n, 1500, sizes);
+        let heavier = sizes.map_or(1.0, |s| s.mass() as f32);
         let shown = patch.shown(&ctx.client, 0.0);
         let size = (1920, 1080);
         for (what, pitch, distance, least, light) in [
@@ -1852,14 +1980,15 @@ mod tests {
                 let scene = Scene {
                     shown: &shown,
                     particles: n,
+                    sizes,
                     size: patch.setup().size,
                     camera: &camera,
                     home: [0; 2],
                     distance: 1.6,
                     exposure: 1.0,
-                    height: 1.8,
-                    clumps: 40.0,
-                    top: HEIGHT,
+                    height: 1.8 * heavier,
+                    clumps: 40.0 * heavier,
+                    top: HEIGHT * heavier,
                     share: 1.0,
                 };
                 shoot(ctx, &mut draw, &mut backdrop, size, &scene)
@@ -1934,6 +2063,7 @@ mod tests {
             let scene = Scene {
                 shown: &shown,
                 particles: 1_000,
+                sizes: None,
                 size: patch.setup().size,
                 camera: &camera,
                 home: [0; 2],
@@ -1959,10 +2089,11 @@ mod tests {
         }
     }
 
-    /// Particles are drawn touching exactly when the simulation says that they
-    /// touch, also across the sliding edge, and as large as they collide.
+    /// Particles are drawn side by side when the simulation says that they touch,
+    /// also across the sliding edge, and apart when they are further apart than
+    /// their relief can reach. More of this in `tests/pieces.rs`.
     #[test]
-    fn spheres_touch_on_screen_when_they_touch() {
+    fn pieces_touch_on_screen_when_they_touch() {
         use cosmos_gpu::patch::{Patch, Setup};
         let Some((ctx, _turn)) = crate::test_gpu::turn() else {
             return;
@@ -1972,7 +2103,7 @@ mod tests {
         let mut draw = PatchDraw::new(ctx, format);
         let size = 40.0;
         // A pair around the edge x = 20 and one inside it, `gap` apart.
-        for (gap, touch) in [(-0.02f32, true), (0.10, false)] {
+        for (gap, touch) in [(-0.02f32, true), (0.50, false)] {
             let r = 2.0 + gap;
             let pos = [
                 [20.0 - 0.6 * r, 3.0, 0.0],
@@ -2006,6 +2137,7 @@ mod tests {
             let scene = Scene {
                 shown: &shown,
                 particles: 4,
+                sizes: None,
                 size,
                 camera: &camera,
                 home: [0; 2],
@@ -2065,7 +2197,10 @@ mod tests {
             for (k, a) in whole.iter().enumerate() {
                 let area = std::f32::consts::PI * px * px;
                 let share = a.len() as f32 / area;
-                assert!((share - 1.0).abs() < 0.02, "{share} of a disc of radius 1");
+                assert!(
+                    (0.6..1.35).contains(&share),
+                    "{share} of a disc of radius 1"
+                );
                 for b in &whole[k + 1..] {
                     let (p, q) = (centre(a), centre(b));
                     if (p[0] - q[0]).hypot(p[1] - q[1]) > 3.0 * px {
@@ -2077,10 +2212,9 @@ mod tests {
                         .flat_map(|p| b.iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])));
                     let near = near.fold(f32::MAX, f32::min);
                     if touch {
-                        assert!(near < 1.5, "touching, but {near} pixels apart");
+                        assert!(near < 0.48 * px + 1.0, "touching, but {near} pixels apart");
                     } else {
-                        let apart = gap * px;
-                        assert!((near - apart).abs() < 1.6, "{near} and not {apart} pixels");
+                        assert!(near > 0.15 * px, "apart, but {near} pixels");
                     }
                 }
             }
@@ -2091,7 +2225,8 @@ mod tests {
 
     /// Card time of a frame at fixed places, part by part, and the pictures in
     /// `COSMOS_OUT`, to compare builds: `cargo test -p cosmos-viewer --release
-    /// ice_at_fixed_places -- --ignored --nocapture`. `COSMOS_SIZE` is its height.
+    /// ice_at_fixed_places -- --ignored --nocapture`. `COSMOS_SIZE` is its height,
+    /// `COSMOS_SIZES` the largest radius over the smallest.
     #[test]
     #[ignore = "a measurement"]
     fn ice_at_fixed_places() {
@@ -2107,7 +2242,10 @@ mod tests {
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let mut backdrop = Renderer::new(&ctx.device, &ctx.queue, format);
         let mut draw = PatchDraw::new(ctx, format);
-        let mut patch = clumped(ctx, n, 900);
+        let ratio = number("COSMOS_SIZES", 1) as f64;
+        let sizes = (ratio > 1.0).then(|| Sizes::new(ratio));
+        let heavier = sizes.map_or(1.0, |s| s.mass() as f32);
+        let mut patch = clumped_of(ctx, n, 900, sizes);
         patch.show_boulder(Some(cosmos_gpu::patch::boulder::Boulder {
             pos: [40.0, 25.0, 8.0],
             vel: [0.0; 3],
@@ -2134,14 +2272,15 @@ mod tests {
             let scene = Scene {
                 shown: &shown,
                 particles: n,
+                sizes,
                 size: patch.setup().size,
                 camera: &camera,
                 home: [0; 2],
                 distance: 1.6,
                 exposure: 1.0,
-                height: 1.8,
-                clumps: 40.0,
-                top: HEIGHT,
+                height: 1.8 * heavier,
+                clumps: 40.0 * heavier,
+                top: HEIGHT * heavier,
                 share: 1.0,
             };
             let mut frames = Vec::new();

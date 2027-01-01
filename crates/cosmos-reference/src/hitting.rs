@@ -17,12 +17,27 @@ const MOST: f64 = 0.35;
 /// Nothing is looked for longer than this, in days.
 const LONGEST: f64 = 3.0 * 365.25;
 const TRIES: usize = 12;
+/// What would be there in less than so many days is looked at in so many parts of that time,
+/// and for no longer than so many times as long.
+const NEAR: f64 = 2.0;
+const PARTS: f64 = 24.0;
+const ROUNDS: f64 = 8.0;
+/// A throw at a moon is tried so many times as fast, until one gets there, and may then be
+/// changed by so many times itself.
+const FASTER: [f64; 6] = [1.0, 1.4, 2.0, 2.8, 4.0, 6.0];
+const AMONG: f64 = 1.0;
 
 /// Where `id` comes closest to `target`.
 enum Way {
     Hits,
     /// How far beside it, and when.
     Misses(Vec3, f64),
+}
+
+/// Whether it is a moon of one of the giants.
+fn is_moon(all: &System, id: u32) -> bool {
+    let look = all.get(id).map(|b| b.look);
+    look.and_then(crate::satellites::of).is_some()
 }
 
 fn way(mut all: System, id: u32, target: u32) -> Option<Way> {
@@ -38,8 +53,13 @@ fn way(mut all: System, id: u32, target: u32) -> Option<Way> {
     let mut best = (was.0, was.0.norm(), 0.0);
     // As it would miss if nothing bent the way from there on, a day or two before.
     let mut before = miss(was);
-    let (mut gone, day) = (0.0, time(DAY));
-    while gone * unit_days() < LONGEST {
+    let (mut gone, mut day, mut long) = (0.0, time(DAY), LONGEST / unit_days());
+    // Moons of a planet are at each other in hours, and their ways are bent in a day.
+    let soon = was.0.norm() / was.1.norm().max(1e-300);
+    if soon < NEAR * day && (is_moon(&all, target) || is_moon(&all, id)) {
+        (day, long) = (soon / PARTS, ROUNDS * soon);
+    }
+    while gone < long {
         let on = all.go_on(day);
         if on.stuck {
             return None;
@@ -74,9 +94,26 @@ fn way(mut all: System, id: u32, target: u32) -> Option<Way> {
 /// The speed that body `id` of `all` needs to hit `target` if its own is near enough to
 /// that. `push`: the part of its speed that the hand gave.
 pub fn help(all: &System, id: u32, target: u32, push: Vec3) -> Option<Vec3> {
-    let own = all.get(id)?.v;
+    let own = all.get(id)?;
     let (hand, goes) = (push.norm(), all.get(target).map_or(0.0, |t| t.v.norm()));
-    let most = hand.min(MOST * hand + goes);
+    if !is_moon(all, target) {
+        return bend(all, id, target, own.v, hand.min(MOST * hand + goes));
+    }
+    // Among a planet's moons all go as fast as a throw does, and none of them lies in the plane
+    // of the hand. So it is thrown right at the moon, and if it is too slow to get there, faster.
+    let way = all.get(target)?.r - own.r;
+    let far = way.norm();
+    let way = way * (1.0 / far.max(1e-300));
+    FASTER.into_iter().find_map(|f| {
+        let fast = f * hand;
+        let near = far < NEAR * time(DAY) * fast;
+        let v = own.v - push + way * fast;
+        near.then(|| bend(all, id, target, v, AMONG * fast))?
+    })
+}
+
+/// The same, beginning at the speed `own` and never changing it by more than `most`.
+fn bend(all: &System, id: u32, target: u32, own: Vec3, most: f64) -> Option<Vec3> {
     let mut v = own;
     // What change of the speed takes away what miss: at first as if nothing pulled, and
     // then as the tries show it (Broyden's rule).
@@ -139,6 +176,54 @@ mod tests {
     use crate::planets::{HORIZONS_DAY, World, whole_on};
     use crate::whole::SUN_RADIUS;
     use cosmos_core::belt_run::Body;
+
+    /// One moon of a planet thrown at another: they are there in hours, and both go round
+    /// meanwhile. Nearly every throw at least half as fast as they go round is helped to hit.
+    #[test]
+    fn moons_are_thrown_at_moons() {
+        use crate::satellites::{SATELLITES, look};
+        let mut all = System::new(1.0, SUN_RADIUS, whole_on(1, 1, HORIZONS_DAY).bodies);
+        let number = |name| SATELLITES.iter().position(|m| m.name == name).unwrap();
+        let (mut hits, mut throws) = (0, 0);
+        for (id, name) in (100..).zip(["Dione", "Rhea", "Titan", "Tethys"]) {
+            let k = number(name);
+            let moon = SATELLITES[k];
+            let home = *all.get(moon.of.id()).unwrap();
+            let (r, v) = moon.state(HORIZONS_DAY);
+            all.list.push(Body {
+                id,
+                look: look(k),
+                gm: moon.gm(),
+                radius: moon.radius(),
+                r: home.r + r,
+                v: home.v + v,
+            });
+        }
+        for one in 100..104 {
+            for to in (100..104).filter(|to| *to != one) {
+                for fast in [0.5, 1.0, 2.0, 4.0] {
+                    let (a, b) = (*all.get(one).unwrap(), *all.get(to).unwrap());
+                    let way = (b.r - a.r) * (1.0 / (b.r - a.r).norm());
+                    let saturn = all.get(World::Saturn.id()).unwrap();
+                    // Not through the planet.
+                    let from = saturn.r - a.r;
+                    let miss = (from - way * from.dot(way)).norm();
+                    if from.dot(way) > 0.0 && miss < 2.0 * saturn.radius {
+                        continue;
+                    }
+                    let push = way * (fast * (a.v - saturn.v).norm());
+                    let mut then = all.clone();
+                    then.list.iter_mut().find(|b| b.id == one).unwrap().v += push;
+                    throws += 1;
+                    let to_hit = help(&then, one, to, push);
+                    println!("{one} at {to}, {fast}: {}", to_hit.is_some());
+                    hits += usize::from(to_hit.is_some());
+                }
+            }
+        }
+        println!("{hits} of {throws}");
+        assert!(10 * hits >= 9 * throws, "{hits} of {throws}");
+    }
 
     /// Thrown a few degrees beside a planet that moves on, it hits it; thrown somewhere
     /// else, nobody meddles.

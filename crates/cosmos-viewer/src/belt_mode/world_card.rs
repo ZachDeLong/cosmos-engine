@@ -58,6 +58,8 @@ impl Card {
 /// What can be tried with one click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Try {
+    /// The Moon falls on the Earth.
+    Crash,
     NoSun,
     SecondSun,
     HeavyJupiter,
@@ -69,8 +71,13 @@ pub enum Try {
 
 impl Try {
     /// So many of [`Self::ALL`] are in plain sight, and the others under "More".
-    pub const FIRST: usize = 3;
-    pub const ALL: [(Self, &str, &str); 7] = [
+    pub const FIRST: usize = 4;
+    pub const ALL: [(Self, &str, &str); 8] = [
+        (
+            Self::Crash,
+            "The Moon falls on the Earth",
+            "Slowed down until it comes down at a slant.",
+        ),
         (
             Self::SecondSun,
             "A second Sun",
@@ -238,6 +245,9 @@ impl BeltMode {
         if b.id == SUN {
             return "In the middle of everything".into();
         }
+        if self.is_own() {
+            return self.own_way_words(b, all);
+        }
         let holds = about(all, b);
         let (gm, r, v) = match holds {
             SUN => (all.sun, b.r, b.v),
@@ -276,7 +286,11 @@ impl BeltMode {
         };
         let can = self.is_calm() && self.asleep.is_none();
         let screen = ctx.content_rect();
-        let size = vec2(WIDE, 254.0);
+        // In a system of one's own a world can be of another type.
+        let dresses = self.is_own() && b.look != Look::STAR;
+        let breaks = self.worlds_break();
+        let left = dresses && self.remnants().get(b.id).is_some();
+        let size = vec2(WIDE, if dresses { 286.0 } else { 254.0 });
         let ppp = ctx.pixels_per_point();
         let who = if card.id == SUN {
             Who::Sun
@@ -306,6 +320,7 @@ impl BeltMode {
             }
         }
         let name = match (card.id, thing) {
+            (SUN, _) if self.is_own() => "The star",
             (SUN, _) => "The Sun",
             (_, Some(t)) => t.name,
             _ => "Star",
@@ -324,16 +339,16 @@ impl BeltMode {
         let mut deed = None;
         let mut then = None;
         let stays = glass(ctx, rect, name, |ui| {
-            let left = rect.left() + PAD;
+            let edge = rect.left() + PAD;
             let p = ui.painter();
             for (k, text) in words.iter().enumerate() {
                 let color = if k == 0 { INK } else { FAINT };
-                let at = egui::pos2(left, rect.top() + 55.0 + 21.0 * k as f32);
+                let at = egui::pos2(edge, rect.top() + 55.0 + 21.0 * k as f32);
                 let font = FontId::proportional(14.5);
                 p.text(at, egui::Align2::LEFT_CENTER, text, font, color);
             }
             let line = |k: f32| {
-                let at = egui::pos2(left, rect.top() + 114.0 + 32.0 * k);
+                let at = egui::pos2(edge, rect.top() + 114.0 + 32.0 * k);
                 Rect::from_min_size(at, vec2(WIDE - 2.0 * PAD, 30.0))
             };
             let mass = row(ui, line(0.0), "Mass", share(gm, MASSES), can);
@@ -358,6 +373,9 @@ impl BeltMode {
                         radius: (radius_of(b.look, after) * by).max(least_radius(after)),
                     });
                 }
+            }
+            if dresses {
+                deed = Self::look_row(ui, line(2.0), &b, can, left, breaks).or(deed);
             }
             let cells = (WIDE - 16.0) / 4.0;
             let cell = |k: usize| {
@@ -423,7 +441,7 @@ impl BeltMode {
                 // Beside it, where both are in the picture.
                 let off = far * view.tan[1] * 0.35;
                 (self.kind, self.copied) = (b.look, Some(b));
-                if World::of(b.look).is_none() {
+                if !moons::is_world(b.look) {
                     self.star = b.gm;
                 }
                 self.waits = Some(b.r + v(view.right * off));
@@ -471,10 +489,23 @@ impl BeltMode {
                 };
                 j.map(to).into_iter().collect()
             }
+            Try::Crash => {
+                let two = [World::Moon, World::Earth].map(|w| all.get(w.id()));
+                let falls = |m, e| falling(m, e).map(|v| (m.id, m.r, v));
+                let [Some(m), Some(e)] = two else {
+                    self.said = Some(NOT_THERE.into());
+                    return;
+                };
+                let Some((id, r, v)) = falls(m, e) else {
+                    self.said = Some("The Moon is not beside the Earth any more.".into());
+                    return;
+                };
+                vec![Deed::Move { id, r, v }]
+            }
             Try::LostMoon => {
                 let two = [World::Moon, World::Earth].map(|w| all.get(w.id()));
                 let [Some(m), Some(e)] = two else {
-                    self.said = Some("The Moon or the Earth is not there any more.".into());
+                    self.said = Some(NOT_THERE.into());
                     return;
                 };
                 let v = e.v + (m.v - e.v) * 1.5;
@@ -524,9 +555,14 @@ impl BeltMode {
                 which,
                 from,
                 planets,
-                says: None,
+                // Nobody waits ten years for that one.
+                says: (which == Try::Crash).then(|| DAYS.into()),
             });
             match which {
+                Try::Crash => {
+                    self.flight.fly(Who::Run(World::Earth.id()), &self.things);
+                    self.arrives = true;
+                }
                 // From where one sees it go: four times as far as the Moon is.
                 Try::LostMoon => {
                     let earth = Who::Run(World::Earth.id());
@@ -540,6 +576,27 @@ impl BeltMode {
             self.rouse();
         }
     }
+}
+
+const DAYS: &str = "It comes down in about five days. Undo puts it back.";
+const NOT_THERE: &str = "The Moon or the Earth is not there any more.";
+/// The angle at which the Moon comes down, in degrees: half of all hits are steeper.
+const SLANT: f64 = 45.0;
+
+/// How fast `m` has to go, along its way round `e`, to touch it at [`SLANT`]: a fall of five
+/// days for our Moon. `None`: it is not in its neighbourhood.
+fn falling(m: &Body, e: &Body) -> Option<Vec3> {
+    let (r, v) = (m.r - e.r, m.v - e.v);
+    let (far, touch, gm) = (r.norm(), m.radius + e.radius, m.gm + e.gm);
+    let beside = far > 3.0 * touch && far < 0.01 / cosmos_reference::belt::AU;
+    let out = r * (1.0 / far);
+    let across = v - out * v.dot(out);
+    // From rest at that distance, but for what goes across.
+    let arm = touch * SLANT.to_radians().sin();
+    let falls = 2.0 * gm * (1.0 / touch - 1.0 / far);
+    let slow = arm * (falls / (far * far - arm * arm)).sqrt();
+    let way = across * (1.0 / across.norm());
+    (beside && across.norm() > 0.0).then(|| e.v + way * slow)
 }
 
 /// Jupiter keeps so much of its speed, and then comes as near to the Sun as 0.74 au.
@@ -652,6 +709,10 @@ impl BeltMode {
         let Some(t) = self.tried.as_mut() else { return };
         if now < t.from {
             self.tried = None;
+            return;
+        }
+        // That one is over within days.
+        if t.which == Try::Crash {
             return;
         }
         let past = years(now - t.from) >= TOLD_AFTER;

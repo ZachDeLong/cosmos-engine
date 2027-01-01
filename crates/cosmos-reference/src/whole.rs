@@ -157,9 +157,8 @@ pub struct Whole {
     pub now: Arc<System>,
     /// The tick at which the player does something next. The step before ends there.
     pub until: Option<u64>,
-    /// The last few that met, and the tick at the end of the day on which they did: to be
-    /// told, and no part of the run's state.
-    pub lately: Vec<(u64, Met)>,
+    /// The last few that met: to be told, and no part of the run's state.
+    pub lately: Vec<Late>,
     road: Arc<Road>,
 }
 
@@ -180,6 +179,17 @@ pub struct Meeting {
     /// Units of time after the beginning of the step.
     pub at: f64,
     pub met: Met,
+}
+
+/// Something that met something a while ago, and how all stood shortly before.
+#[derive(Clone, Debug)]
+pub struct Late {
+    /// The time since the start of the run.
+    pub at: f64,
+    pub met: Met,
+    /// Everything at the beginning of that day, and when that was.
+    pub from: Arc<System>,
+    pub begun: f64,
 }
 
 fn fate(met: &Met) -> Ended {
@@ -350,7 +360,13 @@ impl Heavies {
                 gone.push((at, lost));
                 met.push.into_iter().for_each(|p| drift.add(at, p));
                 ended.push((self.tick, fate(met)));
-                whole.lately.push((self.tick, *met));
+                let day = time(self.tick - some);
+                whole.lately.push(Late {
+                    at: day + met.at,
+                    met: *met,
+                    from: whole.now.clone(),
+                    begun: day,
+                });
             }
             whole.now = day.end;
         }
@@ -399,32 +415,58 @@ impl Heavies {
     /// Everything as it is `tau` into the next step, and what has met since it began.
     /// `None` in a run of version 1.
     pub fn all_at(&self, tau: f64) -> Option<(System, Vec<Meeting>)> {
-        let whole = self.whole.as_ref()?;
-        let (mut now, mut tick, mut met) = (whole.now.clone(), self.tick, vec![]);
-        let day = time(DAY);
-        let mut begun = 0.0;
-        let mut take = |begun: f64, some: &[Met]| {
+        let mut met = vec![];
+        let now = self.walk(tau, |begun, _, some| {
             let one = |m: &Met| Meeting {
                 at: begun + m.at,
                 met: *m,
             };
             met.extend(some.iter().map(one));
+        })?;
+        Some((now, met))
+    }
+
+    /// What has met until `tau` into the next step, as far back as that is kept. The oldest
+    /// comes first.
+    pub fn past(&self, tau: f64) -> Vec<Late> {
+        let Some(whole) = &self.whole else {
+            return vec![];
         };
+        let mut all = whole.lately.clone();
+        let here = time(self.tick);
+        self.walk(tau, |begun, from, some| {
+            all.extend(some.iter().map(|m| Late {
+                at: here + begun + m.at,
+                met: *m,
+                from: from.clone(),
+                begun: here + begun,
+            }));
+        });
+        all
+    }
+
+    /// Everything as it is `tau` into the next step. `take` is told of each day on the way
+    /// when it begins, how all stand then, and what meets.
+    fn walk(&self, tau: f64, mut take: impl FnMut(f64, &Arc<System>, &[Met])) -> Option<System> {
+        let whole = self.whole.as_ref()?;
+        let (mut now, mut tick) = (whole.now.clone(), self.tick);
+        let day = time(DAY);
+        let mut begun = 0.0;
         while tau - begun >= day {
             let next = whole.road.day(tick, &now);
             if next.stuck {
                 // Nobody knows how it goes on.
-                return Some(((*now).clone(), met));
+                return Some((*now).clone());
             }
-            take(begun, &next.met);
+            take(begun, &now, &next.met);
             now = next.end;
             tick += DAY;
             begun = time(tick - self.tick);
         }
-        let mut now = (*now).clone();
-        let last = now.go(tau - begun);
-        take(begun, &last);
-        Some((now, met))
+        let mut end = (*now).clone();
+        let last = end.go(tau - begun);
+        take(begun, &now, &last);
+        Some(end)
     }
 
     pub(crate) fn shown_whole(&self, tau: f64) -> Vec<Moon> {
@@ -486,6 +528,14 @@ impl Heavies {
             Deed::Remove { id } => {
                 let k = at(&now, id)?;
                 now.list.remove(k);
+            }
+            Deed::Look { id, look, radius } => {
+                let k = at(&now, id)?;
+                (now.list[k].look, now.list[k].radius) = (look, radius);
+            }
+            // No orbit depends on it.
+            Deed::Remnant { id, .. } => {
+                at(&now, id)?;
             }
             // It has happened by itself.
             Deed::Ended { .. } => {}

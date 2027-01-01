@@ -10,7 +10,7 @@ use cosmos_core::belt_run::{Body, DAY, Deed, GHOST, Last, Look, Record, SUN};
 use cosmos_core::replay::Receipt;
 use cosmos_core::rng::Rng;
 use cosmos_gpu::GpuContext;
-use cosmos_gpu::belt::Sight;
+use cosmos_gpu::belt::{Block, Sight};
 use cosmos_gpu::belt_run::{CardBelt, CardRun};
 use cosmos_reference::belt::{AU, Asteroid, Control, Heavies, Moment, Push, Turn, moment};
 use cosmos_reference::belt_run::{
@@ -578,5 +578,22 @@ fn a_star_in_the_sun_leaves_the_rest_in_place() {
         for (a, b) in far.iter().zip(&first.2) {
             assert!(a.1 < 0.0 && (0.5..1.5).contains(&(a.0 / b.0)));
         }
+    }
+}
+
+/// Those that go to the card piece by piece are the same to the bit, wherever the last
+/// piece ends.
+#[test]
+fn a_block_in_pieces_is_the_same_belt() {
+    let Some(ctx) = context() else { return };
+    let _g = exclusive();
+    let begin = start(5, 1_000_000);
+    let all = block(&begin, 0);
+    assert!(all.len() > 2 << 17);
+    for n in [1, 1 << 17, (1 << 17) + 1, all.len()] {
+        let [mut whole, mut pieces] = [(); 2].map(|()| CardBelt::new(ctx, &begin));
+        whole.add(&all[..n]);
+        pieces.put(Block::new(&ctx.client, &all[..n]));
+        assert_eq!(pieces.hash(), whole.hash(), "{n}");
     }
 }

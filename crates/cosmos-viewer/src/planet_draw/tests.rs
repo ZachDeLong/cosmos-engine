@@ -775,6 +775,22 @@ fn frame_times_past_each_planet() {
     }
 }
 
+/// A fine map that comes while a body is small on the screen is as sharp at once as the small
+/// map was. It began from a blur, and a moon lost its craters for half a second.
+#[test]
+fn a_fine_map_begins_as_sharp_as_the_one_before_it() {
+    // A moon in the first ring's opening, 64 pixels in radius.
+    assert_eq!(begins(64.0, 128), 1.0);
+    // Close up the small one is coarse, and the fine one comes out of it.
+    let near = begins(400.0, 128);
+    let texel = std::f32::consts::FRAC_PI_2 * 400.0 / 128.0;
+    assert!(
+        (8f32.powf(1.0 - near) - texel).abs() < 0.01 * texel,
+        "{near}"
+    );
+    assert_eq!((begins(2000.0, 128), begins(64.0, 0)), (0.0, 0.0));
+}
+
 /// A globe that turns fast looks as the mean of many pictures of it, each turned a little
 /// further, and no edge of the cube that its map is laid out on shows. `COSMOS_MAPS` for the
 /// sharp maps, `COSMOS_PICTURES` for a folder to look at them.

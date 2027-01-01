@@ -16,7 +16,6 @@ use crate::sim::MoonChange;
 use crate::tray::{THINGS, USUAL};
 use crate::{CLICK_POINTS, Gfx, MOON_DISC, flick_time, hud, orbit_path};
 use cosmos_core::replay::{MOVE_R_MAX, MOVE_R_MIN, MoonMove};
-use cosmos_core::run4::MAX_MOONS;
 use cosmos_core::scenario::{RING_R_MAX, RING_R_MIN};
 use cosmos_gpu::compact::disc_radius;
 use cosmos_reference::moons::{self, Moon};
@@ -342,7 +341,7 @@ impl Gfx {
         if self.clock.seeking() || self.enc.is_some() || self.qualify.is_some() {
             return false;
         }
-        let full = self.clock.moon_count() >= MAX_MOONS;
+        let full = self.clock.is_full();
         let why = match self.clock.is_playback() {
             true => Some(WATCHED),
             false => full.then_some(FULL),
@@ -615,7 +614,8 @@ impl Gfx {
             match again {
                 false => {
                     let text = format!("Undone: {words}");
-                    self.display.front.say(text, Some(Then::DoAgain));
+                    let again = self.clock.has_undone().then_some(Then::DoAgain);
+                    self.display.front.say(text, again);
                 }
                 true => self.display.front.hush(),
             }
@@ -839,6 +839,37 @@ pub fn names(ctx: &egui::Context, moons: &[Moon], sight: &Sight, held: Option<u3
             continue;
         }
         frame::soft(&p, q, align, &deeds::name(m.id), 14.0, INK);
+    }
+}
+
+/// Whoever is quicker than this many seconds needs no sign.
+const QUICK: f64 = 0.3;
+
+/// A small arc that goes round each moon, at `moons` with their masses, that has waited for
+/// the ring for so many `seconds`: it has been let go, and comes soon.
+pub fn waiting(ctx: &egui::Context, moons: &[([f64; 2], f64)], seconds: f64, sight: &Sight) {
+    if seconds < QUICK {
+        return;
+    }
+    let p = ctx.layer_painter(egui::LayerId::background());
+    let shown = ((seconds - QUICK) / 0.2).min(1.0) as f32;
+    let turn = 3.5 * seconds;
+    for &(pos, mass) in moons {
+        let Some(at) = sight.see_past_planet(pos) else {
+            continue;
+        };
+        let r = sight.large(pos, f64::from(disc_radius(MOON_DISC, mass))) + 6.0;
+        let arc = (0..=16).map(|k| {
+            let (sin, cos) = (turn + 0.11 * f64::from(k)).sin_cos();
+            at + r * vec2(cos as f32, sin as f32)
+        });
+        let arc: Vec<_> = arc.collect();
+        let dark = Stroke::new(3.4, Color32::from_black_alpha(110).gamma_multiply(shown));
+        p.add(Shape::line(arc.clone(), dark));
+        p.add(Shape::line(
+            arc,
+            Stroke::new(1.6, INK.gamma_multiply(0.8 * shown)),
+        ));
     }
 }
 

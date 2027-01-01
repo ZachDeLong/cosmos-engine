@@ -8,13 +8,13 @@
 //! can be flown to (`flying`, ADR-054). The belt is that of the known asteroids
 //! (`real`, ADR-057) or made up, and the screen says which.
 
+use crate::ahead::{Ahead, TO_PLAY, TO_SEE};
 use crate::flick::Flick;
 use crate::flight_suns::Suns;
 use crate::flight_suns::near::before_the_disc;
 use crate::frame_log::{self, At, What};
 use crate::hole_way::{self, Door, News, Side, TO_HOLE, only};
 use crate::hud::{ACCENT, BAD, DIM, WARN, count_text, grouped, loading_box};
-use crate::kernels::{Kernel, Smith};
 use crate::render::flight::{self, Flight, HOME, MONTH, PACES, Thing, View, Who};
 use crate::render::flight_draw::{self, FlightPass, Piece};
 use crate::render::ring_draw::RingNow;
@@ -33,11 +33,12 @@ use cosmos_core::replay::Receipt;
 use cosmos_core::run4::End;
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::asleep::Asleep;
+use cosmos_gpu::belt::Block;
 use cosmos_gpu::belt_run::{CardBelt, CardRun, TAKEN_EACH, check_room, keeps_on};
 use cosmos_gpu::render::SharedAllocation;
 use cosmos_reference::belt::{AU, YEAR, about, years};
 use cosmos_reference::belt_run::{Goal, Stepper, TOO_CLOSE, block, blocks, body, rehearse};
-use cosmos_reference::known::{self, Begun, Known};
+use cosmos_reference::known::{self, Known};
 use cosmos_reference::moons::{MAX_MOONS, Moon};
 use cosmos_reference::planets::{World, radius_of, today, whole_on};
 use cosmos_reference::system::System;
@@ -45,6 +46,7 @@ use cosmos_reference::whole;
 use egui::RichText;
 use flying::{Names, STAR, d, v};
 use glam::DVec3;
+pub(crate) use moons::is_world;
 use real::Which;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -59,11 +61,14 @@ use winit::keyboard::{Key, NamedKey};
 use worlds::FASTEST_PACE;
 
 mod at_sun;
+pub mod broken;
 mod coming;
 mod flying;
 mod hand;
 mod lot;
+mod moons;
 mod news;
+pub mod own;
 pub mod real;
 mod ride;
 mod visit;
@@ -84,6 +89,8 @@ const WAYS: Duration = Duration::from_millis(3);
 /// Asteroid-steps in as many, before this card was measured: an RTX 5060 Ti
 /// needs a tenth of the time.
 const GUESS: f64 = 1.2e6;
+/// Most steps of a system without asteroids in one frame.
+const OWN_STEPS: usize = 1000;
 /// Longest time to try a file before it is opened. It is checked as it plays too.
 const REHEARSAL: Duration = Duration::from_secs(1);
 /// Why a long run need not end in the same bits (ADR-052).
@@ -105,7 +112,9 @@ const PULLS: f64 = 3.0;
 /// Two presses of Esc within so many seconds leave the belt.
 const LEAVE: f64 = 4.0;
 const LEAVES: &str = "Press Esc again, or click again, to go back to the ring. What you did here is \
-                      not kept: Save it first.";
+                      not kept: Save it first, in the panel at the top left.";
+/// The same where nothing would be lost.
+const LEAVES_IT: &str = "Press Esc again to go back to the ring.";
 
 /// Distance of a star from the one before it on the same way: 1.5 au.
 const APART: f64 = 0.3;
@@ -117,12 +126,22 @@ const WHAT_IS_REAL: [&str; 5] = [
     "Asteroids feel the Sun, the four giants and whatever is heavier than three Earths. They do \
      not feel Mercury, Venus, the Earth, Mars and the Moon.",
     "From afar a planet is a dot, larger than it really is. What hits what goes by true sizes.",
-    "What meets becomes one, with the mass and the motion of both. The blow itself is not worked \
-     out: the flash is only drawn, and no moon or world is torn apart.",
+    "Worlds of rock and moons that hit each other break: up to 100,000 pieces, each with its own \
+     weight, heat and pressure, worked out while you watch. After a day what still hangs \
+     together goes on as worlds. Jupiter, Saturn, Uranus, Neptune, stars and whatever is heavier \
+     than ten Earths do not break: they swallow what hits them, and the flash is only drawn.",
     "Left out: Einstein's part in gravity, which turns Mercury's orbit by a hundredth of a degree \
      in a century, tides, and that planets are not quite round. Saturn's moons and its ring go \
      along with it as a picture.",
 ];
+
+/// The same line of [`WHAT_IS_REAL`] where they do not break.
+const THEY_JOIN: &str = "What meets becomes one, with the mass and the motion of both. The blow \
+                         itself is not worked out: the flash is only drawn, and no moon or world \
+                         is torn apart.";
+/// In the panel of a run from before worlds broke.
+const OF_OLD: &str = "This run is from an older version. Worlds join in it when they hit. After \
+                      Start again they break.";
 
 const HONEST: &str = "A trial. The belt and the star are made up: real gaps and tilts, but some \
                       7 times too many of Jupiter's companions. No star will come this close.";
@@ -134,7 +153,7 @@ pub fn name(id: u32) -> &'static str {
 }
 
 /// What `--belt`, `--belt-open` and `--belt-at` ask for.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Plan {
     /// So many made-up asteroids. `None`: the real ones, if their file is there.
     pub asteroids: Option<usize>,
@@ -146,8 +165,28 @@ pub struct Plan {
     pub zone: Option<f64>,
     /// A saved run to replay.
     pub open: Option<PathBuf>,
+    /// Worlds that hit each other break, instead of becoming one: not with
+    /// `--no-break-worlds`.
+    pub breaks: bool,
+    /// It begins with a system of the player's own, and not with the planets.
+    pub own: bool,
     /// (seconds since the belt is there, what)
     pub changes: Vec<(f64, Cue)>,
+}
+
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            asteroids: None,
+            known: None,
+            date: None,
+            zone: None,
+            open: None,
+            breaks: true,
+            own: false,
+            changes: vec![],
+        }
+    }
 }
 
 /// Something that is done by the clock, for tests and pictures.
@@ -170,12 +209,18 @@ pub enum Cue {
     Eruption,
     Loops,
     Sun(String),
+    /// `moon`: ours hits the Earth. `dione`: it hits Rhea. For pictures of the whole game.
+    Crash(String),
+    /// From now on the camera turns so many degrees a second to the side and up, and goes so
+    /// many steps of the wheel nearer. For films.
+    Glide([f64; 3]),
 }
 
 impl Plan {
     pub const USAGE: &str = "--belt-at SECOND:throw, again, pause, back, home, enter, eruption, \
-                             loops, sun=extreme|plain|quiet|usual|active, fly=NAME, speed=YEARS, year=YEAR or \
-                             save=FILE";
+                             loops, sun=extreme|plain|quiet|usual|active, fly=NAME, crash=moon|dione, \
+                             glide=SIDE,UP,NEARER a second, \
+                             speed=YEARS, year=YEAR or save=FILE";
 
     pub fn set_at(&mut self, text: &str) -> Option<()> {
         let (at, what) = text.split_once(':')?;
@@ -199,6 +244,11 @@ impl Plan {
             Some(("sun", x @ ("extreme" | "plain" | "quiet" | "usual" | "active"))) => {
                 Cue::Sun(x.into())
             }
+            Some(("crash", x @ ("moon" | "dione"))) => Cue::Crash(x.into()),
+            Some(("glide", x)) => {
+                let all: Option<Vec<f64>> = x.split(',').map(number).collect();
+                Cue::Glide(all?.try_into().ok()?)
+            }
             Some(_) => return None,
         };
         self.changes.push((number(at)?, cue));
@@ -207,14 +257,12 @@ impl Plan {
 }
 
 /// A part of a belt: its asteroids, and those with a name.
-/// So many calls of `CardBelt::prepare` are for the bodies that are there already.
-const FOR_ITS_BODIES: usize = cosmos_gpu::belt::PARTS;
-
 type Part = Result<Made, String>;
 
 enum Made {
-    /// A block of asteroids, and where those with a name are.
-    Block(Begun),
+    /// A block of asteroids on the card, their [`real::sizes`], and where those with a name
+    /// are.
+    Block(Block, [f32; 2], Vec<(u32, Vec3, Vec3)>),
     /// A run with all of them.
     Run(Box<Whole>),
 }
@@ -248,25 +296,27 @@ struct Maker {
 }
 
 impl Maker {
-    fn new(start: &Start) -> Self {
+    fn new(ctx: &GpuContext, start: &Start) -> Self {
         let (to, parts) = sync_channel(2);
         let stop = Arc::new(AtomicBool::new(false));
         let next = Arc::new(AtomicU64::new(0));
         let blocks = blocks(start);
         for _ in 0..HANDS {
-            let (to, start) = (to.clone(), start.clone());
+            let (to, start, client) = (to.clone(), start.clone(), ctx.client.clone());
             let (stop, next) = (stop.clone(), next.clone());
-            std::thread::spawn(move || {
+            let thread = std::thread::Builder::new().name(crate::fatal::ASTEROIDS.into());
+            // Without any of them it is told that they could not be made.
+            let _ = thread.spawn(move || {
                 crate::turns::after_the_picture();
                 loop {
                     let k = next.fetch_add(1, Ordering::Relaxed);
                     if k >= blocks || stop.load(Ordering::Relaxed) {
                         return;
                     }
-                    if to
-                        .send((k, Ok(Made::Block((block(&start, k), vec![])))))
-                        .is_err()
-                    {
+                    let all = block(&start, k);
+                    let sizes = real::sizes(&all);
+                    let made = Made::Block(Block::new(&client, &all), sizes, vec![]);
+                    if to.send((k, Ok(made))).is_err() {
                         return;
                     }
                 }
@@ -295,14 +345,15 @@ impl Maker {
                 return;
             }
             let part = part.map(|(all, named)| {
-                let Fill::Run(last) = fill else {
-                    return Made::Block((all, named));
-                };
                 let sizes = real::sizes(&all);
+                let block = Block::new(&ctx.client, &all);
+                let Fill::Run(last) = fill else {
+                    return Made::Block(block, sizes, named);
+                };
                 crate::kernels::beside(|| {
                     let mut run = empty(&ctx, record, last);
                     run.allow(keeps_on(&ctx, all.len() as u64));
-                    run.belt_mut().add(&all);
+                    run.belt_mut().put(block);
                     run.belt_mut().follow(&named);
                     let begun = run.begin();
                     Made::Run(Box::new(Whole { run, sizes, begun }))
@@ -363,9 +414,13 @@ struct Held {
     comes: bool,
     /// It is held on the dot of the Sun or a world, which moves so: let go, it falls in.
     onto: Option<Vec3>,
+    /// The number of that.
+    into: Option<u32>,
     /// When it was taken.
     since: f64,
     moved: bool,
+    /// Which moon of another planet it is, if that is no body of the run yet.
+    moon: Option<usize>,
     /// Which of the things at the bottom it is, if it is not among the planets yet.
     tray: Option<usize>,
     /// It is over those things: let go, it is put away.
@@ -415,11 +470,9 @@ pub struct BeltMode {
     maker: Option<Maker>,
     /// The run came whole, and has begun, or could not.
     begun: Option<Result<(), String>>,
-    /// Kernels that were compiled ahead since the last belt began to load.
-    prepared: usize,
-    /// Whether that is all of them.
-    all_prepared: bool,
-    smith: Option<Smith>,
+    /// The kernels for its bodies, made beside the pictures. Whoever comes from the ring brings
+    /// them along.
+    pub crew: Option<Ahead>,
     /// This frame does without the card's thread, and shows the asteroids as the one
     /// before did: see [`crate::kernels::stands`].
     stands: bool,
@@ -494,11 +547,16 @@ pub struct BeltMode {
     /// What of that was in the last picture.
     told: Option<coming::Answer>,
     ride: ride::Ride,
+    /// Two worlds that break.
+    pub broken: broken::Broken,
+    own: own::Own,
     news: news::News,
     /// The card at what was clicked.
     card: Option<world_card::Card>,
     /// The next drag from that body is a push and leaves it where it is.
     pushes: Option<u32>,
+    /// What each moon of a giant was in the last picture.
+    moons_are: [Option<Who>; 12],
     /// What the thing that waits is a copy of.
     copied: Option<Body>,
     /// How often the planets were thrown into disorder.
@@ -545,6 +603,7 @@ pub struct BeltMode {
     /// Days that clocks here are ahead of that.
     zone: f64,
     changes: Vec<(f64, Cue)>,
+    glide: [f64; 3],
     /// Seconds and frames since all asteroids are there.
     clock: f64,
     frames: u64,
@@ -578,13 +637,19 @@ fn thrown(v: DVec3, distance: f64) -> Vec3 {
 }
 
 /// Where the way through pixel `mouse` meets the plane through `r` with the axes
-/// `plane`, along those.
-fn on_plane(view: &View, plane: [DVec3; 2], r: DVec3, mouse: (f64, f64)) -> Option<[f64; 2]> {
+/// `plane`, along those. `middle`: where what all goes round is.
+fn on_plane(
+    view: &View,
+    plane: [DVec3; 2],
+    r: DVec3,
+    mouse: (f64, f64),
+    middle: DVec3,
+) -> Option<[f64; 2]> {
     let (up, ray) = (plane[0].cross(plane[1]), view.ray(mouse));
     let far = up.dot(r - view.eye) / up.dot(ray);
     let p = view.eye + ray * far;
     // Not behind the camera, and not so far that a pixel is a planet's orbit.
-    (far > 0.0 && p.length() < 40.0).then(|| plane.map(|a| a.dot(p)))
+    (far > 0.0 && (p - middle).length() < 40.0).then(|| plane.map(|a| a.dot(p)))
 }
 
 /// `m` as it was a `time` ago if only the Sun pulls: the picture is that much
@@ -673,13 +738,13 @@ impl BeltMode {
             (None, Some(_)) => Which::Known,
             (None, None) => Which::MadeUp(COUNTS[2]),
         };
+        let own = own::Own::new(which);
+        let which = if plan.own { Which::Own } else { which };
         let mut new = Self {
             run: empty(ctx, made_up(ctx, COUNTS[0], day), None),
             maker: None,
             begun: None,
-            prepared: 0,
-            all_prepared: false,
-            smith: None,
+            crew: None,
             stands: false,
             waits_for_card: false,
             wait: Default::default(),
@@ -722,10 +787,13 @@ impl BeltMode {
             done: Default::default(),
             coming: Default::default(),
             ride: Default::default(),
+            broken: broken::Broken::new(plan.breaks),
+            own,
             told: None,
             news: Default::default(),
             card: None,
             pushes: None,
+            moons_are: [None; 12],
             copied: None,
             tries: 1,
             arrives: false,
@@ -755,6 +823,7 @@ impl BeltMode {
             day,
             zone: plan.zone.unwrap_or_else(flying::zone_here),
             changes: plan.changes.clone(),
+            glide: [0.0; 3],
             clock: 0.0,
             frames: 0,
         };
@@ -769,7 +838,9 @@ impl BeltMode {
             let _ = new.begin(ctx, made_up(ctx, COUNTS[0], day), None);
             new.said = Some(say(&e));
         }
-        if let Some(why) = missing.filter(|_| plan.asteroids.is_none()) {
+        // Their file and panel are what comes first there.
+        new.panel = new.is_own();
+        if let Some(why) = missing.filter(|_| plan.asteroids.is_none() && !new.is_own()) {
             new.said = Some(format!(
                 "{}. The asteroids are made up.",
                 say(&why).trim_end_matches('.')
@@ -780,18 +851,26 @@ impl BeltMode {
 
     /// The start of a new run.
     fn fresh(&self, ctx: &GpuContext, which: Which) -> Record {
+        let mut new = self.start_of(ctx, which);
+        new.set_breaks(self.broken.on);
+        new
+    }
+
+    fn start_of(&self, ctx: &GpuContext, which: Which) -> Record {
         match (which, &self.known) {
             (Which::Known, Some(k)) => {
                 Record::new(k.start(self.day), receipt(ctx)).expect("a valid start")
             }
             (Which::Known, None) => made_up(ctx, COUNTS[0], self.day),
             (Which::MadeUp(n), _) => made_up(ctx, n, self.day),
+            (Which::Own, _) => Record::new(Start::empty(), receipt(ctx)).expect("a valid start"),
         }
     }
 
     /// What this run started with.
     fn which(&self) -> Which {
         match self.run.record().start().catalogue {
+            _ if self.is_own() => Which::Own,
             Some(_) => Which::Known,
             None => Which::MadeUp(self.asteroids()),
         }
@@ -860,6 +939,8 @@ impl BeltMode {
         let held = self.run.belt().belt().len() as u64 * (1 + self.run.held() as u64);
         check_room(ctx, n, held * TAKEN_EACH)?;
         self.opened = last.is_some();
+        self.comes_from_elsewhere(record.is_own(), last.is_some());
+        self.opens(&record);
         self.begins();
         self.run = empty(ctx, record, last);
         self.done = Default::default();
@@ -868,6 +949,7 @@ impl BeltMode {
         self.make(ctx, Fill::Run(last));
         self.rest();
         self.paused = false;
+        self.waits_for_first();
         self.waits = self.star_of_old();
         Ok(())
     }
@@ -878,13 +960,14 @@ impl BeltMode {
         let known = self.known.as_ref().filter(|_| start.catalogue.is_some());
         self.maker = Some(match known {
             Some(known) => Maker::known(ctx, known, self.run.record().clone(), fill),
-            None => Maker::new(start),
+            None => Maker::new(ctx, start),
         });
     }
 
     /// Nothing is held, sought or left over.
     fn rest(&mut self) {
         self.let_go(false);
+        self.broken.begin_anew();
         (self.left, self.reached) = (0.0, 1.0);
         (self.seek, self.scrub, self.said) = (None, None, None);
     }
@@ -900,43 +983,42 @@ impl BeltMode {
         let mut failed = None;
         // Asteroids are drawn as soon as they are here. If the kernels for that are not,
         // the window would compile them itself and stop.
-        let drawn = self.all_prepared || self.prepared >= FOR_ITS_BODIES;
+        // Where there are none, nothing is compiled for them.
+        let own = self.run.record().is_own();
+        let start = self.run.record().start();
+        // Tests load without frames, and nobody else would answer.
+        #[cfg(test)]
+        crate::kernels::stands(true);
+        if !own {
+            self.crew.take_if(|a| !a.is_for(start));
+            self.crew.get_or_insert_with(|| Ahead::new(start)).tend(ctx);
+        }
+        let has = |n| own || self.crew.as_ref().is_some_and(|a| a.has(n));
+        let (drawn, played) = (has(TO_SEE), has(TO_PLAY));
         match drawn.then(|| m.take()).flatten() {
             Some(Ok(Made::Run(whole))) => {
                 self.sizes = whole.sizes;
                 self.run = whole.run;
                 self.begun = Some(whole.begun);
             }
-            Some(Ok(Made::Block((part, named)))) => {
-                self.sizes = real::sizes(&part);
+            Some(Ok(Made::Block(block, sizes, named))) => {
+                self.sizes = sizes;
                 let belt = self.run.belt_mut();
-                belt.add(&part);
+                belt.put(block);
                 belt.follow(&named);
             }
             Some(Err(e)) => failed = Some(e),
             None => {}
         }
-        // Tests load without frames, and nobody else would answer.
-        #[cfg(test)]
-        crate::kernels::stands(true);
-        // What a star will need later is compiled now, beside the window.
-        let smith = self.smith.get_or_insert_with(|| Smith::new(ctx));
-        if let Some(more) = smith.finished() {
-            self.prepared += 1;
-            self.all_prepared = !more;
-        }
-        let more = !self.all_prepared;
-        if more && !smith.is_busy() {
-            let start = Box::new(self.run.record().start().clone());
-            let call = self.prepared;
-            smith.order(Kernel::Belt { start, call }, false);
-        }
-        // An error is dealt with at once: nobody would remember it in the next frame.
-        if failed.is_none() && (m.next < m.blocks || more) {
+        // What a few more stars will need is still being compiled then, beside the window. An
+        // error is dealt with at once: nobody would remember it in the next frame.
+        if failed.is_none() && (m.next < m.blocks || !played) {
             return;
         }
         self.maker = None;
-        self.smith = None;
+        let since = crate::PROCESS_START.get().map(Instant::elapsed);
+        let since = since.unwrap_or_default().as_secs_f64();
+        eprintln!("the planets are ready {since:.2} s after the start");
         let which = match failed {
             Some(_) => Which::MadeUp(COUNTS[0]),
             None => self.which(),
@@ -950,6 +1032,7 @@ impl BeltMode {
         }
         // It may have been saved before anything happened.
         self.compare_the_end();
+        self.goes_to_the_end(ctx);
     }
 
     fn choose(&mut self, ctx: &GpuContext, which: Which) {
@@ -974,9 +1057,13 @@ impl BeltMode {
         self.done = Default::default();
         self.waits = self.star_of_old();
         (self.opened, self.paused, self.roused) = (false, false, false);
-        if !self.run.start_again() {
+        let kept = self.run.start_again();
+        // Nothing has happened in it yet: from now on it is as any other.
+        self.run.set_breaks(self.broken.on);
+        if !kept {
             self.make_again(ctx);
         }
+        self.waits_for_first();
     }
 
     /// The run, and how far the picture is past its last step. That may be 65 days long,
@@ -1000,14 +1087,22 @@ impl BeltMode {
         let path = unused_path(path);
         let record = self.run.record();
         let done = record.events().iter().filter(|e| e.deed.is_change());
-        let (done, year) = (done.count(), years(record.end()));
+        let done = match record.is_own() {
+            true => own::by_hand(record.events()),
+            false => done.count(),
+        };
+        let (year, events) = (years(record.end()), record.events().to_vec());
         let saved = self.whole_file().and_then(|b| write_file(&path, &b));
         let shown = path.display().to_string();
         self.file_status = Some(match saved {
             Ok(()) => {
                 let changes = if done == 1 { "change" } else { "changes" };
-                let text = format!("saved {done} {changes} to year {year:.1} in {shown}");
+                let mut text = format!("saved {done} {changes} to year {year:.1} in {shown}");
+                if self.hit_is_open() {
+                    text = format!("{text}. {}", broken::NOT_OVER);
+                }
                 self.path = shown;
+                self.is_kept(events);
                 (true, text)
             }
             Err(e) => (false, e),
@@ -1072,8 +1167,19 @@ impl BeltMode {
         let now = flick_time();
         let again = self.escaped.is_some_and(|t| now - t < LEAVE);
         self.escaped = Some(now);
-        self.said = Some(LEAVES.into());
+        let text = if self.is_all_kept() {
+            LEAVES_IT
+        } else {
+            LEAVES
+        };
+        self.said = Some(text.into());
         again
+    }
+
+    /// Whether nothing is lost with the run: nobody has done anything, or it is in a file.
+    fn is_all_kept(&self) -> bool {
+        let been = matches!(&self.door, crate::door::Sign::Open { left: Some(_) });
+        !self.is_unsaved() && !been
     }
 
     pub fn toggle_pause(&mut self) {
@@ -1139,10 +1245,18 @@ impl BeltMode {
         self.bodies_now().len() < most
     }
 
+    /// The same for something of that look: a star that will be the middle of an own system
+    /// takes nobody's place.
+    fn room_for(&self, look: Look) -> bool {
+        self.room() || self.is_new_middle(look)
+    }
+
     /// The last star that was put in and is still there.
     fn star_now(&self) -> Option<Body> {
         let all = self.bodies_now().into_iter();
-        all.filter(|m| m.id >= FIRST_NEW).max_by_key(|m| m.id)
+        let woken = self.woken();
+        all.filter(|m| m.id >= FIRST_NEW && !woken.contains(&m.id))
+            .max_by_key(|m| m.id)
     }
 
     /// Do something new. If it is refused nothing has changed, and the player
@@ -1154,9 +1268,10 @@ impl BeltMode {
     /// The same for several at once, which are taken back at once too. `words`: what
     /// they are called then.
     fn act_all(&mut self, deeds: Vec<Deed>, words: Option<&str>) -> bool {
-        let Some(&first) = deeds.first() else {
+        let Some(first) = moons::main_of(&deeds).map(|k| deeds[k]) else {
             return false;
         };
+        let mut why = None;
         // In the middle of a step, where the picture is, if the run can do that.
         let (now, tau) = (self.run.place().tick, self.tau());
         let on = if self.is_whole() {
@@ -1170,8 +1285,9 @@ impl BeltMode {
             match self.run.act_at(now + on, deed) {
                 Ok(met) => done.extend(met),
                 Err(e) => {
-                    self.said = Some(say(&e));
+                    why = Some(say(&e));
                     if k == 0 {
+                        self.said = why;
                         return false;
                     }
                     break;
@@ -1180,7 +1296,7 @@ impl BeltMode {
         }
         self.left = (self.left - whole::time(on)).max(0.0);
         self.done.did(undo);
-        (self.opened, self.said, self.over) = (false, None, 0.0);
+        (self.opened, self.said, self.over) = (false, why, 0.0);
         done.iter().for_each(|d| self.tell(d));
         // What the player does with it is no news.
         self.news.begin();
@@ -1226,8 +1342,9 @@ impl BeltMode {
     fn put_body(&mut self, b: Body) {
         if self.asleep.is_some() {
             self.said = Some(visit::ASLEEP.into());
-        } else if self.room() && self.is_calm() {
-            self.act(Deed::Add(b));
+        } else if self.room_for(b.look) && self.is_calm() && self.act_all(self.puts(&b), None) {
+            // Also if it is in the middle now, and nothing new.
+            self.waits = None;
         }
     }
 
@@ -1313,6 +1430,10 @@ impl BeltMode {
     /// How many steps this card takes in `ms`.
     fn steps(&self, ms: f64) -> usize {
         let work = self.run.belt().belt().work_in(ms).unwrap_or(GUESS * ms);
+        if self.is_own() {
+            // The bodies alone: they stop by themselves when a frame has had enough of them.
+            return OWN_STEPS;
+        }
         (work / self.asteroids() as f64).max(1.0) as usize
     }
 
@@ -1386,6 +1507,7 @@ impl BeltMode {
             return self.draw();
         }
         if let Some(seek) = self.seek {
+            self.broken.drop_it();
             return self.seek_on(seek.goal);
         }
         if self.asleep.is_some() {
@@ -1400,11 +1522,16 @@ impl BeltMode {
         if waits || self.run.halted().is_some() {
             return self.draw();
         }
+        self.bodies_again();
         let pace = self.pace();
         // So many days as go by in the next two seconds.
         let days = (2.0 * 365.25 * pace).max(3.0);
         self.run.belt().heavies().look_ahead(days);
-        self.left += real_dt * pace / YEAR;
+        if !self.breaks(real_dt * pace / YEAR) {
+            self.left += real_dt * pace / YEAR;
+        } else if !self.time_of_pieces() {
+            return self.draw();
+        }
         let (before, behind) = (self.left, self.run.is_behind());
         let went = self.run.go(Goal::ON, Some(before), self.steps(STEPS));
         let went = match went {
@@ -1443,6 +1570,7 @@ impl BeltMode {
         }
         // Names and words keep clear of where they were in the last picture.
         self.lot = lot;
+        self.show_circles(ui, view);
         self.show_names(ui, view);
         self.look_ahead();
         self.show_coming(ui, view);
@@ -1466,6 +1594,7 @@ impl BeltMode {
         let up = self.back_words();
         let back = (Side::Ring.back(), "Your ring is as you left it.", true);
         let mut ways = vec![back, (TO_HOLE, hole_way::HINT, false)];
+        ways.push(self.own_way());
         if let Some(text) = &up {
             ways.insert(0, (text.as_str(), "Esc", true));
         }
@@ -1479,12 +1608,11 @@ impl BeltMode {
             (k, _) => k,
         };
         match clicked {
-            // Nothing is lost if nobody has done anything here.
             Some(0) => {
-                let been = matches!(&self.door, crate::door::Sign::Open { left: Some(_) });
-                let untouched = self.run.record().events().is_empty() && !been;
-                self.to_ring |= self.leaves_for_good() || untouched;
+                self.to_ring |= self.leaves_for_good() || self.is_all_kept();
             }
+            Some(2) if ready => self.goes_own_way(),
+            Some(2) => {}
             Some(_) => self.to_hole |= ready,
             None => {}
         }
@@ -1493,14 +1621,21 @@ impl BeltMode {
         }
         self.names.tries = None;
         if self.show_hud {
-            let panel = egui::Window::new(RichText::new("ASTEROID BELT").color(ACCENT))
+            let name = match self.is_own() {
+                true => "YOUR OWN SYSTEM",
+                false => "ASTEROID BELT",
+            };
+            let panel = egui::Window::new(RichText::new(name).color(ACCENT))
                 .anchor(egui::Align2::LEFT_TOP, [14.0, 14.0])
-                .default_open(self.panel)
+                .default_open(self.panel || self.is_own())
                 .resizable(false)
-                .show(ui, |ui| self.controls(ui, fps));
+                .show(ui, |ui| match self.is_own() {
+                    true => self.own_controls(ui, fps),
+                    false => self.controls(ui, fps),
+                });
             let under = panel.map_or(0.0, |p| p.response.rect.bottom());
             // Open, that one takes all the room there is.
-            if self.is_whole() && under < ui.content_rect().top() + 80.0 {
+            if self.is_whole() && !self.is_own() && under < ui.content_rect().top() + 80.0 {
                 self.show_tries(ui, under + 8.0);
             }
         }
@@ -1509,9 +1644,13 @@ impl BeltMode {
     /// Things to try with one click, below the panel while that is closed.
     fn show_tries(&mut self, ctx: &egui::Context, top: f32) {
         let ready = self.is_calm() && self.asleep.is_none();
+        // It would hide what falls and half of the hit. So there is another one for that time,
+        // closed until somebody opens it.
+        let breaks = self.broken.shows();
         let shown = egui::Window::new("Try this")
+            .id(egui::Id::unique(("try this", breaks)))
             .fixed_pos([14.0, top])
-            .default_open(true)
+            .default_open(!breaks)
             .resizable(false)
             .show(ctx, |ui| {
                 let mut row = |ui: &mut egui::Ui, (which, text, hint)| {
@@ -1534,6 +1673,12 @@ impl BeltMode {
                 egui::CollapsingHeader::new("More").show(ui, |ui| {
                     more.iter().for_each(|t| row(ui, *t));
                 });
+                ui.separator();
+                let hint = self.own_way().1;
+                let button = ui.add_enabled(ready, egui::Button::new("Build your own system"));
+                if button.on_hover_text(hint).clicked() {
+                    self.goes_own_way();
+                }
             });
         self.names.tries = shown.map(|w| w.response.rect);
     }
@@ -1559,6 +1704,7 @@ impl BeltMode {
         // On its way back it gets there first.
         match self.asked.take_if(|_| self.sky.is_none() || save) {
             None => {}
+            Some(ask @ (Ask::Open | Ask::Again)) if !self.is_sure(ask) => {}
             Some(Ask::Open) => self.open(ctx),
             Some(Ask::Choose(which)) => self.choose(ctx, which),
             Some(Ask::Again) => self.again(ctx),
@@ -1598,6 +1744,49 @@ impl BeltMode {
         ui.separator();
         self.star_controls(ui);
         ui.separator();
+        self.pace_controls(ui);
+        ui.separator();
+        self.file_controls(ui, "Run file (record and replay)", "Open and replay");
+        ui.separator();
+        ui.label(RichText::new("Brightness").color(DIM));
+        ui.add(egui::Slider::new(&mut self.exposure, 0.1..=10.0).logarithmic(true));
+        ui.label(RichText::new("Asteroids").color(DIM));
+        let mut choice = |ui: &mut egui::Ui, one: Which, text: String| {
+            if ui.selectable_label(which == one, text).clicked() && which != one {
+                self.asked = Some(Ask::Choose(one));
+            }
+        };
+        let text = "Every asteroid whose orbit is well known";
+        ui.add_enabled_ui(self.known.is_some(), |ui| {
+            choice(ui, Which::Known, text.into())
+        });
+        ui.horizontal(|ui| {
+            ui.label("Made up:");
+            for n in COUNTS {
+                choice(ui, Which::MadeUp(n), format!("{} M", n / 1_000_000));
+            }
+        });
+        if self.is_whole() {
+            ui.collapsing("What is real here?", |ui| {
+                for (k, text) in WHAT_IS_REAL.into_iter().enumerate() {
+                    let joins = k == 3 && !self.worlds_break();
+                    let text = if joins { THEY_JOIN } else { text };
+                    ui.label(RichText::new(text).small());
+                }
+            });
+        }
+        if let Some(credit) = self.credit() {
+            ui.label(RichText::new(credit).color(DIM).small());
+        }
+        let text = "Blue: no longer bound to the Sun. Wheel: nearer. Drag: around. Right \
+                    drag: look around. Every planet and the Moon can be taken and thrown too, \
+                    wherever you are. Ctrl + Z takes that back. Time slows by itself at a planet, and only gets faster by itself beside a world that will hit something. Space: pause, R: again, C: the \
+                    whole belt, H: hide this, Esc: back.";
+        ui.label(RichText::new(text).color(DIM).small());
+    }
+
+    /// How fast time runs, and how to begin anew.
+    fn pace_controls(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Years a second").color(DIM));
         let mut speed = self.speed;
         let slider = egui::Slider::new(&mut speed, PACES[0]..=FASTEST_PACE).logarithmic(true);
@@ -1623,14 +1812,21 @@ impl BeltMode {
         if ui.add_enabled(ready, button).clicked() {
             self.asked = Some(Ask::Again);
         }
-        ui.separator();
-        ui.label(RichText::new("Run file (record and replay)").color(DIM));
+    }
+
+    /// Where the run is kept. `head`: what is said over it, `open`: on the button.
+    fn file_controls(&mut self, ui: &mut egui::Ui, head: &str, open: &str) {
+        let ready = self.maker.is_none();
+        ui.label(RichText::new(head).color(DIM));
         ui.add(egui::TextEdit::singleline(&mut self.path).desired_width(250.0));
         ui.horizontal(|ui| {
             if ui.add_enabled(ready, egui::Button::new("Save")).clicked() {
                 self.asked = Some(Ask::Save);
             }
-            let button = ui.button("Open and replay").on_hover_text(ROUNDS);
+            let mut button = ui.button(open);
+            if !self.is_own() {
+                button = button.on_hover_text(ROUNDS);
+            }
             if button.clicked() {
                 self.asked = Some(Ask::Open);
             }
@@ -1639,60 +1835,34 @@ impl BeltMode {
             let color = if *ok { ACCENT } else { BAD };
             ui.label(RichText::new(text.as_str()).color(color).small());
         }
-        ui.separator();
-        ui.label(RichText::new("Brightness").color(DIM));
-        ui.add(egui::Slider::new(&mut self.exposure, 0.1..=10.0).logarithmic(true));
-        ui.label(RichText::new("Asteroids").color(DIM));
-        let mut choice = |ui: &mut egui::Ui, one: Which, text: String| {
-            if ui.selectable_label(which == one, text).clicked() && which != one {
-                self.asked = Some(Ask::Choose(one));
-            }
-        };
-        let text = "Every asteroid whose orbit is well known";
-        ui.add_enabled_ui(self.known.is_some(), |ui| {
-            choice(ui, Which::Known, text.into())
-        });
+        if self.broken.on && self.is_whole() && !self.run.record().breaks() {
+            ui.label(RichText::new(OF_OLD).color(WARN).small());
+        }
+    }
+
+    fn throw_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label("Made up:");
-            for n in COUNTS {
-                choice(ui, Which::MadeUp(n), format!("{} M", n / 1_000_000));
+            let hint = "Takes the last throw back.";
+            let again = ui.add_enabled(self.done.throws(), egui::Button::new("Throw again"));
+            if again.on_hover_text(hint).clicked() {
+                self.asked = Some(Ask::Undo { again: false });
             }
+            let hint = "Changes a throw that points at something so that it hits. Sometimes a lot, if that moves.";
+            ui.checkbox(&mut self.helps, "Help me hit it")
+                .on_hover_text(hint);
         });
-        if self.is_whole() {
-            ui.collapsing("What is real here?", |ui| {
-                for text in WHAT_IS_REAL {
-                    ui.label(RichText::new(text).small());
-                }
-            });
-        }
-        if let Some(credit) = self.credit() {
-            ui.label(RichText::new(credit).color(DIM).small());
-        }
-        let text = "Blue: no longer bound to the Sun. Wheel: nearer. Drag: around. Right \
-                    drag: look around. Every planet and the Moon can be taken and thrown too, \
-                    wherever you are. Ctrl + Z takes that back. Time slows by itself at a planet, and only gets faster by itself beside a world that will hit something. Space: pause, R: again, C: the \
-                    whole belt, H: hide this, Esc: back.";
-        ui.label(RichText::new(text).color(DIM).small());
+        self.last_hit_controls(ui);
     }
 
     fn star_controls(&mut self, ui: &mut egui::Ui) {
         if self.waits.is_some() {
-            let what = World::of(self.kind).map_or("star", |w| w.facts().name);
+            let what = moons::name_of(self.kind).unwrap_or("star");
             let text = format!("Take the {what} that waits, and let go of it on the move.");
             ui.label(text);
         }
         let ready = self.is_calm();
         if self.is_whole() {
-            ui.horizontal(|ui| {
-                let hint = "Takes the last throw back.";
-                let again = ui.add_enabled(self.done.throws(), egui::Button::new("Throw again"));
-                if again.on_hover_text(hint).clicked() {
-                    self.asked = Some(Ask::Undo { again: false });
-                }
-                let hint = "Changes a throw that points at something so that it hits. Sometimes a lot, if that moves.";
-                ui.checkbox(&mut self.helps, "Help me hit it")
-                    .on_hover_text(hint);
-            });
+            self.throw_controls(ui);
         }
         let flies = self.star_now().filter(|_| ready);
         ui.horizontal(|ui| {
@@ -1717,7 +1887,7 @@ impl BeltMode {
         });
         ui.label(RichText::new("Mass of the star, in Suns").color(DIM));
         // Of the one that waits, or if none does, of the one that flies.
-        let flies = flies.filter(|b| self.waits.is_none() && World::of(b.look).is_none());
+        let flies = flies.filter(|b| self.waits.is_none() && !is_world(b.look));
         let id = egui::Id::unique("belt star mass");
         let held = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
         if let Some(m) = flies.filter(|_| !held) {
@@ -1765,13 +1935,21 @@ impl BeltMode {
         self.do_what_was_asked(ctx);
         self.load(ctx);
         if self.maker.is_none() {
+            if let Some(crew) = &mut self.crew {
+                crew.tend(ctx);
+                let out = self.broken.card.as_ref().map(|c| c.1);
+                if let Some(out) = out.filter(|_| self.broken.on) {
+                    crew.tend_hits(ctx, out);
+                }
+            }
             self.frames += 1;
             self.clock += real_dt.min(0.1);
         }
         self.let_words_pass();
         if self.escaped.is_some_and(|t| flick_time() - t > LEAVE) {
             self.escaped = None;
-            self.said.take_if(|said| said == LEAVES);
+            self.said
+                .take_if(|said| [LEAVES, LEAVES_IT].contains(&said.as_str()));
         }
         while self.maker.is_none()
             && let Some(k) = self.changes.iter().position(|c| {
@@ -1801,13 +1979,36 @@ impl BeltMode {
                 Cue::Eruption => self.want_eruption(),
                 Cue::Loops => self.fly_to_loops(),
                 Cue::Sun(which) => self.which_sun(&which),
+                Cue::Glide(by) => self.glide = by,
+                Cue::Crash(which) if which == "moon" => {
+                    broken::shown::throw_the_moon(self, 45.0, 1.0);
+                }
+                Cue::Crash(_) => {
+                    broken::shown::throw_dione(self, 45.0, 3.0);
+                }
             }
         }
+        self.broken.dt = real_dt.min(0.1);
+        frame_log::tell(|| self.broken.tells());
+        self.glide_on(real_dt.min(0.1), size);
         // A long wait, as after the first frame, is not made up for.
         self.lived += real_dt.min(0.1);
         self.live_at_sun(real_dt.min(0.1), size);
         self.slow_for_the_hand(real_dt.min(0.1), size);
         self.advance(real_dt.min(0.1), size);
+    }
+
+    /// The camera goes on as [`Cue::Glide`] says.
+    fn glide_on(&mut self, dt: f64, size: (u32, u32)) {
+        let [side, up, nearer] = self.glide.map(|x| x * dt);
+        if self.flight.flies() || self.glide == [0.0; 3] {
+            return;
+        }
+        // The hand turns 0.006 for each point it is drawn.
+        let [dx, dy] = [side, up].map(|x| x.to_radians() / 0.006);
+        self.flight.orbit(-dx, dy, &self.things);
+        let middle = (0.5 * f64::from(size.0), 0.5 * f64::from(size.1));
+        (self.flight).zoom(nearer, None, middle, size, &self.things);
     }
 
     /// Whether this frame has something to paint. Whoever comes here while something else is
@@ -1834,7 +2035,10 @@ impl BeltMode {
         let (device, queue) = (&with.ctx.device, &with.ctx.queue);
         let eye = self.view(size);
         self.remember(&eye);
-        let mut out = with.egui.run_ui(raw, |ui| self.ui(ui.ctx(), fps, &eye));
+        let mut out = with.egui.run_ui(raw, |ui| {
+            crate::frame::out_of_the_dark(ui.ctx());
+            self.ui(ui.ctx(), fps, &eye)
+        });
         let jobs = with
             .egui
             .tessellate(crate::bench::panels(out.shapes), out.pixels_per_point);
@@ -1853,9 +2057,25 @@ impl BeltMode {
             let quietly = crate::turns::after_the_picture;
             self.suns.get_ready(device, queue, with.format, quietly);
         }
-        let (frame, scene) = (self.frame(&eye), self.scene());
-        let mut pieces =
-            flight_draw::pieces(&eye, &scene, &self.flight.ring, self.plane.mist, false);
+        if self.broken.on && self.broken.card.is_none() {
+            self.broken.draws_on(broken::card(with.ctx), with.format);
+        }
+        let (frame, mut scene) = (self.frame(&eye), self.scene());
+        let broken = match self.broken.has_pieces() {
+            true => self.paint_pieces(with.renderer, &frame, &eye, &mut scene, size),
+            false => None,
+        };
+        let mut pieces = broken.unwrap_or_else(|| {
+            flight_draw::pieces(&eye, &scene, &self.flight.ring, self.plane.mist, false)
+        });
+        let burnt = |t: &Thing| {
+            t.face
+                .is_some_and(|f| f.burnt.is_some_and(|b| b.crust < 1.0))
+        };
+        if let Some(glare) = self.broken.glare.take() {
+            with.renderer.glare.get_or_insert(glare);
+        }
+        with.renderer.glows = self.broken.is_layer() || scene.iter().any(burnt);
         let near = self.suns.near.share();
         if near > 0.0 {
             pieces.without_dots(&eye, before_the_disc(&eye, &scene), near as f32);
@@ -1894,7 +2114,15 @@ impl BeltMode {
             size,
         };
         let solid = |flight: &FlightPass, pass: &mut wgpu::RenderPass| {
-            self.suns.draw_some(&pieces.order, flight, size, pass);
+            for piece in pieces.order.iter() {
+                match piece {
+                    Piece::Broken => self.broken.lay(pass),
+                    _ => {
+                        let one = std::slice::from_ref(piece);
+                        self.suns.draw_some(one, flight, size, pass);
+                    }
+                }
+            }
         };
         with.renderer
             .encode_flight(onto, &frame, light, &pieces, solid);
@@ -1970,6 +2198,7 @@ impl Gfx {
         self.door = crate::door::Door::beside(&self.loader);
         self.door.forgets = true;
         self.belt = Some(made);
+        crate::frame::another_place(&self.egui_ctx);
         self.renderer.bodies = false;
         self.frame_times.clear();
         self.buttons = (false, false);
@@ -1979,8 +2208,9 @@ impl Gfx {
     /// From the ring to the planets, if `asked` or on the way already: a frame of the ring
     /// at a time until the file of the asteroids has been read and what draws the Sun is made. The ring waits, and Esc
     /// leads back to it. It also stays while something else is made for the card, as the ice:
-    /// the planets have no picture to show meanwhile, and the ring has.
-    pub fn go_to_planets(&mut self, asked: bool) {
+    /// the planets have no picture to show meanwhile, and the ring has. `breaks`: see
+    /// [`Plan::breaks`].
+    pub fn go_to_planets(&mut self, asked: bool, breaks: bool) {
         const COME: &str = "The planets are coming.";
         if asked {
             let (ice, hole) = (&mut self.ice, &mut self.to_hole);
@@ -2005,7 +2235,12 @@ impl Gfx {
             News::Nothing => {}
             News::There(suns) => {
                 self.display.front.hush();
-                let made = BeltMode::with(&self.ctx, &Plan::default(), suns);
+                let plan = Plan {
+                    breaks,
+                    ..Plan::default()
+                };
+                let mut made = BeltMode::with(&self.ctx, &plan, suns);
+                made.crew = self.crew.take();
                 self.open_belt(made);
             }
             News::Failed => self.display.front.say("The planets did not come.", None),
@@ -2014,9 +2249,11 @@ impl Gfx {
 
     fn close_belt(&mut self) {
         self.door = Default::default();
-        if let Some(b) = self.belt.take() {
+        if let Some(mut b) = self.belt.take() {
+            self.crew = b.crew.take();
             b.leave(&self.ctx, &mut self.renderer);
         }
+        crate::frame::another_place(&self.egui_ctx);
         self.renderer.bodies = true;
         self.frame_times.clear();
         self.last_frame = Instant::now();
@@ -2061,6 +2298,7 @@ impl Gfx {
                         let took = ready && b.take(&view, self.mouse, reach, scale);
                         self.buttons.0 = !took;
                         b.down = (!took).then_some(self.mouse);
+                        b.presses_the_middle(size, scale);
                     }
                     MouseButton::Left => {
                         self.buttons.0 = false;
@@ -2082,6 +2320,7 @@ impl Gfx {
                 if b.held.is_some() {
                     b.pull(&view, self.mouse, scale);
                 } else if self.buttons.0 {
+                    b.pulls_the_middle(self.mouse, scale);
                     b.flight.orbit(dx / scale, dy / scale, &b.things);
                 } else if self.buttons.1 {
                     b.flight.look(dx, dy, view.pixel());
@@ -2135,6 +2374,8 @@ impl Gfx {
                     Key::Named(NamedKey::Escape) if event.repeat || !b.leaves() => {}
                     Key::Named(NamedKey::Escape) => self.close_belt(),
                     Key::Character(c) => match c.as_str() {
+                        // Held down it is no second press.
+                        "r" | "R" if event.repeat && b.is_own() => {}
                         "r" | "R" => b.asked = Some(Ask::Again),
                         "h" | "H" => b.show_hud ^= true,
                         "c" | "C" => b.flight.home(&b.things),
@@ -2233,7 +2474,7 @@ impl Gfx {
         frame_log::now(At::Submit);
         self.in_flight = Some(self.ctx.queue.submit([enc.finish()]));
         self.renderer.after_submit();
-        b.suns.after_submit();
+        self.in_flight = b.suns.after_submit().or(self.in_flight.take());
         for id in &painted.free {
             self.egui_renderer.free_texture(id);
         }

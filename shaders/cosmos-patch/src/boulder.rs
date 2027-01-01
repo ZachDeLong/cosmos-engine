@@ -134,6 +134,7 @@ pub fn shade(
     view: &View,
     shown: &[Vec4],
     start: &[u32],
+    large: &[u32],
     boulder: &[Vec4],
     image: Vec4,
     sun_map: &Flat,
@@ -168,11 +169,14 @@ pub fn shade(
         view,
         shown,
         start,
+        large,
         cell_of(view, q),
         q - round,
+        1.0,
         1 << 30,
         round,
-    );
+    )
+    .open;
     let mut lit = 0.0;
     if round.dot(view.sun.truncate()) > -0.1 {
         lit = sunlight(view, sun_map, near_map, p, round);

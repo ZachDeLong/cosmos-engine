@@ -644,6 +644,46 @@ mod tests {
         }
     }
 
+    /// The window compiled the kernels for moons that came in a run it played again, and
+    /// stopped for up to 0.2 s: only mergers were seen before they happened.
+    #[test]
+    fn a_run_that_is_played_again_says_which_moons_come() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 4096, 7, None, None, 0).unwrap();
+        (c.speed, c.slow.on) = (2.0, false);
+        assert!(c.want_solid(gpu, true));
+        long_run(&mut c);
+        let end = c.run.tick();
+        for speed in [0.5, 2.0, 30.0] {
+            go(gpu, &mut c, 0);
+            c.toggle_pause();
+            c.speed = speed;
+            let all: Vec<_> = c.recorded().collect();
+            assert_eq!(all, [2, 1, 2, 1]);
+            let (mut now, mut seen) = (c.moon_count(), vec![]);
+            while c.looking_back() {
+                let soon = c.soon();
+                play(&mut c, 1);
+                let is = c.moon_count();
+                assert!(
+                    soon.iter().any(|s| s.0 == is),
+                    "{is} moons, not in {soon:?}"
+                );
+                if std::mem::replace(&mut now, is) != is {
+                    seen.push(is);
+                }
+                c.steps_last_frame = 1;
+            }
+            assert_eq!((c.run.tick(), &seen), (end, &all));
+        }
+        // All that a jump goes past.
+        go(gpu, &mut c, 0);
+        c.request_seek(gpu, end).unwrap();
+        assert!(c.soon().iter().any(|s| s.0 == 2));
+    }
+
     /// While it plays again, each thing that a player can do to a moon drops what came
     /// after, and the marks on the line with it. What is refused, or changes nothing,
     /// does not.

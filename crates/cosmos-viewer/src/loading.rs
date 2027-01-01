@@ -16,7 +16,7 @@ use cosmos_core::scenario::{self, RingKind, Scenario};
 use cosmos_core::session::{Session, SessionError};
 use cosmos_gpu::GpuContext;
 use cosmos_gpu::loading::{Progress, spawn};
-use cosmos_gpu::rehearsal::{Aside, Rehearsal, SprayRehearsal};
+use cosmos_gpu::rehearsal::{Aside, Rehearsal};
 use cosmos_gpu::ring_session::{
     GpuRing, GpuRingError, LARGE_RING, SeekCandidates, default_candidates, fits_memory, memory_for,
     solid_memory,
@@ -248,8 +248,6 @@ pub struct Loader {
     thread: Option<JoinHandle<()>>,
     /// Started with the first large ring.
     rehearsal: Arc<OnceLock<Rehearsal>>,
-    /// Started with the first ring that is to stop the spray: a plain one, a large one.
-    spray: [OnceLock<SprayRehearsal>; 2],
     opens: Option<Opens>,
     aside: Aside,
     watch: Option<Watch>,
@@ -281,10 +279,15 @@ impl Watch {
 
 /// Make a run of `n` particles. A small one is there in a moment, and the card's thread
 /// has to do with it for most of that: the window does without it meanwhile. It must not
-/// be asked for anything in `make`.
-fn with_the_window<T>(n: u64, make: impl FnOnce() -> T) -> T {
+/// be asked for anything in `make`. What that has asked for is done before the window goes
+/// on: else its next picture would wait for the kernels, some 0.1 s.
+fn with_the_window<T>(ctx: &GpuContext, n: u64, make: impl FnOnce() -> T) -> T {
     match n <= LARGE_RING as u64 {
-        true => crate::kernels::beside(make),
+        true => crate::kernels::beside(|| {
+            let made = make();
+            let _ = cubecl::future::block_on(ctx.client.sync());
+            made
+        }),
         false => make(),
     }
 }
@@ -305,7 +308,7 @@ fn new_ring(
         if !solid {
             desk.prepare(n as u64, false, preset)?;
         }
-        with_the_window(n as u64, || {
+        with_the_window(&desk.ctx, n as u64, || {
             let mut new = Clock::make(&desk.ctx, n, seed, kernel, None, preset, &desk.progress)?;
             new.want_solid(&desk.ctx, solid);
             if let Some((opening, spray)) = opens {
@@ -339,7 +342,11 @@ impl Loader {
                 let path = path.clone();
                 Box::new(move |desk| {
                     let room = |n, solid| desk.prepare(n, solid, 0);
-                    Clock::open_with(&desk.ctx, &path, room, &desk.progress)
+                    let replay = Clock::read(&path, room)?;
+                    let n = replay.header().tracers;
+                    with_the_window(&desk.ctx, n, || {
+                        Clock::open_read(&desk.ctx, &path, replay, &desk.progress)
+                    })
                 })
             }
             Job::Resume(replay) | Job::Return { replay, .. } => {
@@ -353,7 +360,9 @@ impl Loader {
                     };
                     let n = replay.header().tracers;
                     desk.prepare(n, solid, preset)?;
-                    with_the_window(n, || Clock::resume(&desk.ctx, replay, &desk.progress))
+                    with_the_window(&desk.ctx, n, || {
+                        Clock::resume(&desk.ctx, replay, &desk.progress)
+                    })
                 })
             }
             Job::RestartReplay => {
@@ -361,7 +370,7 @@ impl Loader {
                 let (n, solid) = (shown.n as u64, shown.run.is_solid());
                 Box::new(move |desk| {
                     desk.prepare(n, solid, 0)?;
-                    again(&desk.ctx, &desk.progress)
+                    with_the_window(&desk.ctx, n, || again(&desk.ctx, &desk.progress))
                 })
             }
         };
@@ -461,13 +470,6 @@ impl Loader {
         self.now.is_some()
     }
 
-    /// Open the second device, and wait for it. That takes the driver a while, in which
-    /// nobody else gets anything from it: better before there is a picture.
-    pub fn open_another(&self, ctx: &GpuContext) {
-        // It is the first thing that a rehearsal does, and one that is dropped stops then.
-        drop(SprayRehearsal::start(ctx, &self.aside, false));
-    }
-
     /// Another one, for whom the kernels need not be compiled again.
     pub fn beside(&self) -> Self {
         let mut new = Self::default();
@@ -479,13 +481,6 @@ impl Loader {
     /// The player looks at the list of sizes, and may pick a large one.
     pub fn get_ready(&self, ctx: &GpuContext, shown: &Clock) {
         rehearse(&self.rehearsal, ctx, &self.aside, shown.n);
-    }
-
-    /// A ring in the plain form or a `large` one is to stop the spray: get the kernels for
-    /// that compiled. Returns for how many moons they are.
-    pub fn rehearse_spray(&self, ctx: &GpuContext, large: bool) -> usize {
-        let start = || SprayRehearsal::start(ctx, &self.aside, large);
-        self.spray[large as usize].get_or_init(start).moons()
     }
 
     /// Whether the kernels of large rings are compiled here, so that the window

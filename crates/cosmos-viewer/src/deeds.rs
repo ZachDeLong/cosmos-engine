@@ -59,6 +59,11 @@ impl Deeds {
     }
 }
 
+/// What is taken back while a moon waits for the ring. It has no number yet.
+const COMING: &str = "the moon that was coming";
+/// The same for another change, if both come within one picture.
+const CHANGE: &str = "The last change";
+
 /// What a moon is called: its number, from one.
 pub fn name(id: u32) -> String {
     format!("Moon {}", id + 1)
@@ -108,21 +113,38 @@ impl Clock {
     /// What was done last, if it can be taken back now.
     pub fn can_undo(&self) -> Option<&str> {
         let free = self.seek.is_none() && self.run.halted().is_none();
+        match self.pending_moons.last().filter(|_| free) {
+            Some(MoonChange::Add { .. }) => return Some(COMING),
+            Some(_) => return Some(CHANGE),
+            None => {}
+        }
         let last = self.deeds.done.last().filter(|_| free);
         last.map(|d| d.words.as_str())
     }
 
-    /// The same for what was taken back last.
+    /// The same for what was taken back last. A moon that waits is a new deed already, and
+    /// would be left behind.
     pub fn can_do_again(&self) -> Option<&str> {
         let free = self.seek.is_none() && self.run.halted().is_none();
+        let free = free && self.pending_moons.is_empty();
         let last = self.deeds.undone.last().filter(|_| free);
         last.map(|(_, d)| d.words.as_str())
     }
 
+    /// Whether something that was taken back can be done again.
+    pub fn has_undone(&self) -> bool {
+        !self.deeds.undone.is_empty()
+    }
+
     /// Take the last deed back. The run goes there as in a seek, and on from there if it
-    /// was going. Returns what was undone.
+    /// was going. Returns what was undone. A moon that the ring has not taken yet goes
+    /// first, and the run does not change.
     pub fn undo(&mut self, ctx: &GpuContext) -> Option<String> {
-        self.can_undo()?;
+        let words = self.can_undo()?.to_string();
+        if self.pending_moons.pop().is_some() {
+            self.deeds.undone.clear();
+            return Some(words);
+        }
         let now = self.run.all_of_it()?;
         let deed = self.deeds.done.pop()?;
         let now = self.deed(deed.words.clone(), now);
@@ -177,6 +199,10 @@ impl Clock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cosmos_core::replay::Event;
+    use cosmos_core::rng::Rng;
+    use cosmos_core::run4::{MAX_MOONS, MoonEvent};
+    use cosmos_gpu::loading::Progress;
 
     fn play(c: &mut Clock, frames: usize) {
         for _ in 0..frames {
@@ -203,6 +229,253 @@ mod tests {
     fn throw(id: u32, x: f64, push: [f64; 2]) -> MoonChange {
         let pos = [x, 0.0];
         MoonChange::Throw { id, pos, push }
+    }
+
+    /// A moon that waits for its kernels is taken back before what the ring has taken, and
+    /// whoever goes to another moment leaves it behind. It came to the ring in the middle of
+    /// the way back, was refused, and the run ended with an error.
+    #[test]
+    fn a_moon_that_waits_is_taken_back_first() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+        assert!(c.want_solid(gpu, true));
+        (c.speed, c.slow.on) = (40.0, false);
+        c.room_for = 2;
+        let add = |k: usize| {
+            let (pos, push) = ([0.0, 0.5 + 0.1 * k as f64], [0.0; 2]);
+            let mass = 1e-9;
+            MoonChange::Add { mass, pos, push }
+        };
+        play(&mut c, 5);
+        assert!(c.run.tick() > 0);
+        for round in 0..2 {
+            c.pending_moons.extend([0, 1, 2].map(add));
+            play(&mut c, 5);
+            assert_eq!((c.moon_count(), c.pending_moons.len()), (2, 2));
+            if round == 1 {
+                break;
+            }
+            let was = c.run.tick();
+            for left in [1, 0] {
+                assert_eq!(c.undo(gpu).as_deref(), Some(COMING));
+                assert_eq!((c.pending_moons.len(), c.moon_count()), (left, 2));
+                assert!(!c.seeking() && !c.has_undone() && c.run.tick() == was);
+            }
+            assert_eq!(c.undo(gpu).as_deref(), Some("Moon 2 added"));
+            assert!(c.has_undone());
+            land(&mut c);
+            assert_eq!(c.moon_count(), 1);
+        }
+        c.request_seek(gpu, 0).unwrap();
+        land(&mut c);
+        c.room_for = cosmos_core::run4::MAX_MOONS;
+        play(&mut c, 5);
+        assert_eq!((c.moon_count(), c.pending_moons.len()), (1, 0));
+    }
+
+    /// The masses of the moons that were ever added to this run, in order, and when.
+    fn added(events: &[Event]) -> Vec<(u64, u64)> {
+        let adds = |e: &Event| match e {
+            Event::Moons(MoonEvent::Add { tick, moon }) => Some((*tick, moon.mass.to_bits())),
+            _ => None,
+        };
+        events.iter().filter_map(adds).collect()
+    }
+
+    /// Throws, undo, going back in time, saving and opening at random, while kernels are
+    /// there or not. A moon that was added waits, or is in the record: none is lost, none
+    /// comes twice, and nothing is refused. What is taken back leaves the file as it was.
+    /// `COSMOS_MIX` is the number of runs, and `COSMOS_MIX_FIRST` the first of them.
+    #[test]
+    fn no_moon_is_lost_whatever_a_player_does() {
+        let Some((gpu, _turn)) = crate::test_gpu::turn() else {
+            return;
+        };
+        let set = |name, or| std::env::var(name).map_or(or, |v| v.parse().unwrap());
+        let (first, runs) = (set("COSMOS_MIX_FIRST", 0), set("COSMOS_MIX", 3));
+        let path = std::env::temp_dir().join(format!("mix-{}.cosmosrp", std::process::id()));
+        let mut did = std::collections::BTreeMap::<&str, u32>::new();
+        for seed in first..first + runs {
+            let mut rng = Rng::new(seed);
+            let mut c = Clock::new(gpu, 256, 7, None, None, 0).unwrap();
+            assert!(c.want_solid(gpu, true));
+            (c.speed, c.slow.on) = (10.0, false);
+            c.room_for = 1;
+            // The files from before each deed, and those with it. Moons that wait.
+            let (mut done, mut undone) = (Vec::new(), Vec::new());
+            let mut waits = Vec::<u64>::new();
+            let (mut weight, mut most) = (0, 0);
+            for turn in 0..120 {
+                let at = format!("run {seed}, turn {turn}");
+                let mut pick = |n: usize| (rng.uniform() * n as f64) as usize;
+                // In every other run moons crowd in, and what was undone is often done again.
+                let dice = match pick(2) {
+                    0 if seed % 2 == 1 => 0,
+                    0 if !undone.is_empty() => 10,
+                    _ => pick(16),
+                };
+                let what = match dice {
+                    0..=4 if c.can_add_moon() => {
+                        weight += 1;
+                        let mass = 1e-9 * (1.0 + weight as f64 / 1024.0);
+                        let pos = [0.0, 0.45 + 0.05 * pick(10) as f64];
+                        let push = [0.0; 2];
+                        c.pending_moons.push(MoonChange::Add { mass, pos, push });
+                        waits.push(mass.to_bits());
+                        "add"
+                    }
+                    // One at a time: a moon that is put away cannot be thrown.
+                    5 | 6 if c.pending_moons.len() == waits.len() => {
+                        let all = c.sim().shown_moons(0.0);
+                        let Some(m) = all.get(pick(all.len().max(1))) else {
+                            continue;
+                        };
+                        let id = m.id;
+                        c.pending_moons.push(match pick(3) {
+                            0 => MoonChange::Remove { id },
+                            1 => MoonChange::Mass { id, mass: 2e-9 },
+                            _ => throw(id, 0.6 + 0.05 * pick(5) as f64, [0.0; 2]),
+                        });
+                        "change"
+                    }
+                    7..=9 => {
+                        let (with, was) = (c.run.encode().unwrap(), waits.len());
+                        match c.undo(gpu).as_deref() {
+                            Some(COMING) => {
+                                waits.pop().expect(&at);
+                                undone.clear();
+                                assert!(c.run.encode().unwrap() == with, "{at}");
+                                "undo of one that waits"
+                            }
+                            Some(CHANGE) => {
+                                assert!(!c.seeking(), "{at}");
+                                undone.clear();
+                                "undo of a change at once"
+                            }
+                            Some(_) => {
+                                assert_eq!(was, 0, "{at}: a moon that waits goes first");
+                                land(&mut c);
+                                let before: Vec<u8> = done.pop().expect(&at);
+                                assert!(c.run.encode().unwrap() == before, "{at}");
+                                undone.push((with, before));
+                                "undo"
+                            }
+                            None => continue,
+                        }
+                    }
+                    10 => {
+                        if c.do_again(gpu).is_none() {
+                            let free = c.pending_moons.is_empty();
+                            assert!(!free || undone.is_empty(), "{at}");
+                            continue;
+                        }
+                        assert!(waits.is_empty(), "{at}: a moon that waits is lost");
+                        land(&mut c);
+                        let (with, before) = undone.pop().expect(&at);
+                        assert!(c.run.encode().unwrap() == with, "{at}");
+                        done.push(before);
+                        "again"
+                    }
+                    11 => {
+                        let end = c.timeline.as_ref().expect("recorded").final_tick;
+                        let to = match pick(3) {
+                            0 => end,
+                            _ => pick(end as usize + 1) as u64,
+                        };
+                        let (before, was) = (added(c.run.events()), c.run.tick());
+                        c.request_seek(gpu, to).unwrap();
+                        let moved = c.seeking();
+                        land(&mut c);
+                        assert_eq!(added(c.run.events()), before, "{at}");
+                        if moved {
+                            waits.clear();
+                        } else {
+                            assert_eq!(c.run.tick(), was, "{at}");
+                        }
+                        c.paused = false;
+                        "seek"
+                    }
+                    12 => {
+                        let _ = std::fs::remove_file(&path);
+                        c.save(&path).unwrap();
+                        let replay = Clock::read(&path, |_, _| Ok(())).unwrap();
+                        assert_eq!(added(replay.events()), added(c.run.events()), "{at}");
+                        if pick(2) == 0 {
+                            let progress = Progress::default();
+                            let new = Clock::resume(gpu, replay.into(), &progress).unwrap();
+                            assert_eq!(added(new.run.events()), added(c.run.events()), "{at}");
+                            c = new;
+                            (c.speed, c.slow.on, c.room_for) = (10.0, false, 1);
+                            (done, undone, waits) = Default::default();
+                            "open"
+                        } else {
+                            "save"
+                        }
+                    }
+                    // Kernels come, or a moon more needs others.
+                    13 => {
+                        c.room_for = MAX_MOONS;
+                        "kernels"
+                    }
+                    14 => {
+                        c.room_for = c.moon_count() + pick(2);
+                        "no kernels"
+                    }
+                    _ => "wait",
+                };
+                *did.entry(what).or_default() += 1;
+                for _ in 0..pick(4) {
+                    let (before, was) = (added(c.run.events()), c.run.encode().unwrap());
+                    let (count, tick, past) = (c.deeds.count(), c.run.tick(), c.looking_back());
+                    play(&mut c, 1);
+                    most = most.max(c.moon_count() + c.moons_waiting().count());
+                    assert!(most <= MAX_MOONS, "{at}: {most} moons");
+                    let left: Vec<_> = c.moons_waiting().map(|(_, m)| m.to_bits()).collect();
+                    let came = waits.len() - left.len();
+                    assert_eq!(left, waits[came..], "{at}");
+                    // Whoever changes something in the past drops what came later.
+                    let deed = c.deeds.count() > count;
+                    let stays = |a: &&(u64, u64)| !(deed && past) || a.0 <= tick;
+                    let mut want: Vec<_> = before.iter().filter(stays).map(|a| a.1).collect();
+                    want.extend(waits.drain(..came));
+                    let now: Vec<_> = added(c.run.events()).iter().map(|a| a.1).collect();
+                    if deed && past {
+                        // At that very tick both are possible.
+                        assert!(now.ends_with(&want[want.len() - came..]), "{at}");
+                    } else {
+                        assert_eq!(now, want, "{at}");
+                    }
+                    if deed {
+                        done.push(was);
+                        undone.clear();
+                    }
+                    if done.len() > MOST {
+                        done.remove(0);
+                    }
+                }
+            }
+            assert!(
+                seed % 2 == 0 || most == MAX_MOONS,
+                "run {seed}: {most} moons"
+            );
+            c.room_for = MAX_MOONS;
+            play(&mut c, 3);
+            assert_eq!(c.moons_waiting().count(), 0, "run {seed}: all have come");
+        }
+        let _ = std::fs::remove_file(&path);
+        println!("{runs} runs from {first}: {did:?}");
+        for what in [
+            "add",
+            "undo of one that waits",
+            "undo",
+            "again",
+            "seek",
+            "open",
+        ] {
+            assert!(did.contains_key(what), "{what} never came: {did:?}");
+        }
     }
 
     /// A run with solid moons in which a player adds, throws, weighs and puts away. Each

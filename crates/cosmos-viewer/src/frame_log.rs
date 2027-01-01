@@ -6,6 +6,7 @@
 //! next word goes to that. Without the option each word is the look at one flag. Nothing
 //! is written before the window closes, so that writing makes no frame late.
 
+use cosmos_gpu::context::GpuContext;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -122,6 +123,8 @@ struct Log {
     clock: Option<Clock>,
     began: (Instant, SystemTime),
     frames: Vec<Frame>,
+    /// When [`tell`] last said something.
+    told: f64,
     /// The one that is being made.
     this: Frame,
     part: At,
@@ -209,9 +212,12 @@ impl Clock {
         };
         let mut enc = device.create_command_encoder(&Default::default());
         enc.write_timestamp(&slot.set, 1);
+        let last = enc.finish();
+        // Not in the same commands: see `gpu_time.rs`.
+        let mut enc = device.create_command_encoder(&Default::default());
         enc.resolve_query_set(&slot.set, 0..2, &slot.resolved, 0);
         enc.copy_buffer_to_buffer(&slot.resolved, 0, &slot.read, 0, 16);
-        queue.submit([enc.finish()]);
+        queue.submit([last, enc.finish()]);
         slot.state.store(ASKED, Ordering::Release);
         let state = Arc::clone(&slot.state);
         // If this fails, so does reading it.
@@ -296,6 +302,7 @@ pub fn begin(file: &Path, device: &wgpu::Device, queue: &wgpu::Queue) {
         clock: Clock::new(device, queue),
         began: (now, SystemTime::now()),
         frames: Vec::with_capacity(MOST),
+        told: 0.0,
         this: Frame::default(),
         part: At::Loads,
         since: now,
@@ -354,6 +361,20 @@ pub fn shown() {
     with(Log::shown);
 }
 
+/// Every five seconds, if a log is kept: what is going on, for whoever reads the times.
+pub fn tell(what: impl FnOnce() -> Option<String>) {
+    const EACH: f64 = 5.0;
+    with(|log| {
+        let now = log.began.0.elapsed().as_secs_f64();
+        if now >= log.told + EACH
+            && let Some(what) = what()
+        {
+            log.told = now;
+            eprintln!("at {now:.1} s: {what}");
+        }
+    });
+}
+
 /// The window closes: write it all down.
 pub fn end() {
     ON.store(false, Ordering::Relaxed);
@@ -387,6 +408,10 @@ pub fn end() {
             log.file.display()
         ),
         Err(e) => eprintln!("frame log not written to {}: {e}", log.file.display()),
+    }
+    for (at, line) in GpuContext::kernels_late(&log.device) {
+        let at = at.saturating_duration_since(log.began.0).as_secs_f64();
+        eprintln!("the window waited for a kernel until {at:.3} s, {line}");
     }
     if log.full {
         eprintln!("the frame log was full after {MOST} frames; the rest is not in it");

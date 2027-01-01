@@ -2,7 +2,7 @@
 
 Generated from the JSON records with `cargo research index`. [Guide](README.md) · [Review protocol](../docs/FRONTIER_REVIEW.md) · [Validation](../docs/SCIENTIFIC_REQUIREMENTS.md)
 
-### [Experiments](#experiments), 50 records
+### [Experiments](#experiments), 51 records
 
 - [EXP-001](#exp-001) · **observed** · Binary sanity calculation before implementation
 - [EXP-002](#exp-002) · **passed** · 0A · Circular and eccentric orbit convergence
@@ -54,8 +54,9 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [EXP-050](#exp-050) · **mixed** · Guarded session limit before 2^32-1 (W-H): an explicit, recoverable refusal that mitigates EXP-048 without changing the shipped kernels
 - [EXP-055](#exp-055) · **passed** · Steps about the moons on rings and moons that were not used to find them
 - [EXP-060](#exp-060) · **mixed** · The light around the spinning black hole against a separate reference, GYOTO, RELLINE's table and known numbers
+- [EXP-061](#exp-061) · **mixed** · Heights and speeds by size in a ring patch of mixed sizes, against REBOUND
 
-### [Architecture decisions](#architecture-decisions), 66 records
+### [Architecture decisions](#architecture-decisions), 67 records
 
 - [ADR-001](#adr-001) · **accepted** · Optimize physical accuracy per unit of work
 - [ADR-002](#adr-002) · **accepted** · Author host, kernels and draw shaders in Rust
@@ -123,6 +124,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 - [ADR-070](#adr-070) · **provisional** · Moons have heights, throw shadows, and wear the maps of real ones, also those that a player throws
 - [ADR-071](#adr-071) · **provisional** · The near Sun is drawn as helium's ultraviolet light, and an eruption is threads that never end in the air
 - [ADR-072](#adr-072) · **provisional** · The Sun has a rhythm of its own: a list of flares with measured rates, sizes and light curves, from which all that flares and erupts follows
+- [ADR-073](#adr-073) · **provisional** · Pieces of many sizes in the ring patch, as a second kind of run
 
 ### [Assumptions](#assumptions), 12 records
 
@@ -1343,6 +1345,26 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Git** `44247c67a4` → `8c4fd199c1` → `8b69db390d`
 
+### EXP-061
+
+**Heights and speeds by size in a ring patch of mixed sizes, against REBOUND** · 2026-12-30 · mixed · [record](../research/experiments/EXP-061.json)
+
+**Result** Ring patches with pieces from 1 to 5 and 1 to 10 times the smallest against REBOUND, height and speed for each of four kinds by size. Without gravity all 32 numbers agree within 2.1%. With gravity and sizes 1 to 5, ours is 2 to 5% lower, one of eight numbers beyond 5% as the protocol allows. One size gives the same bits as before. REBOUND's own check with half the step misses its bound of 2.5% in 2 of 8 numbers (2.6 and 3.0%), which makes the whole close and not a pass: the mode is offered, the default stays.
+
+**Why** The new kind of run is to be offered in the program and may become its default.
+
+**Alternatives** An exploratory note only. That would not carry a change of the default later.
+
+**Limits** Hard balls without friction, spin or sticking. One bounciness. Small patches.
+
+**Revisit** On any change to crates/cosmos-gpu/src/sizes.rs or to the contact rule.
+
+**Design** preregistered. research/archive/EXP-061/run.sh, then python research/notes/ring-sizes.py judge research/archive/EXP-061
+
+**Evidence** [ring-sizes-protocol.md](../docs/validation/ring-sizes-protocol.md) · [ring-sizes.md](../docs/validation/ring-sizes.md) · [ring-sizes-judged.txt](../research/notes/ring-sizes-judged.txt)
+
+**Git** `daadde4b10`
+
 ## Architecture decisions
 
 ### ADR-001
@@ -2167,7 +2189,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-006](#adr-006) · [ADR-019](#adr-019) · [ADR-031](#adr-031) · [ADR-036](#adr-036)
 
-**Used by** [ADR-047](#adr-047) · [ADR-050](#adr-050)
+**Used by** [ADR-047](#adr-047) · [ADR-050](#adr-050) · [ADR-073](#adr-073)
 
 **Evidence** [ring-patch-gpu.md](../research/notes/ring-patch-gpu.md) · [ring-patch-gpu-results.txt](../research/notes/ring-patch-gpu-results.txt) · [ring-patch-gravity-results.txt](../research/notes/ring-patch-gravity-results.txt) · [ring-patch-gravity-wakes.txt](../research/notes/ring-patch-gravity-wakes.txt)
 
@@ -2269,7 +2291,7 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 
 **Depends on** [ADR-042](#adr-042) · [ADR-045](#adr-045)
 
-**Used by** [ADR-050](#adr-050)
+**Used by** [ADR-050](#adr-050) · [ADR-073](#adr-073)
 
 **Evidence** [ring-patch-mesh-results.txt](../research/notes/ring-patch-mesh-results.txt) · [ring-patch-mesh-gpu-results.txt](../research/notes/ring-patch-mesh-gpu-results.txt) · [ring-patch-any-card-results.txt](../research/notes/ring-patch-any-card-results.txt) · [ring-patch-any-card-results-2.txt](../research/notes/ring-patch-any-card-results-2.txt)
 
@@ -2306,6 +2328,8 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If throws from above, several boulders or particles of different sizes are wanted, if time runs at less than 0.8 of the speed during a throw at 300 with 2 million particles on an RTX 5060 Ti, or if patches are to be saved and replayed: then the throws are part of the record.
 
 **Depends on** [ADR-042](#adr-042) · [ADR-047](#adr-047)
+
+**Used by** [ADR-073](#adr-073)
 
 **Evidence** [boulder-results.txt](../research/notes/boulder-results.txt) · [boulder-game-results.txt](../research/notes/boulder-game-results.txt) · [boulder-game-results-2.txt](../research/notes/boulder-game-results-2.txt) · [boulder-game-results-3.txt](../research/notes/boulder-game-results-3.txt) · [boulder-game-results-4.txt](../research/notes/boulder-game-results-4.txt) · [boulder-game-results-5.txt](../research/notes/boulder-game-results-5.txt) · [boulder-game-results-6.txt](../research/notes/boulder-game-results-6.txt)
 
@@ -2644,6 +2668,24 @@ Generated from the JSON records with `cargo research index`. [Guide](README.md) 
 **Revisit** If a Sun at the Usual level is found dull by those who play: its rate is a number in one place. If regions are to grow and fade. If a frame at the Sun takes more than 16.7 ms on an RTX 5060 Ti at 2560 x 1440 in one of a hundred.
 
 **Depends on** [ADR-062](#adr-062) · [ADR-068](#adr-068) · [ADR-071](#adr-071)
+
+### ADR-073
+
+**Pieces of many sizes in the ring patch, as a second kind of run** · 2026-12-30 · provisional · [record](../decisions/ADR-073.json)
+
+**Decision** The ring patch can be made with pieces from 1 to 5 or 1 to 10 times the smallest, chosen in the panel or with --patch-set sizes=RATIO. As many have the radius a as a^-3, mass goes with a³, and the unit of length is the root mean square radius, so depth and the side of the patch mean what they meant. A piece's radius is worked out from its number and stored nowhere. Contacts are searched in one table with cells of six of the smallest radii, and each piece looks as far as itself and the largest can touch. One size stays the default and gives the same bits as before. Each piece is drawn at its own size, as one of 32 lumps: slabs, splinters, broken blocks, worn ones, ones that lost a piece, and heaps of smaller blocks, which large pieces are more often.
+
+**Why** Zach asked for a much wider range of sizes, shapes and brightness in the ice close up (choice 287). The real ring has pieces of a few centimetres to about ten metres with a slope near 3, and in its B ring the smallest are some 30 centimetres (Miller and others 2023), so 1 to 10 is about its range. In a trial a whole step took 1.1 to 1.65 times as long, under the limit of 2 set before. EXP-061 found heights and speeds by size within 5% of REBOUND, but for one of eight numbers with gravity.
+
+**Alternatives** Two grids, one for large and one for small: hardly faster from 1 to 5, faster from 1 to 10 in clumps, and twice the code. A buffer with a radius for each piece: one more to bind, copy and keep, for nothing that the number does not give. The largest radius as the unit: depth and patch would mean something else for each range. The same mass for the whole ring: ice would then be lighter than ice. Sizes in the picture only: what touches on the screen would not touch in the run. Many sizes as the default at once: the study is close and not a pass, so that is for Zach.
+
+**Limits** Hard balls without friction, spin or sticking. No free dust and no grit below the smallest size; what looks like it is drawn on the surfaces. How the shapes of lumps are spread, and how much brightness differs between single pieces, has not been measured by anyone and is chosen. EXP-061 is close and not a pass: REBOUND itself changes by up to 3% with half its step.
+
+**Revisit** If Zach wants many sizes as the default. If a range wider than 1 to 10 is wanted: then two grids. If spin, friction or sticking comes in. If someone measures how single ring pieces differ in brightness or shape.
+
+**Depends on** [ADR-042](#adr-042) · [ADR-047](#adr-047) · [ADR-050](#adr-050)
+
+**Evidence** [ring-sizes.md](../docs/validation/ring-sizes.md) · [ring-sizes.md](../research/notes/ring-sizes.md) · [ring-sizes-trial.txt](../research/notes/ring-sizes-trial.txt) · [ring-sizes-judged.txt](../research/notes/ring-sizes-judged.txt)
 
 ## Assumptions
 

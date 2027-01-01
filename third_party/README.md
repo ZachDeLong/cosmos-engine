@@ -12,12 +12,28 @@ wgpu-hal 30.0.2 as published on crates.io (MIT or Apache-2.0), with one change o
 
 ## cubecl-wgpu
 
-cubecl-wgpu 0.11.4 as published on crates.io (MIT or Apache-2.0), with one change of ours: `src/compute/poll.rs`. Both licences lie in the folder. `Cargo.lock` and `Cargo.toml.orig` are left out.
+cubecl-wgpu 0.11.4 as published on crates.io (MIT or Apache-2.0), with two changes of ours: `src/compute/poll.rs`, and `shared.rs` beside it with what uses it in `server.rs`, `schedule.rs` and `mod.rs`. Both licences lie in the folder. `Cargo.lock` and `Cargo.toml.orig` are left out.
+
+### Waiting for the card
 
 **Why.** While something is read back from the card or timed, a thread of CubeCL's waits for the card (`PollType::Wait` without a limit). wgpu holds its lock on everything that can be destroyed for as long as that takes, and presenting a picture needs that lock. So the picture waited too, for what was left of the card's work, up to a picture's length. It does not mend the rare stop of 100 to 340 ms, which has another cause. With the change the thread asks and sleeps for a tenth of a millisecond in between. The measurements are in [the note](../research/notes/smooth.md).
 
 **What was not taken.** A time limit on the wait would still hold the lock, only for a shorter time. To time less often helps too and is done (`Clock::wants_time`), but the card is read back for other reasons as well.
 
-**When it goes.** With a wgpu that does not hold the lock while it waits, or a CubeCL that asks in this way: remove this folder and its line in `[patch.crates-io]`.
+**When it goes.** With a wgpu that does not hold the lock while it waits, or a CubeCL that asks in this way.
 
-**Check it.** `diff -r` against `~/.cargo/registry/src/*/cubecl-wgpu-0.11.4` shows that one file.
+### Kernels compiled by another thread
+
+**Why.** CubeCL compiles a kernel on the one thread that everything for the card goes through, and a picture that needs that thread waits: 40 to 90 ms, or up to half a second for a kernel the driver does not know. The program compiled ahead on a second device, but its own then still had to do it again.
+
+**What it does.** The same wgpu device can be registered with CubeCL twice, and then has two such threads. They now share a table of pipelines (`shared.rs`). What one has compiled the other finds, and if one needs what the other is just compiling, it waits for the rest and does not begin again. They also share what they hear of a lost device, because wgpu tells only one listener. The table keeps how long each kernel took and which thread did it (`pipelines_made`).
+
+The kernels are the same ones, compiled from the same text for the same device, so results stay as they were.
+
+**What to look out for.** Buffers still belong to the thread that made them. Only pipelines are shared.
+
+**When it goes.** With a CubeCL that compiles beside its thread. Its 0.12.0-pre.3 has the parts for it (`src/compute/artifact.rs`).
+
+**When both go,** remove this folder and its line in `[patch.crates-io]`.
+
+**Check it.** `diff -r` against `~/.cargo/registry/src/*/cubecl-wgpu-0.11.4` shows those five files.

@@ -177,6 +177,41 @@ impl GpuContext {
         Self::register(cubecl::future::block_on(device).ok()?).ok()
     }
 
+    /// The same device with another thread of CubeCL's in front of it. A kernel that is
+    /// compiled there is ready for this one too, and nobody who uses this one waits
+    /// meanwhile (third_party/README.md). Buffers belong to the context they were made
+    /// with. CubeCL never lets go of it either.
+    pub fn beside(&self) -> Option<Self> {
+        Self::register(WgpuSetup {
+            instance: self.instance.clone(),
+            adapter: self.adapter.clone(),
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            backend: self.adapter.get_info().backend,
+        })
+        .ok()
+    }
+
+    /// When the window waited for a kernel, and what for: a line for each, for a log.
+    pub fn kernels_late(device: &wgpu::Device) -> Vec<(std::time::Instant, String)> {
+        let all = cubecl_wgpu::pipelines_made(device).into_iter();
+        let line = |m: &cubecl_wgpu::PipelineMade| {
+            let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+            let own = ms(m.lowering + m.building);
+            let kernel = m.kernel.replace('\n', " ");
+            format!("{own:.1} ms, waited {:.1} ms: {kernel}", ms(m.waiting))
+        };
+        all.filter(|m| m.server == 0)
+            .map(|m| (m.at, line(&m)))
+            .collect()
+    }
+
+    /// Every kernel that somebody has waited for on this device so far. `server`: 0 for
+    /// this context, if it was the first, and more for those [`Self::beside`] it.
+    pub fn kernels_made(&self) -> Vec<cubecl_wgpu::PipelineMade> {
+        cubecl_wgpu::pipelines_made(&self.device)
+    }
+
     /// Device memory this process can still take, in bytes, counted up to
     /// `want`; `None` if the driver does not say. It stops at 95% of the budget
     /// that the driver gives this process, so the device never meets an

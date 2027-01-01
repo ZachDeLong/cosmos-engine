@@ -9,6 +9,7 @@
 //! real part, which makes 16 layers eight complex ones.
 
 use crate::context::Client;
+use crate::sizes::{Sizes, own_radius};
 use crate::wh::{arg, upload_f32};
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -476,11 +477,20 @@ fn spread(
     per: f32,
     up: f32,
     units: f32,
+    low: f32,
+    span: f32,
     #[comptime] layers: u32,
+    #[comptime] sized: bool,
 ) {
     let i = from + ABSOLUTE_POS as u32;
     if i < n {
-        let at = spot(pos[i as usize], m, lean, per, up, layers);
+        let p = pos[i as usize];
+        let mut units = units;
+        if comptime![sized] {
+            let own = own_radius(p.extract(3usize), low, span);
+            units *= own * own * own;
+        }
+        let at = spot(p, m, lean, per, up, layers);
         let wx = weights(at.tx);
         let wy = weights(at.ty);
         let wz = weights(at.tz);
@@ -817,6 +827,10 @@ fn near(
     reach: f32,
     sharp: f32,
     columns: u32,
+    // The law of the sizes.
+    base: f32,
+    span: f32,
+    #[comptime] sized: bool,
 ) {
     let i = from + ABSOLUTE_POS as u32;
     if i < n {
@@ -824,6 +838,10 @@ fn near(
         let x = p.extract(0usize);
         let y = p.extract(1usize);
         let z = p.extract(2usize);
+        let mut mine = 1.0f32;
+        if comptime![sized] {
+            mine = own_radius(p.extract(3usize), base, span);
+        }
         let count = f32::cast_from(cells);
         let wide = size / count;
         let reach2 = reach * reach;
@@ -906,11 +924,20 @@ fn near(
                             let r2 = dx * dx + dy * dy + dz * dz;
                             if r2 < reach2 {
                                 let mut c2 = r2;
-                                if c2 < 4.0f32 {
+                                let mut mass = 1.0f32;
+                                if comptime![sized] {
+                                    let b = own_radius(o.extract(3usize), base, span);
+                                    let touch = mine + b;
+                                    c2 = f32::max(c2, touch * touch);
+                                    mass = b * b * b;
+                                } else if c2 < 4.0f32 {
                                     c2 = 4.0f32;
                                 }
                                 let inv = f32::inverse_sqrt(c2);
-                                let f = inv * inv * inv - a3 * given(a2 * r2);
+                                let mut f = inv * inv * inv - a3 * given(a2 * r2);
+                                if comptime![sized] {
+                                    f *= mass;
+                                }
                                 ax -= f * dx;
                                 ay -= f * dy;
                                 az -= f * dz;
@@ -1172,6 +1199,8 @@ pub(crate) struct Sorted<'a> {
 pub struct Mesh {
     size: f64,
     shape: Shape,
+    /// Of the particles, if they are not equal.
+    sizes: Option<Sizes>,
     transform: Transform,
     nodes: Handle,
     mesh: Handle,
@@ -1181,6 +1210,11 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(client: &Client, size: f64, shape: Shape) -> Self {
+        Self::with_sizes(client, size, shape, None)
+    }
+
+    /// For pieces of these sizes. The pull of each is that of its mass.
+    pub fn with_sizes(client: &Client, size: f64, shape: Shape, sizes: Option<Sizes>) -> Self {
         let layers = shape.layers;
         assert!(layers.is_multiple_of(2) && (8..=MOST_LAYERS).contains(&layers));
         assert!(shape.fits(size), "the patch is too small for this mesh");
@@ -1197,6 +1231,7 @@ impl Mesh {
         Self {
             size,
             shape,
+            sizes,
             nodes,
             mesh: client.empty(transform.len() * 8),
             table: upload_f32(client, &kernel_table(layers)),
@@ -1220,10 +1255,13 @@ impl Mesh {
 
     /// What the counters call a weight of 1. They have 16 bits, so it is as
     /// large as fits twice the particles that can touch each other in a node's
-    /// share of space: 64% of it filled, 0.153 particles per cubic radius.
+    /// share of space: 64% of it filled, 0.153 particles per cubic radius, or as much
+    /// mass in pieces of many sizes.
     fn units(&self) -> f32 {
         let apart = self.size / self.side() as f64;
-        let most = 2.0 * 0.153 * FLAT * apart.powi(3);
+        let mut most = 2.0 * 0.153 * FLAT * apart.powi(3);
+        // A large piece in the middle of a node gives it up to 8/27 of its mass.
+        most += self.sizes.map_or(0.0, |s| 0.3 * s.most().powi(3));
         2f32.powi((65_536.0 / most).log2().floor() as i32)
     }
 
@@ -1250,6 +1288,8 @@ impl Mesh {
         let per = (1.0 / self.size) as f32;
         let up = (1.0 / (FLAT * h)) as f32;
         let words = self.transform.len();
+        let sized = self.sizes.is_some();
+        let [low, span] = self.sizes.map_or([0.0; 2], |s| s.law());
         let dim = CubeDim::new_1d(CUBE);
         match part {
             0 => piece.of_threads(n, CUBE, |cubes, from| {
@@ -1270,7 +1310,10 @@ impl Mesh {
                         per,
                         up,
                         self.units(),
+                        low,
+                        span,
                         layers,
+                        sized,
                     );
                 }
             }),
@@ -1364,6 +1407,9 @@ impl Mesh {
                         self.reach() as f32,
                         (SHARP / h) as f32,
                         (self.reach() / wide).ceil() as u32,
+                        low,
+                        span,
+                        sized,
                     );
                 }
             }),

@@ -63,6 +63,19 @@ pub fn goes_on(thread: Option<&str>) -> bool {
         .any(|name| thread == Some(*name))
 }
 
+/// Work beside the pictures whose failure whoever waits for it says itself, and the program goes
+/// on. If the card is gone that is said first, as anywhere.
+pub const ASTEROIDS: &str = "asteroids";
+pub const RING_MAP: &str = "ring map";
+pub const TWO_WORLDS: &str = "two worlds";
+pub const WHAT_IS_LEFT: &str = "what is left";
+pub const WAY_TO_COME: &str = "the way to come";
+
+fn is_told_elsewhere(thread: Option<&str>) -> bool {
+    let all = [ASTEROIDS, RING_MAP, TWO_WORLDS, WHAT_IS_LEFT, WAY_TO_COME];
+    thread.is_some_and(|name| all.contains(&name))
+}
+
 /// Say it plainly if a panic means that the graphics card is gone. In the packaged
 /// program, show the first panic of any kind instead of vanishing.
 pub fn show_panics() {
@@ -75,6 +88,9 @@ pub fn show_panics() {
             exit_lost(&info.to_string());
         }
         default(info);
+        if is_told_elsewhere(std::thread::current().name()) {
+            return;
+        }
         #[cfg(feature = "package")]
         {
             static SHOWN: std::sync::Once = std::sync::Once::new();
@@ -122,9 +138,18 @@ fn show(_message: &str) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{is_lost, lost};
+    use super::{is_lost, is_told_elsewhere, lost};
     use cubecl::prelude::CubeElement;
     use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    /// Nobody is told that the program has to close if only the pieces of a hit could not be
+    /// made. The window's own thread, and one without a name, are another matter.
+    #[test]
+    fn work_that_may_fail_does_not_end_the_program() {
+        assert!(is_told_elsewhere(Some(super::TWO_WORLDS)));
+        assert!(is_told_elsewhere(Some(super::WHAT_IS_LEFT)));
+        assert!(!is_told_elsewhere(Some("main")) && !is_told_elsewhere(None));
+    }
 
     /// A card that is gone is told from every other error, by what CubeCL says when
     /// it is asked and by the panic of whoever reads from it first.
