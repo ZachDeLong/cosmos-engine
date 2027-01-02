@@ -38,6 +38,21 @@ I checked the ring against [a much finer simulation](docs/ACCURACY.md) and the b
 
 50 million particles run at about 180 fps on my RTX 5060 Ti at 1080p, 100 million at about 100, as long as you leave the moon alone. [How that works](docs/OPTIMIZATION.md).
 
+Two worlds colliding is a lot more work, because every piece pulls and pushes on the others. 0.5.5 is much faster at that:
+
+![Two worlds colliding with 10 million pieces](docs/media/crash-0.5.5.webp)
+
+| Pieces | Before | 0.5.5 |
+|---|---|---|
+| 1 million | 85 fps | 114 fps |
+| 3 million | 31 fps | 85 fps |
+| 5 million | 19 fps | 61 fps |
+| 10 million | 10 fps | 37 fps |
+
+Same card, 1080p. 10 million is the average over half an hour, the others are short runs. At 10 million it's slow motion: one real second is about 3 seconds of the crash.
+
+This is a separate program and it's not in the download yet, so you have to build it (below). It uses a faster way to work out gravity that I'm still checking, so the game itself doesn't use that part and stays at up to 100,000 pieces. [What I measured](research/notes/gas-ten-million.md).
+
 ## Before you download
 
 - You need Windows and a GPU with Vulkan. I've only tested it on my own PC.
@@ -52,6 +67,8 @@ cargo run --release -p cosmos-viewer                          # the ring
 cargo run --release -p cosmos-viewer -- --tracers 50000000    # 50 million, about 4 GB of GPU memory
 cargo run --release -p cosmos-viewer -- --belt known          # the solar system
 cargo run --release -p cosmos-viewer -- --black-hole          # the black hole
+cargo run --release -p cosmos-crash -- --pieces 1000000 --quick   # two worlds collide, 1 million pieces
+cargo run --release -p cosmos-crash -- --pieces 10000000 --fps 32 # 10 million, about 9.5 GB of GPU memory
 ```
 
 The sharp maps and the real asteroids come with the download. If you build it yourself you have to [make](docs/PLANET-MAPS.md) [them](crates/cosmos-viewer/assets/ASTEROIDS.md). The rest is in [DEVELOPING](docs/DEVELOPING.md).

@@ -8,7 +8,8 @@
 //! cr= (over the speed at which grazing worlds part, by Genda et al. 2012), or q= (energy
 //! over that which halves them, by Leinhardt and Stewart 2012). stuff=old: Tillotson.
 //! pieces=, hours= (from the touch on), every= (hours between two reports), calm= (units of
-//! time); theta=, courant=, alpha=, fine=0 (no quadrupoles), fade=1 (the switch for
+//! time); theta=, courant=, alpha=, fine=0 (no quadrupoles), quick=1 (the pull leaf by leaf; or the
+//! share of it that may be left out), late= (by which share it may be off because it is old), fade=1 (the switch for
 //! friction), strong=1 (rock and ice hold shear; none: the kernels for that, but nothing is
 //! held), apart= (how far away they begin, over the touch), fades=0, turned= (degrees by which the smaller world is turned first);
 //! from= (goes on from the state in OUT of so many hours), limit= (stops after so many
@@ -23,7 +24,7 @@ use cosmos_crash::stuff::{Stuff, strength};
 use cosmos_crash::tally::{Kept, MOON, ROCHE, TODAY, Tally, lumps, reach};
 use cosmos_crash::world::{HOUR, KMS, Recipe};
 use cosmos_gas::card::Card;
-use cosmos_gas::gas::{Fade, Grip, Law, Solid, Two};
+use cosmos_gas::gas::{Fade, Grip, Law, Quick, Solid, Two};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -127,6 +128,18 @@ fn main() -> Result<(), String> {
         alpha: key("alpha", f64::from(own.alpha)) as f32,
         beta: 2.0 * key("alpha", f64::from(own.alpha)) as f32,
         fine: key("fine", 1.0) > 0.5,
+        quick: match key("quick", 0.0) {
+            0.0 => None,
+            1.0 => Some(Quick {
+                late: key("late", 0.0) as f32,
+                ..Quick::default()
+            }),
+            off => Some(Quick {
+                off: off as f32,
+                late: key("late", 0.0) as f32,
+                ..Quick::default()
+            }),
+        },
         fade: (key("fade", 0.0) > 0.5).then_some(Fade::PAPER),
         rock: own.rock.map(|r| Two {
             fades: key("fades", 1.0) > 0.5,

@@ -222,7 +222,7 @@ impl Scene {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&p.look);
             pass.set_bind_group(0, &look, &[]);
-            pass.dispatch_workgroups(gas.count.div_ceil(64), 1, 1);
+            gas.over_all(&mut pass);
             pass.set_pipeline(&self.args_pipe);
             pass.set_bind_group(0, &args, &[]);
             pass.dispatch_workgroups(1, 1, 1);
@@ -290,7 +290,7 @@ impl Scene {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&p.fill);
             pass.set_bind_group(0, &fill, &[]);
-            pass.dispatch_workgroups(gas.count.div_ceil(64), 1, 1);
+            gas.over_all(&mut pass);
             pass.set_pipeline(&p.light);
             pass.set_bind_group(0, &light, &[]);
             let n = v.cells.div_ceil(4);

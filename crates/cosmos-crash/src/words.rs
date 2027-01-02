@@ -192,6 +192,16 @@ impl Panels {
     }
 }
 
+/// 10,000,000: to the next thousand.
+fn thousands(many: usize) -> String {
+    let k = (many + 500) / 1000;
+    if k >= 1000 {
+        format!("{},{:03},000", k / 1000, k % 1000)
+    } else {
+        format!("{k},000")
+    }
+}
+
 /// The two worlds and what they are made of.
 fn choose(ctx: &egui::Context, run: &Run, asks: &mut Vec<Ask>) {
     egui::Area::new(egui::Id::unique("choose"))
@@ -477,14 +487,16 @@ fn watch(ctx: &egui::Context, run: &Run, asks: &mut Vec<Ask>) {
                     let slow = run.really < 0.9 * run.fast;
                     let why = if slow { " (all the card can do)" } else { "" };
                     let own = run.really * rate(run.touched()) * SECONDS;
+                    // Millions of pieces are slow: there each one counts.
+                    let step = if own < 20.0 { 1.0 } else { 10.0 };
                     format!(
                         "{:.0} times as fast as life{why}",
-                        (own / 10.0).round() * 10.0
+                        (own / step).round() * step
                     )
                 };
                 ui.label(RichText::new(speed).color(DIM));
-                let many = f64::from(run.first.0.pieces.len() as u32) / 1e3;
-                ui.label(RichText::new(format!("{many:.0},000 pieces")).color(DIM));
+                let many = thousands(run.first.0.pieces.len());
+                ui.label(RichText::new(format!("{many} pieces")).color(DIM));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui.button("Aim again").clicked() {
@@ -666,6 +678,13 @@ mod tests {
 
     /// Every world that the sliders can ask for can be made, and every example meets as it
     /// says.
+    #[test]
+    fn millions_have_two_commas() {
+        assert_eq!(thousands(99_990), "100,000");
+        assert_eq!(thousands(1_000_000), "1,000,000");
+        assert_eq!(thousands(10_000_400), "10,000,000");
+    }
+
     #[test]
     fn all_choices_can_be_made() {
         for mass in [0.01, 0.1, 1.0, 5.0] {

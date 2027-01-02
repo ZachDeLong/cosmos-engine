@@ -184,6 +184,19 @@ fn falls(x: Vec3, v: Vec3, wide: f32, late: f32) -> (Vec3, Vec3) {
     (x, v)
 }
 
+/// How far from its middle a drop is drawn.
+const EDGE: f32 = 1.6;
+
+/// A triangle around the square of [`corner`]: half as many corners to work out, and what
+/// matters with tens of millions of drops is their corners. What is outside the square is left
+/// out in [`spray_fs`].
+fn around(i: u32) -> Vec2 {
+    vec2(
+        if i == 1 { 3.0 } else { -1.0 },
+        if i == 2 { 3.0 } else { -1.0 },
+    )
+}
+
 /// One drop or stone of a piece that flies by itself.
 #[spirv(vertex)]
 #[allow(clippy::too_many_arguments)]
@@ -315,7 +328,7 @@ pub fn spray_vs(
     let t = cooled(&one) * (0.80 + 0.35 * part(g, 5) + 0.8 * size);
     let t = t.max(2250.0 * enters);
     let own = pale(look, &one) * from * 0.8 + glow(look, colours, t);
-    let q = corner(vertex) * 1.6;
+    let q = around(vertex) * EDGE;
     // A stroke along its way: together they are a curved trail.
     let on = vec2(
         goes.dot(look.right.truncate()),
@@ -340,7 +353,7 @@ pub fn spray_vs(
 #[spirv(fragment)]
 pub fn spray_fs(uv: Vec2, #[spirv(flat)] light: Vec4, out: &mut Vec4) {
     let own = (-uv.dot(uv) / 0.7).exp();
-    if own < 0.02 {
+    if own < 0.02 || uv.x > EDGE || uv.y > EDGE {
         kill();
     }
     *out = light * own;

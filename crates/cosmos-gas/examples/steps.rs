@@ -207,7 +207,7 @@ fn main() {
                 each(d.bunches[1]),
                 each(d.bunches[2]),
                 f64::from(d.bunches[0]) / f64::from(d.rounds) / f64::from(gas.bunches()),
-                each(d.sorts),
+                each(d.sorts) / 256.0,
                 d.ms / over,
                 d.ms / f64::from(d.rounds)
             );

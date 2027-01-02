@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-bench"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "cosmos-core",
  "cosmos-gpu",
@@ -877,11 +877,11 @@ dependencies = [
 
 [[package]]
 name = "cosmos-core"
-version = "0.5.0"
+version = "0.5.5"
 
 [[package]]
 name = "cosmos-crash"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "bytemuck",
  "cosmos-core",
@@ -899,7 +899,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-gas"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "bytemuck",
  "cosmos-gpu",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-gpu"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "ash",
  "cosmos-core",
@@ -930,14 +930,14 @@ dependencies = [
 
 [[package]]
 name = "cosmos-reference"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "cosmos-core",
 ]
 
 [[package]]
 name = "cosmos-rock"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "bytemuck",
  "cosmos-gas",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "cosmos-viewer"
-version = "0.5.0"
+version = "0.5.5"
 dependencies = [
  "bytemuck",
  "chrono",

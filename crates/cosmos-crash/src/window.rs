@@ -2,16 +2,18 @@
 //! watched. What the panels say is in [`crate::words`].
 
 use crate::crash::Case;
-use crate::live::{Aim, Phase, Run, THETA};
+use crate::keep;
+use crate::live::{APART, Aim, Phase, Pull, Run, THETA};
 use crate::stuff::Stuff;
 use crate::words::{self, Ask};
 use cosmos_gas::card::Card;
 use cosmos_gas::film::save;
+use cosmos_gas::gas::Quick;
 use glam::{DVec3, Vec2};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
@@ -28,6 +30,14 @@ struct Args {
     case: Case,
     stuff: Stuff,
     theta: f64,
+    /// The pull leaf by leaf, each as long as it is good ([`Quick`]). A trial: only if asked for,
+    /// or with more than a million pieces.
+    quick: bool,
+    /// Pictures a second to aim at, whatever the screen can show.
+    fps: Option<f64>,
+    /// A state to begin with, and how long after the touch it was.
+    from: Option<String>,
+    time: f64,
     bench: Option<String>,
     until: f64,
     shot: Option<String>,
@@ -47,6 +57,10 @@ fn args() -> Result<Args, String> {
         case: words::EXAMPLES[0].1,
         stuff: Stuff::Tables,
         theta: THETA,
+        quick: false,
+        fps: None,
+        from: None,
+        time: -3.0,
         bench: None,
         until: UNTIL,
         shot: None,
@@ -60,12 +74,13 @@ fn args() -> Result<Args, String> {
         match name.as_str() {
             "--full" => own.full = true,
             "--go" => own.goes = true,
+            "--quick" => own.quick = true,
             "--old-rock" => own.stuff = Stuff::Tillotson,
             _ => {
                 let value = all.next().ok_or(format!("{name} what?"))?;
                 let number = || value.parse::<f64>().map_err(|_| format!("{name} {value}?"));
                 match name.as_str() {
-                    "--pieces" => own.pieces = number()?.clamp(5_000.0, 1e6) as usize,
+                    "--pieces" => own.pieces = number()?.clamp(5_000.0, 1e7) as usize,
                     "--case" => {
                         let k = number()?.clamp(1.0, words::EXAMPLES.len() as f64) as usize;
                         own.case = words::EXAMPLES[k - 1].1;
@@ -78,6 +93,9 @@ fn args() -> Result<Args, String> {
                         own.size = (one(w)?.max(640), one(h)?.max(400));
                     }
                     "--theta" => own.theta = number()?.clamp(0.3, 1.0),
+                    "--fps" => own.fps = Some(number()?.clamp(10.0, 500.0)),
+                    "--from" => own.from = Some(value),
+                    "--time" => own.time = number()?,
                     "--bench" => own.bench = Some(value),
                     "--until" => own.until = number()?,
                     "--shot" => own.shot = Some(value),
@@ -89,7 +107,48 @@ fn args() -> Result<Args, String> {
             }
         }
     }
+    own.quick |= own.pieces > 1_000_000;
     Ok(own)
+}
+
+/// So much a pull may be off because it is older than the step of its piece.
+const OLD: f32 = 1e-3;
+
+impl Args {
+    fn pull(&self) -> Pull {
+        if self.quick {
+            Pull {
+                theta: self.theta,
+                quick: Some(Quick {
+                    late: OLD,
+                    ..Quick::default()
+                }),
+            }
+        } else {
+            self.theta.into()
+        }
+    }
+
+    /// The worlds as asked for, and off if they are to go at once.
+    fn run(&self, card: &Card, format: wgpu::TextureFormat) -> Result<Run, String> {
+        let (many, stuff) = (self.pieces, self.stuff);
+        let mut run = Run::new(card, &self.case, many, stuff, self.pull(), format);
+        run.fast = self.fast;
+        if let Some(fps) = self.fps {
+            // With some time left for what is not the card's.
+            run.pace.budget = 1e3 / fps - 0.3;
+        }
+        if let Some(path) = &self.from {
+            let state = keep::load(path)?;
+            if state.pieces.len() != run.first.0.pieces.len() {
+                let n = state.pieces.len();
+                return Err(format!("{path} is of {n} pieces: --pieces {n}"));
+            }
+            run.start_unrested(card, APART);
+            run.go_on(card, &state, run.before + self.time);
+        }
+        Ok(run)
+    }
 }
 
 /// What the hand holds.
@@ -200,6 +259,13 @@ fn does(run: &mut Run, card: &Card, ask: Ask) {
     }
 }
 
+/// A place on the screens, as `COSMOS_WINDOW_AT` has it: x,y.
+fn place(text: &str) -> Result<PhysicalPosition<i32>, String> {
+    let (x, y) = text.split_once(',').ok_or("COSMOS_WINDOW_AT=x,y")?;
+    let one = |s: &str| s.trim().parse::<i32>().map_err(|e| e.to_string());
+    Ok(PhysicalPosition::new(one(x)?, one(y)?))
+}
+
 struct Gfx {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -219,11 +285,19 @@ struct Gfx {
 
 impl Gfx {
     fn new(el: &ActiveEventLoop, args: &Args) -> Result<Self, String> {
+        // As in the viewer: for checks beside whoever uses the computer.
+        let hidden = std::env::var_os("COSMOS_HIDDEN").is_some_and(|v| v == "1");
+        let at = std::env::var("COSMOS_WINDOW_AT").ok();
+        let at = at.map(|text| place(&text)).transpose()?;
         let mut own = Window::default_attributes()
             .with_title(TITLE)
             // A picture for a check takes the keyboard from nobody.
-            .with_active(args.shot.is_none())
+            .with_active(args.shot.is_none() && at.is_none() && !hidden)
+            .with_visible(!hidden)
             .with_inner_size(PhysicalSize::new(args.size.0, args.size.1));
+        if let Some(at) = at {
+            own = own.with_position(at);
+        }
         if args.full {
             own = own.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
@@ -243,7 +317,10 @@ impl Gfx {
             format,
             width: inner.width.max(1),
             height: inner.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
+            present_mode: match args.fps {
+                Some(_) => wgpu::PresentMode::AutoNoVsync,
+                None => wgpu::PresentMode::AutoVsync,
+            },
             desired_maximum_frame_latency: 2,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
@@ -261,15 +338,7 @@ impl Gfx {
             Some(card.device.limits().max_texture_dimension_2d as usize),
         );
         let ui_draw = egui_wgpu::Renderer::new(&card.device, format, Default::default());
-        let mut run = Run::new(
-            &card,
-            &args.case,
-            args.pieces,
-            args.stuff,
-            args.theta,
-            format,
-        );
-        run.fast = args.fast;
+        let mut run = args.run(&card, format)?;
         if args.goes {
             run.let_go();
         }
@@ -523,15 +592,7 @@ fn bench(args: &Args, path: &str) -> Result<(), String> {
     let size = (2560, 1440);
     let card = Card::new()?;
     let began = Instant::now();
-    let mut run = Run::new(
-        &card,
-        &args.case,
-        args.pieces,
-        args.stuff,
-        args.theta,
-        FORMAT,
-    );
-    run.fast = args.fast;
+    let mut run = args.run(&card, FORMAT)?;
     println!(
         "{} pieces on {}, there after {:.1} s",
         run.first.0.pieces.len(),
@@ -647,15 +708,7 @@ fn still(args: &Args, path: &str) -> Result<(), String> {
     const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8UnormSrgb;
     let size = args.size;
     let card = Card::new()?;
-    let mut run = Run::new(
-        &card,
-        &args.case,
-        args.pieces,
-        args.stuff,
-        args.theta,
-        FORMAT,
-    );
-    run.fast = args.fast;
+    let mut run = args.run(&card, FORMAT)?;
     if args.goes {
         run.start_now(&card);
     }

@@ -139,9 +139,17 @@ pub struct Seen {
     pub fuel: u32,
     /// Bunches in the three kernels that take time: density, pull, push.
     pub bunches: [u32; 3],
+    /// 256 for a whole sort: it may take several pictures.
     pub sorts: u32,
     /// Milliseconds that the gas was to take, if it had enough to do.
     pub aimed: f64,
+}
+
+impl Seen {
+    /// Sorts.
+    pub fn sorted(&self) -> f64 {
+        f64::from(self.sorts) / 256.0
+    }
 }
 
 pub struct Pace {
@@ -168,6 +176,11 @@ pub struct Pace {
     pub gain: f64,
     pub last: Seen,
     counts: [u32; 6],
+    /// Bunches that needed a new pull, and that were pushed, lately: with [`Quick::late`] not
+    /// all that are pushed need one.
+    ///
+    /// [`Quick::late`]: crate::gas::Quick::late
+    pulled: [f64; 2],
     /// Whether [`Self::end`] waits for the card. For measurements.
     pub waits: bool,
 }
@@ -221,6 +234,7 @@ impl Pace {
             gain: 0.0,
             last: Seen::default(),
             counts: [0; 6],
+            pulled: [0.0; 2],
             waits: false,
         }
     }
@@ -292,8 +306,11 @@ impl Pace {
             && let Some(costs) = &mut self.costs
         {
             let [a, b, c] = own.bunches.map(f64::from);
-            let did = [1.0, own.rounds.into(), own.sorts.into(), a, b, c];
+            let did = [1.0, own.rounds.into(), own.sorted(), a, b, c];
             costs.learn(&did, gas);
+        }
+        for (sum, k) in self.pulled.iter_mut().zip([1, 2]) {
+            *sum = 0.98 * *sum + f64::from(own.bunches[k]);
         }
         self.spare = spared(self.spare, &own, slot.given, self.budget);
         let enough = if own.rounds + 1 >= self.most && slot.full {
@@ -366,9 +383,22 @@ impl Pace {
             let room = (self.budget + self.more - self.picture - self.spare).max(0.1 * self.budget);
             // A round never takes more than this many pictures, however busy the card is with
             // other things: else the gas would all but stand still.
-            let pull = if gas.law.pull > 0.0 { costs[4] } else { 0.0 };
+            // With a budget for 60 pictures a second it is 12. Slower ones may take more: with ten
+            // million pieces 12 would be all the time there is.
+            let spread = 12.0 * (self.budget / 11.5).clamp(1.0, 2.0);
+            let [new, pushed] = self.pulled;
+            let share = if gas.law.late() && pushed > 0.0 {
+                (new / pushed).clamp(0.1, 1.0)
+            } else {
+                1.0
+            };
+            let pull = if gas.law.pull > 0.0 {
+                share * costs[4]
+            } else {
+                0.0
+            };
             let dearest = costs[1] + f64::from(all) * (costs[3] + pull + costs[5]);
-            let aim = (room - costs[0]).max(dearest / 12.0);
+            let aim = (room - costs[0]).max(dearest / spread);
             self.slots[self.next].aimed = aim + costs[0];
             self.slots[self.next].given = aim;
             let each = std::array::from_fn(|k| ((costs[k + 1] * FUEL) as u32).max(1));

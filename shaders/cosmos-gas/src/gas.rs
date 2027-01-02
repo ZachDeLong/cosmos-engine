@@ -17,7 +17,10 @@ use crate::rock::{self, Mark, IRON, OLIVINE};
 use crate::solid::{
     even, full as full_stress, grows, material, mended, pulls, slips, smooth, Grips,
 };
-use crate::tree::{begin, down, neighbours, size, which, Heads, Lie, Node, LOOK, NEAR, WAIT};
+use crate::tree::{
+    begin, down, leaves_near, neighbours, seek, size, which, Heads, Lie, Node, Seekers, LOOK, NEAR,
+    WAIT,
+};
 use crate::{
     add, add_here, at, either, lay, least, most, most_here, of, put, set_here, shortest, wait,
     weighs, By, BUNCH, EATEN, FOUR, FROM_DENSE, FROM_PULL, FROM_PUSH, FULL, LEAF, NEXT, NOW, STEP,
@@ -43,6 +46,70 @@ fn spread<const WIDE: bool>(q: f32) -> (f32, f32) {
 const MORE: f32 = 1.04;
 /// If that was too little, once more and farther.
 const EVEN_MORE: f32 = 1.12;
+
+/// So that a rounded number leaves no neighbour out.
+const JUST_MORE: f32 = 1.000_01;
+
+/// Which of four pieces are within `reach` of `x`, or with `both` within twice their own.
+#[inline]
+fn hit4<const BOX: bool>(
+    by: &By,
+    tile: &[Vec4; 64],
+    x: Vec3,
+    reach: f32,
+    both: bool,
+    j: u32,
+) -> u32 {
+    let (a, b) = (of(tile, j), of(tile, j + 1));
+    let (c, d) = (of(tile, j + 2), of(tile, j + 3));
+    let one = |q: Vec4| -> u32 {
+        let mut d = x - q.truncate();
+        if BOX {
+            d = shortest(by, d);
+        }
+        let mut far = reach;
+        if both {
+            far = far.max(2.0 * q.w);
+        }
+        (d.dot(d) < far * far && q.w > 0.0) as u32
+    };
+    one(a) | one(b) << 1 | one(c) << 2 | one(d) << 3
+}
+
+/// The same for all 64, as bits. Few pieces that are looked at are neighbours, and what is done
+/// with those takes long. Without this nearly every one would keep a whole row of threads
+/// busy for the sake of one or two of them.
+#[inline]
+fn hits<const BOX: bool>(
+    by: &By,
+    tile: &[Vec4; 64],
+    x: Vec3,
+    reach: f32,
+    both: bool,
+) -> (u32, u32) {
+    let (mut low, mut high) = (0, 0);
+    let mut j = 0;
+    while j < 32 {
+        low |= hit4::<BOX>(by, tile, x, reach, both, j) << j;
+        high |= hit4::<BOX>(by, tile, x, reach, both, j + 32) << j;
+        j += 4;
+    }
+    (low, high)
+}
+
+/// The first of them, which is then gone.
+#[inline]
+fn next_hit(hits: &mut (u32, u32)) -> u32 {
+    if hits.0 != 0 {
+        let j = hits.0.trailing_zeros();
+        hits.0 &= hits.0 - 1;
+        j
+    } else {
+        let j = hits.1.trailing_zeros();
+        hits.1 &= hits.1 - 1;
+        32 + j
+    }
+}
 
 /// What a piece is waiting for: when its step began, how often the longest step is
 /// halved for it (with [`ENDS`] if that step ends now), which one it was at first, and
@@ -96,6 +163,10 @@ pub fn clock_cs(
     groups[0] = 0;
     groups[1] = 1;
     groups[2] = 1;
+    // The bunches that need a new pull, if that are not all of them.
+    groups[4] = 0;
+    groups[5] = 1;
+    groups[6] = 1;
 }
 
 /// All pieces fall for as long as this round takes. What the gas does to itself comes
@@ -182,20 +253,29 @@ pub fn drift_cs(
     );
 }
 
-/// Which bunches have a piece whose step ends.
-#[spirv(compute(threads(64)))]
-pub fn mark_cs(
-    #[spirv(workgroup_id)] group: UVec3,
-    #[spirv(local_invocation_index)] lid: u32,
-    #[spirv(uniform, descriptor_set = 0, binding = 0)] by: &By,
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] place: &[Vec4],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] state: &mut [State],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 8)] clock: &[u32],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 9)] groups: &mut [u32],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 10)] list: &mut [u32],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 11)] woken: &mut [u32],
-    #[spirv(workgroup)] any: &mut u32,
-) {
+/// Whether the pull on a piece is so old that it has to be worked out anew ([`By::quick`].y):
+/// `weight.w` is when that was done last, `trend.w` for how many moments it is good.
+#[inline]
+fn is_old(now: u32, weight: Vec4, trend: Vec4) -> bool {
+    now - weight.w.to_bits() >= trend.w.to_bits()
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn mark_in<const LATE: bool>(
+    group: UVec3,
+    lid: u32,
+    by: &By,
+    place: &[Vec4],
+    state: &mut [State],
+    clock: &[u32],
+    groups: &mut [u32],
+    list: &mut [u32],
+    woken: &mut [u32],
+    weight: &[Vec4],
+    trend: &[Vec4],
+    any: &mut u32,
+) -> u32 {
     if lid == 0 {
         set_here(any, 0);
     }
@@ -211,14 +291,66 @@ pub fn mark_cs(
         if by.flags.x > 0 || ((ends || early) && clock[STEP] > 0) {
             s.y |= ENDS;
             put(state, i, s);
-            most_here(any, 1);
+            let mut what = 1;
+            if LATE && (by.flags.x > 0 || is_old(now, at(weight, i), at(trend, i))) {
+                what = 2;
+            }
+            most_here(any, what);
         }
         put(woken, i, 0);
     }
     wait();
-    if lid == 0 && *any > 0 {
+    let what = *any;
+    if lid == 0 && what > 0 {
         let to = add(&mut groups[0], 1);
         put(list, to, group.x);
+    }
+    what
+}
+
+/// Which bunches have a piece whose step ends.
+#[spirv(compute(threads(64)))]
+pub fn mark_cs(
+    #[spirv(workgroup_id)] group: UVec3,
+    #[spirv(local_invocation_index)] lid: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] by: &By,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] place: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] state: &mut [State],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 8)] clock: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 9)] groups: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 10)] list: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 11)] woken: &mut [u32],
+    #[spirv(workgroup)] any: &mut u32,
+) {
+    mark_in::<false>(
+        group, lid, by, place, state, clock, groups, list, woken, // Not read:
+        place, place, any,
+    );
+}
+
+/// The same, and which of them need a new pull too.
+#[spirv(compute(threads(64)))]
+pub fn mark_late_cs(
+    #[spirv(workgroup_id)] group: UVec3,
+    #[spirv(local_invocation_index)] lid: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] by: &By,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] place: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] state: &mut [State],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 8)] clock: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 9)] groups: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 10)] list: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 11)] woken: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 12)] weight: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 20)] trend: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 21)] olds: &mut [u32],
+    #[spirv(workgroup)] any: &mut u32,
+) {
+    let what = mark_in::<true>(
+        group, lid, by, place, state, clock, groups, list, woken, weight, trend, any,
+    );
+    if lid == 0 && what > 1 {
+        let to = add(&mut groups[4], 1);
+        put(olds, to, group.x);
     }
 }
 
@@ -242,6 +374,8 @@ fn dense_in<const BOX: bool, const WIDE: bool>(
     boxes: &mut [u32; WAIT],
     near: &mut [u32; NEAR],
     heads: &mut Heads,
+    seekers: &mut Seekers,
+    marks: &mut [u32; 4],
     tile: &mut [Vec4; 64],
 ) {
     let i = at(list, group.x + clock[FROM_DENSE]) * BUNCH + lid;
@@ -264,6 +398,7 @@ fn dense_in<const BOX: bool, const WIDE: bool>(
     let mut limit = MORE * first;
     // As a rule all neighbours fit into the list, and it can be used again.
     let mut again = true;
+    let mut leaves = 0;
     let (mut rho, mut slope) = (0.0, 1.0);
     // As a rule once is enough: the way to the right reach is nearly straight.
     let mut turn = 0;
@@ -274,15 +409,22 @@ fn dense_in<const BOX: bool, const WIDE: bool>(
         }
         let own_h = 1.0 / h;
         if again {
+            if !BOX {
+                seek(lid, x, if alive { 2.0 * limit } else { -1.0 }, seekers);
+            }
             begin(by, lid, boxes, heads);
         }
         let mut parts = 0;
         loop {
             if again {
                 let reach = if alive { 2.0 * limit } else { -1.0 };
-                neighbours::<BOX>(by, nodes, lid, x, reach, false, boxes, near, heads);
+                if BOX {
+                    neighbours::<BOX>(by, nodes, lid, x, reach, false, boxes, near, heads);
+                    leaves = heads.near;
+                } else {
+                    leaves = leaves_near(by, nodes, lid, false, seekers, marks, boxes, near, heads);
+                }
             }
-            let leaves = heads.near;
             let mut k = 0;
             while k < leaves {
                 let which = k + lid / LEAF;
@@ -296,21 +438,22 @@ fn dense_in<const BOX: bool, const WIDE: bool>(
                 lay(tile, lid, q);
                 wait();
                 if alive {
-                    let mut j = 0;
-                    while j < 64 {
+                    let far = 2.0 * h * JUST_MORE;
+                    let mut hits = hits::<BOX>(by, tile, x, far, false);
+                    while hits.0 | hits.1 != 0 {
+                        let j = next_hit(&mut hits);
                         let q = of(tile, j);
                         let mut d = x - q.truncate();
                         if BOX {
                             d = shortest(by, d);
                         }
                         let s = d.dot(d).sqrt() * own_h;
-                        if s < 2.0 && q.w > 0.0 {
+                        if s < 2.0 {
                             let (w, f) = spread::<WIDE>(s);
                             sum += w;
                             // By how much this falls if the piece reaches farther.
                             fell -= 3.0 * w + s * f;
                         }
-                        j += 1;
                     }
                 }
                 wait();
@@ -441,11 +584,13 @@ macro_rules! dense_as {
             #[spirv(workgroup)] boxes: &mut [u32; WAIT],
             #[spirv(workgroup)] near: &mut [u32; NEAR],
             #[spirv(workgroup)] heads: &mut Heads,
+            #[spirv(workgroup)] seekers: &mut Seekers,
+            #[spirv(workgroup)] marks: &mut [u32; 4],
             #[spirv(workgroup)] tile: &mut [Vec4; 64],
         ) {
             dense_in::<$box, $wide>(
                 group, lid, by, place, nodes, dense, guess, state, clock, list, lean, tables,
-                boxes, near, heads, tile,
+                boxes, near, heads, seekers, marks, tile,
             );
         }
     };
@@ -737,7 +882,13 @@ struct Rest {
 /// is not read.
 #[allow(clippy::too_many_arguments)]
 #[inline]
-fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>(
+fn push_in<
+    const BOX: bool,
+    const WIDE: bool,
+    const SOLID: bool,
+    const LATE: bool,
+    const N: usize,
+>(
     group: UVec3,
     lid: u32,
     by: &By,
@@ -756,6 +907,8 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
     boxes: &mut [u32; WAIT],
     near: &mut [u32; NEAR],
     heads: &mut Heads,
+    seekers: &mut Seekers,
+    marks: &mut [u32; 4],
     tile: &mut [Vec4; 64],
     tile_v: &mut [Vec4; N],
     tile_d: &mut [Vec4; 64],
@@ -763,6 +916,8 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
     taut: &[Vec4],
     stiffs: Vec3,
     slope: Vec4,
+    // How the pull changes, if it is not worked out at each step (`is_old`).
+    trend: &[Vec4],
 ) -> Rest {
     let i = at(list, group.x + clock[FROM_PUSH]) * BUNCH + lid;
     let mut p = vec4(0.0, 0.0, 0.0, -1.0);
@@ -839,10 +994,17 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
             room = w / d.x;
         }
     }
+    if !BOX {
+        seek(lid, x, reach, seekers);
+    }
     begin(by, lid, boxes, heads);
     while heads.wait > 0 {
-        neighbours::<BOX>(by, nodes, lid, x, reach, true, boxes, near, heads);
-        let leaves = heads.near;
+        let leaves = if BOX {
+            neighbours::<BOX>(by, nodes, lid, x, reach, true, boxes, near, heads);
+            heads.near
+        } else {
+            leaves_near(by, nodes, lid, true, seekers, marks, boxes, near, heads)
+        };
         let mut k = 0;
         while k < leaves {
             let which = k + lid / LEAF;
@@ -866,8 +1028,9 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
             lay(tile, lid, q);
             wait();
             if ends {
-                let mut j = 0;
-                while j < 64 {
+                let mut hits = hits::<BOX>(by, tile, x, reach, true);
+                while hits.0 | hits.1 != 0 {
+                    let j = next_hit(&mut hits);
                     let q = of(tile, j);
                     let mut to = x - q.truncate();
                     if BOX {
@@ -978,7 +1141,6 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
                             most(&mut woken[of(tile_i, j) as usize], own_bin as u32);
                         }
                     }
-                    j += 1;
                 }
             }
             wait();
@@ -1025,7 +1187,12 @@ fn push_in<const BOX: bool, const WIDE: bool, const SOLID: bool, const N: usize>
             heat = 0.0;
         }
         if by.hole.z > 0.0 {
-            a += at(weight, i).truncate();
+            let w = at(weight, i);
+            a += w.truncate();
+            if LATE {
+                let gone = (clock[NOW] - w.w.to_bits()) as f32 * unit(by);
+                a += at(trend, i).truncate() * gone;
+            }
         }
         if by.hole.x > 0.5 {
             a = given(x, a, by.time.w);
@@ -1132,12 +1299,14 @@ macro_rules! push_as {
             #[spirv(workgroup)] boxes: &mut [u32; WAIT],
             #[spirv(workgroup)] near: &mut [u32; NEAR],
             #[spirv(workgroup)] heads: &mut Heads,
+            #[spirv(workgroup)] seekers: &mut Seekers,
+            #[spirv(workgroup)] marks: &mut [u32; 4],
             #[spirv(workgroup)] tile: &mut [Vec4; 64],
             #[spirv(workgroup)] tile_v: &mut [Vec4; 64],
             #[spirv(workgroup)] tile_d: &mut [Vec4; 64],
             #[spirv(workgroup)] tile_i: &mut [u32; 64],
         ) {
-            push_in::<$box, $wide, false, 64>(
+            push_in::<$box, $wide, false, false, 64>(
                 group,
                 lid,
                 by,
@@ -1156,6 +1325,8 @@ macro_rules! push_as {
                 boxes,
                 near,
                 heads,
+                seekers,
+                marks,
                 tile,
                 tile_v,
                 tile_d,
@@ -1164,6 +1335,7 @@ macro_rules! push_as {
                 dense,
                 Vec3::ZERO,
                 Vec4::ZERO,
+                dense,
             );
         }
     };
@@ -1172,6 +1344,68 @@ push_as!(push_cs, false, false);
 push_as!(push_box_cs, true, false);
 push_as!(push_wide_cs, false, true);
 push_as!(push_wide_box_cs, true, true);
+
+/// `push_cs` with pulls that are not worked out at each step.
+#[spirv(compute(threads(64)))]
+pub fn push_late_cs(
+    #[spirv(workgroup_id)] group: UVec3,
+    #[spirv(local_invocation_index)] lid: u32,
+    #[spirv(uniform, descriptor_set = 0, binding = 0)] by: &By,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] place: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] nodes: &[Node],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 3)] speed: &mut [Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] push: &mut [Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 5)] dense: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 6)] guess: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 7)] state: &mut [State],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 8)] clock: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 10)] list: &[u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 11)] woken: &mut [u32],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 12)] weight: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 13)] lean: &mut [Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 20)] trend: &[Vec4],
+    #[spirv(workgroup)] boxes: &mut [u32; WAIT],
+    #[spirv(workgroup)] near: &mut [u32; NEAR],
+    #[spirv(workgroup)] heads: &mut Heads,
+    #[spirv(workgroup)] seekers: &mut Seekers,
+    #[spirv(workgroup)] marks: &mut [u32; 4],
+    #[spirv(workgroup)] tile: &mut [Vec4; 64],
+    #[spirv(workgroup)] tile_v: &mut [Vec4; 64],
+    #[spirv(workgroup)] tile_d: &mut [Vec4; 64],
+    #[spirv(workgroup)] tile_i: &mut [u32; 64],
+) {
+    push_in::<false, false, false, true, 64>(
+        group,
+        lid,
+        by,
+        place,
+        nodes,
+        speed,
+        push,
+        dense,
+        guess,
+        state,
+        clock,
+        list,
+        woken,
+        weight,
+        lean,
+        boxes,
+        near,
+        heads,
+        seekers,
+        marks,
+        tile,
+        tile_v,
+        tile_d,
+        tile_i,
+        // Not read.
+        dense,
+        Vec3::ZERO,
+        Vec4::ZERO,
+        trend,
+    );
+}
 
 /// `push_cs` for matter with strength.
 macro_rules! push_solid_as {
@@ -1200,6 +1434,8 @@ macro_rules! push_solid_as {
             #[spirv(workgroup)] boxes: &mut [u32; WAIT],
             #[spirv(workgroup)] near: &mut [u32; NEAR],
             #[spirv(workgroup)] heads: &mut Heads,
+            #[spirv(workgroup)] seekers: &mut Seekers,
+            #[spirv(workgroup)] marks: &mut [u32; 4],
             #[spirv(workgroup)] tile: &mut [Vec4; 64],
             #[spirv(workgroup)] tile_v: &mut [Vec4; 448],
             #[spirv(workgroup)] tile_d: &mut [Vec4; 64],
@@ -1207,7 +1443,7 @@ macro_rules! push_solid_as {
         ) {
             let stiffs = vec3(grips.own[0].w, grips.own[2].w, grips.own[4].w);
             let i = at(list, group.x + clock[FROM_PUSH]) * BUNCH + lid;
-            let rest = push_in::<$box, false, true, 448>(
+            let rest = push_in::<$box, false, true, false, 448>(
                 group,
                 lid,
                 by,
@@ -1226,6 +1462,8 @@ macro_rules! push_solid_as {
                 boxes,
                 near,
                 heads,
+                seekers,
+                marks,
                 tile,
                 tile_v,
                 tile_d,
@@ -1233,6 +1471,8 @@ macro_rules! push_solid_as {
                 taut,
                 stiffs,
                 grips.slope,
+                // Not read.
+                dense,
             );
             if rest.ends {
                 let holds = at(taut, 6 * i + 1).y;

@@ -19,9 +19,9 @@ const NEAR: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 const FINE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// Pixels of the picture from the Sun, along each side.
 const SHADE: u32 = 1024;
-/// Of the small picture in which the pieces of each body are added up.
 /// Cells along a side of the map in `fell.rs`.
 const FELL: u32 = 48;
+/// Of the small picture in which the pieces of each body are added up.
 const SUMS: (u32, u32) = (2, 5);
 /// Bytes of what the shaders keep for each piece while they draw (`pieces::Seen`).
 const SEEN: u64 = 80;
@@ -505,6 +505,97 @@ fn grain() -> Vec<u8> {
     all
 }
 
+/// How the sums of all groups of 64 pieces become one, 64 by 64 (`bodies::gather_cs`).
+struct Gather {
+    parts: wgpu::Buffer,
+    gather: wgpu::ComputePipeline,
+    total: wgpu::ComputePipeline,
+    /// For each step how many groups there are after it, and what it reads and writes.
+    steps: Vec<(u32, wgpu::BindGroup)>,
+    last: wgpu::BindGroup,
+    /// What is copied into the small picture.
+    rows: wgpu::Buffer,
+}
+
+impl Gather {
+    fn new(card: &Card, pipes: [wgpu::ComputePipeline; 2], room: u32) -> Self {
+        let device = &card.device;
+        let [gather, total] = pipes;
+        let mut levels = vec![(0, room.div_ceil(64))];
+        while let Some(&(from, many)) = levels.last().filter(|l| l.1 > 1) {
+            levels.push((from + many, many.div_ceil(64)));
+        }
+        let all = levels.last().map_or(0, |l| l.0 + l.1);
+        let parts = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("sums of the pieces"),
+            size: 16 * u64::from(SUMS.0 * SUMS.1 * all),
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let level = |from: u32, many: u32, into: u32| {
+            let own = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("level of the sums"),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let data = UVec4::new(from, many, into, 0);
+            card.queue.write_buffer(&own, 0, bytemuck::bytes_of(&data));
+            own
+        };
+        let steps = (levels.windows(2))
+            .map(|l| {
+                let own = level(l[0].0, l[0].1, l[1].0);
+                let with = [&parts, &own].map(|b| b.as_entire_binding());
+                let group = bound(device, &gather.get_bind_group_layout(0), &with);
+                (l[1].1, group)
+            })
+            .collect();
+        let own = level(all - 1, 1, 0);
+        let rows = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("sums, to be copied"),
+            size: 256 * u64::from(SUMS.1),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let with = [&parts, &own, &rows].map(|b| b.as_entire_binding());
+        let last = bound(device, &total.get_bind_group_layout(0), &with);
+        Self {
+            parts,
+            gather,
+            total,
+            steps,
+            last,
+            rows,
+        }
+    }
+
+    fn encode(&self, encoder: &mut wgpu::CommandEncoder, to: &wgpu::TextureView) {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.gather);
+        for (many, group) in &self.steps {
+            pass.set_bind_group(0, group, &[]);
+            pass.dispatch_workgroups(*many, 1, 1);
+        }
+        pass.set_pipeline(&self.total);
+        pass.set_bind_group(0, &self.last, &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+        drop(pass);
+        encoder.copy_buffer_to_texture(
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.rows,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256),
+                    rows_per_image: None,
+                },
+            },
+            to.texture().as_image_copy(),
+            to.texture().size(),
+        );
+    }
+}
+
 pub struct Scene {
     look: wgpu::Buffer,
     lamp: wgpu::Buffer,
@@ -524,7 +615,7 @@ pub struct Scene {
     look_pipe: wgpu::ComputePipeline,
     args_pipe: wgpu::ComputePipeline,
     bodies_pipe: wgpu::ComputePipeline,
-    sum_pipe: wgpu::RenderPipeline,
+    gather: Gather,
     sky_pipe: wgpu::RenderPipeline,
     front_pipe: wgpu::RenderPipeline,
     puff_pipe: wgpu::RenderPipeline,
@@ -623,6 +714,27 @@ fn texture(card: &Card, w: u32, h: u32, format: wgpu::TextureFormat) -> wgpu::Te
                 false => wgpu::TextureUsages::empty(),
             } | wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+
+/// The picture for [`SUMS`]. It is copied from what `total_cs` writes, or moons of ice draw into it.
+fn small_sums(card: &Card) -> wgpu::TextureView {
+    use wgpu::TextureUsages as U;
+    card.device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("sums"),
+            size: wgpu::Extent3d {
+                width: SUMS.0,
+                height: SUMS.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FINE,
+            usage: U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_DST | U::COPY_SRC,
             view_formats: &[],
         })
         .create_view(&Default::default())
@@ -793,6 +905,9 @@ impl Scene {
         );
         let zero = [0; size_of::<Look>()];
         let n = room as u64;
+        let sums = small_sums(card);
+        let gather = ["bodies::gather_cs", "bodies::total_cs"].map(summed);
+        let gather = Gather::new(card, gather, room as u32);
         Self {
             look: buffer("look", &zero, wgpu::BufferUsages::UNIFORM),
             lamp: buffer("lamp", &zero, wgpu::BufferUsages::UNIFORM),
@@ -816,7 +931,7 @@ impl Scene {
             look_pipe: summed("pieces::look_cs"),
             args_pipe: summed("pieces::args_cs"),
             bodies_pipe: summed("bodies::bodies_cs"),
-            sum_pipe: drawn("bodies::sum_vs", "bodies::sum_fs", FINE, add, 1, true),
+            gather,
             sky_pipe: drawn("sky_vs", "sky_fs", HDR, add, 1, false),
             front_pipe: drawn(
                 "surface::front_vs",
@@ -847,7 +962,7 @@ impl Scene {
             pipes,
             spread: Spread::default(),
             shade: texture(card, SHADE, SHADE, NEAR),
-            sums: texture(card, SUMS.0, SUMS.1, FINE),
+            sums,
             targets: None,
             volume: None,
             module: module.clone(),
@@ -1200,7 +1315,8 @@ impl Scene {
             [6, 0, 6, 0],
             [6, 0, 12, 0],
             [6, 0, 0, 0],
-            [6, 0, 0, 0],
+            // The drops: one triangle each.
+            [3, 0, 0, 0],
             [6, 0, 0, 0],
         ];
         card.queue
@@ -1311,6 +1427,10 @@ impl Scene {
                 &self.skins,
                 &self.lists,
                 &self.args,
+                &self.bodies,
+                &self.colours,
+                &self.dye,
+                &self.gather.parts,
             ]
             .map(|b| b.as_entire_binding());
             let look = compute(&self.look_pipe, &all);
@@ -1327,28 +1447,12 @@ impl Scene {
             let mut p = encoder.begin_compute_pass(&Default::default());
             p.set_pipeline(&self.look_pipe);
             p.set_bind_group(0, &look, &[]);
-            p.dispatch_workgroups(gas.count.div_ceil(64), 1, 1);
+            gas.over_all(&mut p);
             p.set_pipeline(&self.args_pipe);
             p.set_bind_group(0, &args, &[]);
             p.dispatch_workgroups(1, 1, 1);
         }
-        {
-            self.mark(encoder, "look");
-            let all = [
-                &self.look,
-                &self.seen,
-                &self.bodies,
-                &self.colours,
-                &gas.place,
-                &self.dye,
-            ]
-            .map(|b| b.as_entire_binding());
-            let group = bind(&self.sum_pipe, 0, &all);
-            let mut p = pass(encoder, &[&self.sums], true);
-            p.set_pipeline(&self.sum_pipe);
-            p.set_bind_group(0, &group, &[]);
-            p.draw(0..SUMS.1, 0..gas.count);
-        }
+        self.mark(encoder, "look");
         {
             let all = [
                 self.look.as_entire_binding(),
@@ -1356,6 +1460,7 @@ impl Scene {
                 TextureView(&self.sums),
             ];
             let group = compute(&self.bodies_pipe, &all);
+            self.gather.encode(encoder, &self.sums);
             let mut p = encoder.begin_compute_pass(&Default::default());
             p.set_pipeline(&self.bodies_pipe);
             p.set_bind_group(0, &group, &[]);
@@ -1433,20 +1538,23 @@ impl Scene {
             let fire = compute(&self.fell_pipes[2], &blur[..2]);
             let blur = compute(&self.fell_pipes[1], &blur);
             // Each in a pass of its own: all in one, some runs of the program took 0.7 ms longer.
-            let one = gas.count.div_ceil(64);
             let (n, wide) = (v.cells.div_ceil(4), FELL.div_ceil(8));
             let [falls, blurs, fires] = &self.fell_pipes;
             for (pipe, group, many) in [
-                (&v.fill, &fill, [one, 1, 1]),
-                (&v.light, &light, [n, n, n]),
-                (falls, &fell, [one, 1, 1]),
-                (fires, &fire, [(FELL * FELL).div_ceil(64), 1, 1]),
-                (blurs, &blur, [wide, wide, 2]),
+                (&v.fill, &fill, None),
+                (&v.light, &light, Some([n, n, n])),
+                (falls, &fell, None),
+                (fires, &fire, Some([(FELL * FELL).div_ceil(64), 1, 1])),
+                (blurs, &blur, Some([wide, wide, 2])),
             ] {
                 let mut p = encoder.begin_compute_pass(&Default::default());
                 p.set_pipeline(pipe);
                 p.set_bind_group(0, group, &[]);
-                p.dispatch_workgroups(many[0], many[1], many[2]);
+                match many {
+                    // A group for every 64 pieces.
+                    None => gas.over_all(&mut p),
+                    Some([x, y, z]) => p.dispatch_workgroups(x, y, z),
+                }
             }
             self.mark(encoder, "box");
             v.copy(encoder);

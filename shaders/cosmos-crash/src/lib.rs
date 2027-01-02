@@ -4,9 +4,10 @@
 //!
 //! 1. `look_cs` (pieces.rs): what each piece looks like now: how hot it is, how much of it
 //!    has boiled, how long it has been out in the open. It sorts them into lists: what lies
-//!    at a surface and what flies by itself. Nothing else is drawn.
-//! 2. `sum_vs`, `bodies_cs` (bodies.rs): where the two bodies are, how they turn, and how
-//!    much light their glow gives off.
+//!    at a surface and what flies by itself. Nothing else is drawn. Each group of 64 also adds up
+//!    what its pieces tell about the two bodies.
+//! 2. `gather_cs`, `total_cs`, `bodies_cs` (bodies.rs): from these sums where the two bodies are,
+//!    how they turn, and how much light their glow gives off.
 //! 3. `sky_vs`: the real stars, as points.
 //! 4. `front_vs` (surface.rs): how near the front of thick matter is, for every pixel; once
 //!    from the eye, once from the Sun, for shadows.

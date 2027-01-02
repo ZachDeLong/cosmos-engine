@@ -39,6 +39,12 @@ impl Card {
         self.adapter.get_info().device_type != wgpu::DeviceType::DiscreteGpu
     }
 
+    /// Whether one call may have more than 65,535 groups along x. wgpu only tells the least of
+    /// the three ways; the drivers of NVIDIA and AMD take 2^31 and more along x.
+    pub fn takes_many_groups(&self) -> bool {
+        matches!(self.adapter.get_info().vendor, 0x10de | 0x1002)
+    }
+
     /// Without a window.
     pub fn new() -> Result<Self, String> {
         Self::open(Self::instance(), None)

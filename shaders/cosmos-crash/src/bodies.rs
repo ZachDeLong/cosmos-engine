@@ -2,8 +2,8 @@
 //! turns along; and how much light all that glows on each gives off.
 
 use crate::pieces::Seen;
-use crate::{at, glow, Flat, Look};
-use spirv_std::glam::{vec4, IVec2, Vec3, Vec4};
+use crate::{at, glow, put, Flat, Look};
+use spirv_std::glam::{IVec2, UVec3, UVec4, Vec3, Vec4};
 #[allow(unused_imports)]
 use spirv_std::num_traits::Float;
 use spirv_std::spirv;
@@ -49,88 +49,101 @@ pub fn born(bodies: &[Body; 2], first: Vec4) -> u32 {
 
 /// Rows of the small picture in which all pieces of a body are added up.
 pub const ROWS: u32 = 5;
+/// Sums of a group of pieces: the rows of both bodies.
+pub const SUMS: u32 = 2 * ROWS;
 
-/// Every piece adds what it knows to one column: a point in each row. Mass times place, mass
-/// times speed, turn and lever; where light comes from, and its colour.
-#[spirv(vertex)]
-#[allow(clippy::too_many_arguments)]
-pub fn sum_vs(
-    #[spirv(vertex_index)] row: u32,
-    #[spirv(instance_index)] i: u32,
-    #[spirv(uniform, descriptor_set = 0, binding = 0)] look: &Look,
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] all: &[Seen],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] bodies: &[Body; 2],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 3)] colours: &[Vec4],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 4)] place: &[Vec4],
-    #[spirv(storage_buffer, descriptor_set = 0, binding = 5)] dye: &[Vec4],
-    #[spirv(position)] out: &mut Vec4,
-    #[spirv(point_size)] size: &mut f32,
-    #[spirv(flat)] own: &mut Vec4,
-) {
-    *out = vec4(2.0, 2.0, 0.0, 1.0);
-    *size = 1.0;
-    *own = Vec4::ZERO;
-    let s = at(all, i);
-    if at(place, i).w <= 0.0 || s.place.w <= 0.0 {
-        return;
+/// What one piece adds to the sums of the body `k`: mass times place, mass times speed, turn
+/// and lever; where light comes from, and its colour. `k` above 1: nothing.
+pub struct Adds {
+    pub k: u32,
+    pub rows: [Vec4; ROWS as usize],
+}
+
+impl Adds {
+    pub fn nothing() -> Self {
+        Self {
+            k: 2,
+            rows: [Vec4::ZERO; ROWS as usize],
+        }
     }
+}
+
+/// What a piece adds. `first`: its `dye`, only looked at inside another picture.
+pub fn adds(look: &Look, bodies: &[Body; 2], colours: &[Vec4], s: &Seen, first: Vec4) -> Adds {
+    let mut own = Adds::nothing();
     let x = s.place.truncate();
     let (mut k, mut far) = nearest(bodies, x);
+    let mut counts = true;
     if look.inside.z > 0.5 {
-        let first = at(dye, s.made.z as u32);
         k = born(bodies, first);
-        if row < 3 && k == 0 && first.x > 3.5 {
-            // The middle of the larger world would jump when the smaller one is no longer a body
-            // of its own: what fell in never counts for it.
-            return;
-        }
-        let own = if k == 0 { bodies[0] } else { bodies[1] };
-        far = (x - own.place.truncate()).length() / own.place.w.max(1e-6);
+        // The middle of the larger world would jump when the smaller one is no longer a body
+        // of its own: what fell in never counts for it.
+        counts = k != 0 || first.x <= 3.5;
+        let b = if k == 0 { bodies[0] } else { bodies[1] };
+        far = (x - b.place.truncate()).length() / b.place.w.max(1e-6);
     }
     let b = if k == 0 { bodies[0] } else { bodies[1] };
-    let mass = if s.made.x > 0.5 {
-        look.heavy.x
-    } else if s.made.x < -0.5 {
-        look.heavy.y
-    } else {
-        1.0
-    };
-    if row < 3 {
-        if far > 1.15 {
-            return;
-        }
-        let d = x - b.place.truncate();
-        let v = s.speed.truncate();
-        *own = if row == 0 {
-            (x * mass).extend(mass)
-        } else if row == 1 {
-            (v * mass).extend(0.0)
+    own.k = k;
+    let d = x - b.place.truncate();
+    if counts && far <= 1.15 {
+        let mass = if s.made.x > 0.5 {
+            look.heavy.x
+        } else if s.made.x < -0.5 {
+            look.heavy.y
         } else {
-            turn_of(&b, d, v, mass)
+            1.0
         };
-    } else {
-        let sure = s.out.truncate().length();
-        if sure < 0.5 || s.heat.x < 1.2 {
-            return;
-        }
+        let v = s.speed.truncate();
+        own.rows[0] = (x * mass).extend(mass);
+        own.rows[1] = (v * mass).extend(0.0);
+        own.rows[2] = turn_of(&b, d, v, mass);
+    }
+    let sure = s.out.truncate().length();
+    if sure >= 0.5 && s.heat.x >= 1.2 {
         // A layer of the surface is about two pieces deep. A crust dims it.
         let lump = s.place.w;
         let dim = 1.0 - 0.7 * s.heat.z.max(0.0);
         let light = glow(look, colours, 1e3 * s.heat.x) * (0.5 * lump * lump * dim);
         let sum = light.x + light.y + light.z;
-        *own = if row == 3 {
-            (x * sum).extend(sum)
-        } else {
-            let d = x - b.place.truncate();
-            light.extend(d.dot(d) * sum)
-        };
+        own.rows[3] = (x * sum).extend(sum);
+        own.rows[4] = light.extend(d.dot(d) * sum);
     }
-    *out = vec4(
-        k as f32 - 0.5,
-        1.0 - (2.0 * row as f32 + 1.0) / ROWS as f32,
-        0.0,
-        1.0,
-    );
+    own
+}
+
+/// The sums of 64 groups become one. Always in the same order, so always the same to the bit,
+/// and no small number is ever added to one of all ten million pieces.
+/// `level`: where the sums begin that are read, how many groups there are, where the new ones go.
+#[spirv(compute(threads(10)))]
+pub fn gather_cs(
+    #[spirv(workgroup_id)] group: UVec3,
+    #[spirv(local_invocation_index)] row: u32,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] parts: &mut [Vec4],
+    #[spirv(uniform, descriptor_set = 0, binding = 1)] level: &UVec4,
+) {
+    let mut k = 64 * group.x;
+    let end = (k + 64).min(level.y);
+    let mut sum = Vec4::ZERO;
+    while k < end {
+        sum += at(parts, (level.x + k) * SUMS + row);
+        k += 1;
+    }
+    put(parts, (level.z + group.x) * SUMS + row, sum);
+}
+
+/// The last sums in the order of the small picture, a row of which begins every 256 bytes in a
+/// buffer that it is copied from.
+#[spirv(compute(threads(1)))]
+pub fn total_cs(
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 0)] parts: &[Vec4],
+    #[spirv(uniform, descriptor_set = 0, binding = 1)] level: &UVec4,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] to: &mut [Vec4],
+) {
+    let mut k = 0;
+    while k < SUMS {
+        put(to, k % ROWS * 16 + k / ROWS, at(parts, level.x * SUMS + k));
+        k += 1;
+    }
 }
 
 /// What a piece of so much `mass`, `d` from the middle of its body, adds to how that turns: its
@@ -149,6 +162,7 @@ pub fn turn_of(b: &Body, d: Vec3, v: Vec3, mass: f32) -> Vec4 {
     turn.extend(lever * mass)
 }
 
+/// For `ice::sum_vs`, which still adds up by drawing points.
 #[spirv(fragment)]
 pub fn sum_fs(#[spirv(flat)] own: Vec4, out: &mut Vec4) {
     *out = own;

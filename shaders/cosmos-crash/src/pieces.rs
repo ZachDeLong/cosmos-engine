@@ -1,9 +1,10 @@
 //! What each piece looks like now, and into which lists it goes.
 
+use crate::bodies::{adds, Adds, Body, ROWS, SUMS};
 use crate::noise::smooth;
 use crate::rock::{self, IRON, OLIVINE};
 use crate::{at, cut, cuts, made, pixel, put, seen, Look, Table};
-use spirv_std::arch::{atomic_i_add, IndexUnchecked};
+use spirv_std::arch::{atomic_i_add, workgroup_memory_barrier_with_group_sync, IndexUnchecked};
 use spirv_std::glam::{vec4, UVec3, UVec4, Vec3, Vec4};
 use spirv_std::memory::Scope;
 #[allow(unused_imports)]
@@ -71,10 +72,13 @@ pub fn into(args: &mut Args, lists: &mut [u32], all: u32, list: u32, i: u32) {
     put(lists, list * all + to, i);
 }
 
+/// What each piece looks like, and what the 64 of a group add to the two bodies.
 #[spirv(compute(threads(64)))]
 #[allow(clippy::too_many_arguments)]
 pub fn look_cs(
     #[spirv(global_invocation_id)] id: UVec3,
+    #[spirv(workgroup_id)] group: UVec3,
+    #[spirv(local_invocation_index)] lid: u32,
     #[spirv(uniform, descriptor_set = 0, binding = 0)] look: &Look,
     #[spirv(storage_buffer, descriptor_set = 0, binding = 1)] place: &[Vec4],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 2)] guess: &[Vec4],
@@ -87,15 +91,65 @@ pub fn look_cs(
     #[spirv(storage_buffer, descriptor_set = 0, binding = 9)] skins: &mut [Vec4],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 10)] lists: &mut [u32],
     #[spirv(storage_buffer, descriptor_set = 0, binding = 11)] args: &mut Args,
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 12)] bodies: &[Body; 2],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 13)] colours: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 14)] dye: &[Vec4],
+    #[spirv(storage_buffer, descriptor_set = 0, binding = 15)] parts: &mut [Vec4],
+    #[spirv(workgroup)] rows: &mut [Vec4; 320],
+    #[spirv(workgroup)] whose: &mut [u32; 64],
 ) {
-    let i = id.x;
+    let own = one_looks(
+        id.x, look, place, guess, clock, state, dense, lean, tables, all, skins, lists, args,
+        bodies, colours, dye,
+    );
+    whose[lid as usize] = own.k;
+    let mut r = 0;
+    while r < ROWS {
+        rows[(r * 64 + lid) as usize] = own.rows[r as usize];
+        r += 1;
+    }
+    workgroup_memory_barrier_with_group_sync();
+    if lid < SUMS {
+        let (k, r) = (lid / ROWS, lid % ROWS);
+        let mut sum = Vec4::ZERO;
+        let mut j = 0;
+        while j < 64 {
+            if whose[j as usize] == k {
+                sum += rows[(r * 64 + j) as usize];
+            }
+            j += 1;
+        }
+        put(parts, group.x * SUMS + lid, sum);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn one_looks(
+    i: u32,
+    look: &Look,
+    place: &[Vec4],
+    guess: &[Vec4],
+    clock: &[u32],
+    state: &[UVec4],
+    dense: &[Vec4],
+    lean: &[Vec4],
+    tables: &[Vec4],
+    all: &mut [Seen],
+    skins: &mut [Vec4],
+    lists: &mut [u32],
+    args: &mut Args,
+    bodies: &[Body; 2],
+    colours: &[Vec4],
+    dye: &[Vec4],
+) -> Adds {
     let count = look.tables.w >> 1;
     if i >= count {
-        return;
+        return Adds::nothing();
     }
     let p = at(place, i);
     if p.w <= 0.0 {
-        return;
+        return Adds::nothing();
     }
     let (v, e) = (at(guess, i), at(dense, i));
     let number = at(state, i).z;
@@ -153,6 +207,7 @@ pub fn look_cs(
     // What time does to it, painted: melt that is out in the open gets a crust, drops cool.
     let dt = look.how.z;
     let mut skin = at(skins, number);
+    let old = skin;
     let melts = if ice {
         290.0
     } else if iron {
@@ -183,7 +238,10 @@ pub fn look_cs(
     } else {
         (skin.y - 4.0 * dt).max(0.0)
     };
-    put(skins, number, skin);
+    // Most of them never change, and they lie all over the memory.
+    if skin.x != old.x || skin.y != old.y {
+        put(skins, number, skin);
+    }
 
     // Wide enough that neighbours melt into one surface.
     let own = room.max(0.75 * lump).min(1.5 * lump) * (1.38 - 0.75 * alone);
@@ -193,8 +251,10 @@ pub fn look_cs(
         let c = cut(look, x);
         if c > 0.0 {
             // Nobody may take it for one that is there.
-            put(all, i, nothing());
-            return;
+            if look.inside.z > 0.5 {
+                put(all, i, nothing());
+            }
+            return Adds::nothing();
         }
         shows = shows || c > -3.0 * p.w;
         sliced = smooth(-2.0 * p.w, -1.0 * p.w, c) * (1.0 - alone);
@@ -206,17 +266,22 @@ pub fn look_cs(
         x -= out * (SINKS * own * (1.0 - alone));
     }
     let hold = (look.more.x * look.size.w * heavy / (1.885 * own * own)).min(5.0);
-    put(
-        all,
-        i,
-        Seen {
-            place: x.extend(own),
-            out: out.extend(alone),
-            heat: vec4(1e-3 * kelvin, vapour, skin.x, sliced),
-            speed: speed.extend(room),
-            made: vec4(kind, hold, number as f32, skin.y),
-        },
-    );
+    let it = Seen {
+        place: x.extend(own),
+        out: out.extend(alone),
+        heat: vec4(1e-3 * kelvin, vapour, skin.x, sliced),
+        speed: speed.extend(room),
+        made: vec4(kind, hold, number as f32, skin.y),
+    };
+    let first = if look.inside.z > 0.5 {
+        at(dye, number)
+    } else {
+        Vec4::ZERO
+    };
+    let adds = adds(look, bodies, colours, &it, first);
+    // The box of `haze.rs` and the maps of `fell.rs` go through all pieces, and only they do.
+    // Else nobody asks for one that is in no list: most of them, deep inside.
+    let mut listed = look.inside.z > 0.5;
     let s = seen(look, x);
     let one = pixel(look) * s.z;
     let rim = 3.0 * room.max(own).min(9.0 * lump);
@@ -226,17 +291,24 @@ pub fn look_cs(
     if shows && alone < 0.98 {
         if alone < 0.6 {
             into(args, lists, count, FRONT, i);
+            listed = true;
         }
         // What faces away from the eye is hidden.
         let away = out.dot(x - look.eye.truncate()) > 0.45 * s.z && sliced < 0.01;
         if inside && !away {
             let list = if own > SOFT * one { COARSE } else { FINE };
             into(args, lists, count, list, i);
+            listed = true;
         }
     }
     if alone > 0.02 && inside {
         into(args, lists, count, THIN, i);
+        listed = true;
     }
+    if listed {
+        put(all, i, it);
+    }
+    adds
 }
 
 fn nothing() -> Seen {

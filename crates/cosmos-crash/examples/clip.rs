@@ -14,18 +14,22 @@
 //! b.out=OTHER.mp4: a second film of the same run, at the same moments; b.far= and so on
 //! are its look. c.out= is a third.
 //!
+//! quick=1, late=1e-3: the pull leaf by leaf, and each as long as it is good (`Quick`).
+//! from=STATE.bin time=T: a film begins with this state, T units after the touch.
+//!
 //! keep=FOLDER: the state at each picture of `at` is kept there, and taken from there the
 //! next time, so that a look can be tried again without the crash.
 
 use cosmos_crash::crash::{CLASSIC, Case};
 use cosmos_crash::keep;
-use cosmos_crash::live::Run;
+use cosmos_crash::live::{APART, Pull, Run};
 use cosmos_crash::outcome::verdict;
 use cosmos_crash::scene::{Eye, Style};
 use cosmos_crash::stuff::Stuff;
 use cosmos_crash::world::{HOUR, Recipe};
 use cosmos_gas::card::Card;
 use cosmos_gas::film::{Easel, Film, curve, save};
+use cosmos_gas::gas::Quick;
 use glam::DVec3;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -101,10 +105,22 @@ fn main() -> Result<(), String> {
         &case,
         key("pieces", 1e5) as usize,
         stuff,
-        key("theta", 0.5),
+        Pull {
+            theta: key("theta", 0.5),
+            quick: (key("quick", 0.0) > 0.5).then(|| Quick {
+                late: key("late", 0.0) as f32,
+                ..Default::default()
+            }),
+        },
         Easel::FORMAT,
     );
-    run.start_now(&card);
+    if let Some(from) = keys.get("from") {
+        let state = keep::load(from)?;
+        run.start_unrested(&card, APART);
+        run.go_on(&card, &state, run.before + key("time", 0.0));
+    } else {
+        run.start_now(&card);
+    }
     let before = run.before;
     println!(
         "{} pieces, {:.1} h before they touch",

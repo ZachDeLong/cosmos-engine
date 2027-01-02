@@ -8,10 +8,13 @@ use std::time::Instant;
 const LEAF: u32 = 16;
 const BUNCH: u32 = 64;
 const FOUR: u32 = 4;
-const BLOCK: u32 = 256;
+/// Keys that one group of the sort handles, what a digit can be, and counts that one adds up.
+const BLOCK: u32 = 1024;
+const DIGITS: u32 = 64;
+const SOME: u32 = 256;
 pub const TICKS: u32 = 4096;
 /// Turns of the sort.
-const TURNS: u32 = 12;
+const TURNS: u32 = 8;
 
 /// The laws and numbers of the gas.
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +97,54 @@ pub struct Law {
     pub own_steps: bool,
     /// A large world near by, about which the place 0 falls freely. Only with `pull`.
     pub near: Option<Near>,
+    /// The pull leaf by leaf (`shaders/cosmos-gas/src/group.rs`), which is quicker. None: as
+    /// [`Self::theta`] and [`Self::fine`] say. Whether it is there is settled when the gas is
+    /// made.
+    pub quick: Option<Quick>,
+}
+
+impl Law {
+    /// Whether pulls may be older than a step.
+    pub(crate) fn late(&self) -> bool {
+        self.pull > 0.0 && self.quick.is_some_and(|q| q.late > 0.0)
+    }
+}
+
+/// How exact the quick pull is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quick {
+    /// Which share of the least pull on the pieces of a leaf may be left out of a box.
+    pub off: f32,
+    /// Which share of a box's pull may be left out because the leaf is wide. Beyond this each
+    /// piece of the leaf sums up the box by itself.
+    pub wide: f32,
+    /// How large box and leaf may be over their distance, as long as no pull is known.
+    pub first: f32,
+    /// By which share the pull on a piece may be off because it is older than its step. It is
+    /// then taken to change as evenly as it last did, and is worked out anew when that would be
+    /// off by more. 0: it is worked out at every step. Not for solid matter.
+    pub late: f32,
+}
+
+impl Default for Quick {
+    /// At least as exact as `theta` 0.5 with quadrupoles.
+    fn default() -> Self {
+        Self {
+            off: 3e-3,
+            wide: 5e-3,
+            first: 0.4,
+            late: 0.0,
+        }
+    }
+}
+
+impl Quick {
+    fn on_card(self) -> Vec4 {
+        // Where 5 x^4 / (1 - x)^2 is `wide`.
+        let root = (self.wide / 5.0).sqrt();
+        let x = 0.5 * ((root * root + 4.0 * root).sqrt() - root);
+        Vec4::new(self.off, self.late, x, self.first)
+    }
 }
 
 /// A world that is not among the pieces but whose pull differs from one of them to the next.
@@ -251,6 +302,7 @@ impl Default for Law {
             ease: 0.0,
             own_steps: false,
             near: None,
+            quick: None,
         }
     }
 }
@@ -275,6 +327,7 @@ struct By {
     turn: Vec4,
     near: Vec4,
     near_size: Vec4,
+    quick: Vec4,
 }
 
 /// `solid::Grips` in the shaders.
@@ -298,13 +351,11 @@ struct Hard {
     loose_k: Kernel,
 }
 
-/// A buffer that is put in order with the pieces, where its old order is kept meanwhile, and
-/// the kernels for both.
+/// What is known about the pieces is copied in the new order, one thing after the other, and then
+/// all of it back at once.
 struct Sorted {
-    own: wgpu::Buffer,
-    old: wgpu::Buffer,
-    before: Kernel,
-    after: Kernel,
+    to: Kernel,
+    back: Kernel,
 }
 
 struct Kernel {
@@ -361,11 +412,18 @@ pub struct Gas {
     /// Which way the gas gets denser, and how fast.
     pub lean: wgpu::Buffer,
     pub guess: wgpu::Buffer,
+    /// The pull on each piece when its step last ended. Only kept in order for
+    /// [`Law::quick`].
+    pub weight: wgpu::Buffer,
+    /// How that changes, and for how many moments it is good: for [`Quick::late`].
+    pub trend: Option<wgpu::Buffer>,
     pub state: wgpu::Buffer,
     /// What `made.rs` reads.
     pub tables: wgpu::Buffer,
     pub clock: wgpu::Buffer,
     groups: wgpu::Buffer,
+    /// As many groups as there are bunches, for [`Self::over_all`].
+    all: wgpu::Buffer,
     empty: wgpu::Buffer,
     hard: Option<Hard>,
     /// Nothing holds for now, and none of the work for it is done.
@@ -383,7 +441,7 @@ pub struct Gas {
     least_k: Kernel,
     key_k: Kernel,
     count_k: [Kernel; 2],
-    sum_k: Kernel,
+    sum_k: [Kernel; 3],
     move_k: [Kernel; 2],
     turn_binds: Vec<[wgpu::BindGroup; 2]>,
     sorted: Vec<Sorted>,
@@ -391,7 +449,9 @@ pub struct Gas {
     /// [`Self::PLAN`].
     pub plan: wgpu::Buffer,
     tell_k: Kernel,
-    /// Before a sort, before a round, and once it is known who ends a step.
+    /// Before a sort (and how many things are put in order), before a round, and once it is known
+    /// who ends a step.
+    tells: [wgpu::Buffer; 3],
     tell_binds: [wgpu::BindGroup; 3],
 }
 
@@ -405,11 +465,13 @@ mod plan {
     pub const PULL: u64 = 132;
     pub const PUSH: u64 = 144;
     pub const LEAST: u64 = 156;
-    pub const SORT: u64 = 168;
-    pub const BLOCKS: u64 = 180;
-    pub const SUMS: u64 = 192;
+    pub const SORTING: u64 = 168;
     pub const FUEL: u64 = 212;
     pub const COST: u64 = 256;
+    /// For step `k` of a sort: what it does, and for a turn also its sums.
+    pub const fn step(k: usize) -> u64 {
+        288 + 36 * k as u64
+    }
 }
 
 /// How far a piece reaches in gas of this density.
@@ -417,15 +479,20 @@ pub fn reach(eta: f32, mass: f32, rho: f32) -> f32 {
     eta * (mass / rho).cbrt()
 }
 
+/// Groups in one direct call, as wgpu counts.
+const ONE_WAY: u32 = 65_535;
+
 /// The levels of the tree: where the boxes of each begin, and how many there are.
 fn levels(count: u32) -> Vec<UVec4> {
     let mut all = vec![];
     let (mut from, mut many) = (0, count.div_ceil(LEAF));
     loop {
         all.push(UVec4::new(from, many, 0, 0));
-        if many <= 32 {
+        // The card has room for eight levels: beyond 8.4 million pieces the last is wider.
+        if many <= 32 || (all.len() == 8 && many <= 64) {
             return all;
         }
+        assert!(all.len() < 8, "no tree holds {count} pieces");
         from += many;
         many = many.div_ceil(FOUR);
     }
@@ -456,35 +523,41 @@ impl Gas {
         };
         let none = wgpu::BufferUsages::empty();
         let n = u64::from(count);
-        let [
-            place,
-            speed,
-            push,
-            dense,
-            guess,
-            state,
-            weight,
-            old,
-            keys,
-            other,
-            lean,
-        ] = [
-            "place", "speed", "push", "dense", "guess", "state", "weight", "old", "keys", "other",
-            "lean",
+        let [place, speed, push, dense, guess, state, weight, lean] = [
+            "place", "speed", "push", "dense", "guess", "state", "weight", "lean",
         ]
         .map(|name| buffer(name, 16 * n, none));
+        let [keys, other] = ["keys", "other"].map(|name| buffer(name, 12 * n, none));
         let nodes = buffer("nodes", 48 * u64::from(boxes), none);
         let lies = buffer("lies", 32 * u64::from(boxes), none);
         let made = buffer("tables", 16 * tables.len() as u64, none);
         card.queue
             .write_buffer(&made, 0, bytemuck::cast_slice(tables));
         let clock = buffer("clock", 64, none);
-        let groups = buffer("groups", 16, wgpu::BufferUsages::INDIRECT);
+        // Four numbers for the bunches whose step ends, and four for those that need a new pull.
+        let groups = buffer("groups", 32, wgpu::BufferUsages::INDIRECT);
+        let bunches = count.div_ceil(BUNCH);
+        assert!(
+            bunches <= ONE_WAY || card.takes_many_groups(),
+            "this card takes no more than {} pieces",
+            ONE_WAY * BUNCH
+        );
+        let all = buffer("all", 16, wgpu::BufferUsages::INDIRECT);
+        card.queue
+            .write_buffer(&all, 0, bytemuck::cast_slice(&[bunches, 1, 1, 0]));
         let empty = buffer("empty", 16, none);
         let list = buffer("list", 4 * u64::from(count.div_ceil(BUNCH)), none);
+        let late = law.late();
+        assert!(
+            !late || law.solid.is_none() && law.rock.is_some() && law.side == Vec3::ZERO,
+            "old pulls are only for liquid rock, iron and ice"
+        );
+        let trend = late.then(|| buffer("trend", 16 * n, none));
+        let olds = late.then(|| buffer("olds", list.size(), none));
         let woken = buffer("woken", 4 * n, none);
-        let plan = buffer("plan", 320, wgpu::BufferUsages::INDIRECT);
-        let counts = buffer("counts", 64 * u64::from(count.div_ceil(BLOCK)), none);
+        let plan = buffer("plan", 1280, wgpu::BufferUsages::INDIRECT);
+        let counts = u64::from(count.div_ceil(BLOCK) * DIGITS);
+        let counts = buffer("counts", 4 * (counts + counts.div_ceil(SOME.into())), none);
         let uniform = |name: &str, size: u64| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(name),
@@ -553,8 +626,11 @@ impl Gas {
         let level_binds = (1..levels.len() as u32)
             .map(|k| bind(&node_k.pipe, 1, &[(0, &small(k))]))
             .collect();
+        let more: Vec<_> = (trend.iter().zip(&olds))
+            .flat_map(|(t, o)| [(12, &weight), (20, t), (21, o)])
+            .collect();
         let mark = |by| {
-            [
+            let mut all = vec![
                 (0, by),
                 (1, &place),
                 (7, &state),
@@ -562,9 +638,12 @@ impl Gas {
                 (9, &groups),
                 (10, &list),
                 (11, &woken),
-            ]
+            ];
+            all.extend(&more);
+            all
         };
-        let mark_k = kernel("gas::mark_cs", &mark(&by));
+        let name = ["gas::mark_cs", "gas::mark_late_cs"][usize::from(late)];
+        let mark_k = kernel(name, &mark(&by));
         let mark_all = bind(&mark_k.pipe, 0, &mark(&by_all));
         let round = law.side != Vec3::ZERO;
         let wide = law.wide && law.rock.is_none();
@@ -588,24 +667,30 @@ impl Gas {
                 (14, &made),
             ],
         );
-        let with = [
+        let mut with = vec![
             (0, &by),
             (1, &place),
             (2, &nodes),
             (7, &state),
             (8, &clock),
-            (10, &list),
+            (10, olds.as_ref().unwrap_or(&list)),
             (12, &weight),
-            (15, &lies),
         ];
+        if law.fine || law.quick.is_some() {
+            with.push((15, &lies));
+        }
+        with.extend(trend.as_ref().map(|t| (20, t)));
         let pull_k = kernel(
-            match (law.fine, wide) {
-                (false, false) => "gas::pull_cs",
-                (false, true) => "gas::pull_wide_cs",
-                (true, false) => "gas::pull_fine_cs",
-                (true, true) => "gas::pull_fine_wide_cs",
+            match (law.quick.is_some(), law.fine, wide) {
+                _ if late => "group::pull_late_cs",
+                (true, _, false) => "group::pull_cs",
+                (true, _, true) => "group::pull_wide_cs",
+                (false, false, false) => "gas::pull_cs",
+                (false, false, true) => "gas::pull_wide_cs",
+                (false, true, false) => "gas::pull_fine_cs",
+                (false, true, true) => "gas::pull_fine_wide_cs",
             },
-            &with[..if law.fine { 8 } else { 7 }],
+            &with,
         );
         let mut with = vec![
             (0, &by),
@@ -676,8 +761,10 @@ impl Gas {
             assert!(law.rock.is_some(), "only rock and ice have strength");
             with.extend([(16, &h.hold), (17, &h.rate), (18, &h.taut), (19, &h.grips)]);
         }
+        with.extend(trend.as_ref().map(|t| (20, t)));
         let push_k = kernel(
             match (wide, round, hard.is_some()) {
+                _ if late => "gas::push_late_cs",
                 (false, false, false) => "gas::push_cs",
                 (false, true, false) => "gas::push_box_cs",
                 (true, false, false) => "gas::push_wide_cs",
@@ -698,7 +785,8 @@ impl Gas {
         let sides = [(&keys, &other), (&other, &keys)];
         let count_k =
             sides.map(|(from, _)| kernel("sort::count_cs", &[(0, &by), (3, from), (5, &counts)]));
-        let sum_k = kernel("sort::sum_cs", &[(0, &by), (5, &counts)]);
+        let sum_k = ["sort::some_cs", "sort::sum_cs", "sort::first_cs"]
+            .map(|name| kernel(name, &[(0, &by), (5, &counts)]));
         let move_k = sides.map(|(from, to)| {
             let with = [(0, &by), (3, from), (4, to), (5, &counts)];
             kernel("sort::move_cs", &with)
@@ -712,34 +800,42 @@ impl Gas {
                 ]
             })
             .collect();
-        let mut sorted: Vec<Sorted> = [&place, &speed, &push, &dense, &guess, &state, &lean]
-            .map(|b| Sorted {
-                own: b.clone(),
-                old: old.clone(),
-                before: kernel("sort::before_cs", &[(0, &by), (6, &old), (7, b)]),
-                after: kernel(
-                    "sort::sorted_cs",
-                    &[(0, &by), (3, &keys), (6, &old), (7, b)],
-                ),
+        let mut ordered = vec![&place, &speed, &push, &dense, &guess, &state, &lean];
+        if law.quick.is_some() {
+            ordered.push(&weight);
+        }
+        ordered.extend(&trend);
+        let mut sorted: Vec<Sorted> = ordered
+            .into_iter()
+            .map(|b| {
+                let new = buffer("new", 16 * n, none);
+                Sorted {
+                    to: kernel(
+                        "sort::sorted_cs",
+                        &[(0, &by), (3, &keys), (6, b), (7, &new)],
+                    ),
+                    back: kernel("sort::back_cs", &[(0, &by), (6, &new), (7, b)]),
+                }
             })
-            .into();
+            .collect();
         if let Some(h) = &hard {
-            let old = buffer("old more", 96 * n, none);
-            sorted.extend([&h.hold, &h.rate, &h.taut].map(|b| Sorted {
-                own: b.clone(),
-                old: old.clone(),
-                before: kernel("sort::before_more_cs", &[(0, &by), (6, &old), (7, b)]),
-                after: kernel(
-                    "sort::sorted_more_cs",
-                    &[(0, &by), (3, &keys), (6, &old), (7, b)],
-                ),
+            sorted.extend([&h.hold, &h.rate, &h.taut].map(|b| {
+                let new = buffer("new more", b.size(), none);
+                Sorted {
+                    to: kernel(
+                        "sort::sorted_more_cs",
+                        &[(0, &by), (3, &keys), (6, b), (7, &new)],
+                    ),
+                    back: kernel("sort::back_more_cs", &[(0, &by), (6, &new), (7, b)]),
+                }
             }));
         }
         let tell_k = kernel(
             "tell::tell_cs",
             &[(0, &by), (8, &clock), (9, &groups), (14, &plan)],
         );
-        let tell_binds = [0, 1, 2].map(|k| bind(&tell_k.pipe, 1, &[(0, &small(k))]));
+        let tells = [0, 1, 2].map(small);
+        let tell_binds = [0, 1, 2].map(|k: usize| bind(&tell_k.pipe, 1, &[(0, &tells[k])]));
 
         let mut own = Self {
             at_once: AtomicU32::new(1),
@@ -755,10 +851,13 @@ impl Gas {
             dense,
             lean,
             guess,
+            weight,
+            trend,
             state,
             tables: made,
             clock,
             groups,
+            all,
             empty,
             hard,
             loose: false,
@@ -781,6 +880,7 @@ impl Gas {
             sorted,
             plan,
             tell_k,
+            tells,
             tell_binds,
         };
         own.set(&card.queue, law);
@@ -791,6 +891,11 @@ impl Gas {
     /// Other laws from now on. The longest step may only change before
     /// [`Self::again`].
     pub fn set(&mut self, queue: &wgpu::Queue, law: Law) {
+        assert_eq!(
+            self.trend.is_some(),
+            law.late(),
+            "a choice for the whole run"
+        );
         self.law = law;
         let mut level = [UVec4::ZERO; 8];
         level[..self.levels.len()].copy_from_slice(&self.levels);
@@ -842,6 +947,7 @@ impl Gas {
                 on(law.own_steps),
                 0.0,
             ),
+            quick: law.quick.map_or(Vec4::ZERO, Quick::on_card),
         };
         queue.write_buffer(&self.by, 0, bytemuck::bytes_of(&by));
         by.flags.x = 1;
@@ -907,6 +1013,10 @@ impl Gas {
         let mut encoder = card.device.create_command_encoder(&Default::default());
         encoder.clear_buffer(&self.push, 0, None);
         encoder.clear_buffer(&self.lean, 0, None);
+        encoder.clear_buffer(&self.weight, 0, None);
+        if let Some(t) = &self.trend {
+            encoder.clear_buffer(t, 0, None);
+        }
         encoder.clear_buffer(&self.plan, 0, None);
         for b in self.hard.iter().flat_map(|h| [&h.hold, &h.rate, &h.taut]) {
             encoder.clear_buffer(b, 0, None);
@@ -916,18 +1026,23 @@ impl Gas {
         // The reach that is given is a guess.
         for k in 0..4 {
             encoder.copy_buffer_to_buffer(&self.empty, 0, &self.groups, 0, 16);
+            encoder.copy_buffer_to_buffer(&self.empty, 0, &self.groups, 16, 16);
             self.boxes(&mut encoder);
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.mark_k.pipe);
             pass.set_bind_group(0, &self.mark_all, &[]);
-            pass.dispatch_workgroups(self.count.div_ceil(BUNCH), 1, 1);
+            self.over_all(&mut pass);
             self.some(&mut pass, &self.dense_k);
             if let Some(h) = self.holding() {
                 self.some(&mut pass, &h.cut_k);
             }
             if k == 3 {
                 if self.law.pull > 0.0 {
-                    self.some(&mut pass, &self.pull_k);
+                    self.pull(&mut pass);
+                    if self.law.quick.is_some() {
+                        // Now it knows how strong the pulls are.
+                        self.pull(&mut pass);
+                    }
                 }
                 self.some(&mut pass, self.pushes());
                 self.run(&mut pass, &self.least_k, self.count.div_ceil(BUNCH));
@@ -939,7 +1054,18 @@ impl Gas {
     fn run(&self, pass: &mut wgpu::ComputePass<'_>, kernel: &Kernel, groups: u32) {
         pass.set_pipeline(&kernel.pipe);
         pass.set_bind_group(0, &kernel.bind, &[]);
-        pass.dispatch_workgroups(groups, 1, 1);
+        if groups > ONE_WAY {
+            assert_eq!(groups, self.bunches());
+            self.over_all(pass);
+        } else {
+            pass.dispatch_workgroups(groups, 1, 1);
+        }
+    }
+
+    /// A group for every 64 pieces. wgpu lets no more than 65,535 through in one direct call,
+    /// 4.19 million pieces; counts that lie on the card only have to suit the card.
+    pub fn over_all(&self, pass: &mut wgpu::ComputePass<'_>) {
+        pass.dispatch_workgroups_indirect(&self.all, 0);
     }
 
     /// For the bunches in the list.
@@ -947,6 +1073,13 @@ impl Gas {
         pass.set_pipeline(&kernel.pipe);
         pass.set_bind_group(0, &kernel.bind, &[]);
         pass.dispatch_workgroups_indirect(&self.groups, 0);
+    }
+
+    /// For those of them that need a new pull.
+    fn pull(&self, pass: &mut wgpu::ComputePass<'_>) {
+        pass.set_pipeline(&self.pull_k.pipe);
+        pass.set_bind_group(0, &self.pull_k.bind, &[]);
+        pass.dispatch_workgroups_indirect(&self.groups, if self.law.late() { 16 } else { 0 });
     }
 
     fn tree(&self, pass: &mut wgpu::ComputePass<'_>) {
@@ -979,7 +1112,7 @@ impl Gas {
                 self.some(pass, &h.cut_k);
             }
             if self.law.pull > 0.0 {
-                self.some(pass, &self.pull_k);
+                self.pull(pass);
             }
             self.some(pass, self.pushes());
             self.run(pass, &self.least_k, bunches);
@@ -997,8 +1130,9 @@ impl Gas {
 
     /// For one picture: sorts and rounds until `fuel` is used up or the clock is at
     /// `until` (in ticks), but at most `most` rounds. A round may stop in the middle and go
-    /// on with the next call. `costs`, in units of the fuel: a round whoever ends a step, a
-    /// sort, and a bunch in density, pull and push. The fuel is at least a round and a sort.
+    /// on with the next call, and so may a sort. `costs`, in units of the fuel: a round whoever
+    /// ends a step, a sort, and a bunch in density, pull and push. The fuel is at least a round
+    /// whoever ends a step.
     ///
     /// Not to be mixed with [`Self::rounds`], other than after [`Self::fill`].
     pub fn work(
@@ -1010,7 +1144,10 @@ impl Gas {
         until: u32,
         most: u32,
     ) {
-        let fuel = fuel.max(costs[0] + costs[1] + 1);
+        let fuel = fuel.max(costs[0] + 1);
+        let things = self.in_order();
+        let copies = [0, things.len() as u32, 0, 0];
+        queue.write_buffer(&self.tells[0], 0, bytemuck::bytes_of(&copies));
         queue.write_buffer(&self.plan, plan::FUEL, bytemuck::bytes_of(&[fuel, until]));
         queue.write_buffer(&self.plan, plan::COST, bytemuck::bytes_of(&costs));
         let mut pass = encoder.begin_compute_pass(&Default::default());
@@ -1027,17 +1164,23 @@ impl Gas {
             pass.dispatch_workgroups_indirect(&self.plan, groups);
         };
         tell(pass, 0);
-        run(pass, &self.key_k, plan::SORT);
+        run(pass, &self.key_k, plan::step(0));
         for (t, binds) in self.turn_binds.iter().enumerate() {
+            let at = plan::step(1 + t);
             pass.set_bind_group(1, &binds[0], &[]);
-            run(pass, &self.count_k[t % 2], plan::BLOCKS);
-            run(pass, &self.sum_k, plan::SUMS);
+            run(pass, &self.count_k[t % 2], at);
+            run(pass, &self.sum_k[0], at + 12);
+            run(pass, &self.sum_k[1], at + 24);
+            run(pass, &self.sum_k[2], at + 12);
             pass.set_bind_group(1, &binds[1], &[]);
-            run(pass, &self.move_k[t % 2], plan::BLOCKS);
+            run(pass, &self.move_k[t % 2], at);
         }
-        for s in self.in_order() {
-            run(pass, &s.before, plan::SORT);
-            run(pass, &s.after, plan::SORT);
+        let first = 1 + TURNS as usize;
+        for (k, s) in things.iter().enumerate() {
+            run(pass, &s.to, plan::step(first + k));
+        }
+        for s in things {
+            run(pass, &s.back, plan::step(first + things.len()));
         }
         for _ in 0..most {
             tell(pass, 1);
@@ -1111,7 +1254,7 @@ impl Gas {
                             self.some(&mut pass, &h.cut_k);
                         }
                     }
-                    5 if self.law.pull > 0.0 => self.some(&mut pass, &self.pull_k),
+                    5 if self.law.pull > 0.0 => self.pull(&mut pass),
                     5 => {}
                     6 => self.some(&mut pass, self.pushes()),
                     _ => self.run(&mut pass, &self.least_k, bunches),
@@ -1163,6 +1306,9 @@ impl Gas {
     /// Neighbours in space become neighbours in memory again.
     pub fn sort(&self, encoder: &mut wgpu::CommandEncoder) {
         let blocks = self.count.div_ceil(BLOCK);
+        let some = (blocks * DIGITS).div_ceil(SOME);
+        // One that was under way for the pictures begins anew.
+        encoder.clear_buffer(&self.plan, plan::SORTING, Some(4));
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             self.run(&mut pass, &self.key_k, self.count.div_ceil(64));
@@ -1172,17 +1318,18 @@ impl Gas {
                 pass.set_bind_group(0, &count.bind, &[]);
                 pass.set_bind_group(1, &binds[0], &[]);
                 pass.dispatch_workgroups(blocks, 1, 1);
-                self.run(&mut pass, &self.sum_k, 1);
+                self.run(&mut pass, &self.sum_k[0], some);
+                self.run(&mut pass, &self.sum_k[1], 1);
+                self.run(&mut pass, &self.sum_k[2], some);
                 pass.set_pipeline(&to.pipe);
                 pass.set_bind_group(0, &to.bind, &[]);
                 pass.set_bind_group(1, &binds[1], &[]);
                 pass.dispatch_workgroups(blocks, 1, 1);
             }
         }
-        for s in self.in_order() {
-            encoder.copy_buffer_to_buffer(&s.own, 0, &s.old, 0, s.own.size());
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            self.run(&mut pass, &s.after, self.count.div_ceil(64));
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        for kernel in self.in_order().iter().flat_map(|s| [&s.to, &s.back]) {
+            self.run(&mut pass, kernel, self.count.div_ceil(64));
         }
     }
 
@@ -1252,6 +1399,8 @@ impl Gas {
             &self.lean,
             &self.clock,
         ];
+        all.extend(self.law.quick.map(|_| &self.weight));
+        all.extend(&self.trend);
         all.extend(self.hard.iter().flat_map(|h| [&h.hold, &h.rate, &h.taut]));
         all
     }
@@ -1289,6 +1438,7 @@ impl Gas {
         }
         // Nobody is woken early yet.
         let mut encoder = card.device.create_command_encoder(&Default::default());
+        encoder.clear_buffer(&self.plan, plan::SORTING, Some(4));
         self.boxes(&mut encoder);
         card.queue.submit([encoder.finish()]);
         if from == kept.len() {

@@ -10,7 +10,7 @@ use crate::stuff::{Stuff, strength};
 use crate::world::{HOUR, Piece, Recipe};
 use cosmos_gas::card::Card;
 use cosmos_gas::film::curve;
-use cosmos_gas::gas::{Gas, Grip, Law, Solid, TICKS};
+use cosmos_gas::gas::{Gas, Grip, Law, Quick, Solid, TICKS};
 use cosmos_gas::pace::Pace;
 use cosmos_gas::show::blend;
 use glam::{DQuat, DVec3, UVec4, Vec4};
@@ -24,6 +24,21 @@ pub const BUDGET: f64 = 11.5;
 /// On built-in graphics, where a picture alone takes some 40: a dozen pictures a second, with
 /// as much time for the pieces as for the picture. With less the hit all but stands still.
 pub const BUDGET_BUILT_IN: f64 = 75.0;
+/// The same for so many pieces. Up to a million it is [`BUDGET`]. More of them get more time for
+/// each picture, for 60 pictures a second with 3 million, 45 with 5 and 30 with 10.
+pub fn budget(pieces: usize) -> f64 {
+    curve(
+        &[
+            (1.0, BUDGET),
+            (3.0, 15.3),
+            (5.0, 20.5),
+            (10.0, 31.0),
+            (20.0, 60.0),
+        ],
+        pieces as f64 * 1e-6,
+    )
+}
+
 /// Seconds that one picture goes on by, at most.
 const LONGEST: f64 = 0.05;
 /// Rounds between two sorts.
@@ -33,6 +48,21 @@ const LATE: f64 = 0.03;
 
 /// The pull of far pieces is coarser in a window than in the runs that are judged (0.5).
 pub const THETA: f64 = 0.7;
+
+/// How the pull of far pieces is summed up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pull {
+    /// How coarse, piece by piece.
+    pub theta: f64,
+    /// Leaf by leaf instead, which is quicker (`research/notes/gas-leaf-pull.md`).
+    pub quick: Option<Quick>,
+}
+
+impl From<f64> for Pull {
+    fn from(theta: f64) -> Self {
+        Self { theta, quick: None }
+    }
+}
 
 /// How far apart two worlds begin, in distances at which they touch.
 pub const APART: f64 = 2.7;
@@ -81,11 +111,16 @@ const ASIDE: DVec3 = DVec3::new(0.94, -0.342, 0.0);
 impl Aim {
     /// With an angle and a speed at the touch.
     pub fn at(angle: f64, speed: f64, worlds: &Worlds) -> Self {
+        Self::apart(angle, speed, worlds, APART)
+    }
+
+    /// The same from so far away, in distances at which they touch.
+    pub fn apart(angle: f64, speed: f64, worlds: &Worlds, apart: f64) -> Self {
         let case = Case {
             angle,
             speed,
             before: 200.0,
-            apart: APART,
+            apart,
             ..CLASSIC
         };
         let (all, touch) = (worlds.earth.mass + worlds.theia.mass, worlds.touch());
@@ -177,9 +212,16 @@ impl Aim {
 }
 
 /// Counts now and then what is left, beside the pictures and without holding them up.
+///
+/// With ten million pieces a copy is half a gigabyte. So it is first made on the card, where that
+/// takes a millisecond, and then goes over to us bit by bit with the pictures after that; what is
+/// done with it here is all done by a thread. Before, every copy held up the pictures for 0.2 s.
 struct Count {
+    held: wgpu::Buffer,
     to: wgpu::Buffer,
-    /// 0: nothing is on its way. 1: a copy is. 2: it is there.
+    /// Bytes of it that are on their way to us, while it is not all.
+    at: Option<u64>,
+    /// 0: nothing is on its way. 1: a copy is. 2: it is there. 3: it cannot be had.
     how: Arc<AtomicU8>,
     done: Option<Receiver<Verdict>>,
     last: Instant,
@@ -189,16 +231,24 @@ struct Count {
 
 /// Seconds between two counts.
 const COUNTS: f64 = 1.5;
+/// Bytes that go over to us with one picture.
+const AT_ONCE: u64 = 16 << 20;
 
 impl Count {
     fn new(card: &Card, count: u32) -> Self {
-        Self {
-            to: card.device.create_buffer(&wgpu::BufferDescriptor {
+        use wgpu::BufferUsages as U;
+        let buffer = |usage| {
+            card.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("count"),
                 size: 48 * u64::from(count),
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                usage,
                 mapped_at_creation: false,
-            }),
+            })
+        };
+        Self {
+            held: buffer(U::COPY_SRC | U::COPY_DST),
+            to: buffer(U::MAP_READ | U::COPY_DST),
+            at: None,
             how: Arc::default(),
             done: None,
             last: Instant::now(),
@@ -208,40 +258,56 @@ impl Count {
 
     /// Whether a new copy is to be made.
     fn wants(&self) -> bool {
-        self.how.load(Ordering::Acquire) == 0
+        self.at.is_none()
+            && self.how.load(Ordering::Acquire) == 0
             && self.done.is_none()
             && self.last.elapsed().as_secs_f64() > COUNTS
     }
 
-    fn copy(&self, encoder: &mut wgpu::CommandEncoder, gas: &Gas) {
+    fn copy(&mut self, encoder: &mut wgpu::CommandEncoder, gas: &Gas, start: u32) {
         let size = 16 * u64::from(gas.count);
         for (k, b) in [&gas.place, &gas.guess, &gas.state].into_iter().enumerate() {
-            encoder.copy_buffer_to_buffer(b, 0, &self.to, k as u64 * size, size);
+            encoder.copy_buffer_to_buffer(b, 0, &self.held, k as u64 * size, size);
         }
+        self.at = Some(0);
+        self.start = start;
     }
 
-    /// After the copy is sent.
-    fn sent(&mut self, start: u32) {
+    /// The next part of a copy. Whether that was the last one.
+    fn goes_over(&mut self, encoder: &mut wgpu::CommandEncoder) -> bool {
+        let Some(at) = self.at else {
+            return false;
+        };
+        let some = AT_ONCE.min(self.to.size() - at);
+        encoder.copy_buffer_to_buffer(&self.held, at, &self.to, at, some);
+        self.at = (at + some < self.to.size()).then_some(at + some);
+        self.at.is_none()
+    }
+
+    /// After the last part is sent.
+    fn sent(&mut self) {
         self.last = Instant::now();
-        self.start = start;
         self.how.store(1, Ordering::Release);
         let how = self.how.clone();
         self.to.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            how.store(if r.is_ok() { 2 } else { 0 }, Ordering::Release);
+            how.store(if r.is_ok() { 2 } else { 3 }, Ordering::Release);
         });
     }
 
     /// Gives a copy that is there to a thread, and what a thread has counted to us.
     fn look(&mut self, first: &Arc<(Heap, Worlds)>) -> Option<Verdict> {
-        if self.how.load(Ordering::Acquire) == 2 {
-            let all: Vec<Vec4> = (self.to.slice(..).get_mapped_range())
-                .map(|r| bytemuck::pod_collect_to_vec(&r))
-                .unwrap_or_default();
-            self.to.unmap();
+        let how = self.how.load(Ordering::Acquire);
+        if how == 3 {
             self.how.store(0, Ordering::Release);
+        } else if how == 2 && self.done.is_none() {
             let (send, get) = channel();
-            let first = first.clone();
+            let (first, to, how) = (first.clone(), self.to.clone(), self.how.clone());
             std::thread::spawn(move || {
+                let all: Vec<Vec4> = (to.slice(..).get_mapped_range())
+                    .map(|r| bytemuck::pod_collect_to_vec(&r))
+                    .unwrap_or_default();
+                to.unmap();
+                how.store(0, Ordering::Release);
                 let mut heap = first.0.clone();
                 let n = all.len() / 3;
                 for i in 0..n {
@@ -311,7 +377,7 @@ pub struct Run {
     /// The heap that is on the card.
     pub first: Arc<(Heap, Worlds)>,
     pub gas: Gas,
-    theta: f64,
+    pull: Pull,
     pub scene: Scene,
     pub eye: Eye,
     /// Whether the eye goes by itself.
@@ -351,16 +417,16 @@ pub struct Run {
 }
 
 impl Run {
-    /// Two worlds, aimed. `theta`: how coarse the pull of far pieces is.
+    /// Two worlds, aimed. `pull`: how coarse the pull of far pieces is.
     pub fn new(
         card: &Card,
         case: &Case,
         many: usize,
         stuff: Stuff,
-        theta: f64,
+        pull: impl Into<Pull>,
         out: wgpu::TextureFormat,
     ) -> Self {
-        Self::made_of(card, case, many, stuff, theta, out, false)
+        Self::made_of(card, case, many, stuff, pull.into(), out, false)
     }
 
     /// The same, `strong`: rock and ice that are solid hold shear.
@@ -369,7 +435,7 @@ impl Run {
         case: &Case,
         many: usize,
         stuff: Stuff,
-        theta: f64,
+        pull: Pull,
         out: wgpu::TextureFormat,
         strong: bool,
     ) -> Self {
@@ -378,7 +444,8 @@ impl Run {
         let room = (many + many / 100 + 256).next_multiple_of(256);
         let heap = worlds.aside();
         let law = Law {
-            theta: theta as f32,
+            theta: pull.theta as f32,
+            quick: pull.quick,
             solid: strong.then_some(LOOSE),
             ..heap.law()
         };
@@ -400,7 +467,7 @@ impl Run {
             first: Arc::new((heap, worlds.clone())),
             worlds,
             gas,
-            theta,
+            pull,
             scene,
             eye: Eye::default(),
             led: true,
@@ -419,7 +486,7 @@ impl Run {
                 card,
                 match card.is_built_in() {
                     true => BUDGET_BUILT_IN,
-                    false => BUDGET,
+                    false => budget(many),
                 },
             ),
             count,
@@ -455,7 +522,8 @@ impl Run {
     /// While the two come to rest they hold no shear and nothing is near.
     fn law(&self, heap: &Heap) -> Law {
         Law {
-            theta: self.theta as f32,
+            theta: self.pull.theta as f32,
+            quick: self.pull.quick,
             solid: self.strong.then_some(LOOSE),
             ..heap.law()
         }
@@ -656,7 +724,15 @@ impl Run {
     pub fn ahead(card: &Card, out: wgpu::TextureFormat) {
         // With strength first: the Moon at the Earth has it.
         for strong in [true, false] {
-            let mut own = Self::made_of(card, &CLASSIC, 2_000, Stuff::Tables, THETA, out, strong);
+            let mut own = Self::made_of(
+                card,
+                &CLASSIC,
+                2_000,
+                Stuff::Tables,
+                THETA.into(),
+                out,
+                strong,
+            );
             own.scene.ready(card, own.style.cells);
             own.settle(card, 1);
         }
@@ -675,7 +751,7 @@ impl Run {
             worlds: blow.recipes,
             ..CLASSIC
         };
-        let mut own = Self::made_of(card, &case, many, Stuff::Tables, THETA, out, strong);
+        let mut own = Self::made_of(card, &case, many, Stuff::Tables, THETA.into(), out, strong);
         own.beside = blow.beside;
         own.spins = Some(blow.spins()).filter(|s| *s != [DVec3::ZERO; 2]);
         own.scene.ready(card, own.style.cells);
@@ -707,10 +783,20 @@ impl Run {
 
     /// Everything up to the start at once, for films and checks without a window.
     pub fn start_now(&mut self, card: &Card) {
+        // Windows takes a card for dead that is at one thing for over two seconds.
+        let each = (16_000_000 / self.gas.count.max(1)).clamp(2, 16);
         while self.phase != Phase::Crash {
             self.goes = true;
-            self.settle(card, 16);
+            self.settle(card, each);
         }
+    }
+
+    /// Off at once, as the two were made and before they came to rest, `apart` times the distance
+    /// at which they touch: for measurements of how fast it all goes.
+    pub fn start_unrested(&mut self, card: &Card, apart: f64) {
+        let (angle, speed) = self.aim.meets.unwrap_or((45.0, 1.0));
+        self.aim = Aim::apart(angle, speed, &self.worlds, apart);
+        self.start(card);
     }
 
     /// `rounds` more for the two that come to rest, by themselves on the card.
@@ -798,7 +884,11 @@ impl Run {
         let mut last = 0.0;
         while self.done < time {
             // No work of more than a second for the card at once.
-            let each = if self.gas.count > 220_000 { 4 } else { EACH };
+            let each = match self.gas.count {
+                0..=220_000 => EACH,
+                220_001..=5_000_000 => 4,
+                _ => 2,
+            };
             // As it is in the middle of what comes.
             self.go_round(card, self.done + 0.5 * last);
             let before = self.done;
@@ -1002,13 +1092,13 @@ impl Run {
             size,
         );
         then(&mut encoder);
-        let counts = crash && self.count.wants();
-        if counts {
-            self.count.copy(&mut encoder, &self.gas);
+        if crash && self.count.wants() {
+            self.count.copy(&mut encoder, &self.gas, self.starts);
         }
+        let counts = self.count.goes_over(&mut encoder);
         self.pace.end(card, encoder, &self.gas);
         if counts {
-            self.count.sent(self.starts);
+            self.count.sent();
         }
         let start = self.count.start;
         if let Some(t) = self.count.look(&self.first)

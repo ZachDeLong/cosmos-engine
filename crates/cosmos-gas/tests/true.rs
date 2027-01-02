@@ -3,7 +3,7 @@
 
 use cosmos_gas::card::Card;
 use cosmos_gas::double::law::{softened, softened_wendland, spline, wendland};
-use cosmos_gas::gas::{Fade, Gas, Law};
+use cosmos_gas::gas::{Fade, Gas, Law, Pieces, Quick};
 use cosmos_gas::star::Star;
 use cosmos_gas::throw::Throw;
 use cosmos_gas::trial::{ETA, Tube, deep, deep_wendland, tube};
@@ -75,7 +75,13 @@ fn a_star_does_not_push_itself() {
         fine: true,
         ..Law::default()
     };
-    let now = Gas::new(&card, &pieces, law).now(&card);
+    for quick in [None, Some(Quick::default())] {
+        pulls_itself(&card, &pieces, Law { quick, ..law });
+    }
+}
+
+fn pulls_itself(card: &Card, pieces: &Pieces, law: Law) {
+    let now = Gas::new(card, pieces, law).now(card);
     let ours = |i: usize| now.push[i].truncate().as_dvec3();
     let (mut off, mut all) = (0.0, 0.0);
     for i in (0..now.place.len()).step_by(20) {
@@ -93,6 +99,29 @@ fn a_star_does_not_push_itself() {
     let left: DVec3 = (0..now.place.len()).map(ours).sum();
     let pull: f64 = (0..now.place.len()).map(|i| ours(i).length()).sum();
     assert!(left.length() / pull < 6e-5, "{}", left.length() / pull);
+}
+
+/// The same start ends the same, to the last bit: whichever thread of the card is first.
+#[test]
+fn twice_the_same() {
+    let card = Card::new().expect("a graphics card");
+    let pieces = Star::new().pieces(30_000, 1.0, 1.0, ETA.into());
+    for quick in [None, Some(Quick::default())] {
+        let law = Law {
+            pull: 1.0,
+            fine: true,
+            quick,
+            ..Law::default()
+        };
+        let ends = [0, 1].map(|_| {
+            let gas = Gas::new(&card, &pieces, law);
+            gas.go(&card, 64);
+            let now = gas.now(&card);
+            assert_eq!(now.full, 0);
+            (now.place, now.speed, now.push)
+        });
+        assert!(ends[0] == ends[1], "{quick:?}");
+    }
 }
 
 /// A shock 10,000 times as strong as the gas before it, with friction always on and with

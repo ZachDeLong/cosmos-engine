@@ -5,6 +5,7 @@
 //! The host sends the same work for every picture, enough for many rounds. This kernel
 //! says between two kernels how many groups of the next ones there really are.
 
+use crate::sort::{BLOCK, DIGITS, SOME};
 use crate::{By, FROM_DENSE, FROM_PULL, FROM_PUSH, NOW};
 use spirv_std::glam::UVec4;
 use spirv_std::spirv;
@@ -20,10 +21,8 @@ pub const DENSE: usize = 30;
 pub const PULL: usize = 33;
 pub const PUSH: usize = 36;
 pub const LEAST: usize = 39;
-/// The sort: what goes through all pieces, through blocks of them, and the sums.
-pub const SORT: usize = 42;
-pub const BLOCKS: usize = 45;
-pub const SUMS: usize = 48;
+/// The step of a sort that is next, from 1 on; 0 if none is under way.
+pub const SORTING: usize = 42;
 /// Where the round stands: 0 between two of them, 1 to 3 at `dense`, `pull`, `push`; and
 /// at which bunch of the list.
 pub const STAGE: usize = 51;
@@ -35,13 +34,20 @@ pub const UNTIL: usize = 54;
 pub const SINCE: usize = 55;
 pub const ROUNDS: usize = 56;
 pub const USED: usize = 57;
-/// Bunches that went through each of the three, and sorts: from these the host learns
-/// what each of them costs.
+/// Bunches that went through each of the three, and 256 for each sort: from these the host
+/// learns what each of them costs.
 pub const BUNCHES: usize = 58;
 pub const SORTS: usize = 61;
 /// Set by the host: what a round costs whoever ends a step, a sort, and a bunch in each of
 /// the three. In units of fuel.
 pub const COST: usize = 64;
+/// Groups for each step of a sort: nine numbers for each. The keys; eight turns (groups for the
+/// blocks, for some of their counts, for the sum of it all); for each thing that is known about
+/// a piece a copy in the new order; and all of those back.
+pub const STEPS: usize = 72;
+const TURNS: u32 = 8;
+/// What the keys, a turn, a copy and a way back cost: shares of 256 of a sort, for ten things.
+const SHARES: [u32; 4] = [8, 14, 9, 5];
 /// Rounds after which a sort is due, and those after which nothing goes on without one.
 const SOON: u32 = 8;
 const LATEST: u32 = 24;
@@ -69,19 +75,53 @@ pub fn tell_cs(
 ) {
     let bunches = by.count.w;
     if which.x == 0 {
-        let mut on = 0;
-        if plan[STAGE] == 0 && plan[SINCE] >= SOON && plan[FUEL] >= plan[COST + 1] {
-            on = 1;
+        // A sort may go on with the next picture too. No piece moves until it is done, and all
+        // are in the old order until its last step.
+        let copies = which.y;
+        let last = 1 + TURNS + copies;
+        if plan[STAGE] == 0 && plan[SORTING] == 0 && plan[SINCE] >= SOON {
+            plan[SORTING] = 1;
             plan[SINCE] = 0;
-            plan[SORTS] += 1;
-            burn(plan, plan[COST + 1]);
         }
-        groups(plan, SORT, on * by.count.x.div_ceil(64));
-        groups(plan, BLOCKS, on * by.count.x.div_ceil(256));
-        groups(plan, SUMS, on);
+        // There may be less to copy than when it began.
+        plan[SORTING] = plan[SORTING].min(last + 1);
+        let mut done = 0;
+        let mut k = 0;
+        while k <= last {
+            let [keys, turn, copy, back] = SHARES;
+            let share = if k == 0 {
+                keys
+            } else if k <= TURNS {
+                turn
+            } else if k < last {
+                copy
+            } else {
+                back * copies
+            };
+            let cost = plan[COST + 1] / 256 * share;
+            let mut on = 0;
+            if plan[SORTING] == k + 1 && (done == 0 || plan[FUEL] >= cost) {
+                on = 1;
+                done += share;
+                burn(plan, cost);
+                plan[SORTING] = if k == last { 0 } else { k + 2 };
+            }
+            let to = STEPS + 9 * k as usize;
+            if k >= 1 && k <= TURNS {
+                let blocks = by.count.x.div_ceil(BLOCK);
+                groups(plan, to, on * blocks);
+                groups(plan, to + 3, on * (blocks * DIGITS).div_ceil(SOME));
+                groups(plan, to + 6, on);
+            } else {
+                groups(plan, to, on * by.count.x.div_ceil(64));
+            }
+            k += 1;
+        }
+        plan[SORTS] += done;
     } else if which.x == 1 {
         let mut on = 0;
         if plan[STAGE] == 0
+            && plan[SORTING] == 0
             && plan[FUEL] >= plan[COST]
             && plan[SINCE] < LATEST
             && clock[NOW] < plan[UNTIL]
@@ -102,9 +142,14 @@ pub fn tell_cs(
             k += 1;
         }
     } else {
-        let all = list[0];
         let mut k = 0;
         while k < 3 {
+            // Not all of them need a new pull if it may be older than a step.
+            let all = if k == 1 && by.quick.y > 0.0 {
+                list[4]
+            } else {
+                list[0]
+            };
             let mut some = 0;
             if plan[STAGE] == k as u32 + 1 {
                 let from = plan[FROM];

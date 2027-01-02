@@ -1,0 +1,388 @@
+Rented RTX 5090, 1 January 2027. Times in ms a round unless said. See gas-leaf-pull.md.
+
+===== 0.5.0, theta 0.5 (base)
+NVIDIA GeForce RTX 5090
+rest.bin: 80000 pieces, theta 0.5, 0
+  pull off by: half 1.71e-4, rms 2.35e-4, 99% 5.85e-4, 99.9% 1.03e-3, most 4.25e-3, net 2.3e-6; full 0
+  all awake, ms a round: 2.017 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.212, pull 1.466, push 0.304, least 0.003, sort 0.248
+  run: 0.065 s for 0.1443 of time, 32 rounds, 2.027 ms a round, 0.0450 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.203, pull 1.426, push 0.267, least 0.003, sort 0.249
+mm10.bin: 100000 pieces, theta 0.5, 0
+  pull off by: half 8.16e-5, rms 1.46e-4, 99% 4.69e-4, 99.9% 7.62e-4, most 1.16e-3, net 2.7e-6; full 0
+  all awake, ms a round: 4.003 = clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.623, pull 2.568, push 0.775, least 0.005, sort 0.285
+  run: 0.108 s for 0.1726 of time, 32 rounds, 3.377 ms a round, 0.0626 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.006, tree 0.019, mark 0.004, dense 0.349, pull 2.453, push 0.470, least 0.004, sort 0.284
+n300.bin: 299955 pieces, theta 0.5, 0
+  pull off by: half 1.65e-4, rms 2.17e-4, 99% 5.45e-4, 99.9% 1.10e-3, most 2.33e-3, net 6.4e-6; full 0
+  all awake, ms a round: 9.193 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.623, pull 7.086, push 1.429, least 0.007, sort 0.509
+  run: 0.289 s for 0.1500 of time, 48 rounds, 6.022 ms a round, 0.1927 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.404, pull 4.589, push 0.857, least 0.007, sort 0.503
+m1000.bin: 999849 pieces, theta 0.5, 0
+  pull off by: half 1.77e-4, rms 2.36e-4, 99% 5.73e-4, 99.9% 1.05e-3, most 3.55e-3, net 9.3e-6; full 0
+  all awake, ms a round: 30.034 = clock 0.002, drift 0.043, tree 0.040, mark 0.021, dense 1.502, pull 24.437, push 3.974, least 0.015, sort 1.677
+  run: 0.817 s for 0.1004 of time, 48 rounds, 17.029 ms a round, 0.8140 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.043, tree 0.039, mark 0.015, dense 0.842, pull 13.598, push 2.192, least 0.013, sort 1.684
+
+===== 0.5.0, theta 0.7 (base)
+NVIDIA GeForce RTX 5090
+rest.bin: 80000 pieces, theta 0.7, 0
+  pull off by: half 7.05e-4, rms 1.05e-3, 99% 2.38e-3, 99.9% 5.44e-3, most 2.64e-2, net 2.0e-5; full 0
+  all awake, ms a round: 1.404 = clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.213, pull 0.850, push 0.305, least 0.003, sort 0.247
+  run: 0.048 s for 0.1443 of time, 32 rounds, 1.507 ms a round, 0.0334 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.204, pull 0.833, push 0.267, least 0.003, sort 0.247
+mm10.bin: 100000 pieces, theta 0.7, 0
+  pull off by: half 2.93e-4, rms 6.38e-4, 99% 2.16e-3, 99.9% 4.36e-3, most 8.93e-3, net 4.4e-6; full 0
+  all awake, ms a round: 2.993 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.626, pull 1.557, push 0.774, least 0.005, sort 0.283
+  run: 0.079 s for 0.1726 of time, 32 rounds, 2.468 ms a round, 0.0458 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.351, pull 1.484, push 0.474, least 0.005, sort 0.284
+n300.bin: 299955 pieces, theta 0.7, 0
+  pull off by: half 6.32e-4, rms 9.39e-4, 99% 2.95e-3, 99.9% 6.46e-3, most 8.48e-3, net 2.5e-5; full 0
+  all awake, ms a round: 6.060 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.627, pull 3.933, push 1.444, least 0.007, sort 0.512
+  run: 0.191 s for 0.1500 of time, 48 rounds, 3.985 ms a round, 0.1275 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.404, pull 2.515, push 0.859, least 0.007, sort 0.502
+m1000.bin: 999849 pieces, theta 0.7, 0
+  pull off by: half 7.25e-4, rms 9.69e-4, 99% 2.45e-3, 99.9% 5.05e-3, most 1.00e-2, net 2.6e-5; full 0
+  all awake, ms a round: 18.232 = clock 0.002, drift 0.043, tree 0.040, mark 0.021, dense 1.501, pull 12.635, push 3.975, least 0.015, sort 1.676
+  run: 0.502 s for 0.1004 of time, 48 rounds, 10.461 ms a round, 0.5000 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.043, tree 0.039, mark 0.015, dense 0.841, pull 7.029, push 2.190, least 0.013, sort 1.678
+
+===== New, quick gravity
+NVIDIA GeForce RTX 5090
+rest.bin: 80000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.49e-4, rms 1.85e-4, 99% 4.27e-4, 99.9% 5.78e-4, most 1.46e-3, net 1.1e-6; full 0
+  all awake, ms a round: 1.307 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.126, pull 0.950, push 0.196, least 0.003, sort 0.260
+  run: 0.046 s for 0.1443 of time, 32 rounds, 1.451 ms a round, 0.0322 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.113, pull 0.884, push 0.173, least 0.003, sort 0.263
+mm10.bin: 100000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 8.17e-5, rms 1.44e-4, 99% 4.27e-4, 99.9% 8.42e-4, most 1.46e-3, net 4.8e-6; full 0
+  all awake, ms a round: 2.092 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.375, pull 1.100, push 0.581, least 0.005, sort 0.295
+  run: 0.057 s for 0.1726 of time, 32 rounds, 1.784 ms a round, 0.0331 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.203, pull 1.114, push 0.317, least 0.005, sort 0.301
+n300.bin: 299955 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.44e-4, rms 1.73e-4, 99% 3.94e-4, 99.9% 4.92e-4, most 6.88e-4, net 6.2e-6; full 0
+  all awake, ms a round: 3.690 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.445, pull 2.314, push 0.875, least 0.007, sort 0.526
+  run: 0.133 s for 0.1500 of time, 48 rounds, 2.773 ms a round, 0.0887 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.270, pull 1.767, push 0.516, least 0.007, sort 0.524
+m1000.bin: 999849 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.61e-4, rms 2.03e-4, 99% 5.08e-4, 99.9% 6.50e-4, most 7.39e-4, net 1.1e-5; full 0
+  all awake, ms a round: 10.816 = clock 0.002, drift 0.043, tree 0.040, mark 0.020, dense 1.182, pull 7.115, push 2.398, least 0.015, sort 1.728
+  run: 0.310 s for 0.1004 of time, 48 rounds, 6.459 ms a round, 0.3088 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.043, tree 0.039, mark 0.015, dense 0.637, pull 4.149, push 1.304, least 0.013, sort 1.724
+
+===== Mid-crash, 300,000 pieces; 20 runs of the_moon_stays_round
+000.0.bin
+001.0.bin
+002.0.bin
+003.0.bin
+004.0.bin
+005.0.bin
+006.0.bin
+== 001.0 base
+001.0.bin: 300000 pieces, theta 0.5, 0
+  pull off by: half 1.82e-4, rms 2.47e-4, 99% 6.04e-4, 99.9% 1.49e-3, most 2.51e-3, net 1.9e-5; full 0
+  all awake, ms a round: 6.338 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.650, pull 4.409, push 1.224, least 0.007, sort 0.498
+  run: 0.154 s for 0.1007 of time, 32 rounds, 4.800 ms a round, 0.1526 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.603, pull 3.274, push 0.956, least 0.006, sort 0.505
+== 001.0 new old-gravity
+001.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 5.689 = clock 0.002, drift 0.014, tree 0.024, mark 0.008, dense 0.450, pull 4.393, push 0.789, least 0.007, sort 0.496
+  run: 0.137 s for 0.1007 of time, 32 rounds, 4.272 ms a round, 0.1358 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.369, pull 3.309, push 0.604, least 0.006, sort 0.507
+== 001.0 new quick
+001.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.67e-4, rms 2.04e-4, 99% 4.69e-4, 99.9% 6.61e-4, most 9.16e-4, net 1.6e-5; full 0
+  all awake, ms a round: 3.665 = clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.450, pull 2.385, push 0.776, least 0.006, sort 0.519
+  run: 0.098 s for 0.1007 of time, 32 rounds, 3.050 ms a round, 0.0969 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.368, pull 1.822, push 0.600, least 0.006, sort 0.523
+== 001.0 base
+001.0.bin: 300000 pieces, theta 0.5, 0
+  all awake, ms a round: 6.314 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.652, pull 4.389, push 1.218, least 0.006, sort 0.504
+  run: 0.152 s for 0.1007 of time, 32 rounds, 4.761 ms a round, 0.1513 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.598, pull 3.268, push 0.949, least 0.006, sort 0.507
+== 001.0 new old-gravity
+001.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 5.688 = clock 0.002, drift 0.015, tree 0.024, mark 0.009, dense 0.451, pull 4.395, push 0.786, least 0.007, sort 0.505
+  run: 0.138 s for 0.1007 of time, 32 rounds, 4.304 ms a round, 0.1368 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.371, pull 3.302, push 0.611, least 0.007, sort 0.511
+== 001.0 new quick
+001.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  all awake, ms a round: 3.613 = clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.443, pull 2.349, push 0.767, least 0.006, sort 0.521
+  run: 0.096 s for 0.1007 of time, 32 rounds, 3.005 ms a round, 0.0955 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.365, pull 1.816, push 0.603, least 0.006, sort 0.523
+== 003.0 base
+003.0.bin: 300000 pieces, theta 0.5, 0
+  pull off by: half 1.46e-4, rms 2.11e-4, 99% 6.29e-4, 99.9% 1.34e-3, most 2.19e-3, net 2.6e-6; full 0
+  all awake, ms a round: 8.789 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 1.416, pull 5.053, push 2.265, least 0.006, sort 0.499
+  run: 0.200 s for 0.1007 of time, 32 rounds, 6.249 ms a round, 0.1986 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.883, pull 3.643, push 1.395, least 0.006, sort 0.505
+== 003.0 new old-gravity
+003.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 7.745 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.955, pull 5.082, push 1.653, least 0.007, sort 0.499
+  run: 0.191 s for 0.1007 of time, 32 rounds, 5.976 ms a round, 0.1899 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.591, pull 3.728, push 0.996, least 0.006, sort 0.504
+== 003.0 new quick
+003.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.44e-4, rms 1.77e-4, 99% 3.94e-4, 99.9% 5.82e-4, most 8.16e-4, net 7.0e-6; full 0
+  all awake, ms a round: 5.009 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.949, pull 2.367, push 1.638, least 0.006, sort 0.520
+  run: 0.121 s for 0.1007 of time, 32 rounds, 3.766 ms a round, 0.1197 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.590, pull 1.923, push 0.992, least 0.006, sort 0.528
+== 003.0 base
+003.0.bin: 300000 pieces, theta 0.5, 0
+  all awake, ms a round: 8.788 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 1.410, pull 5.073, push 2.250, least 0.006, sort 0.501
+  run: 0.202 s for 0.1007 of time, 32 rounds, 6.325 ms a round, 0.2010 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.884, pull 3.636, push 1.377, least 0.006, sort 0.505
+== 003.0 new old-gravity
+003.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 7.708 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.952, pull 5.060, push 1.640, least 0.006, sort 0.503
+  run: 0.176 s for 0.1007 of time, 32 rounds, 5.506 ms a round, 0.1750 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.593, pull 3.730, push 0.997, least 0.006, sort 0.507
+== 003.0 new quick
+003.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  all awake, ms a round: 5.013 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.947, pull 2.382, push 1.629, least 0.006, sort 0.518
+  run: 0.125 s for 0.1007 of time, 32 rounds, 3.898 ms a round, 0.1239 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.596, pull 1.918, push 0.999, least 0.006, sort 0.530
+== 006.0 base
+006.0.bin: 300000 pieces, theta 0.5, 0
+  pull off by: half 1.63e-4, rms 2.22e-4, 99% 6.14e-4, 99.9% 1.12e-3, most 2.20e-3, net 4.2e-6; full 0
+  all awake, ms a round: 8.185 = clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.945, pull 5.399, push 1.786, least 0.006, sort 0.502
+  run: 0.174 s for 0.1007 of time, 32 rounds, 5.440 ms a round, 0.1729 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.530, pull 3.750, push 1.010, least 0.006, sort 0.514
+== 006.0 new old-gravity
+006.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 7.298 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.667, pull 5.380, push 1.195, least 0.006, sort 0.501
+  run: 0.158 s for 0.1007 of time, 32 rounds, 4.941 ms a round, 0.1570 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.366, pull 3.756, push 0.656, least 0.006, sort 0.505
+== 006.0 new quick
+006.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  pull off by: half 1.46e-4, rms 1.83e-4, 99% 4.38e-4, 99.9% 5.76e-4, most 6.98e-4, net 6.1e-6; full 0
+  all awake, ms a round: 4.325 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.663, pull 2.421, push 1.185, least 0.007, sort 0.517
+  run: 0.095 s for 0.1007 of time, 32 rounds, 2.956 ms a round, 0.0939 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.363, pull 1.770, push 0.651, least 0.007, sort 0.522
+== 006.0 base
+006.0.bin: 300000 pieces, theta 0.5, 0
+  all awake, ms a round: 8.217 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.948, pull 5.417, push 1.797, least 0.006, sort 0.501
+  run: 0.174 s for 0.1007 of time, 32 rounds, 5.444 ms a round, 0.1730 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.531, pull 3.739, push 1.007, least 0.007, sort 0.505
+== 006.0 new old-gravity
+006.0.bin: 300000 pieces, theta 0.5, None
+  all awake, ms a round: 7.299 = clock 0.002, drift 0.015, tree 0.024, mark 0.009, dense 0.667, pull 5.384, push 1.192, least 0.006, sort 0.496
+  run: 0.158 s for 0.1007 of time, 32 rounds, 4.937 ms a round, 0.1569 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.364, pull 3.771, push 0.653, least 0.007, sort 0.507
+== 006.0 new quick
+006.0.bin: 300000 pieces, theta 0.5, Some(Quick { off: 0.003, wide: 0.005, first: 0.4 })
+  all awake, ms a round: 4.305 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.662, pull 2.409, push 1.179, least 0.006, sort 0.521
+  run: 0.095 s for 0.1007 of time, 32 rounds, 2.960 ms a round, 0.0941 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.008, dense 0.365, pull 1.762, push 0.652, least 0.007, sort 0.526
+the_moon_stays_round, cosmos: 20 passed, 0 failed
+the_moon_stays_round, new: 20 passed, 0 failed
+
+===== Crashes: old is 0.5.0, new is quick gravity
+== classic-old: 25152 rounds in 209 s
+  6.0 | -0.077% 0.1015 | +0.0086% | 0.9603  4.32 25.8 80.8 | 0.40 0.7 | 0.53 | 0.621 1.185 | 6.92 | 
+ 12.0 | -0.031% 0.1161 | -0.0077% | 0.9947  1.78 8.9 65.8 | 0.74 0.9 | 0.27 | 0.319 1.196 | 4.89 | 0.61 @ 7.8 1%  0.17 @ 5.1 16%  0.10 @ 3.8 19%  0.05
+ 24.0 | +0.050% 0.1218 | +0.0226% | 0.9999  1.34 4.0 57.7 | 0.82 1.4 | 0.30 | 0.259 1.187 | 4.69 | 0.05 @ 48.8 -0%  0.03 @ 21.8 -0%  
+== classic-new: 25344 rounds in 173 s
+  6.0 | -0.080% 0.1008 | +0.0241% | 0.9608  4.16 27.0 81.6 | 0.31 2.2 | 0.65 | 0.588 1.161 | 6.83 | 
+ 12.0 | -0.031% 0.1162 | +0.0123% | 0.9941  1.87 8.5 63.0 | 0.78 1.6 | 0.24 | 0.322 1.204 | 4.85 | 0.30 @ 3.6 14%  0.26 @ 11.5 1%  0.23 @ 7.4 1%  0.03
+ 24.0 | +0.042% 0.1215 | +0.0453% | 0.9999  1.40 5.5 57.1 | 0.74 3.7 | 0.23 | 0.265 1.204 | 4.64 | 0.27 @ 22.9 1%  0.03 @ 7.5 -0%  0.02 @ 13.6 -0%  0.
+== head-old: 25984 rounds in 206 s
+  6.0 | -1.270% 0.1073 | +0.5723% | 1.0161  0.01 0.0 5.0 | 0.00 0.0 | 0.30 | 0.002 0.003 | 4367.67 | 
+ 12.0 | -1.413% 0.1309 | +3.6493% | 1.0161  0.01 0.0 12.5 | 0.00 0.0 | 0.30 | 0.002 0.003 | 2824.81 | 
+ 24.0 | -1.418% 0.1376 | +3.7031% | 1.0162  0.00 0.0 14.3 | 0.00 0.0 | 0.30 | 0.001 0.003 | 1782.04 | 
+== head-new: 25952 rounds in 175 s
+  6.0 | -1.351% 0.1060 | +1.2807% | 1.0157  0.03 4.9 7.5 | 0.00 0.0 | 0.32 | 0.004 -0.001 | 814.86 | 
+ 12.0 | -1.477% 0.1295 | +3.3853% | 1.0157  0.02 0.0 8.8 | 0.00 0.0 | 0.32 | 0.003 -0.001 | 883.83 | 
+ 24.0 | -1.485% 0.1366 | +3.0039% | 1.0158  0.01 0.0 5.3 | 0.00 0.0 | 0.32 | 0.002 -0.001 | 1302.58 | 
+== graze-old: 24896 rounds in 199 s
+  6.0 | -0.043% 0.0723 | -0.0093% | 0.8997  0.10 5.6 45.6 | 0.00 0.0 | 9.69 | 0.011 0.190 | 19.03 | 9.40 @ 23.0 34%  
+ 12.0 | -0.038% 0.0753 | +0.0074% | 0.9002  0.06 2.5 44.3 | 0.00 0.0 | 9.69 | 0.006 0.190 | 18.61 | 9.42 @ 43.7 33%  
+ 24.0 | -0.022% 0.0756 | -0.2231% | 0.9005  0.03 0.0 52.5 | 0.00 0.0 | 9.69 | 0.003 0.190 | 18.27 | 9.45 @ 84.3 33%  
+== graze-new: 24928 rounds in 185 s
+  6.0 | -0.019% 0.0722 | +0.0322% | 0.8998  0.09 6.1 46.4 | 0.00 0.0 | 9.69 | 0.010 0.190 | 18.95 | 9.38 @ 23.0 34%  
+ 12.0 | -0.010% 0.0753 | +0.0402% | 0.9002  0.05 0.0 42.9 | 0.00 0.0 | 9.69 | 0.005 0.189 | 18.62 | 9.41 @ 43.7 33%  
+ 24.0 | +0.002% 0.0755 | +0.2230% | 0.9005  0.03 0.0 44.7 | 0.00 0.0 | 9.69 | 0.003 0.189 | 18.40 | 9.43 @ 84.4 33%  
+== classic-old-90: 25056 rounds in 206 s
+  6.0 | -0.069% 0.1012 | -0.0025% | 0.9609  4.34 25.6 80.0 | 0.48 5.5 | 0.47 | 0.628 1.195 | 6.89 | 
+ 12.0 | +0.013% 0.1159 | +0.0089% | 0.9936  1.73 11.8 68.9 | 0.66 3.0 | 0.42 | 0.295 1.156 | 4.96 | 0.29 @ 7.1 7%  0.27 @ 9.8 1%  0.26 @ 4.2 21%  0.17
+ 24.0 | +0.092% 0.1212 | +0.0378% | 0.9994  1.26 5.9 60.5 | 0.64 3.5 | 0.42 | 0.238 1.156 | 4.73 | 0.20 @ 15.5 -0%  0.16 @ 48.3 1%  0.08 @ 3.6 -0%  0.
+== classic-new-90: 25152 rounds in 187 s
+  6.0 | -0.085% 0.1021 | +0.0104% | 0.9606  4.32 25.0 79.8 | 0.49 4.2 | 0.51 | 0.626 1.191 | 6.92 | 
+ 12.0 | +0.003% 0.1158 | +0.0287% | 0.9937  1.64 9.4 68.8 | 0.57 1.7 | 0.49 | 0.283 1.140 | 4.98 | 0.18 @ 8.3 1%  0.16 @ 16.1 -0%  0.15 @ 6.8 1%  0.13
+ 24.0 | +0.086% 0.1207 | +0.0688% | 0.9987  1.24 6.5 62.0 | 0.68 3.5 | 0.49 | 0.233 1.141 | 4.77 | 0.18 @ 44.3 -0%  0.17 @ 4.5 1%  0.14 @ 18.0 -0%  0.
+== classic-old-180: 25120 rounds in 214 s
+  6.0 | -0.078% 0.1010 | +0.0241% | 0.9630  3.95 27.3 81.1 | 0.33 2.9 | 0.69 | 0.564 1.150 | 6.71 | 
+ 12.0 | +0.026% 0.1164 | +0.0475% | 0.9959  1.67 7.5 62.8 | 0.56 1.2 | 0.29 | 0.287 1.190 | 4.77 | 0.26 @ 12.3 -0%  0.12 @ 6.1 1%  0.08 @ 9.0 -0%  0.0
+ 24.0 | +0.102% 0.1212 | +0.0751% | 0.9996  1.40 5.7 58.7 | 0.65 2.8 | 0.25 | 0.261 1.198 | 4.64 | 0.27 @ 26.2 -0%  0.09 @ 6.3 -0%  0.07 @ 23.3 -0%  0
+== classic-new-180: 25280 rounds in 188 s
+  6.0 | -0.057% 0.1008 | +0.0227% | 0.9611  4.19 25.7 80.1 | 0.38 2.2 | 0.60 | 0.601 1.172 | 6.85 | 
+ 12.0 | +0.032% 0.1159 | +0.0370% | 0.9932  1.82 10.4 64.1 | 0.66 4.4 | 0.37 | 0.306 1.172 | 4.93 | 0.38 @ 3.7 23%  0.17 @ 7.4 2%  0.15 @ 13.0 -0%  0.
+ 24.0 | +0.078% 0.1213 | +0.0544% | 0.9993  1.31 7.3 60.1 | 0.69 5.0 | 0.38 | 0.242 1.168 | 4.69 | 0.16 @ 29.6 -0%  0.10 @ 21.2 3%  0.10 @ 12.4 1%  0.
+== classic-old-270: 25280 rounds in 218 s
+  6.0 | -0.057% 0.1013 | +0.0022% | 0.9624  4.25 25.4 79.6 | 0.57 4.4 | 0.44 | 0.628 1.199 | 6.87 | 
+ 12.0 | +0.035% 0.1160 | +0.0041% | 0.9930  1.72 12.5 68.9 | 0.66 3.4 | 0.47 | 0.300 1.140 | 5.06 | 0.19 @ 9.1 1%  0.14 @ 3.3 30%  0.14 @ 15.4 1%  0.1
+ 24.0 | +0.141% 0.1206 | +0.0606% | 0.9978  1.34 5.0 60.8 | 0.70 3.1 | 0.47 | 0.253 1.142 | 4.85 | 0.19 @ 10.1 1%  0.16 @ 42.5 1%  0.11 @ 21.2 2%  0.0
+== classic-new-270: 25216 rounds in 177 s
+  6.0 | -0.139% 0.1019 | -0.0302% | 0.9606  4.38 25.0 79.5 | 0.45 4.0 | 0.45 | 0.636 1.200 | 6.93 | 
+ 12.0 | -0.044% 0.1160 | -0.0065% | 0.9931  1.78 10.6 66.5 | 0.76 1.6 | 0.41 | 0.309 1.157 | 5.02 | 0.33 @ 4.4 11%  0.17 @ 8.9 1%  0.11 @ 7.3 2%  0.09
+ 24.0 | -0.032% 0.1207 | -0.0204% | 0.9977  1.40 5.8 62.8 | 0.79 3.1 | 0.41 | 0.264 1.156 | 4.83 | 0.09 @ 6.1 -0%  0.09 @ 19.8 -0%  0.09 @ 48.2 -0%  0
+== classic-old-200k: 31904 rounds in 580 s
+  6.0 | -0.066% 0.1010 | +0.0154% | 0.9632  4.25 25.6 78.8 | 0.70 5.2 | 0.37 | 0.634 1.212 | 6.80 | 
+ 12.0 | +0.020% 0.1158 | +0.0375% | 0.9931  1.54 14.5 72.4 | 0.62 6.5 | 0.65 | 0.264 1.101 | 5.08 | 0.71 @ 6.1 16%  0.12 @ 13.4 1%  0.08 @ 15.5 -0%  0
+ 24.0 | +0.021% 0.1206 | +0.0263% | 0.9984  1.10 7.1 63.3 | 0.58 4.8 | 0.66 | 0.207 1.096 | 4.85 | 0.19 @ 3.6 11%  0.14 @ 34.2 1%  0.08 @ 51.9 -0%  0.
+== classic-new-200k: 32096 rounds in 508 s
+  6.0 | -0.087% 0.1015 | +0.0493% | 0.9620  4.30 24.7 78.3 | 0.57 3.5 | 0.42 | 0.631 1.205 | 6.83 | 
+ 12.0 | -0.041% 0.1155 | +0.0133% | 0.9930  1.67 11.1 68.8 | 0.59 2.8 | 0.52 | 0.288 1.130 | 5.05 | 0.39 @ 7.1 7%  0.25 @ 15.7 2%  0.24 @ 3.0 26%  0.1
+ 24.0 | -0.011% 0.1206 | +0.0196% | 0.9976  1.29 5.6 61.6 | 0.65 3.3 | 0.53 | 0.238 1.126 | 4.85 | 0.25 @ 43.9 2%  0.16 @ 19.0 0%  0.03 @ 6.9 -0%  0.0
+
+===== Tests, 0.5.0
+cosmos cosmos-gas:true: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.41s  exit 0
+cosmos cosmos-gas:known: test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 80.12s  exit 0
+cosmos cosmos-gas:planet: test result: ok. 7 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 144.60s  exit 0
+cosmos cosmos-gas:pace: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.30s  exit 0
+cosmos cosmos-gas:game: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.03s  exit 0
+cosmos cosmos-crash:known: test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 109.61s  exit 0
+cosmos cosmos-crash:moons: test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 158.06s  exit 0
+cosmos cosmos-crash:handover: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 127.96s  exit 0
+cosmos cosmos-crash:overlap: test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s  exit 0
+cosmos cosmos-crash:remnants: test result: ok. 5 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 94.64s  exit 0
+cosmos cosmos-crash:strength: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 118.65s  exit 0
+cosmos cosmos-crash:melt: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.99s  exit 0
+
+===== Tests, new and new with quick gravity everywhere
+new cosmos-gas:true: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.03s  exit 0
+new cosmos-gas:known: test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.13s  exit 0
+new cosmos-gas:planet: test result: ok. 7 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 126.31s  exit 0
+new cosmos-gas:pace: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.87s  exit 0
+new cosmos-gas:game: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.92s  exit 0
+new cosmos-crash:known: test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 99.03s  exit 0
+new cosmos-crash:moons: test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 149.12s  exit 0
+new cosmos-crash:handover: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 112.27s  exit 0
+new cosmos-crash:overlap: test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s  exit 0
+new cosmos-crash:remnants: test result: ok. 5 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 84.34s  exit 0
+new cosmos-crash:strength: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 93.06s  exit 0
+new cosmos-crash:melt: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.10s  exit 0
+quick cosmos-gas:true: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.81s  exit 0
+quick cosmos-gas:known: test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 68.49s  exit 0
+quick cosmos-gas:planet: test result: ok. 7 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 166.46s  exit 0
+quick cosmos-gas:pace: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.78s  exit 0
+quick cosmos-gas:game: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.05s  exit 0
+quick cosmos-crash:known: test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 85.55s  exit 0
+quick cosmos-crash:moons: test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 114.28s  exit 0
+quick cosmos-crash:handover: test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 129.88s  exit 0
+quick cosmos-crash:overlap: test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s  exit 0
+quick cosmos-crash:remnants: test result: ok. 5 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 72.74s  exit 0
+quick cosmos-crash:strength: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 80.51s  exit 0
+quick cosmos-crash:melt: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.97s  exit 0
+
+===== Full crash with 300,000; loose quick gravity; old gravity with new neighbours; slow tests (quick is quick gravity everywhere)
+full 300k cosmos 1: 36644 rounds in 216 s
+  6.0 | NaN% 0.1015 | -0.0041% | 0.9612  4.58 21.2 76.9 | 0.65 2.5 | 0.20 | 0.675 1.248 | 6.84 | 
+ 12.0 | NaN% 0.1153 | +0.0124% | 0.9929  1.45 7.7 69.8 | 0.44 3.5 | 0.75 | 0.235 1.079 | 5.04 | 0.73 @ 4.4 7% 
+ 24.0 | NaN% 0.1202 | +0.0268% | 0.9973  1.08 4.4 60.1 | 0.47 3.1 | 0.77 | 0.188 1.076 | 4.85 | 0.30 @ 35.8 2%
+full 300k new 1: 36700 rounds in 125 s
+  6.0 | NaN% 0.1013 | -0.0085% | 0.9609  4.56 21.7 77.4 | 0.55 2.5 | 0.24 | 0.671 1.241 | 6.86 | 
+ 12.0 | NaN% 0.1152 | -0.0216% | 0.9924  1.55 13.3 69.5 | 0.35 5.2 | 0.69 | 0.252 1.085 | 5.09 | 0.61 @ 13.1 2
+ 24.0 | NaN% 0.1196 | -0.0801% | 0.9960  1.25 7.7 61.0 | 0.44 5.5 | 0.70 | 0.210 1.079 | 4.93 | 0.21 @ 33.9 1%
+full 300k cosmos 2: 36644 rounds in 217 s
+  6.0 | NaN% 0.1015 | -0.0041% | 0.9612  4.58 21.2 76.9 | 0.65 2.5 | 0.20 | 0.675 1.248 | 6.84 | 
+ 12.0 | NaN% 0.1153 | +0.0124% | 0.9929  1.45 7.7 69.8 | 0.44 3.5 | 0.75 | 0.235 1.079 | 5.04 | 0.73 @ 4.4 7% 
+ 24.0 | NaN% 0.1202 | +0.0268% | 0.9973  1.08 4.4 60.1 | 0.47 3.1 | 0.77 | 0.188 1.076 | 4.85 | 0.30 @ 35.8 2%
+full 300k new 2: 36700 rounds in 127 s
+  6.0 | NaN% 0.1013 | -0.0085% | 0.9609  4.56 21.7 77.4 | 0.55 2.5 | 0.24 | 0.671 1.241 | 6.86 | 
+ 12.0 | NaN% 0.1152 | -0.0216% | 0.9924  1.55 13.3 69.5 | 0.35 5.2 | 0.69 | 0.252 1.085 | 5.09 | 0.61 @ 13.1 2
+ 24.0 | NaN% 0.1196 | -0.0801% | 0.9960  1.25 7.7 61.0 | 0.44 5.5 | 0.70 | 0.210 1.079 | 4.93 | 0.21 @ 33.9 1%
+LIVE
+NVIDIA GeForce RTX 5090
+rest.bin: 80000 pieces, theta 0.5, Some(Quick { off: 0.025, wide: 0.05, first: 0.4 })
+  pull off by: half 4.22e-4, rms 5.54e-4, 99% 1.40e-3, 99.9% 2.38e-3, most 4.56e-3, net 2.5e-6; full 0
+  all awake, ms a round: 0.927 = clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.127, pull 0.568, push 0.197, least 0.003, sort 0.259
+  run: 0.030 s for 0.1443 of time, 32 rounds, 0.935 ms a round, 0.0207 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.006, tree 0.019, mark 0.005, dense 0.114, pull 0.563, push 0.175, least 0.003, sort 0.261
+mm10.bin: 100000 pieces, theta 0.5, Some(Quick { off: 0.025, wide: 0.05, first: 0.4 })
+  pull off by: half 2.37e-4, rms 4.74e-4, 99% 1.55e-3, 99.9% 3.80e-3, most 6.35e-3, net 8.4e-6; full 0
+  all awake, ms a round: 1.679 = clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.375, pull 0.686, push 0.581, least 0.005, sort 0.294
+  run: 0.042 s for 0.1726 of time, 32 rounds, 1.308 ms a round, 0.0242 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.005, dense 0.202, pull 0.672, push 0.315, least 0.004, sort 0.304
+n300.bin: 299955 pieces, theta 0.5, Some(Quick { off: 0.025, wide: 0.05, first: 0.4 })
+  pull off by: half 3.97e-4, rms 5.57e-4, 99% 1.63e-3, 99.9% 3.06e-3, most 6.82e-3, net 9.0e-6; full 0
+  all awake, ms a round: 2.881 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.444, pull 1.509, push 0.872, least 0.007, sort 0.525
+  run: 0.098 s for 0.1500 of time, 48 rounds, 2.049 ms a round, 0.0656 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.023, mark 0.007, dense 0.270, pull 1.070, push 0.520, least 0.007, sort 0.528
+m1000.bin: 999849 pieces, theta 0.5, Some(Quick { off: 0.025, wide: 0.05, first: 0.4 })
+  pull off by: half 4.42e-4, rms 5.87e-4, 99% 1.61e-3, 99.9% 2.38e-3, most 4.07e-3, net 1.6e-5; full 0
+  all awake, ms a round: 8.348 = clock 0.002, drift 0.043, tree 0.040, mark 0.021, dense 1.186, pull 4.641, push 2.401, least 0.015, sort 1.726
+  run: 0.237 s for 0.1004 of time, 48 rounds, 4.945 ms a round, 0.2364 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.043, tree 0.039, mark 0.015, dense 0.637, pull 2.621, push 1.301, least 0.013, sort 1.715
+OLD GRAVITY, NEW NEIGHBOURS
+NVIDIA GeForce RTX 5090
+rest.bin: 80000 pieces, theta 0.5, None
+  all awake, ms a round: 1.842 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.127, pull 1.483, push 0.197, least 0.003, sort 0.248
+  run: 0.060 s for 0.1443 of time, 32 rounds, 1.873 ms a round, 0.0415 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.114, pull 1.432, push 0.173, least 0.003, sort 0.249
+mm10.bin: 100000 pieces, theta 0.5, None
+  all awake, ms a round: 3.593 = clock 0.002, drift 0.007, tree 0.019, mark 0.004, dense 0.378, pull 2.594, push 0.585, least 0.005, sort 0.286
+  run: 0.098 s for 0.1726 of time, 32 rounds, 3.068 ms a round, 0.0569 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.006, tree 0.019, mark 0.004, dense 0.202, pull 2.461, push 0.317, least 0.004, sort 0.283
+n300.bin: 299955 pieces, theta 0.5, None
+  all awake, ms a round: 8.524 = clock 0.002, drift 0.015, tree 0.023, mark 0.009, dense 0.448, pull 7.145, push 0.877, least 0.007, sort 0.515
+  run: 0.268 s for 0.1500 of time, 48 rounds, 5.590 ms a round, 0.1789 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.015, tree 0.024, mark 0.007, dense 0.272, pull 4.578, push 0.520, least 0.007, sort 0.511
+m1000.bin: 999849 pieces, theta 0.5, None
+  all awake, ms a round: 28.254 = clock 0.002, drift 0.043, tree 0.040, mark 0.020, dense 1.189, pull 24.537, push 2.407, least 0.015, sort 1.685
+  run: 0.768 s for 0.1004 of time, 48 rounds, 15.994 ms a round, 0.7645 s for 0.1; full 0
+  ms a round in it: clock 0.002, drift 0.043, tree 0.039, mark 0.016, dense 0.645, pull 13.629, push 1.318, least 0.013, sort 1.677
+slow remnants cosmos
+test the_earth_is_hit_twice ... ok
+test the_same_without_saturn ... ok
+test two_moons_hit_each_other_twice ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 405.87s
+slow planet cosmos
+test f_more_pieces_tell_the_same_story ... ok
+test h_the_deeper_star_stays_at_rest ... ok
+test h_the_heavy_one_keeps_its_account ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 352.18s
+
+slow remnants quick
+test the_earth_is_hit_twice ... ok
+test the_same_without_saturn ... ok
+test two_moons_hit_each_other_twice ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 353.32s
+slow planet quick
+test f_more_pieces_tell_the_same_story ... ok
+test h_the_deeper_star_stays_at_rest ... ok
+test h_the_heavy_one_keeps_its_account ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 399.53s
+
+===== Classic with 300,000, five more orientations
+300k turned 90 cosmos: 37108 rounds in 216 s
+ 12.0 | NaN% 0.1153 | +0.0048% | 0.9923  1.52 14.8 69.5 | 0.52 8.0 | 0.73 | 0.254 1.071 | 5.18 | 1.46 @ 9.4 9%
+ 24.0 | NaN% 0.1200 | -0.0135% | 0.9967  1.16 7.0 61.7 | 0.48 6.0 | 0.74 | 0.202 1.065 | 4.97 | 0.20 @ 29.4 0%
+300k turned 90 new: 36776 rounds in 123 s
+ 12.0 | NaN% 0.1151 | +0.0563% | 0.9924  1.47 16.4 70.8 | 0.46 10.1 | 0.78 | 0.240 1.064 | 5.14 | 0.42 @ 15.0 
+ 24.0 | NaN% 0.1202 | +0.1134% | 0.9978  1.03 8.3 59.8 | 0.47 8.4 | 0.78 | 0.183 1.064 | 4.89 | 0.29 @ 43.3 2%
+300k turned 180 cosmos: 36900 rounds in 214 s
+ 12.0 | NaN% 0.1153 | -0.0177% | 0.9922  1.55 13.1 70.7 | 0.56 4.0 | 0.72 | 0.257 1.076 | 5.17 | 0.71 @ 7.6 12
+ 24.0 | NaN% 0.1203 | -0.0328% | 0.9980  1.06 6.0 62.2 | 0.52 2.8 | 0.73 | 0.196 1.071 | 4.91 | 0.21 @ 32.0 2%
+300k turned 180 new: 36888 rounds in 121 s
+ 12.0 | NaN% 0.1153 | +0.0537% | 0.9927  1.48 14.8 70.1 | 0.50 7.3 | 0.74 | 0.245 1.070 | 5.14 | 0.69 @ 6.3 21
+ 24.0 | NaN% 0.1205 | +0.0723% | 0.9983  1.01 8.4 62.0 | 0.47 5.5 | 0.76 | 0.181 1.061 | 4.90 | 0.17 @ 31.8 1%
+300k turned 270 cosmos: 36876 rounds in 214 s
+ 12.0 | NaN% 0.1154 | -0.0081% | 0.9923  1.55 15.1 69.5 | 0.49 7.6 | 0.71 | 0.257 1.078 | 5.16 | 0.33 @ 14.9 1
+ 24.0 | NaN% 0.1201 | +0.0502% | 0.9965  1.19 7.8 61.0 | 0.49 5.9 | 0.72 | 0.207 1.075 | 4.95 | 0.11 @ 31.5 3%
+300k turned 270 new: 36756 rounds in 122 s
+ 12.0 | NaN% 0.1150 | +0.0566% | 0.9914  1.60 14.3 71.1 | 0.41 4.5 | 0.73 | 0.257 1.071 | 5.19 | 0.67 @ 13.4 1
+ 24.0 | NaN% 0.1201 | +0.0823% | 0.9966  1.18 6.0 58.9 | 0.44 5.0 | 0.72 | 0.199 1.068 | 4.94 | 0.16 @ 36.9 0%
+300k turned 45 cosmos: 37476 rounds in 218 s
+ 12.0 | NaN% 0.1155 | -0.0372% | 0.9928  1.48 12.7 70.3 | 0.47 8.0 | 0.73 | 0.241 1.075 | 5.09 | 0.43 @ 13.9 2
+ 24.0 | NaN% 0.1203 | -0.0327% | 0.9973  1.11 6.9 60.4 | 0.45 6.5 | 0.74 | 0.193 1.073 | 4.89 | 0.24 @ 33.3 2%
+300k turned 45 new: 36968 rounds in 123 s
+ 12.0 | NaN% 0.1154 | +0.0315% | 0.9930  1.49 10.3 69.4 | 0.30 4.0 | 0.70 | 0.240 1.077 | 5.08 | 0.80 @ 12.8 2
+ 24.0 | NaN% 0.1197 | +0.0246% | 0.9962  1.20 6.6 60.6 | 0.33 3.9 | 0.73 | 0.197 1.068 | 4.92 | 0.15 @ 31.5 1%
+300k turned 135 cosmos: 36572 rounds in 215 s
+ 12.0 | NaN% 0.1159 | +0.0242% | 0.9936  1.73 7.0 66.6 | 0.70 2.5 | 0.42 | 0.303 1.152 | 5.01 | 0.53 @ 6.5 5% 
+ 24.0 | NaN% 0.1206 | +0.0954% | 0.9971  1.46 3.6 60.3 | 0.61 2.6 | 0.41 | 0.266 1.151 | 4.86 | 0.31 @ 25.2 2%
+300k turned 135 new: 36572 rounds in 124 s
+ 12.0 | NaN% 0.1157 | -0.0537% | 0.9928  1.66 6.3 68.6 | 0.54 2.0 | 0.55 | 0.279 1.119 | 5.06 | 0.47 @ 9.2 1% 
+ 24.0 | NaN% 0.1204 | -0.0539% | 0.9969  1.32 3.4 60.8 | 0.54 2.0 | 0.55 | 0.234 1.118 | 4.86 | 0.27 @ 41.6 2%

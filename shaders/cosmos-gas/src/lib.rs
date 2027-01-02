@@ -13,7 +13,8 @@
 //! 3. `leaf_cs`, `node_cs`: boxes of the tree.
 //! 4. `mark_cs`: the bunches that have a piece whose step ends.
 //! 5. `dense_cs`: how dense the gas is there.
-//! 6. `pull_cs`: how strongly the pieces attract each other, if they do.
+//! 6. `pull_cs`: how strongly the pieces attract each other, if they do. Or the one of
+//!    `group.rs`, which is quicker.
 //! 7. `push_cs`: pressure and shocks, and with them the next step's length.
 //! 8. `least_cs`: which step ends next.
 //!
@@ -49,6 +50,7 @@ mod shape;
 
 pub mod draw;
 pub mod gas;
+pub mod group;
 pub mod law;
 pub mod lit;
 pub mod made;
@@ -126,6 +128,11 @@ pub struct By {
     /// piece has a step of its own and tells the others which one it needs (`gas::State`).
     pub near: Vec4,
     pub near_size: Vec4,
+    /// For `group.rs`: which share of the least pull on a leaf's pieces what is left out of a
+    /// box may have, by which share a pull may be off that is older than a step (0: it never is
+    /// older), how wide a leaf may be over its distance to a box that it takes as a whole, and how
+    /// wide both may be as long as no pull is known.
+    pub quick: Vec4,
 }
 
 /// The shortest way between two places in the box of [`By::side`].
@@ -219,6 +226,13 @@ pub fn least(x: &mut u32, by: u32) {
     // SAFETY: as in `add`.
     unsafe {
         atomic_u_min::<u32, DEVICE, FREE>(x, by);
+    }
+}
+
+pub fn least_here(x: &mut u32, by: u32) {
+    // SAFETY: as in `add`.
+    unsafe {
+        atomic_u_min::<u32, GROUP, FREE>(x, by);
     }
 }
 
